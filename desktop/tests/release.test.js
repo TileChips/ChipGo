@@ -291,7 +291,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const helperCommit = 'b4e1a513bd6f870c34e336062d7cba75b9005591';
+  const helperCommit = '12737e1357ddf945c68c23b57cd0b3b1085934ef';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
