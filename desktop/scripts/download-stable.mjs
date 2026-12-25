@@ -98,14 +98,76 @@ async function latestInstaller(target) {
   return {version,asset:stableInstaller(manifest,version,target)};
 }
 
-const logo = String.raw`
-   ________    _       __________
-  / ____/ /_  (_)___  / ____/ __ \
- / /   / __ \/ / __ \/ / __/ / / /
-/ /___/ / / / / /_/ / /_/ / /_/ /
-\____/_/ /_/_/ .___/\____/\____/
-            /_/
-`;
+// Half-block rendering of docs/brand/chipgo/chipgo-lockup-dark.svg.
+// Each painted cell of the folded G uses a color sampled from the original.
+// Keep this self-contained so installation needs neither fonts nor another fetch.
+const mark = [
+  ['   ▄▄████▄▄',    '3ddef0 68eefc 57d8f4 59caf6 58baf5 64adf4 97aff5 949ff3'],
+  [' ▄██████████▄',  '30d1ed 5ae5f6 7ff2f9 74eff8 6ae6f7 59cdf4 4eabf0 558ce9 6b7fe6 8a7be7 a889f1 9e7ef5'],
+  ['▄████▀   ▀▀▀▀',  '2dcbee 53e6f9 5be5f3 4fdff5 34c5f5 35c0f0 4941d5 7948dc 8e62e7 cc89ff'],
+  ['████   ▄▄▄▄▄▄',  '20c9ee 24d2eb 2fcdfd 29abf9 16acf2 1e98ff 2777f8 3b65f7 4d52f5 6e43f4'],
+  ['████   ▀█████',  '15bbee 26b7f6 4bc4ff 47b9fb 19a0f3 2284fb 316bf8 4758f6 604af5 8f41ff'],
+  [' ████▄▄▄▄▄▄▄',   '1189fb 1e8ef9 2693fb 2780f7 3562f5 3a5ef3 4a55f1 7a5ef4 a868f7 bd6cf7 b861f3'],
+  ['  ▀█████████',   '106df1 1765f0 1a64f0 235df0 3e55f2 695af6 a072f9 ca8efa d791fc d97afa'],
+  ['    ▀▀▀▀▀▀',     '1849e9 2244e8 3641eb 483bec 6036ef 762eee'],
+];
+
+const wordmark = [
+  [' ▄▄████▄▄  ██      ██',           '  ▄▄████▄▄    ▄▄████▄▄'],
+  ['▄██▀  ▀▀▀  ██▄▄▄▄  ▄▄  ▄▄▄▄▄▄',   '▄██▀   ▀▀▀  ▄██▀   ▀██▄'],
+  ['██         ██▀▀▀██ ██  ██▀▀▀██▄', '██   ▄▄▄▄▄  ██       ██'],
+  ['██         ██   ██ ██  ██    ██', '██   ▀▀▀██  ██       ██'],
+  ['▀██▄  ▄▄▄  ██   ██ ██  ██▄▄▄██▀', '▀██▄  ▄▄██  ▀██▄   ▄██▀'],
+  [' ▀▀████▀▀  ▀▀   ▀▀ ▀▀  ██▀▀▀▀',   '  ▀▀████▀     ▀▀████▀▀'],
+  ['                       ██',       ''],
+];
+
+function ink(rgb, depth) {
+  if (depth < 4) return '';
+  if (depth >= 24) return `\x1b[38;2;${rgb.join(';')}m`;
+  if (depth >= 8) {
+    const [r,g,b] = rgb.map(value => Math.round(value / 51));
+    return `\x1b[38;5;${16 + 36*r + 6*g + b}m`;
+  }
+  return rgb[1] >= 170 ? '\x1b[96m' : rgb[0] >= 120 ? '\x1b[95m' : '\x1b[94m';
+}
+
+// The GO lettering uses the three stops of the brand's diagonal gradient.
+const cyan = [54,215,255], blue = [102,141,255], violet = [177,129,255];
+function goColor(t) {
+  const [start,end,fraction] = t < 0.5 ? [cyan,blue,2*t] : [blue,violet,2*t-1];
+  return start.map((v,i) => Math.round(v + (end[i] - v) * fraction));
+}
+
+export function installationBanner(output = process.stderr, env = process.env) {
+  const message = 'ChipGO installed successfully.';
+  if (!output.isTTY || env.TERM === 'dumb') return message + '\n';
+  const depth = env.NO_COLOR ? 1 : output.getColorDepth?.() ?? 1;
+  const reset = depth >= 4 ? '\x1b[39m' : '';
+  const width = output.columns || 80;
+  if (width < 60) {
+    const name = `Chip${ink(cyan,depth)}G${ink(violet,depth)}O${reset}`;
+    return name + (width > message.length ? ' installed successfully.\n' : ' installed.\n');
+  }
+
+  const full = width >= 76;
+  const rows = mark.map(([shape,palette],y) => {
+    const colors = palette.split(' ');
+    const icon = full ? shape.replace(/[^ ]/g, c => {
+      const rgb = colors.shift().match(/../g).map(pair => parseInt(pair,16));
+      return ink(rgb,depth) + c;
+    }) + reset + ' '.repeat(16 - shape.length) : '';
+    if (!y) return icon;
+    const [chip,go] = wordmark[y-1];
+    if (!go) return icon + chip;
+    let text = chip.padEnd(33);
+    if (y === 1) text = text.replace(/██(?= +$)/, ink([53,212,239],depth) + '██' + reset);
+    const gradient = go.replace(/[^ ]/g,(c,x) => ink(goColor((x + y - 1) / 27),depth) + c);
+    return icon + text + gradient + reset;
+  });
+  const art = rows.slice(full ? 0 : 1).map(row => '  ' + row.trimEnd()).join('\n');
+  return `\n${art}\n\n  ${message}\n\n`;
+}
 
 // Bash and PowerShell capture stdout as the verified filename. Keep all UI on stderr.
 function downloadProgress(total, output) {
@@ -160,7 +222,6 @@ export async function saveInstaller(body, directory, asset, output = process.std
     throw error;
   }
   progress(bytes, true);
-  output.write(logo + '\n');
 }
 
 async function main(target,directory) {
@@ -203,7 +264,6 @@ async function privateInstaller(target,directory) {
       await fs.rm(destination,{force:true});
       throw error;
     }
-    console.error(logo);
     console.log(asset.name);
   } finally {
     if (downloadedReceipt) await fs.rm(path.join(directory,receipt),{force:true});
@@ -217,7 +277,9 @@ if (mainModule === undefined && process.argv[1]) {
   const moduleFile = await fs.realpath(fileURLToPath(import.meta.url));
   mainModule = entry !== null && path.relative(entry,moduleFile) === '';
 }
-if (mainModule) {
+if (mainModule && process.argv[2] === '--installed') {
+  process.stderr.write(installationBanner());
+} else if (mainModule) {
   const download=process.argv[4]==='--private-collaborators' ? privateInstaller : main;
   download(process.argv[2],process.argv[3]).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
