@@ -24,6 +24,9 @@ test('engine staging includes the SRAM LVS runtime files', async (t) => {
   const projectDir = path.resolve(__dirname, '..');
   const appOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-sram-engine-'));
   t.after(() => fs.rmSync(appOutDir, {recursive:true, force:true}));
+  fs.mkdirSync(path.join(appOutDir,'eda-setup'));
+  fs.copyFileSync(path.resolve(projectDir,'../toolchain/manifests/toolchain-linux-x64.json'),
+    path.join(appOutDir,'eda-setup/toolchain-linux-x64.json'));
   await stageEngine({appOutDir, packager:{projectDir, getResourcesDir: (output) => output}});
 
   const engine = path.join(appOutDir, 'eda-engine', 'desktop', 'eda');
@@ -402,7 +405,7 @@ test('only successful installation steps invoke the standalone banner', () => {
   const sh = read('install.sh');
   assert.equal(sh.match(/--installed/g).length,2);
   assert.ok(sh.includes('open "$app"\n  "$node_bin" "$runtime/download.mjs" --installed'));
-  assert.ok(sh.includes('sudo apt install -y "$directory/$package"\n"$node_bin" "$runtime/download.mjs" --installed'));
+  assert.ok(sh.includes('sudo apt install -y --reinstall "$directory/$package"\n"$node_bin" "$runtime/download.mjs" --installed'));
   const ps = read('install.ps1');
   assert.equal(ps.match(/--installed/g).length,1);
   assert.match(ps,/if \(\$setup.ExitCode -ne 0\) \{ throw [^\n]+\n    & \$nodePath \$helper --installed/);

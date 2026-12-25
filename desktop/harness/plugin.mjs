@@ -97,7 +97,7 @@ export function apply(ctx){
     const requests=pending=new Map();
     bridge.stdin.on('error',()=>{});bridge.stderr.on('data',b=>fs.appendFileSync(path.join(admissionTrace,'bridge.log'),b));
     const lines=readline.createInterface({input:bridge.stdout});lines.on('line',line=>{let result;try{result=JSON.parse(line);}catch{return;}const p=requests.get(result.id);if(!p)return;requests.delete(result.id);result.error?p.reject(Error(result.error)):p.resolve(result.result);});
-    bridge.once('error',error=>{for(const p of requests.values())p.reject(Error('WSL failed to start'));requests.clear();});
+    bridge.once('error',error=>{for(const p of requests.values())p.reject(Error('Docker failed to start'));requests.clear();});
     bridge.once('close',code=>{for(const p of requests.values())p.reject(Error('EDA executor exited: '+code));requests.clear();});
     let result;try{result=await req('begin',{tag,benchmark:admitted.name,input_dir:inputDir,attempts:budget.remaining,timeout:spec.timeout,scenario:spec.scenario,
       verificationPolicy,flowProfile,interfaceLock,interfaceHistory:[...ownedRuns],

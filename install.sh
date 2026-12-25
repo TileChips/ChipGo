@@ -115,8 +115,8 @@ install_macos() (
     mv "$staging/candidate.app" "$app"
   fi
   resources="$app/Contents/Resources"
-  echo 'Setting up the EDA environment...'
-  "$resources/host-runtime/node" "$resources/macos-eda/install.cjs"
+  echo 'Checking Docker and preparing the ChipGO tool images...'
+  NODE_USE_ENV_PROXY=1 "$resources/host-runtime/node" "$resources/macos-eda/install.cjs"
   open "$app"
   "$node_bin" "$runtime/download.mjs" --installed
 )
@@ -154,6 +154,11 @@ download_installer linux-x64 "$directory"
 package=$name
 printf 'Verified %s (signed manifest and SHA-256).\n' "$package"
 echo 'Installing ChipGO with APT...'
-sudo apt install -y "$directory/$package"
+sudo apt install -y --reinstall "$directory/$package"
 "$node_bin" "$runtime/download.mjs" --installed
-echo 'Open ChipGO from the application menu to set up the EDA tools and PDKs.'
+if [[ -x /opt/chipgo/chipgo && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && $EUID -ne 0 ]]; then
+  echo 'Opening ChipGO to check Docker and prepare the tool images...'
+  nohup /opt/chipgo/chipgo </dev/null >/dev/null 2>&1 &
+else
+  echo 'Open ChipGO from the desktop to finish Docker setup.'
+fi

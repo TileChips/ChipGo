@@ -4,9 +4,9 @@
 
 - 源码测试版从当前仓库的 `desktop/` 执行 `npm start`，使用 Node.js 24.24.0（24.x 最低 24.22.3）。启动脚本先构建客户端，再读取本机的 `desktop/.env.source`。正式版通过安装包安装，从应用程序目录打开。不要用源码构建覆盖已安装的正式版。
 - 本机可在 `desktop/` 执行 `export PATH="$PWD/.runtime/source-node/bin:$PATH"` 使用源码版独立的 Node 和 npm，仅对当前 Shell 生效。如果本机 Shell 找不到 npm，且依赖已经安装，可在 `desktop/` 将 `.runtime/host-runtime` 加入当前进程的 PATH，再执行 `node scripts/build-eda-client.mjs && node --env-file=.env.source node_modules/electron/cli.js .`。启动前确认 Node 版本和环境文件均有效。
-- 在本机的 `.env.source` 中将 `EDA_WORKSPACE` 设为当前仓库的绝对根目录，目录中必须有 `desktop/eda/engine.py`。macOS 使用 Lima 时还要设置 `CHIPGO_LIMA_HOME`、`CHIPGO_LIMACTL`、`CHIPGO_LIMA_INSTANCE`，选择源码版专用实例，挂载本仓库的 `desktop/eda` 和源码版的 `workspaces`。检查父进程中同名变量是否覆盖本地配置。不要全局导出这些变量或提交本机配置、密钥与令牌。
+- 在本机的 `.env.source` 中将 `EDA_WORKSPACE` 设为当前仓库的绝对根目录，目录中必须有 `desktop/eda/engine.py`。使用本机 Docker 的 Linux 容器。启动时会自动检查 Docker 并准备固定摘要的镜像，不需要单独设置虚拟机。检查父进程中同名变量是否覆盖本地配置。不要全局导出这些变量或提交本机配置、密钥与令牌。
 - macOS 下源码测试版和正式版的数据目录分别是 `~/Library/Application Support/ChipGO-Source` 和 `~/Library/Application Support/ChipGO`。分别维护工作区、会话、`dsh-home`、登录凭据、API 连接文件和运行记录。不得通过复制、软链接、数据迁移或配置覆盖让两个版本共用工作区或会话。既有正式版历史留在原处。
-- 从源码启动后，确认窗口标题带有“源码测试版”，核对引擎路径和本地 API，再实际运行环境自检。macOS 正常结果应为 `ready`，无失败或警告，允许跳过不适用的 WSL 检查。双版本同时运行时，应核对两个 Host 的 PID、工作区路径和会话 ID 均互相独立。
+- 从源码启动后，确认窗口标题带有“源码测试版”，核对引擎路径和本地 API，再实际运行环境自检。macOS 正常结果应为 `ready`，无失败或警告。双版本同时运行时，应核对两个 Host 的 PID、工作区路径和会话 ID 均互相独立。
 - 从 `desktop/` 调用本地 API 时显式指定目标版本的连接文件。以下命令用于本机源码版。正式版使用自己的连接文件。
 
 ```sh

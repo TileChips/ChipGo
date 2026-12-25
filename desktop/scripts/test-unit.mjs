@@ -18,6 +18,7 @@ const suites = [
   'toolchain-setup',
   'image-upgrade',
   'registry',
+  'docker-runtime',
   'setup-qualification',
   'access-review',
   'credential-boundary',

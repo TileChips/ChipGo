@@ -61,6 +61,8 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 Run the command for your platform to install the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Use the same command for future updates. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
 
+This v0.1.0 refresh replaces only the macOS installer. The Windows and Ubuntu downloads retain their original setup until rebuilt.
+
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
 #### Ubuntu 26.04 LTS Desktop x64
@@ -70,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 ```
 
 - **Manual installation** · [Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
-- **First launch** · Approve the system dependencies when prompted. The app configures rootless Docker for your user account. [Environment setup](docs/en/EDA_ENVIRONMENT.md#ubuntu-local-eda)
+- **First launch** · ChipGO uses local Docker when available. Otherwise, approve the dependencies for automatic rootless Docker setup. [Environment setup](docs/en/EDA_ENVIRONMENT.md#ubuntu-local-eda)
 
 <a name="macos-apple-silicon"></a>
 
@@ -81,7 +83,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 ```
 
 - **Manual installation** · [Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
-- **First launch** · The app sets up Lima, Rosetta, and the local EDA toolchain. Approve any system prompts. [Environment setup](docs/en/EDA_ENVIRONMENT.md#macos-local-eda)
+- **First launch** · ChipGO detects, installs or starts Docker Desktop, then pulls and verifies the pinned tool images. Complete the first-run prompts. [Environment setup](docs/en/EDA_ENVIRONMENT.md#macos-local-eda)
 
 <a name="windows-11-x64"></a>
 
@@ -92,7 +94,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
 - **Manual installation** · [Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
-- **First launch** · Follow the prompts to enable and configure WSL2. If Windows requests a restart, reopen the app afterward. [Environment setup](docs/en/EDA_ENVIRONMENT.md#windows-local-eda)
+- **First launch** · New builds detect and set up Docker Desktop for Linux containers. Complete the prompts and reopen ChipGO after any requested restart. [Environment setup](docs/en/EDA_ENVIRONMENT.md#windows-local-eda)
 
 #### Verification and updates
 

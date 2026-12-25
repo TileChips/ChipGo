@@ -1695,7 +1695,7 @@ test('Runtime environment check runs on the Host and exports the repair evidence
     expect((await native('environment-check',{action:'read',sessionId})).report).toBeNull();
     const {report}=await native('workbench-action',{action:'environment-run'});
     expect(report.kind).toBe('chipgo-environment-check');
-    expect(report.checks.map(row=>row.id)).toEqual(['workspace-files','wsl-distro','docker-engine','docker-image','tool-chain','pdk-rules']);
+    expect(report.checks.map(row=>row.id)).toEqual(['workspace-files','docker-engine','docker-image','tool-chain','pdk-rules']);
     await expect(card).toHaveAttribute('data-eda-environment-check',report.status);
     await expect(card.getByRole('button',{name:'导出报告'})).toBeEnabled();
     await expect.poll(async()=>{

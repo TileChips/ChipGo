@@ -22,6 +22,14 @@ class RuntimeProbeTests(unittest.TestCase):
                     Bridge().begin(dict(spec, timeout=timeout))
                 engine.assert_not_called()
 
+    def test_completed_background_probe_does_not_block_admission(self):
+        with patch('runtime_probe.resource_policy', return_value={'memoryMiB': 9000}), \
+                patch('runtime_probe.docker', side_effect=['job', RuntimeError('No such object: job'), '']):
+            value = snapshot()
+        self.assertTrue(value['dockerAvailable'])
+        self.assertTrue(value['admission']['ready'])
+        self.assertEqual(value['jobs'], [])
+
     def test_contention_is_waiting_not_permission_to_kill(self):
         p = {'memoryMiB': 3200}
         self.assertEqual(admission(p, 6300)['status'], 'waiting-resources')

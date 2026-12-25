@@ -97,6 +97,10 @@
       "package.json",
       "builtin-skills/**/*",
       "dsh-shell/**/*",
+      "!dsh-shell/setup/install-windows.cjs",
+      "!dsh-shell/setup/macos-lima.cjs",
+      "!dsh-shell/setup/windows-first-launch.cjs",
+      "!dsh-shell/setup/windows-wsl.cjs",
       "!dsh-shell/eda-client/src/!(run-comparison.mjs|update-core.mjs|format.mjs|analysis-basis.mjs|i18n.js|flow-stages.mjs)"
     ],
     "asarUnpack": [
@@ -115,6 +119,10 @@
       "eda/orfs-lock.json",
       "node_modules/**/*",
       "dsh-shell/**/*",
+      "!dsh-shell/setup/install-windows.cjs",
+      "!dsh-shell/setup/macos-lima.cjs",
+      "!dsh-shell/setup/windows-first-launch.cjs",
+      "!dsh-shell/setup/windows-wsl.cjs",
       "!dsh-shell/eda-client/src/!(run-comparison.mjs|update-core.mjs|format.mjs|analysis-basis.mjs|i18n.js|flow-stages.mjs)"
     ],
     "win": {
@@ -138,6 +146,10 @@
     },
     "artifactName": "ChipGO-${version}.${ext}",
     "extraResources": [
+      {
+        "from": "../toolchain/manifests/toolchain-linux-x64.json",
+        "to": "eda-setup/toolchain-linux-x64.json"
+      },
       {
         "from": ".runtime/parser-deps",
         "to": "attachment-parsers",
@@ -178,13 +190,8 @@
           "from": "../toolchain/macos",
           "to": "macos-eda",
           "filter": [
-            "install.cjs",
-            "provision-guest.sh"
+            "install.cjs"
           ]
-        },
-        {
-          "from": "../toolchain/manifests/toolchain-linux-x64.json",
-          "to": "macos-eda/toolchain-linux-x64.json"
         }
       ],
       "icon": "assets/icon-macos.png",

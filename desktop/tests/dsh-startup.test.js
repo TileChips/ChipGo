@@ -89,19 +89,9 @@ test('native IPC trusts only the current Host main frame, including after restar
   assert.throws(()=>assertDesktopSender(event,win,'http://127.0.0.1:12346/'));
 });
 
-test('environment commands select WSL only on Windows and preserve argv on Mac/Linux', () => {
+test('native diagnostic commands preserve argv without starting a guest', () => {
   const argv = ['python3', '/a path/engine.py', 'one;two'];
-  for(const platform of ['darwin','linux']) assert.deepEqual(environmentCommand(argv,'Ubuntu',platform),{executable:'python3',args:argv.slice(1)});
-  assert.deepEqual(environmentCommand(argv,'Ubuntu','win32'),{executable:'wsl.exe',args:['-d','Ubuntu','--exec',...argv]});
-  assert.throws(()=>environmentCommand(argv,'bad distro','win32'));
-  const lima = {CHIPGO_LIMA_HOME:'/example/data with spaces',CHIPGO_LIMACTL:'/example/bin/limactl',
-    CHIPGO_LIMA_INSTANCE:'chipgo-1-8-0'};
-  assert.deepEqual(environmentCommand(argv,'Ubuntu','darwin',lima),{
-    executable:'/usr/bin/env',args:['LIMA_HOME=/example/data with spaces','/example/bin/limactl',
-      'shell','--tty=false','--workdir=/','--start','chipgo-1-8-0','--',
-      'env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout',...argv],
-  });
-  assert.throws(()=>environmentCommand(argv,'Ubuntu','darwin',{...lima,CHIPGO_LIMA_INSTANCE:'other-instance'}));
+  for(const platform of ['win32','darwin','linux']) assert.deepEqual(environmentCommand(argv,'Ubuntu',platform,{}),{executable:'python3',args:argv.slice(1)});
 });
 
 test('preview rejects linked attempts outside the run, and supports native Python', t => {

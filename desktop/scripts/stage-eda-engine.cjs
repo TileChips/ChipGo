@@ -13,11 +13,11 @@ module.exports = async ({appOutDir,packager,electronPlatformName}) => {
   verifyStagedInventory(target);
   // The marker is part of the signed application. Never patch a signed app.
   const series = require('../harness/release-series.json');
-  if (electronPlatformName === 'darwin') {
-    // The DMG installs Linux amd64 tools in Lima using the embedded Linux manifest.
+  {
+    // All native installers bootstrap the same signed Linux container assets.
     const {verifyInstallerToolchain} = await import('./pack-toolchain.mjs');
     const {readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
-    const file = path.join(packager.getResourcesDir(appOutDir),'macos-eda','toolchain-linux-x64.json');
+    const file = path.join(packager.getResourcesDir(appOutDir),'eda-setup','toolchain-linux-x64.json');
     await verifyInstallerToolchain(JSON.parse(await fs.readFile(file,'utf8')), {
       appVersion:series.toolchainManifestVersion, target:'linux-x64', publicKey:readStableSetupPublicKey(),
     },path.join(target,'orfs-lock.json'));

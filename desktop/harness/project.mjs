@@ -187,7 +187,8 @@ export class ProjectTools{
     if(platform==='wsl'&&!this.spec.taskDir){const cwd=await linuxPath(this.root,this.spec.provider.distro);exe='python3';argv=['-c',`import subprocess,os,sys,json,signal\ns=json.loads(sys.argv[1]);print('EDA_COMMAND_PID='+str(os.getpid()),flush=True)\np=subprocess.Popen(s['argv'],cwd=s['cwd'],start_new_session=True)\ndef stop(*_):\n try:os.killpg(p.pid,signal.SIGKILL)\n except ProcessLookupError:pass\n sys.exit(130)\nsignal.signal(signal.SIGTERM,stop)\ntry:r=p.wait(timeout=s['timeout'])\nexcept subprocess.TimeoutExpired:\n os.killpg(p.pid,signal.SIGKILL);r=124\nsys.exit(r)`,JSON.stringify({argv:[program,...args],cwd,timeout})];}
     }catch(e){staged?.dispose();this.staged=null;for(const m of mounts)m.dispose();throw e;}
     if(this.disposed){staged?.dispose();this.staged=null;for(const m of mounts)m.dispose();throw Error('Task stopped');}
-    if(platform==='wsl'){const command=environmentCommand([exe,...argv],this.spec.provider.distro);exe=command.executable;argv=command.args;}
+    if(platform==='wsl'){const command=environmentCommand([exe,...argv],this.spec.provider.distro,process.platform,process.env,
+      this.spec.taskDir ? {} : {isolated:true,project:this.root});exe=command.executable;argv=command.args;}
     const preparationSeconds=(Date.now()-totalStarted)/1000;
     const env=toolEnvironment();
     const started=Date.now();return await new Promise(resolve=>{let output='',resourceEvidence=null,stateEvidence=null,pid=null,timedOut=false,limited=false,bytes=0,done=false;const p=spawn(exe,argv,{cwd:this.root,windowsHide:true,env,stdio:['ignore','pipe','pipe']});const record={p,platform,containerName,get pid(){return pid;}};this.running.add(record);

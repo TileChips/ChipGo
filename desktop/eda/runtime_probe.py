@@ -44,8 +44,16 @@ def snapshot(minimum=512, container=None, log_path=None):
     except RuntimeError as error:
         result.update(resources=None, admission=dict(ready=False, status='waiting-resources', reason=str(error)))
     try:
-        names = [container] if container else docker('ps', '--format', '{{.ID}}').splitlines()[:32]
-        rows = json.loads(docker('inspect', *names)) if names else []
+        # Short-lived --rm probes may exit between ps and inspect. Refresh
+        # the snapshot without weakening explicit job or daemon errors.
+        for retry in range(3):
+            names = [container] if container else docker('ps', '--format', '{{.ID}}').splitlines()[:32]
+            try:
+                rows = json.loads(docker('inspect', *names)) if names else []
+                break
+            except RuntimeError as error:
+                if container or retry == 2 or not re.search(r'no such (?:object|container)', str(error), re.I):
+                    raise
         result['jobs'] = [dict(id=r['Id'], name=r['Name'].lstrip('/'), image=r.get('Config', {}).get('Image'),
                                state=r['State'], memoryLimitMiB=r['HostConfig'].get('Memory', 0) // 1048576,
                                cpuLimit=r['HostConfig'].get('NanoCpus', 0) / 1e9) for r in rows]

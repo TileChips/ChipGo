@@ -8,7 +8,6 @@ const {stageToolchain} = require('./stage-toolchain.cjs');
 const manuals = require('../manual-library.cjs');
 const {SETUP_COMPONENTS, verifySetupToolchain} = require('./toolchain-manifest.cjs');
 const {stageEngine,markRuntimeReady,runtimeDirectory,unixRuntimeEnvironment,linuxSocket} = require('./managed-runtime.cjs');
-const {provisionMacRuntime} = require('./macos-lima.cjs');
 const {loadUbuntuToolchain} = require('./linux-rootless.cjs');
 
 const exec = promisify(execFile);
@@ -169,7 +168,7 @@ async function runUnixSetup({appVersion, toolchainVersion = appVersion, resource
     const tools = await extractTools({root,archive:runtime.file,sha256:runtime.sha256,programs:['bin/limactl']},run);
     const guest = component('lima-guest.qcow2');
     onStage('runtime');
-    ({report} = await provisionMacRuntime({arch,engineDir,guestImage:guest.file,guestSha256:guest.sha256,
+    ({report} = await require('./macos-lima.cjs').provisionMacRuntime({arch,engineDir,guestImage:guest.file,guestSha256:guest.sha256,
       imageArchive:component('orfs-images.tar').file,lock,
       limactl:path.join(tools,'bin','limactl'),home:env.CHIPGO_LIMA_HOME,instance:env.CHIPGO_LIMA_INSTANCE,onStage},run));
   } else {
@@ -200,4 +199,4 @@ async function runUnixSetup({appVersion, toolchainVersion = appVersion, resource
   return report;
 }
 
-module.exports = {extractTools,runUnixSetup,unixSetupRequest};
+module.exports = {extractTools,runUnixSetup,unixSetupRequest,installUbuntuDependencies,startUbuntuEngine};

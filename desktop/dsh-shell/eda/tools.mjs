@@ -392,7 +392,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
   });
   register({
     name: 'eda_resources',
-    description: 'Read host RAM and Docker jobs using native exit codes (WSL stderr warnings are diagnostic only). Before launching concurrent EDA flows, compare minimum_memory_mib with available budget. Resource contention is waiting, not a failed design: do not stop another conversation’s job or relax acceptance. Returns immediately; do not use multi-minute shell sleeps to monitor jobs.',
+    description: 'Read host RAM and Docker jobs using native exit codes. Before launching concurrent EDA flows, compare minimum_memory_mib with available budget. Resource contention is waiting, not a failed design: do not stop another conversation’s job or relax acceptance. Returns immediately; do not use multi-minute shell sleeps to monitor jobs.',
     parameters: {minimum_memory_mib: {type: 'integer'}, container: {type: 'string'}, log_path: {type: 'string', description: 'Optional absolute Linux .log/.rpt path inside a bind mount of the selected container; bounded tail only.'}},
     isConcurrencySafe: true,
     timeoutMs: 60000,

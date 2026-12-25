@@ -3,6 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {spawn} from 'node:child_process';
 import {inventory,digestFile} from './inputs.mjs';
+import docker from '../dsh-shell/docker-command.cjs';
 import environment from '../dsh-shell/environment-command.cjs';
 export const toolEnvironment = environment.toolEnvironment;
 export const environmentCommand = environment.environmentCommand;
@@ -12,10 +13,8 @@ p=subprocess.Popen(sys.argv[1:],start_new_session=True)
 try:r=p.wait(timeout=85)
 except subprocess.TimeoutExpired:
  os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=3);r=124
-sys.exit(r)`,...args];const command=environmentCommand(bounded,distro);const p=spawn(command.executable,command.args,{env:toolEnvironment(),windowsHide:true});let out='',err='';const timer=setTimeout(()=>{p.kill();reject(Error('WSL input transfer exceeded 90 seconds. Check distribution status.'));},90000);p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);p.on('error',e=>{clearTimeout(timer);reject(e);});p.on('close',c=>{clearTimeout(timer);c?reject(Error('WSL input transfer failed: '+err.slice(-2000))):resolve(out.trim());});});}
-export async function linuxPath(p,distro){return process.platform === 'win32' ? wsl(distro,['wslpath','-a','-u',p.replaceAll('\\','/')]) : path.resolve(p);}
-// Never assume wslpath proves that a Windows path is readable in WSL. In
-// particular stale 9p mounts may expose an empty directory on the system drive.
+sys.exit(r)`,...args];const command=environmentCommand(bounded,distro);const p=spawn(command.executable,command.args,{env:toolEnvironment(),windowsHide:true});let out='',err='';const timer=setTimeout(()=>{p.kill();reject(Error('Input transfer exceeded 90 seconds. Check the runtime.'));},90000);p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);p.on('error',e=>{clearTimeout(timer);reject(e);});p.on('close',c=>{clearTimeout(timer);c?reject(Error('Input transfer failed: '+err.slice(-2000))):resolve(out.trim());});});}
+export async function linuxPath(p){return docker.containerPath(p);}
 export async function stageDirectory(root,spec,previous=null){
   if(previous&&previous.root===root&&fs.existsSync(previous.dir)){
     // Hash every input and staged output. Reuse bytes, never trust mtimes or
@@ -23,7 +22,7 @@ export async function stageDirectory(root,spec,previous=null){
     const input=inventory(root),existing=inventory(previous.dir),old=new Map(existing.files.map(f=>[f.path,digestFile(f.absolute)])),hashes=Object.create(null);
     // VirtioFS can retain deleted directory entries in the guest. Use a new,
     // verified mount whenever input content changes on a managed Mac.
-    if (process.platform==='darwin' && process.env.CHIPGO_LIMA_HOME &&
+    if (process.platform==='darwin' && process.env.CHIPGO_DOCKER_CONTROLLER &&
         (old.size!==input.files.length || input.files.some(f=>old.get(f.path)!==digestFile(f.absolute)))) {
       const fresh=await stageDirectory(root,spec);
       previous.dispose();
@@ -40,7 +39,7 @@ export async function stageDirectory(root,spec,previous=null){
     for(const f of input.files){hashes[f.path]=digestFile(f.absolute);const to=path.join(dir,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(f.absolute,to);if(digestFile(to)!==hashes[f.path]||digestFile(f.absolute)!==hashes[f.path])throw Error('Input changed during copy: '+f.path);}
     const manifest=path.join(base,path.basename(dir)+'.json');fs.writeFileSync(manifest,JSON.stringify(hashes));
     let linux;
-    try{linux=await linuxPath(dir,spec.provider.distro);await wsl(spec.provider.distro,['python3','-c','import sys,json,pathlib,hashlib\nr=pathlib.Path(sys.argv[1]);m=json.load(open(sys.argv[2]))\nfor p,h in m.items():\n assert hashlib.sha256((r/p).read_bytes()).hexdigest()==h, "WSL input hash mismatch: "+p',linux,await linuxPath(manifest,spec.provider.distro)]);}finally{fs.rmSync(manifest,{force:true});}
+    try{linux=await linuxPath(dir,spec.provider.distro);await wsl(spec.provider.distro,['python3','-c','import sys,json,pathlib,hashlib\nr=pathlib.Path(sys.argv[1]);m=json.load(open(sys.argv[2]))\nfor p,h in m.items():\n assert hashlib.sha256((r/p).read_bytes()).hexdigest()==h, "Container input hash mismatch: "+p',linux,await linuxPath(manifest,spec.provider.distro)]);}finally{fs.rmSync(manifest,{force:true});}
     return {dir,linux,hashes,root,coverage:input.coverage,dispose(){fs.rmSync(dir,{recursive:true,force:true});}};
   }catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
 }

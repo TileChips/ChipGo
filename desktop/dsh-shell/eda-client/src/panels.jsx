@@ -1001,7 +1001,7 @@ export function SettingsPanel() {
     try {
       const patch = editor === 'directory'
         ? {defaultWorkspace: form.defaultWorkspace.trim()}
-        : editor==='external'?{externalEditor:form.externalEditor}:{distro: form.distro.trim(), workspace: form.workspace.trim()};
+        : editor==='external'?{externalEditor:form.externalEditor}:{workspace: form.workspace.trim()};
       const result = await saveSettings(patch);
       if (!result || result.ok !== true) {
         setErrors((result && result.errors) || {form: tr('wbpanel.settings.saveFailed', 'Save failed')});
@@ -1184,8 +1184,8 @@ export function SettingsPanel() {
           {editor === 'directory' && <DirectorySettingField id="defaultWorkspace" label={directoryTitle} hint={tr('wbpanel.settings.defaultWorkspaceHint', 'Leave empty to use workspaces/default-workspace in your user data directory for new conversations.')} value={form.defaultWorkspace} onChange={update('defaultWorkspace')} onChoose={() => void chooseWorkspace('defaultWorkspace')} disabled={busy} />}
           {editor === 'storage' && <DirectorySettingField id="storageDirectory" label={storageTitle} hint={tr('wbpanel.settings.storageDefault', 'Stores conversations, attachments and preferences. Restart the app after changing this directory.')} value={storageDraft} onChange={event => setStorageDraft(event.target.value)} onChoose={() => void changeStorageDir()} disabled={storageBusy || storageInfo?.canRelocate !== true} />}
           {editor === 'runtime' && <>
-            <SettingsRow label={tr('wbpanel.settings.distro', 'WSL distro')} inputId="eda-setting-distro">
-              <Input data-modal-autofocus id="eda-setting-distro" className="eda-setting-input" type="text" data-eda-setting="distro" value={form.distro} onChange={update('distro')} spellCheck={false} />
+            <SettingsRow label={lz('本地工具环境','Local tool environment')} inputId="eda-setting-docker">
+              <Input id="eda-setting-docker" className="eda-setting-input" type="text" value="Docker · linux/amd64" readOnly />
             </SettingsRow>
             <SettingsRow stacked label={tr('wbpanel.settings.workspace', 'Tool directory')} inputId="eda-setting-workspace" hint={tr('wbpanel.settings.workspaceHint', 'Directory containing the design tools and scripts. Separate from conversation files.')}>
               <Input id="eda-setting-workspace" aria-describedby="eda-setting-workspace-hint" className="eda-setting-input" type="text" data-eda-setting="workspace" value={form.workspace} onChange={update('workspace')} spellCheck={false} />

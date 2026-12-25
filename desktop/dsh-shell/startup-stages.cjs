@@ -4,14 +4,14 @@
 // measurable progress stays at its checkpoint until it finishes.
 const stages = {
   launch: {percent:0, zh:'准备启动', text:'Preparing to start'},
+  'docker-check': {percent:2, zh:'正在检查本机 Docker', text:'Checking local Docker'},
+  'docker-install': {percent:4, zh:'正在安装 Docker Desktop', text:'Installing Docker Desktop'},
+  'docker-start': {percent:6, zh:'正在等待 Docker 启动，请完成首次设置', text:'Waiting for Docker. Complete the first-run prompts.'},
   'online-files': {percent:8, zh:'正在下载并校验工具链文件', text:'Downloading and verifying toolchain files'},
   'offline-files': {percent:8, zh:'正在读取并校验离线工具链文件', text:'Reading and verifying offline toolchain files'},
-  'windows-check': {percent:31, zh:'正在检查 Windows 对 WSL 2 的支持', text:'Checking Windows support for WSL 2'},
-  'windows-system': {percent:32, zh:'正在启用 Windows 虚拟化和 WSL 2', text:'Enabling Windows virtualization and WSL 2'},
   'unix-unpack': {percent:32, zh:'正在解压 EDA 工具', text:'Unpacking the EDA tools'},
   'ubuntu-dependencies': {percent:40, zh:'正在安装 Ubuntu 系统依赖', text:'Installing Ubuntu system dependencies'},
   runtime: {percent:46, zh:'正在配置 EDA 运行环境', text:'Setting up the EDA runtime'},
-  'wsl-import': {percent:51, zh:'正在导入 ChipGO 的 WSL 环境', text:'Importing the ChipGO WSL environment'},
   images: {percent:61, zh:'正在加载 EDA 容器镜像', text:'Loading the EDA container images'},
   verify: {percent:72, zh:'正在检查已安装的 EDA 工具', text:'Checking the installed EDA tools'},
   restart: {percent:45, zh:'请重启 Windows 以继续安装', text:'Restart Windows to continue setup'},

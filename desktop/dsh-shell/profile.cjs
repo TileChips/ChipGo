@@ -41,8 +41,7 @@ function ensureEdaEnvironment(app, userData, workspace) {
     host: process.platform,
     arch: process.arch,
     externalEngines: {
-      wsl: process.platform === 'win32' ? 'configure through EDA preflight' : 'native host',
-      docker: 'configure through EDA preflight',
+      docker: 'local Linux containers',
       orfs: workspace ? path.join(workspace, 'desktop/eda/orfs-lock.json') : null,
     },
   };
@@ -640,7 +639,7 @@ function validateSettingsInput(incoming) {
   }
   if (source.distro !== undefined) {
     const distro = String(source.distro || '').trim();
-    if (!/^[A-Za-z0-9._-]{1,64}$/.test(distro)) errors.distro = 'WSL 发行版名称只能包含字母、数字、点、下划线和连字符';
+    if (!/^[A-Za-z0-9._-]{1,64}$/.test(distro)) errors.distro = '旧版环境名称只能包含字母、数字、点、下划线和连字符';
     else value.distro = distro;
   }
   if (source.thinking !== undefined) value.thinking = source.thinking === true || source.thinking === 'true';

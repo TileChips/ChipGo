@@ -69,7 +69,7 @@ test('environment preflight runs the pinned image and PDK doctor without a flow 
     },
   });
   assert.deepEqual(checked.checks.map(row=>[row.id,row.status]),[
-    ['workspace-files','pass'],['wsl-distro','skip'],['docker-engine','pass'],
+    ['workspace-files','pass'],['docker-engine','pass'],
     ['docker-image','pass'],['tool-chain','pass'],['pdk-rules','pass'],
   ]);
   assert.ok(commands.some(args=>args[0]==='python3' && args.at(-2).endsWith('doctor.py') && args.at(-1)==='--managed-setup'));

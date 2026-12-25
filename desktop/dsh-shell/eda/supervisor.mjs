@@ -107,7 +107,8 @@ async function bridgeCommand() {
       path.join(cfg.workspace,'desktop/eda/orfs_ssh_bridge.py'),configFile,cfg.tag,path.dirname(windowsScript)];
   if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))return [process.platform==='win32'?'python':'python3','-X','utf8','-u',windowsScript];
   const linuxScript = await linuxPath(windowsScript, cfg.distro);
-  const command = environmentCommand(orfsCommandArgs(cfg.begin.flowProfile,['python3','-u',linuxScript]), cfg.distro);
+  const command = environmentCommand(orfsCommandArgs(cfg.begin.flowProfile,['python3','-u',linuxScript]), cfg.distro, process.platform,
+    {...process.env,EDA_WORKSPACE:cfg.workspace}, {project:cfg.artifactProjectRoot});
   return [command.executable, ...command.args];
 }
 

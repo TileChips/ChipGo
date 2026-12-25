@@ -62,6 +62,8 @@
 
 下方命令会安装[最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。以后升级时，重新运行同一条命令即可。首次启动需联网配置 EDA 工具链。开发者也可以[从源码启动](#从源码启动桌面应用)。
 
+本次 v0.1.0 更新仅替换 macOS 安装包。Windows 和 Ubuntu 下载仍为原构建，重新打包后才使用新版安装流程。
+
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
 #### Ubuntu 26.04 LTS Desktop x64
@@ -71,7 +73,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 ```
 
 - **手动安装**　[下载 DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb)，校验后在下载目录运行 `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb`，从应用程序菜单打开应用。
-- **首次启动**　按提示授权安装系统依赖，应用会为当前用户配置 rootless Docker。[环境配置](docs/zh/EDA_ENVIRONMENT.md#ubuntu-local-eda)
+- **首次启动**　优先使用现有 Docker。若不可用，按提示授权安装依赖，应用会配置当前用户的 rootless Docker。[环境配置](docs/zh/EDA_ENVIRONMENT.md#ubuntu-local-eda)
 
 <a name="macos-apple-silicon"></a>
 
@@ -82,7 +84,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 ```
 
 - **手动安装**　[下载 DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg)，校验后打开，将 ChipGO 拖入「应用程序」，再从那里启动。
-- **首次启动**　按提示授权，应用会配置 Lima、Rosetta 和本机 EDA 工具链。[环境配置](docs/zh/EDA_ENVIRONMENT.md#macos-local-eda)
+- **首次启动**　应用会检测、安装或启动 Docker Desktop，再拉取并校验固定版本的工具镜像。首次使用请按系统提示授权。[环境配置](docs/zh/EDA_ENVIRONMENT.md#macos-local-eda)
 
 <a name="windows-11-x64"></a>
 
@@ -93,7 +95,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
 - **手动安装**　[下载 EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe)，校验后运行安装程序，从「开始」菜单打开应用。
-- **首次启动**　按提示配置 WSL2。如需重启，请在重启后重新打开应用。[环境配置](docs/zh/EDA_ENVIRONMENT.md#windows-local-eda)
+- **首次启动**　新构建会检测并配置 Docker Desktop 的 Linux 容器。按提示完成首次设置，系统要求重启时请重启后重新打开应用。[环境配置](docs/zh/EDA_ENVIRONMENT.md#windows-local-eda)
 
 #### 校验与更新
 

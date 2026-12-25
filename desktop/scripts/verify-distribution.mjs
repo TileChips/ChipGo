@@ -17,7 +17,7 @@ export function verifyDistribution(resources, privateBuild, {mac = false, testOn
   }
   if (mac || target) {
     const manifestTarget = mac ? 'linux-x64' : target;
-    const manifest = read((mac ? 'macos-eda/' : 'eda-setup/')+'toolchain-'+manifestTarget+'.json');
+    const manifest = read('eda-setup/'+'toolchain-'+manifestTarget+'.json');
     security.verifySetupToolchain(manifest,{appVersion:series.toolchainManifestVersion,target:manifestTarget,
       publicKey:security.readStableSetupPublicKey(), requireManuals:true});
   }

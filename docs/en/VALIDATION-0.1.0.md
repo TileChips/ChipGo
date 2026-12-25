@@ -4,9 +4,9 @@
 
 | Platform | Installer | First-launch environment |
 | --- | --- | --- |
-| Windows 11 x64 | `ChipGO-0.1.0-windows-x64-online.exe` | Managed WSL2 |
+| Windows 11 x64 | `ChipGO-0.1.0-windows-x64-online.exe` | Docker Desktop (original EXE uses WSL2) |
 | Ubuntu 26.04 LTS Desktop x64 | `ChipGO-0.1.0-linux-x64-online.deb` | Rootless Docker |
-| macOS (Apple Silicon) | `ChipGO-0.1.0-macOS-arm64.dmg` | Managed Lima VM |
+| macOS (Apple Silicon) | `ChipGO-0.1.0-macOS-arm64.dmg` | Docker Desktop |
 
 ### File verification
 

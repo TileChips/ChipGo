@@ -4,9 +4,9 @@
 
 | 平台 | 安装包 | 首次启动环境 |
 | --- | --- | --- |
-| Windows 11 x64 | `ChipGO-0.1.0-windows-x64-online.exe` | 托管 WSL2 |
+| Windows 11 x64 | `ChipGO-0.1.0-windows-x64-online.exe` | Docker Desktop（原 EXE 使用 WSL2） |
 | Ubuntu 26.04 LTS Desktop x64 | `ChipGO-0.1.0-linux-x64-online.deb` | rootless Docker |
-| macOS（Apple Silicon） | `ChipGO-0.1.0-macOS-arm64.dmg` | 托管 Lima 虚拟机 |
+| macOS（Apple Silicon） | `ChipGO-0.1.0-macOS-arm64.dmg` | Docker Desktop |
 
 ### 文件校验
 

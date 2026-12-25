@@ -84,7 +84,7 @@ function stageEngine(resources, userData, version) {
   return workspace;
 }
 
-function markRuntimeReady({userData, version, platform = process.platform, arch = process.arch, report}) {
+function markRuntimeReady({userData, version, platform = process.platform, arch = process.arch, report, controller, endpoint}) {
   const root = runtimeDirectory(userData,version);
   const identity = engineIdentity(path.join(root,'engine'));
   if (report?.passed !== true || report.image_id !== identity.imageId ||
@@ -110,6 +110,7 @@ function markRuntimeReady({userData, version, platform = process.platform, arch 
     queue(prior);
   }
   writeReceipt(root,{schema:2,version,platform,arch,identity,files:REQUIRED,
+    ...(controller ? {controller,endpoint} : {}),
     ...(Object.keys(pending).length ? {pendingImages:pending} : {})});
 }
 
@@ -190,6 +191,10 @@ function managedRuntime(app, userData, platform = process.platform, arch = proce
     if (identity.sha256 !== receipt.identity?.sha256 || identity.imageId !== receipt.identity?.imageId ||
         !identity.simulationImageId || identity.simulationImageId !== receipt.identity?.simulationImageId) return null;
     const resolved = fs.realpathSync(workspace);
+    if (receipt.controller) {
+      if (receipt.controller !== require('./controller.json').id) return null;
+      return {workspace:resolved,env:{}};
+    }
     if (platform === 'win32') return {workspace:resolved,distro:'ChipGO-EDA-'+version.replaceAll('.','-')};
     return {workspace:resolved,env:unixRuntimeEnvironment(userData,version,platform)};
   } catch {
@@ -242,5 +247,5 @@ function managedHistoryWorkspaces(userData, workspace, platform = process.platfo
   });
 }
 
-module.exports = {stageEngine,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,unixRuntimeEnvironment,linuxSocket,
+module.exports = {engineIdentity,stageEngine,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,unixRuntimeEnvironment,linuxSocket,
   readReceipt,writeReceipt,previousRuntimes,installedImageIds};

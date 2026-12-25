@@ -1,6 +1,6 @@
 // Full-flow environment readiness probe for the EDA host plugin.
 //
-// The probe inspects the workspace checkout, WSL, Docker and the pinned tool
+// The probe inspects the workspace checkout, Docker and the pinned tool
 // image, then persists ONE bounded record for the workbench at
 //   <workspace>/desktop/eda/.runtime/dsh/<session-key>/preflight.json
 // The record is a projection of real probe results, never an acceptance claim.
@@ -25,7 +25,7 @@ export const PREFLIGHT_SCHEMA = 1;
 /** File name inside the per-Session state directory. */
 export const PREFLIGHT_FILE = 'preflight.json';
 
-const WSL_TIMEOUT_MS = 15000;
+const DOCKER_TIMEOUT_MS = 15000;
 const IMAGE_TIMEOUT_MS = 30000;
 const DEEP_TIMEOUT_MS = 60000;
 const MAX_DETAIL_CHARS = 2000;
@@ -53,7 +53,7 @@ function check(id, label, status, detail, remediation = null) {
  * One bounded child process. Resolves with the exit code, captured output and a
  * timeout flag; it never rejects, so callers can always degrade to a check.
  */
-export function runCommand(executable, args, {timeoutMs = WSL_TIMEOUT_MS} = {}) {
+export function runCommand(executable, args, {timeoutMs = DOCKER_TIMEOUT_MS} = {}) {
   return new Promise(resolve => {
     let child;
     try {
@@ -105,7 +105,7 @@ async function execInEnvironment(exec, platform, distro, argv, timeoutMs) {
 }
 
 function environmentName(platform, distro) {
-  return platform === 'win32' ? `WSL distribution ${distro}` : 'Local Docker environment';
+  return 'Local Docker environment';
 }
 
 /** Bounded "why did this command fail" text for check details. */
@@ -135,40 +135,16 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
     checks.push(check('workspace-files', 'Workspace engine files', 'fail', commandFailure({error: error?.message}), 'Check workspace read permissions.'));
   }
 
-  // 2. WSL distro reachability (Windows only; a non-Windows host has no WSL layer).
-  let wslReachable = null;
-  try {
-    if (platform !== 'win32') {
-      checks.push(check('wsl-distro', 'WSL distribution', 'skip', `WSL is unused on ${platform}. Skipping the distribution check.`));
-    } else {
-      const result = await exec('wsl.exe', ['-d', distro, '--', 'true'], {timeoutMs: WSL_TIMEOUT_MS});
-      wslReachable = result.code === 0 && !result.timedOut;
-      checks.push(wslReachable
-        ? check('wsl-distro', 'WSL distribution', 'pass', `Distribution ${distro} can execute commands`)
-        : check('wsl-distro', 'WSL distribution', 'fail',
-          `wsl.exe -d ${distro} -- true failed: ${commandFailure(result)}`,
-          `Verify WSL and distribution ${distro} in PowerShell with wsl.exe -d ${distro} -- true. Use only the pinned distribution.`));
-    }
-  } catch (error) {
-    checks.push(check('wsl-distro', 'WSL distribution', 'fail', commandFailure({error: error?.message}),
-      'Repair WSL and repeat eda_preflight.'));
-  }
-
-  // 3. Docker CLI + the exact pinned image inside the engine environment.
+  // Probe the selected local Docker engine on every platform.
   const pinned = resolvePinnedImage(workspace, flow);
-  const blockedByWsl = platform === 'win32' && wslReachable === false;
   if (inspectRuntime) {
-    if (blockedByWsl) {
-      checks.push(check('docker-engine', 'Docker service', 'skip', 'WSL distribution unreachable'));
-    } else {
-      try {
-        const probe = await execInEnvironment(exec, platform, distro, ['docker','info','--format','{{.ServerVersion}}'], WSL_TIMEOUT_MS);
-        checks.push(probe.code===0 && probe.stdout?.trim() && !probe.timedOut
-          ? check('docker-engine','Docker service','pass',probe.stdout)
-          : check('docker-engine','Docker service','fail',commandFailure(probe),'Start Docker in the configured environment and check access to its socket.'));
-      } catch (error) {
-        checks.push(check('docker-engine','Docker service','fail',error.message,'Check the configured Docker runtime and its service.'));
-      }
+    try {
+      const probe = await execInEnvironment(exec, platform, distro, ['docker','info','--format','{{.ServerVersion}}'], DOCKER_TIMEOUT_MS);
+      checks.push(probe.code===0 && probe.stdout?.trim() && !probe.timedOut
+        ? check('docker-engine','Docker service','pass',probe.stdout)
+        : check('docker-engine','Docker service','fail',commandFailure(probe),'Start Docker and check access to the local engine.'));
+    } catch (error) {
+      checks.push(check('docker-engine','Docker service','fail',error.message,'Check the configured Docker runtime and its service.'));
     }
   }
   if (!pinned.image) {
@@ -176,11 +152,6 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       `Cannot parse pinned image configuration: ${pinned.error || 'unknown error'}`,
       'Check the image pin in desktop/eda/orfs-lock.json before running the flow.'));
     if (deep) checks.push(check('tool-chain', 'Container toolchain', 'skip', 'Skipping the toolchain probe because the image pin is unreadable'));
-  } else if (blockedByWsl) {
-    checks.push(check('docker-image', 'Pinned tool image', 'fail',
-      'WSL distribution unreachable. Cannot inspect the pinned image.',
-      'Check the distribution first. Inspect images in the WSL environment used by the engine.'));
-    if (deep) checks.push(check('tool-chain', 'Container toolchain', 'skip', 'Skipping toolchain probe because WSL is unreachable'));
   } else {
     const localImage = pinned.expectedId ?? pinned.image;
     try {
@@ -241,12 +212,7 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
     } else {
       const script=path.join(workspace,'desktop/eda/doctor.py');
       try {
-        let scriptPath=script;
-        if(platform==='win32') {
-          const converted=await execInEnvironment(exec,platform,distro,['wslpath','-a','-u',script.replaceAll('\\','/')],WSL_TIMEOUT_MS);
-          if(converted.code!==0 || !converted.stdout?.trim() || converted.timedOut)throw Error(commandFailure(converted));
-          scriptPath=converted.stdout.trim();
-        }
+        const scriptPath=await linuxPath(script,distro);
         const profile=flow?.id ? ['env','CHIPGO_ORFS_PROFILE='+flow.id,...toolchains.environment(flow)] : [];
         const probe=await execInEnvironment(exec,platform,distro,[...profile,'python3','-X','utf8',scriptPath,'--managed-setup'],180000);
         let receipt;

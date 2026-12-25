@@ -1,0 +1,72 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {ensureDocker,findDocker}=require('../dsh-shell/setup/docker-desktop.cjs');
+const {requireImage}=require('../dsh-shell/setup/docker-runtime.cjs');
+const {environmentCommand}=require('../dsh-shell/environment-command.cjs');
+const {containerPath}=require('../dsh-shell/docker-command.cjs');
+const lock=require('../dsh-shell/setup/controller.json');
+
+test('reuse a running Linux engine and refuse remote or Windows containers',async()=>{
+  const find=()=>({cli:'/example/docker'});
+  const run=async (exe,args)=>({stdout:args[0]==='info'?'linux':'unix:///example/docker.sock'});
+  const install=()=>assert.fail('should reuse Docker');
+  assert.equal((await ensureDocker({env:{},find,run,install})).endpoint,'unix:///example/docker.sock');
+  await assert.rejects(ensureDocker({env:{DOCKER_HOST:'tcp://remote'},find,run,install}),/local Docker/);
+  await assert.rejects(ensureDocker({env:{},find,run:async()=>({stdout:'windows'}),install}),/Linux containers/);
+});
+
+test('only install missing Docker Desktop, start a stopped instance, then recheck',async()=>{
+  for(const exists of [true,false]){
+    let installed=exists,running=false;
+    const find=()=>installed?{cli:'/example/docker',app:'/example/Docker.app'}:{};
+    const install=async()=>{assert.equal(installed,false); installed=true;};
+    const run=async(exe,args)=>{
+      if(exe==='/usr/bin/open'){running=true;return;}
+      if (!running) throw Error('stopped');
+      return {stdout:args[0]==='info'?'linux':'unix:///example/docker.sock'};
+    };
+    await ensureDocker({platform:'darwin',env:{},find,install,run,pause:async()=>{}});
+    assert.ok(running && installed);
+  }
+  assert.equal((await ensureDocker({platform:'linux',find:()=>({}),linuxFallback:async()=>({cli:'rootless'})})).cli,'rootless');
+  const base=path.win32.join('Z:',path.win32.sep,'local');
+  const found=findDocker('win32',{LOCALAPPDATA:base},()=>true);
+  assert.equal(found.app,path.win32.join(base,'Programs','DockerDesktop','Docker Desktop.exe'));
+  assert.ok(found.cli.endsWith('docker.exe'));
+});
+
+test('route the controller to Docker and isolate project commands on all platforms',()=>{
+  for(const platform of ['win32','darwin','linux']){
+    const win=platform==='win32';
+    const dir=win?path.win32.join('Z:',path.win32.sep,'ChipGO 工程'):'/example/ChipGO project';
+    const env={CHIPGO_DOCKER_CLI:win?path.win32.join(dir,'docker.exe'):'/example/docker',CHIPGO_DOCKER_CONTROLLER:lock.id,
+      EDA_WORKSPACE:dir,EDA_BUILD_JOBS:'2',DEEPSEEK_API_KEY:'forbidden',CHIPGO_LIMA_HOME:'ignore'};
+    const transport=(argv,options)=>environmentCommand(argv,'Ubuntu',platform,env,options);
+    assert.equal(containerPath(dir,platform),win?'/run/desktop/mnt/host/z/ChipGO 工程':dir);
+    const argv=['python3','-u','/example/a b.py','arg;$()'];
+    const {executable,args}=transport(argv);
+    assert.equal(executable,env.CHIPGO_DOCKER_CLI);
+    assert.deepEqual(args.slice(-5),[lock.id,...argv]);
+    assert.ok(args.includes('--network=none') && args.includes('--read-only'));
+    assert.ok(!args.join(' ').includes('forbidden'));
+    assert.ok(args.some(value=>value.includes('/var/run/docker.sock')));
+    assert.ok(!transport(['bash'],{isolated:true}).args.some(value=>value.includes('docker.sock')));
+    assert.deepEqual(transport(['docker','info']).args,['info']);
+  }
+  assert.throws(()=>containerPath('relative','win32'),/local drive/);
+});
+
+test('controller and tool pulls require an exact image identity and amd64 platform',async()=>{
+  const ref='example/image@'+lock.digest;
+  let pulls=0;
+  const cli=async args=>{
+    if (args[0]==='pull'){assert.deepEqual(args,['pull','--platform=linux/amd64',ref]);pulls++;return;}
+    if(!pulls) throw Error('missing');
+    return {stdout:lock.id+' linux/amd64'};
+  };
+  assert.equal(await requireImage(cli,ref,lock.id),true);
+  assert.equal(await requireImage(cli,ref,lock.id),false);
+  assert.equal(pulls,1);
+  await assert.rejects(requireImage(async()=>({stdout:lock.id+' linux/arm64'}),ref,lock.id),/identity mismatch/);
+});

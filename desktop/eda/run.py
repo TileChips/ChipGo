@@ -1,4 +1,4 @@
-"""CLI: python3 desktop/eda/run.py doctor|run|report. Run in WSL/Linux."""
+"""CLI: python3 desktop/eda/run.py doctor|run|report. Use scripts/docker-engine.cjs on the host."""
 import argparse
 import json
 import re

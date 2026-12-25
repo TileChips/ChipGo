@@ -1,7 +1,6 @@
 """Explicit integration prerequisites; an installed CLI alone is not readiness."""
 from functools import lru_cache
 from pathlib import Path
-import os
 import shutil
 import subprocess
 import sys
@@ -12,8 +11,8 @@ from common import LOCAL_IMAGE, PDK, PINS
 
 @lru_cache(maxsize=1)
 def docker_unavailable_reason():
-    if os.name != 'posix':
-        return 'Docker integration tests require Linux/WSL process-group semantics'
+    if sys.platform != 'linux':
+        return 'Run Docker integration tests in Linux with /proc and Linux process groups'
     if not shutil.which('docker'):
         return 'Docker CLI is unavailable'
     try:

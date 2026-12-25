@@ -8,7 +8,7 @@ import {StatusBadge, TableRegion} from './surfaces.jsx';
 import {ExecutionTarget} from './execution-target.jsx';
 
 const checkNames={
-  'workspace-files':['引擎文件','Engine files'], 'wsl-distro':['WSL 发行版','WSL distribution'],
+  'workspace-files':['引擎文件','Engine files'],
   'docker-engine':['Docker 服务','Docker service'], 'docker-image':['固定工具镜像','Pinned tool image'],
   'tool-chain':['工具链','Toolchain'], 'pdk-rules':['工艺库与签核规则','PDK and signoff rules'],
   'flow-profile':['流程配置','Flow profile'], 'ssh-toolchain':['SSH 工具链','SSH toolchain'], internal:['自检服务','Check service'],
@@ -17,7 +17,6 @@ const checkNames={
 function diagnosticLabel(row,report) {
   if(row.status!=='pass')return lz('查看诊断','View diagnostics');
   if(row.id==='workspace-files')return 'engine.py / harness_bridge.py / verify.py';
-  if(row.id==='wsl-distro')return report.runtime.distro;
   if(row.id==='docker-image') {
     const id=row.detail.match(/\bid (sha256:[a-f0-9]+)/i)?.[1];
     return id?`${id.slice(0,19)}…`:lz('镜像校验通过','Image verified');
@@ -98,7 +97,7 @@ export function EnvironmentCheckCard({sessionId, active, prepare, actions}) {
           <strong className="eda-environment-status" data-status={state}>{status}</strong>
           <time dateTime={report.checkedAt}>{fmtDate(report.checkedAt)}</time>
           <div className="eda-environment-meta">
-            {report.runtime.distro && <span className="eda-meta-pill">WSL {report.runtime.distro}</span>}
+            {report.runtime.engine==='docker' && <span className="eda-meta-pill">Docker</span>}
             {report.runtime.sshHost && <span className="eda-meta-pill">SSH {report.runtime.sshHost}</span>}
             {report.runtime.flowProfile && <span className="eda-meta-pill">{report.runtime.flowProfile}</span>}
           </div>

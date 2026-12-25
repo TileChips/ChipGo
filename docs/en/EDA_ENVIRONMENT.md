@@ -8,21 +8,23 @@ All three ChipGO v0.1.0 desktop targets use the same digest-pinned ORFS implemen
 
 After installing the desktop app, open it online and follow the prompts for its managed environment. Use **Workbench → Configuration → Runtime environment check** to verify the tool images and verification components, then set your model provider and credentials in Settings. All three targets can run the bundled PicoRV32 example or open your own project. The example lives in `workspaces/PicoRV32` under each platform's app profile. [Installation steps](../../README.md#installation) · [Installers and checksums](VALIDATION-0.1.0.md)
 
+ChipGO runs Linux amd64 containers through local Docker. On macOS and Windows it uses the Linux backend managed by Docker Desktop. ChipGO no longer provisions a separate Lima instance or WSL distribution. Docker Desktop still requires virtualization and may prompt for license acceptance and system permissions. Only the trusted controller receives the Docker socket. Use trusted builds and allow Docker to share the application data and project directories.
+
 <a name="windows-local-eda"></a>
 
 ### Windows 11 x64
 
 - **Install.** Verify and run the online EXE, then open the app from the Start menu. An EXE without an Authenticode signature can show an unknown publisher.
-- **First launch.** Enable hardware virtualization. Follow the prompts to enable WSL2 and provision the managed distribution. Reopen the app after any requested restart.
-- **Execution and projects.** EDA tools run in WSL2. Use a project directory on Windows that is accessible from the managed environment.
+- **First launch.** New builds detect and set up Docker Desktop for Linux containers. Complete the prompts and reopen ChipGO after any requested restart.
+- **Execution and projects.** Use a local drive path accessible to Docker Desktop.
 
 <a name="ubuntu-local-eda"></a>
 
 ### Ubuntu 26.04 LTS Desktop x64
 
 - **Install.** Verify and install the online DEB with APT, then open the app from the application menu. APT prompts for installation authorization.
-- **First launch.** Approve the system dependencies when prompted. The app starts a dedicated rootless Docker service for the desktop user and provisions the pinned toolchain.
-- **Execution and projects.** EDA containers run through a dedicated per-user socket. Use a local project directory that the desktop user can read and write.
+- **First launch.** ChipGO uses local Docker when available. Otherwise, approve the dependencies for automatic rootless Docker setup.
+- **Execution and projects.** Use a local project directory with read and write access.
 
 <a name="macos-manual-eda"></a>
 <a name="macos-local-eda"></a>
@@ -30,12 +32,14 @@ After installing the desktop app, open it online and follow the prompts for its 
 ### macOS Apple Silicon
 
 - **Install.** Verify and open the DMG, drag the app to Applications, and open it there. The app bundle is ad hoc signed. Follow any macOS approval prompt. [Apple's app-opening guide](https://support.apple.com/en-us/102445)
-- **First launch.** The app provisions Lima and its Ubuntu VM, runs Linux amd64 images through Rosetta, and runs doctor. The VM defaults to 12 GiB of RAM and a 72 GiB virtual disk. Restore connectivity and reopen the app to retry a failed download.
-- **Execution and projects.** EDA containers run inside the VM. Use `~/ChipGO-Projects` or another project directory mounted in the guest.
+- **First launch.** ChipGO detects, installs or starts Docker Desktop, then pulls and verifies the pinned tool images. Complete the first-run prompts.
+- **Execution and projects.** Choose a directory shared with Docker Desktop, such as `~/ChipGO-Projects`.
 
 ## Source builds and unmanaged toolchains
 
-Source development uses Node.js 24.24.0 and Python 3.11+. From the repository root, run these commands in an EDA environment that supports Linux amd64 containers. Use configured WSL2 on Windows, local Docker on Ubuntu, or a Linux VM or Docker environment with Linux amd64 support on macOS. Packaged apps use the managed setup above.
+Source development uses Node.js 24.24.0 and Python 3.11+. Run `npm run toolchain:check` in `desktop/` to prepare and verify Docker. For an unmanaged Linux host, check the images manually from the repository root.
+
+To package both targets on Windows 11 x64, install Git, Node.js 24.24.0, Python and Docker Desktop with Linux containers. In PowerShell at the repository root, run `./desktop/scripts/build-windows-ubuntu.ps1`. It builds the current HEAD on Windows and in an isolated Ubuntu 26.04 container. Both packages stay in a new `desktop/.runtime/release-*/installers/` directory. Nothing is uploaded.
 
 ```bash
 docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d

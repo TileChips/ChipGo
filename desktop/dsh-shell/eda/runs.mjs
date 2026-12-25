@@ -58,7 +58,7 @@ export const CANCEL_GRACE_MS = () => numberEnv('EDA_STUDIO_CANCEL_GRACE_MS', 120
 
 /**
  * Test/deployment override for the bridge argv. Production leaves this unset so
- * the supervisor resolves `wsl.exe -d <distro> --exec python3 -u harness_bridge.py`;
+ * the supervisor launches the configured Python bridge;
  * unit tests point it at a deterministic fake bridge to exercise the durable
  * lifecycle without WSL, Docker or a real EDA flow.
  */
@@ -540,7 +540,7 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
   const effectiveStage = process.env.EDA_STUDIO_SKIP_STAGE === '1' ? {enabled: false, skippedForTest: true} : stage;
   const beginTimeoutMs=begin?.recovery_checkpoint ? Math.max(BEGIN_TIMEOUT_MS(), 30*60*1000) : BEGIN_TIMEOUT_MS();
   const config = {
-    schema: RUN_SCHEMA, runId, runDir: paths.dir, workspace: session.workspace, distro: session.provider.distro,
+    schema: RUN_SCHEMA, runId, runDir: paths.dir, artifactProjectRoot, workspace: session.workspace, distro: session.provider.distro,
     tag, begin,engineSnapshot, stage: effectiveStage, requestsDir: paths.requestsDir, responsesDir: paths.responsesDir,
     stateFile: paths.stateFile, runFile: paths.runFile, heartbeatFile: paths.heartbeatFile,
     controlFile: paths.controlFile, bridgeLog: paths.bridgeLog, supervisorLog: paths.supervisorLog,

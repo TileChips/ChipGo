@@ -27,7 +27,7 @@ export function environmentReport(record,{platform=process.platform,distro,flow}
   const status=counts.fail?'blocked':counts.warn||!counts.pass?'attention':'ready';
   return {schema:1,kind:'chipgo-environment-check',checkedAt:record.at,
     runtime:{platform,...(flow?.runtime==='ssh'?{sshHost:diagnosticText(flow.sshTarget.host,128)}:
-      platform==='win32'?{distro:diagnosticText(distro,64)}:{}),flowProfile:diagnosticText(flow?.id || record.flowProfile,100) || null},
+      {engine:'docker'}),flowProfile:diagnosticText(flow?.id || record.flowProfile,100) || null},
     status,counts,checks};
 }
 

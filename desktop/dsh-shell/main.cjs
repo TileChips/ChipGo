@@ -837,48 +837,6 @@ async function startupProgress(stage, percent = startupStages[stage].percent) {
   } catch {}
 }
 
-async function runMacFirstLaunch(script) {
-  const installLog = path.join(userData,'macos-eda-setup.log');
-  const env = require('./environment-command.cjs').toolEnvironment(process.env);
-  // Finder launches do not inherit shell proxy exports. Apply the system HTTP
-  // proxy to the bundled Node installer and the Lima guest when configured.
-  if (!env.HTTPS_PROXY && !env.https_proxy) {
-    const proxy = await session.defaultSession.resolveProxy('https://raw.githubusercontent.com').catch(() => '');
-    const endpoint = /^PROXY ([^\s;]+)/.exec(proxy)?.[1];
-    if (endpoint) Object.assign(env,{HTTP_PROXY:'http://'+endpoint,HTTPS_PROXY:'http://'+endpoint});
-  }
-  env.NODE_USE_ENV_PROXY = '1';
-  await startupProgress('online-files');
-  const logFd = fs.openSync(installLog,'a',0o600);
-  try {
-    await new Promise((resolve,reject) => {
-      const child = spawn(path.join(process.resourcesPath,'host-runtime','node'),[script,userData], {
-        env, detached:true, stdio:['ignore',logFd,logFd,'ipc'],
-      });
-      let failure;
-      child.on('message', message => {
-        if (typeof message?.error === 'string') failure = message.error;
-        if (Object.hasOwn(startupStages,message?.stage)) {
-          if (message.stage !== bootStage) log('EDA setup step='+message.stage);
-          const percent = message.stage === 'online-files' && Number.isFinite(message.fraction)
-            ? toolchainFilePercent(message.fraction) : undefined;
-          void startupProgress(message.stage,percent);
-        }
-      });
-      child.once('error',reject);
-      child.once('close',(code,signal) => {
-        if (code === 0) resolve();
-        else reject(Error((failure ?? `EDA setup exited (${signal ?? code})`) + '\n' + installLog));
-      });
-    });
-  } catch (error) {
-    throw Error(uiText('请检查网络连接，然后重新打开 ChipGO 以重试 EDA 配置。',
-      'Check your network connection, then reopen ChipGO to retry EDA setup.') + '\n' + error.message, {cause:error});
-  } finally {
-    fs.closeSync(logFd);
-  }
-}
-
 async function injectBootOverlay() {
   if (!win || win.isDestroyed() || !startupOverlay) return;
   try {
@@ -1737,7 +1695,7 @@ app.whenReady().then(async () => {
       workspace = requested;
     }
     const managed = profile.selectedManagedRuntime(app,activeWorkspace);
-    const env = require('./environment-command.cjs').toolEnvironment({...process.env,...managed?.env});
+    const env = require('./environment-command.cjs').toolEnvironment({...process.env,...managed?.env,EDA_WORKSPACE:workspace});
     const distro = managed?.distro || prefs.distro || 'Ubuntu';
     const command = require('./environment-command.cjs').previewCommand(workspace,evidenceDir,attempt,distro,process.platform,env,interactive === true,stage,activeWorkspace);
     const key = JSON.stringify([workspace,evidenceDir,attempt,interactive === true,stage]);
@@ -1938,76 +1896,26 @@ app.whenReady().then(async () => {
     }
   });
   try {
-    const {managedRuntime} = require('./setup/managed-runtime.cjs');
     let firstLaunch = false;
-    if (app.isPackaged && process.platform === 'win32' && process.arch === 'x64') {
-      const {runFirstLaunch,windowsSetupRequest} = require('./setup/windows-first-launch.cjs');
-      const request = await windowsSetupRequest(process.resourcesPath);
-      if (request && !managedRuntime(app,userData)) {
-        firstLaunch = true;
-        if (!apiOnly) await createWindow();
-        const filesStage = request.mode === 'offline' ? 'offline-files' : 'online-files';
-        const setupStages = {'checking-system':'windows-check',system:'windows-system',user:'runtime',
-          import:'wsl-import','load-images':'images',doctor:'verify'};
-        const result = await runFirstLaunch({
-          ...request, version:appVersion(), resources:process.resourcesPath, userData,
-          managedDir:path.join(process.env.LOCALAPPDATA || app.getPath('appData'),storageName,'managed-wsl'),
-          executable:app.getPath('exe'), onProgress:(step,fraction) => {
-            if (fraction === undefined) log('EDA setup step='+step);
-            if (step === 'prepare') void startupProgress(filesStage,fraction === undefined ? undefined : toolchainFilePercent(fraction));
-            else void startupProgress(setupStages[step]);
-          },
-        });
-        if (result.rebootRequired) {
-          if (apiOnly) throw Error('Windows must restart to finish EDA setup');
-          await startupProgress('restart');
-          const choice = await dialog.showMessageBox(win,{
-            type:'info', buttons:[uiText('稍后重启','Restart later'),uiText('立即重启','Restart now')],
-            defaultId:0, cancelId:0, noLink:true,
-            message:uiText('重启 Windows 以完成 EDA 环境配置','Restart Windows to finish EDA setup'),
-            detail:uiText('请先保存其他应用中的工作。重新登录后，ChipGO 会自动继续安装。','Save your work in other apps first. ChipGO resumes setup after you sign in.'),
-          });
-          if (choice.response === 1) {
-            const {runWindowsSystemCommand} = require('./setup/windows-wsl.cjs');
-            const reboot = await runWindowsSystemCommand('shutdown.exe',['/r','/t','0']);
-            if (reboot.code !== 0) throw Error(uiText('无法重启 Windows','Could not restart Windows'));
-          }
-          app.quit();
-          return;
-        }
-      }
-    } else if (app.isPackaged && ['darwin','linux'].includes(process.platform) && !managedRuntime(app,userData)) {
-      const {runUnixSetup,unixSetupRequest} = require('./setup/unix-first-launch.cjs');
-      const request = await unixSetupRequest(process.resourcesPath,baseUserData);
-      if (request) {
-        firstLaunch = true;
-        if (!apiOnly) await createWindow();
-        const filesStage = request.mode === 'offline' ? 'offline-files' : 'online-files';
-        await startupProgress(filesStage);
-        await runUnixSetup({
-          ...request, appVersion:appVersion(), resources:process.resourcesPath, userData,
-          toolchainVersion:process.platform === 'linux' ? releaseSeries.toolchainManifestVersion : appVersion(),
-          publicKey:require('./setup/toolchain-manifest.cjs').readSetupPublicKey(process.platform === 'linux' ? releaseSeries.toolchainManifestVersion : appVersion()),
-          onProgress:({component,state,fraction}) => {
-            if (state !== 'transferring') log('EDA setup '+state+' component='+component);
-            else if (bootStage === filesStage) void startupProgress(filesStage,toolchainFilePercent(fraction));
-          },
-          onStage:stage => { log('EDA setup step='+stage); void startupProgress(stage); },
-        });
-      } else if (process.platform === 'darwin' && process.arch === 'arm64' && !apiOnly) {
-        const script = path.join(process.resourcesPath,'macos-eda','install.cjs');
-        if (fs.existsSync(script)) {
-          firstLaunch = true;
-          await createWindow();
-          await runMacFirstLaunch(script);
-          if (!managedRuntime(app,userData)) throw Error('The macOS EDA runtime did not pass setup verification.');
-        }
-      }
-    }
-    if (app.isPackaged) {
-      const {cleanupReplacedImages} = require('./setup/image-upgrade.cjs');
-      await cleanupReplacedImages({userData,version:appVersion(),resources:process.resourcesPath,log})
-        .catch(error=>log('Deferred EDA image cleanup: '+error.message));
+    if (app.isPackaged || (!process.env.EDA_STUDIO_TEST_DATA && process.env.EDA_WORKSPACE)) {
+      const {setupDocker} = require('./setup/docker-runtime.cjs');
+      if (!apiOnly) await createWindow();
+      const sourceWorkspace = app.isPackaged ? undefined : path.resolve(process.env.EDA_WORKSPACE);
+      const runtime = await setupDocker({
+        resources:app.isPackaged ? process.resourcesPath : null,
+        userData, version:appVersion(), sourceWorkspace,
+        onStage:stage=>{
+          if (stage !== 'docker-check') firstLaunch=true;
+          log('Docker setup step='+stage);
+          if (!apiOnly) void startupProgress(stage);
+        },
+        onProgress:({fraction})=>{
+          if (!apiOnly && Number.isFinite(fraction)) void startupProgress('online-files',toolchainFilePercent(fraction));
+        },
+      });
+      const {EDA_WORKSPACE:engineRoot,...dockerEnv}=runtime.env;
+      Object.assign(process.env,dockerEnv);
+      if (!app.isPackaged) process.env.EDA_WORKSPACE=engineRoot;
     }
     // Start the Host while the lightweight splash is being painted. The previous
     // sequential boot left the CPU and network idle during this first window load.

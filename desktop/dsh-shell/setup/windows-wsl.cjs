@@ -124,8 +124,7 @@ fi`;
   const script = path.win32.join(engineDir,'desktop','eda','doctor.py').replaceAll('\\','/');
   const doctor = await guestPath(script);
   started({step:'doctor',distro});
-  const {args} = require('../environment-command.cjs').environmentCommand(
-    ['python3',doctor,'--managed-setup'],distro,'win32');
+  const args = ['-d',distro,'--exec','env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout','python3',doctor,'--managed-setup'];
   const probe = await wsl(args);
   requireExit(probe,'ChipGO toolchain check');
   const report = JSON.parse(probe.stdout);

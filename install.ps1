@@ -39,13 +39,13 @@ try {
     Write-Host "Verified $name (signed manifest and SHA-256)."
     Write-Progress -Activity 'Installing ChipGO' -Status 'Running the Windows installer' -PercentComplete -1
     try {
-        $setup = Start-Process -FilePath $package -ArgumentList '/S' -Wait -PassThru
+        $setup = Start-Process -FilePath $package -ArgumentList '/S', '--force-run' -Wait -PassThru
     } finally {
         Write-Progress -Activity 'Installing ChipGO' -Completed
     }
     if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
     & $nodePath $helper --installed
-    Write-Host 'Open ChipGO from the Start menu to set up the EDA tools and PDKs.'
+    Write-Host 'ChipGO will check Docker and prepare its tool images. Complete any Docker Desktop prompts.'
 } finally {
     Remove-Item -LiteralPath $directory.FullName -Recurse -Force
 }
