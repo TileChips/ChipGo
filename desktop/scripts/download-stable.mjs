@@ -54,7 +54,7 @@ async function fetchAsset(url, timeout) {
       continue;
     }
     if (!response.ok || !response.body) throw Error(`Release download failed (HTTP ${response.status})`);
-    return response.body;
+    return response;
   }
   throw Error('Too many release redirects');
 }
@@ -66,16 +66,23 @@ export function receiptFromNotes(body) {
   return JSON.parse(Buffer.from(entry[1],'base64').toString('utf8'));
 }
 
-async function downloadReceipt(root) {
-  const manifestBody = await fetchAsset(new URL('setup-release-integrity.json',root),AbortSignal.timeout(15000));
+// GitHub strips HTML comments from its rendered release page. The verification
+// link carries the same signed receipt when the API is rate limited.
+export async function pageReceipt() {
+  const response = await fetchAsset(new URL('https://github.com/'+repository+'/releases/latest'),AbortSignal.timeout(15000));
+  const url = new URL(response.url);
+  const tag = /^\/TileChips\/ChipGo\/releases\/tag\/v(\d+\.\d+\.\d+)$/i.exec(url.pathname);
+  if (url.hostname !== 'github.com' || !tag) throw Error('Unexpected stable release page');
   const chunks = [];
   let bytes = 0;
-  for await (const chunk of Readable.fromWeb(manifestBody)) {
+  for await (const chunk of Readable.fromWeb(response.body)) {
     bytes += chunk.length;
-    if (bytes > 1024*1024) throw Error('Release manifest exceeds 1 MiB');
+    if (bytes > 4*1024*1024) throw Error('Release page exceeds 4 MiB');
     chunks.push(chunk);
   }
-  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  const entry = /[?]chipgo-receipt=([A-Za-z0-9_-]+)#verify-downloads/.exec(Buffer.concat(chunks).toString('utf8'));
+  if (!entry || entry[1].length > 1024*1024) throw Error('Missing or oversized release receipt');
+  return {version:tag[1],manifest:JSON.parse(Buffer.from(entry[1],'base64url').toString('utf8'))};
 }
 
 async function latestInstaller(target) {
@@ -83,17 +90,14 @@ async function latestInstaller(target) {
   if (response.status === 403 || response.status === 429) {
     await response.body?.cancel();
     console.error(`GitHub API returned HTTP ${response.status}. Checking the signed release manifest directly...`);
-    const manifest = await downloadReceipt(`https://github.com/${repository}/releases/latest/download/`);
-    const version = manifest?.version;
-    if (typeof version !== 'string') throw Error('Missing version in the release manifest');
+    const {version,manifest} = await pageReceipt();
     const asset = stableInstaller(manifest,version,target);
     return {version,asset};
   }
   if (!response.ok) throw Error(`Could not check the latest ChipGO release (HTTP ${response.status})`);
   const release = await response.json();
   if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) throw Error('No public stable release is available');
-  const root = `https://github.com/${repository}/releases/download/${release.tag_name}/`;
-  const manifest = receiptFromNotes(release.body) ?? await downloadReceipt(root);
+  const manifest = receiptFromNotes(release.body);
   const version = release.tag_name.slice(1);
   return {version,asset:stableInstaller(manifest,version,target)};
 }
@@ -229,7 +233,7 @@ async function main(target,directory) {
   const {version,asset} = await latestInstaller(target);
   console.error(`Downloading ${asset.name}...`);
   const root = `https://github.com/${repository}/releases/download/v${version}/`;
-  const body = await fetchAsset(new URL(asset.name,root),AbortSignal.timeout(20 * 60 * 1000));
+  const {body} = await fetchAsset(new URL(asset.name,root),AbortSignal.timeout(20 * 60 * 1000));
   await saveInstaller(body,directory,asset);
   console.log(asset.name);
 }
