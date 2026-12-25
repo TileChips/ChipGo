@@ -10,7 +10,7 @@
 
 ### File verification
 
-The [release page](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) includes SHA256SUMS.txt. The one-line installer verifies the release manifest with a dedicated v0.1.0 Ed25519 public key, then checks the installer size and SHA-256 digest. Toolchain components have a separate signed manifest. The macOS app is ad hoc signed without Apple notarization. The Windows and Ubuntu installers have no platform signatures.
+The [release page](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) shows the digest beside each installer under Assets. The one-line installer verifies the release manifest with a dedicated v0.1.0 Ed25519 public key, then checks the installer size and SHA-256 digest. Toolchain components have a separate signed manifest. The macOS app is ad hoc signed without Apple notarization. The Windows and Ubuntu installers have no platform signatures.
 
 ### Test coverage
 

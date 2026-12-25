@@ -97,7 +97,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 #### 校验与更新
 
-macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。系统可能提示无法验证发布者或阻止启动。手动安装前，请对照[校验清单](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/SHA256SUMS.txt)核对 SHA-256。
+macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。系统可能提示无法验证发布者或阻止启动。手动安装前，请在[发行页](https://github.com/TileChips/ChipGO/releases/latest)的 Assets 列表中找到对应安装包，核对 GitHub 显示的 SHA-256。
 
 - **安装校验**　一行命令下载最新稳定版，显示下载百分比和已下载大小。脚本验证发行清单签名、安装包大小和 SHA-256 后，进度条显示 100%，随后显示 ChipGO 字标并开始安装。macOS 还会校验应用签名。[手动校验](docs/zh/RELEASING.md#verify-downloads)
 - **环境自检**　应用会验证工具链清单并按摘要下载镜像。配置完成后，打开 **工作台 → 配置 → 运行环境自检**。[本机 EDA 配置](docs/zh/EDA_ENVIRONMENT.md)

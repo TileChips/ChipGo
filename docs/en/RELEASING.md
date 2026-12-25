@@ -4,11 +4,13 @@ Download [ChipGO v0.1.0](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0
 
 ## Verify downloads
 
+Each release lists only the three installers. GitHub displays their digests in the Assets section. The signed inventory stays in the release notes.
+
 | Platform | Manual SHA-256 check | What to compare |
 | --- | --- | --- |
-| Windows 11 x64 | `Get-FileHash -Algorithm SHA256 -LiteralPath <installer>` | EXE size and SHA-256 in the signed release inventory |
-| Ubuntu 26.04 LTS Desktop x64 | `sha256sum <installer>` | DEB size and SHA-256 in the signed release inventory |
-| macOS Apple Silicon | `shasum -a 256 <installer>` | DMG size and SHA-256 in the signed release inventory |
+| Windows 11 x64 | `Get-FileHash -Algorithm SHA256 -LiteralPath <installer>` | GitHub digest for the EXE under Assets |
+| Ubuntu 26.04 LTS Desktop x64 | `sha256sum <installer>` | GitHub digest for the DEB under Assets |
+| macOS Apple Silicon | `shasum -a 256 <installer>` | GitHub digest for the DMG under Assets |
 
 All three one-line installers verify the Ed25519 signature on the manifest embedded in the release notes and check the installer size and SHA-256. macOS also checks the app bundle signature. First-time toolchain setup verifies the signed bootstrap components and pinned image digests. [Installer and qualification record](VALIDATION-0.1.0.md)
 

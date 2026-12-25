@@ -5,11 +5,10 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
-import {INTEGRITY,verifySetupRelease,verifySetupUpload} from './verify-setup-release.mjs';
+import {INTEGRITY,installerUploads,verifySetupRelease,verifySetupUpload} from './verify-setup-release.mjs';
 import {readStableSetupPublicKey} from '../dsh-shell/setup/toolchain-manifest.cjs';
 import {verifyRegistry} from './verify-registry.mjs';
 import releaseSeries from '../harness/release-series.json' with {type:'json'};
-import {NATIVE_SETUP_TARGETS,setupInstallerName} from '../harness/setup-release-contract.mjs';
 import repositories from '../harness/repositories.json' with {type:'json'};
 
 const desktop = fileURLToPath(new URL('..',import.meta.url));
@@ -57,10 +56,7 @@ const directory = path.resolve(values.assets);
 const schemaVersion = releaseSeries.schemaVersion;
 const rows = await verifySetupRelease(directory,{version:pkg.version,sourceCommit,schemaVersion,
   publicKey:readStableSetupPublicKey(),privateCollaborators});
-const releaseFiles = new Set([INTEGRITY,...NATIVE_SETUP_TARGETS.map(target =>
-  setupInstallerName(pkg.version,target,'online',schemaVersion))]);
-const appRows = rows.filter(row => releaseFiles.has(row.name));
-if (appRows.length !== releaseFiles.size) throw Error('Expected three online installers and the signed receipt');
+const appRows = installerUploads(rows,pkg.version,schemaVersion);
 await verifyRegistry(directory);
 let release;
 try { release = JSON.parse(exec('gh',['release','view',tag,'--repo',repo,'--json','isDraft,assets'])); }
@@ -82,6 +78,10 @@ const localizedNotes = ['zh', 'en'].map(locale => {
 });
 let body = [releaseHeading, ...localizedNotes].join('\n\n');
 const receipt = fs.readFileSync(path.join(directory,INTEGRITY));
+if (!privateCollaborators) {
+  const compact = Buffer.from(JSON.stringify(JSON.parse(receipt))).toString('base64url');
+  body += '\n\n[Installation guide / 安装指南](https://github.com/'+repo+'/blob/main/docs/en/RELEASING.md?chipgo-receipt='+compact+'#verify-downloads)';
+}
 body += '\n\n<!-- chipgo-release-schema:'+schemaVersion+' -->\n<!-- chipgo-integrity:'+receipt.toString('base64')+' -->\n';
 fs.writeFileSync(notes,body);
 const title = `ChipGO ${tag}`;

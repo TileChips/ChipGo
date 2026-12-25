@@ -204,6 +204,16 @@ export function setupToolchainAsset(name) {
   return /^toolchain-[a-z0-9-]+\.json$|\.part\d{3}$/.test(name);
 }
 
+// Sign and verify the full inventory locally. Only the installers are assets.
+export function installerUploads(rows, version, schemaVersion) {
+  return NATIVE_SETUP_TARGETS.map(target => {
+    const name = setupInstallerName(version,target,'online',schemaVersion);
+    const matches = rows.filter(row => row.name === name);
+    if (matches.length !== 1) throw Error('Missing or duplicate installer: '+name);
+    return matches[0];
+  });
+}
+
 export function verifySetupUpload(expected, uploaded) {
   if (!Array.isArray(uploaded) || uploaded.length !== expected.length) {
     throw new Error('Incomplete setup asset upload');

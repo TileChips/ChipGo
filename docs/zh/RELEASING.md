@@ -6,11 +6,13 @@
 
 ## 校验下载
 
+发行附件只保留三个平台的安装包。GitHub 在 Assets 列表中显示每个文件的校验值，签名清单内嵌在发行说明中。
+
 | 平台 | 手动校验 SHA-256 | 校验依据 |
 | --- | --- | --- |
-| Windows 11 x64 | `Get-FileHash -Algorithm SHA256 -LiteralPath <安装包>` | 发行页签名清单中对应 EXE 的大小与 SHA-256 |
-| Ubuntu 26.04 LTS Desktop x64 | `sha256sum <安装包>` | 发行页签名清单中对应 DEB 的大小与 SHA-256 |
-| macOS Apple Silicon | `shasum -a 256 <安装包>` | 已签名发行清单中的 DMG 大小和 SHA-256 |
+| Windows 11 x64 | `Get-FileHash -Algorithm SHA256 -LiteralPath <安装包>` | GitHub 在 Assets 中显示的 EXE 校验值 |
+| Ubuntu 26.04 LTS Desktop x64 | `sha256sum <安装包>` | GitHub 在 Assets 中显示的 DEB 校验值 |
+| macOS Apple Silicon | `shasum -a 256 <安装包>` | GitHub 在 Assets 中显示的 DMG 校验值 |
 
 三个平台的一行安装命令均校验发行说明内嵌清单的 Ed25519 签名、安装包大小和 SHA-256。macOS 还会校验应用包签名。首次工具链配置会检查签名启动组件和固定镜像的摘要。[安装包及验收记录](VALIDATION-0.1.0.md)
 

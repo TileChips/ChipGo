@@ -15,6 +15,10 @@ node scripts/agent-api.mjs --connection "$connection" --path /v1/health
 node scripts/agent-api.mjs --connection "$connection" --operator --method POST --path /v1/ui/environment-check
 ```
 
+## 发布附件
+
+公私仓库的应用 Release 只上传各平台安装包，不上传 JSON 清单、SHA 校验文件或其他辅助附件。签名和完整性校验仍需执行，签名清单内嵌在发行说明中。
+
 ## 实验设计来源
 
 - 所有设计实验和基准评测都从 ChipMind-Bench 选择项目。按其 README 或 manifest.json 定位对应的 `chipmind/` 工程，使用该工程的 RTL、约束、宏库配置和验证负载。

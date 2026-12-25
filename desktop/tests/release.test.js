@@ -291,7 +291,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const helperCommit = '12737e1357ddf945c68c23b57cd0b3b1085934ef';
+  const helperCommit = 'ede25c632e72da3fcd8717f4ba2a281b144583ea';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
@@ -409,7 +409,7 @@ test('only successful installation steps invoke the standalone banner', () => {
   assert.equal(result.stderr,'ChipGO installed successfully.\n');
 });
 
-test('an API rate limit falls back to the release asset without accepting an unsigned manifest', t => {
+test('an API rate limit falls back to the release page without accepting an unsigned manifest', t => {
   const {spawnSync} = require('node:child_process');
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-release-fallback-'));
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));
@@ -417,8 +417,12 @@ test('an API rate limit falls back to the release asset without accepting an uns
   for (const status of [403,429]) {
     const preload = `globalThis.fetch = async url => {
       if (String(url) === 'https://api.github.com/repos/TileChips/ChipGO/releases/latest') return new Response('',{status:${status}});
-      if (String(url) === 'https://github.com/TileChips/ChipGO/releases/latest/download/setup-release-integrity.json')
-        return Response.json({version:'0.1.0',schemaVersion:3,channel:'public',assets:[]});
+      if (String(url) === 'https://github.com/TileChips/ChipGO/releases/latest') {
+        const receipt=Buffer.from(JSON.stringify({version:'0.1.0',schemaVersion:3,channel:'public',assets:[]})).toString('base64url');
+        const page=new Response('<a href="?chipgo-receipt='+receipt+'#verify-downloads">Verify</a>');
+        Object.defineProperty(page,'url',{value:'https://github.com/TileChips/ChipGo/releases/tag/v0.1.0'});
+        return page;
+      }
       throw Error('Unexpected download');
     };`;
     const result = spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(preload),
@@ -429,4 +433,13 @@ test('an API rate limit falls back to the release asset without accepting an uns
     assert.match(result.stderr,/Invalid signed setup release manifest/);
     assert.deepEqual(fs.readdirSync(root),[]);
   }
+});
+
+test('only the three installers are published as release assets',async()=>{
+  const {installerUploads,INTEGRITY}=await import('../scripts/verify-setup-release.mjs');
+  const files=['ChipGO-0.1.0-windows-x64-online.exe','ChipGO-0.1.0-macOS-arm64.dmg','ChipGO-0.1.0-linux-x64-online.deb'].map(name=>({name}));
+  const rows=[{name:INTEGRITY},...files,{name:'SHA256SUMS.txt'},{name:'setup-qualification.json'}];
+  assert.deepEqual(installerUploads(rows,'0.1.0',3),files);
+  assert.throws(()=>installerUploads(rows.slice(2),'0.1.0',3),/Missing or duplicate installer/);
+  assert.throws(()=>installerUploads([...rows,files[0]],'0.1.0',3),/Missing or duplicate installer/);
 });

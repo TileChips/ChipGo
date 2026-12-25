@@ -96,7 +96,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 #### Verification and updates
 
-The macOS app is ad hoc signed and has no Apple notarization. The Windows and Ubuntu installers have no platform signatures. Your system may display a publisher warning or block launch. Before installing manually, verify the file against [SHA256SUMS.txt](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/SHA256SUMS.txt).
+The macOS app is ad hoc signed and has no Apple notarization. The Windows and Ubuntu installers have no platform signatures. Your system may display a publisher warning or block launch. For manual installation, compare the file’s SHA-256 digest with the value GitHub shows next to the installer under [Assets](https://github.com/TileChips/ChipGO/releases/latest).
 
 - **Installer** · The command downloads the latest stable release and shows the percentage and transferred size. The bar reaches 100% after the script verifies the manifest signature, package size, and SHA-256. The ChipGO banner then appears and installation begins. macOS also checks the app signature. [Manual verification](docs/en/RELEASING.md#verify-downloads)
 - **Toolchain** · The app verifies the toolchain manifest and pulls images by digest. After setup, run **Workbench → Configuration → Runtime environment check**. [Local EDA setup](docs/en/EDA_ENVIRONMENT.md)

@@ -10,7 +10,7 @@
 
 ### 文件校验
 
-[发行页](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0)提供 SHA256SUMS.txt。一行安装命令使用 v0.1.0 专用的 Ed25519 公钥验证发行清单，随后检查安装包大小和 SHA-256。工具链组件使用独立的签名清单。macOS 应用使用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。
+[发行页](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0)的 Assets 列表显示每个安装包的校验值。一行安装命令使用 v0.1.0 专用的 Ed25519 公钥验证发行清单，随后检查安装包大小和 SHA-256。工具链组件使用独立的签名清单。macOS 应用使用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。
 
 ### 测试范围
 
