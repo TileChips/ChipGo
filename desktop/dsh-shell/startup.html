@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src file: data:">
+    <title>ChipGO</title>
+    <style>
+      :root { color-scheme: light; font-family: system-ui, 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif; background: hsl(209 24% 95%); color: #192b3b; }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: radial-gradient(ellipse at 12% 8%,hsl(209 55% 82% / .54),transparent 62%),radial-gradient(ellipse at 92% 88%,hsl(247 45% 85% / .44),transparent 62%),linear-gradient(135deg,hsl(209 24% 95%),rgb(255 255 255 / .85) 48%,hsl(209 24% 95%)),hsl(209 24% 95%); }
+      main { display: flex; flex-direction: column; align-items: center; width: 360px; max-width: calc(100vw - 48px); padding: 24px 0; text-align: center; }
+
+      .mark { width: 72px; height: 72px; margin-bottom: 24px; filter: drop-shadow(0 8px 14px hsl(209 35% 20% / .1)); }
+
+      /* The same geometric ChipGO wordmark used by the sidebar and hero. */
+      .wordmark { display: flex; align-items: center; gap: 8px; margin: 0; }
+      .wordmark img { height: 36px; width: auto; }
+
+      /* Progress: the main process drives #eda-progress-bar through
+         startupProgressScript() from startup-overlay.cjs. This page stays script-free (the
+         CSP above grants no script-src) and CSS animates the fill between updates. */
+      #eda-progress { --eda-startup-fill: linear-gradient(90deg,hsl(211 76% 51%),hsl(257 66% 57%)); position: relative; width: 100%; height: 4px; margin-top: 28px; border-radius: 999px; background: hsl(209 30% 99% / .55); backdrop-filter: blur(12px) saturate(1.15); box-shadow: inset 0 0 0 1px rgba(83,111,134,.2),0 2px 5px hsl(209 30% 20% / .04); overflow: hidden; }
+      #eda-progress-bar { position: relative; width: 0%; height: 100%; border-radius: inherit; background: var(--eda-startup-fill); transition: width .35s ease; }
+      @media (prefers-reduced-motion: no-preference) {
+        #eda-progress:not([aria-valuenow="100"])::before { content: ""; position: absolute; inset: 0; background: var(--eda-startup-fill); animation: eda-startup-breathe 1.8s ease-in-out infinite; }
+      }
+      @keyframes eda-startup-breathe { 0%, 100% { opacity: .06; } 50% { opacity: .34; } }
+      .progress-caption { display: flex; justify-content: center; align-items: baseline; gap: 8px; width: 100%; margin-top: 10px; font-size: 13px; line-height: 20px; text-align: center; }
+      #eda-progress-label { flex: none; color: #516170; font-variant-numeric: tabular-nums; }
+      @media (prefers-reduced-motion: reduce) { #eda-progress-bar { transition: none; } }
+      @media (prefers-reduced-transparency: reduce) { #eda-progress { background: hsl(209 30% 99%); backdrop-filter: none; } }
+    </style>
+  </head>
+  <body>
+    <main aria-labelledby="app-title" aria-busy="true">
+      <img class="mark" src="../assets/chipgo-mark.svg" alt="">
+      <h1 id="app-title" class="wordmark">
+        <img src="../assets/chipgo-wordmark.svg" alt="ChipGO">
+      </h1>
+      <div id="eda-progress" role="progressbar" aria-label="启动进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-valuetext="准备启动, 0%">
+        <div id="eda-progress-bar"></div>
+      </div>
+      <div class="progress-caption">
+        <span id="eda-startup-stage" role="status">准备启动</span>
+        <span id="eda-progress-label" aria-hidden="true">0%</span>
+      </div>
+    </main>
+  </body>
+</html>

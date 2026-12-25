@@ -1,0 +1,35 @@
+.eda-manual-search { display:flex; align-items:center; gap:8px; padding:6px 10px; color:var(--eda-text-2); background:var(--eda-surface-sunken); border:1px solid var(--eda-border); border-radius:var(--eda-radius-sm); }
+.eda-manual-search input { width:100%; min-width:0; border:0; background:transparent; color:var(--eda-text); font:inherit; }
+.eda-manual-list { list-style:none; padding:0; margin:8px 0 0; }
+.eda-manual-list li + li { border-top:1px solid var(--eda-border); }
+.eda-manual-list button { width:100%; display:flex; justify-content:space-between; flex-wrap:wrap; align-items:baseline; gap:4px 16px; padding:10px 6px; text-align:start; border:0; background:transparent; color:var(--eda-text); font:inherit; cursor:pointer; }
+.eda-manual-list button:hover { background:var(--eda-surface-sunken); }
+.eda-manual-list small,.eda-manual-source { color:var(--eda-text-2); overflow-wrap:anywhere; }
+.eda-manual-list span small { display:block; }
+.eda-manual-list strong { overflow-wrap:anywhere; }
+.eda-manual-list p { margin:0 6px 10px; overflow-wrap:anywhere; }
+.eda-manual-pagination { display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0; }
+.eda-manual-controls { flex:none; position:relative; z-index:1; padding:16px 16px 4px; }
+.eda-manual-content { max-width:78ch; margin-inline:auto; }
+.eda-manual-controls h3 { margin:0 0 4px; font-size:var(--eda-type-16); font-weight:600; }
+.eda-manual-controls small { display:block; color:var(--eda-text-2); font-size:var(--eda-type-12); overflow-wrap:anywhere; }
+.eda-manual-chapter { display:flex; align-items:center; gap:8px; margin-top:10px; }
+.eda-manual-chapter .eda-context-select { flex:1; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-manual-chapter .eda-context-select-menu { background-color:var(--cm-solid); }
+.eda-manual-chapter .eda-context-select-option > span { white-space:normal; overflow-wrap:anywhere; }
+.eda-manual-text { line-height:1.65; white-space:pre-wrap; overflow-wrap:anywhere; }
+.eda-sidebar-document { display:flex; flex:1 1 auto; flex-direction:column; min-height:0; min-width:0; width:100%; color:var(--eda-text); font:var(--eda-type-13)/1.6 var(--eda-font-sans); }
+.eda-document-scroll { box-sizing:border-box; width:100%; min-width:0; flex:1; overflow:auto; padding:16px; overflow-wrap:anywhere; }
+.eda-document-scroll > :is(small,p,.eda-sidebar-markdown,.eda-manual-text) { max-width:78ch; margin-inline:auto; }
+.eda-document-scroll > small { display:block; color:var(--eda-text-2); }
+.eda-document-scroll.eda-manual-body { padding-block-start:8px; }
+.eda-manual-body .eda-sidebar-markdown p:first-child { margin-block-start:0; }
+.eda-sidebar-markdown { min-width:0; }
+.eda-sidebar-markdown :is(pre,table) { max-width:100%; overflow:auto; }
+.eda-sidebar-markdown img { max-width:100%; height:auto; }
+.eda-manual-reference,.eda-sidebar-markdown :is(pre,code),.eda-manual-variable code { font-family:var(--eda-font-mono); font-size:var(--eda-type-12); font-variant-ligatures:none; }
+.eda-manual-reference,.eda-manual-variable :is(code,p) { white-space:pre-wrap; overflow-wrap:anywhere; margin:0; }
+.eda-manual-variables { display:grid; gap:10px; }
+.eda-manual-variable + .eda-manual-variable { border-top:1px solid var(--eda-border); padding-block-start:10px; }
+.eda-manual-variable code { display:block; font-weight:600; }
+.eda-sidebar-pdf { width:100%; min-height:0; flex:1; border:0; }

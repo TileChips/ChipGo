@@ -1,0 +1,84 @@
+{
+  "label": "SKY130HD",
+  "profile": "orfs-sky130hd",
+  "library": "sky130_fd_sc_hd",
+  "corner": "typical",
+  "ruleLabel": "SKY130HD",
+  "drcDescription": "SKY130 DRC runset",
+  "routingLayers": "met1-met5",
+  "defaultDriver": [
+    "sky130_fd_sc_hd__inv_1",
+    "Y"
+  ],
+  "cellRepairs": [],
+  "files": {
+    "liberty": "lib/sky130_fd_sc_hd__tt_025C_1v80.lib",
+    "techLef": "lef/sky130_fd_sc_hd.tlef",
+    "cellLef": "lef/sky130_fd_sc_hd_merged.lef",
+    "bindingLef": "lef/sky130_fd_sc_hd_merged.lef",
+    "gds": "gds/sky130_fd_sc_hd.gds",
+    "cdl": "cdl/sky130hd.cdl",
+    "drc": "drc/sky130hd.lydrc",
+    "rcx": "rcx_patterns.rules",
+    "streamTech": "sky130hd.lyt",
+    "layers": "sky130hd.lyp",
+    "license": null
+  },
+  "mapping": [
+    "cells_latch_hd.v",
+    "cells_clkgate_hd.v",
+    "cells_adders_hd.v"
+  ],
+  "pdn": "pdn.tcl",
+  "floorplanScripts": [
+    "make_tracks.tcl",
+    "fastroute.tcl",
+    "tapcell.tcl"
+  ],
+  "appendExclusions": true,
+  "defaultExclusions": [],
+  "defPinGeometry": {
+    "suffix": [
+      ".pin",
+      ".drawing"
+    ],
+    "datatype": [
+      "16",
+      "20"
+    ]
+  },
+  "followAssetLinks": true,
+  "makeVariables": {},
+  "drc": {},
+  "lvs": {
+    "runtime": "orfs-image",
+    "deck": "lvs/sky130hd.lylvs",
+    "integrity": [],
+    "arguments": {
+      "in_gds": "gds",
+      "top_cell": "top",
+      "cdl_file": "reference",
+      "report_file": "report",
+      "target_netlist": "extracted"
+    },
+    "wellGeometry": false
+  },
+  "capabilities": {
+    "drcRuleGroups": false,
+    "sramComparison": false
+  },
+  "receipt": {
+    "profileFiles": [
+      "liberty",
+      "drc",
+      "lvs",
+      "rcx"
+    ],
+    "profileHashes": true,
+    "registryPins": false,
+    "includeFilePins": true,
+    "excludeHashes": [
+      "sky130hd.lyp"
+    ]
+  }
+}

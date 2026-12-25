@@ -1,0 +1,110 @@
+{
+  "label": "GF180",
+  "profile": "orfs-gf180",
+  "library": "gf180mcu_fd_sc_mcu9t5v0",
+  "corner": "typical",
+  "ruleLabel": "GF180MCU-C",
+  "drcDescription": "DRC Run Report at",
+  "routingLayers": "Metal2-Metal5",
+  "defaultDriver": [
+    "gf180mcu_fd_sc_mcu9t5v0__buf_4",
+    "Z"
+  ],
+  "cellRepairs": [],
+  "files": {
+    "liberty": "lib/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib.gz",
+    "techLef": "lef/gf180mcu_5LM_1TM_9K_9t_tech.lef",
+    "cellLef": "lef/gf180mcu_5LM_1TM_9K_9t_sc.lef",
+    "bindingLef": "lef/gf180mcu_5LM_1TM_9K_9t_sc.lef",
+    "gds": "gds/9t",
+    "cdl": "cdl/gf180mcu_fd_sc_mcu9t5v0.cdl",
+    "drc": "drc/gf180mcu.drc",
+    "rcx": "openROAD/rcx/gf180mcu_1p5m_1tm_9k_sp_smim_OPTB_typ.rules",
+    "streamTech": "KLayout/gf180mcu_5LM_1TM_9K_9t.lyt",
+    "layers": "KLayout/gf180mcu.lyp",
+    "license": null
+  },
+  "mapping": [
+    "cells_latch.v",
+    "cells_adders.v"
+  ],
+  "pdn": "openROAD/pdn/pdn_grid_strategy_9t_6M.cfg",
+  "floorplanScripts": [
+    "fastroute.tcl",
+    "openROAD/tapcell.tcl"
+  ],
+  "appendExclusions": false,
+  "defaultExclusions": [
+    "*_1"
+  ],
+  "defPinGeometry": null,
+  "followAssetLinks": false,
+  "makeVariables": {
+    "TRACK_OPTION": "9t",
+    "METAL_OPTION": "5LM_1TM",
+    "KVALUE": "9",
+    "POWER_OPTION": "5v0",
+    "CORNER": "TC",
+    "PDN_TCL": "/chipgo/gf180/pdn.tcl",
+    "TAPCELL_TCL": "/chipgo/gf180/tapcell.tcl",
+    "PRE_FINAL_REPORT_TCL": "/chipgo/gf180/rc.tcl",
+    "FILL_CELLS": "gf180mcu_fd_sc_mcu9t5v0__fillcap_16 gf180mcu_fd_sc_mcu9t5v0__fillcap_8 gf180mcu_fd_sc_mcu9t5v0__fillcap_4 gf180mcu_fd_sc_mcu9t5v0__fill_2 gf180mcu_fd_sc_mcu9t5v0__fill_1"
+  },
+  "drc": {
+    "arguments": {
+      "input": "gds",
+      "topcell": "top",
+      "report": "report"
+    },
+    "options": {
+      "metal_level": "5LM",
+      "metal_top": "9K",
+      "mim_option": "B",
+      "run_mode": "deep",
+      "thr": "2"
+    }
+  },
+  "lvs": {
+    "runtime": "orfs-image",
+    "deck": "lvs/gf180mcu.lvs",
+    "integrity": [],
+    "arguments": {
+      "input": "gds",
+      "schematic": "reference",
+      "report": "report",
+      "target_netlist": "extracted"
+    },
+    "options": {
+      "metal_level": "5LM",
+      "metal_top": "9K",
+      "mim_option": "B",
+      "run_mode": "deep",
+      "thr": "2",
+      "poly_res": "1K",
+      "mim_cap": "2",
+      "schematic_simplify": "true"
+    },
+    "referenceSupplies": {
+      "VNW": "VDD",
+      "VPW": "VSS"
+    },
+    "includeFillers": true,
+    "wellGeometry": false
+  },
+  "capabilities": {
+    "drcRuleGroups": false,
+    "sramComparison": false
+  },
+  "receipt": {
+    "profileFiles": [
+      "liberty",
+      "drc",
+      "lvs",
+      "rcx"
+    ],
+    "profileHashes": true,
+    "registryPins": true,
+    "includeFilePins": false,
+    "excludeHashes": []
+  }
+}

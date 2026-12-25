@@ -1,0 +1,32 @@
+* text=auto
+*.sh text eol=lf
+*.Dockerfile text eol=lf
+*.env text eol=lf
+*.tcl text eol=lf
+*.lvs text eol=lf
+*.sdc text eol=lf
+*.v text eol=lf
+*.sv text eol=lf
+*.css text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.cjs text eol=lf
+*.jsx text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.ps1 text eol=crlf
+# The public bootstrap must match its raw GitHub download on every platform.
+/install.ps1 text eol=lf
+*.svg text eol=lf
+toolchain/bootstrap.sha256 text eol=lf
+*.png binary
+*.ico binary
+desktop/build/ubuntu-setup/* text eol=lf
+# The independent verifier checks this deck's signed byte identity.
+desktop/eda/platforms/nangate45/FreePDK45.lvs -text -eol whitespace=cr-at-eol
+# Keep the pinned upstream license text and unified-diff context bytes intact.
+toolchain/klayout/*.patch -text -whitespace
+toolchain/klayout/COPYRIGHT -text -whitespace

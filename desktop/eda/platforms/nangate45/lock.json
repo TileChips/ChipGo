@@ -1,0 +1,27 @@
+{
+  "assetHashes": {
+    "config.mk": "1d8e639ccc138e72b5fe02dc0130e167455aee1c53b5aa3ee50ff442dc47d6cc",
+    "lib/NangateOpenCellLibrary_typical.lib": "8d540a4d4cf6d09d27c87ad067857a9c0c2eeb023ab7a56e058cd3113db4e9b1",
+    "lef/NangateOpenCellLibrary.tech.lef": "834a79295054cd4209178d1bade67c353863c47bb4b3c22ee38b862b7cec37f2",
+    "lef/NangateOpenCellLibrary.macro.mod.lef": "a43aea339f12a57a63497783e508ba16f3da2dc056d3247dec7d99707c2dedef",
+    "lef/NangateOpenCellLibrary.macro.lef": "840b01e500826096d1edcc752350834da647fdbf360798f243f8122b52b357c3",
+    "gds/NangateOpenCellLibrary.gds": "7fdbd7f4e46283fdd9b9a369e1cae1a7f6f742c8e75cfe943c17f451626fe8e8",
+    "cdl/NangateOpenCellLibrary.cdl": "457f0e3836b369f56d2cb04aab2a16d0e40b56d32bf2c62f19475b0abca2f6b3",
+    "drc/FreePDK45.lydrc": "4e35cad6786f21c6e233fb606bea59bb44e1a12713008cf7367d65a1a3de2147",
+    "rcx_patterns.rules": "2f65fafbe2c704b378563c53a680b93cef080c2799997019d43df7d1e5a563e9",
+    "FreePDK45.lyt": "45382e7c1ad2c3727fec79fc0249dceff8ce8fab8ef815017ad5de3350a87a12",
+    "FreePDK45.lyp": "924ed17e9d77366c88e68698d53dd90240b88550ff05205297c89fc298337065"
+  },
+  "implementationAssets": {},
+  "localRules": {
+    "platforms/nangate45/FreePDK45.lvs": "b2e1d4c4e71157a0e7c1e858e71a55b2314de536b72ff2e12ea8237a41321bcf"
+  },
+  "signoffBundle": null,
+  "provenance": {
+    "upstream": "https://github.com/laurentc2/FreePDK45_for_KLayout/blob/7fe076397b7ad5134b54aa75c0bc678c6034f302/lvs/lvs_freepdk45.lylvs",
+    "library_cdl": "cdl/NangateOpenCellLibrary.cdl",
+    "connectivity_revision": "nangate45-local-wells-tapcell-v2",
+    "tapcell_library_gds_sha256": "7fdbd7f4e46283fdd9b9a369e1cae1a7f6f742c8e75cfe943c17f451626fe8e8",
+    "tapcell_model": "TAPCELL_X1 unimplanted ACTIVE with actual CONTACT/metal1; local physical wells, no global well shorts"
+  }
+}

@@ -1,0 +1,982 @@
+/* ChipGO client plugin styles: product chrome, right-sidebar panel and
+ * composer context strip.
+ *
+ * The workbench page itself is styled by workbench.css; shared tokens and UI
+ * primitives live in theme.css. This file only carries the surfaces the plugin
+ * contributes to the official DeepSeek Harness shell (brand row, sidebar actions,
+ * right panel, dock strip) plus the small legacy classes the panel still uses.
+ */
+
+/* ----- brand row (single-seat official sidebar slots) --------------------- */
+.eda-brand-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--eda-text, var(--dsw-alias-label-primary, var(--eda-palette-ink)));
+}
+.hHd-Xa_brand { container-type: inline-size; }
+.hHd-Xa_brandIdentity { --eda-brand-height: min(24px, 18cqi); }
+.hHd-Xa_brandIdentity,
+.hHd-Xa_brandMark,
+.eda-brand-wordmark {
+  gap: calc(var(--eda-brand-height) * 0.23);
+}
+.hHd-Xa_brandMark .eda-product-mark,
+.eda-hero-brand > .eda-product-mark,
+.eda-brand-name {
+  height: var(--eda-brand-height);
+  width: auto;
+  flex: none;
+}
+.eda-brand-wordmark {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+.eda-workbench-status { --eda-brand-height: 20px; }
+body[data-ds-dark-theme] .eda-brand-name { content: var(--eda-wordmark-dark); }
+
+/* The blank-session hero is an EDA entry surface in this product. Keep the
+ * upstream agent/mode affordances out of the compact EDA landing row while
+ * retaining the official composer for creating a conversation. */
+[class*="_previewBadge"] {
+  display: none !important;
+}
+
+/* Hero brand row: the chip mark and the wordmark share one optical centre line.
+ * The official headline is a flex line box; centre both children instead of
+ * letting the SVG sit on the text baseline. */
+[class*="_headline"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+[class*="_headline"] [class*="_titleGroup"] {
+  display: none;
+}
+
+.eda-hero-brand {
+  --eda-brand-height: min(48px, 6vw);
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--eda-brand-height) * 0.18);
+}
+
+.wSkVaW_root[data-phase="hero"] { position: relative; isolation: isolate; }
+.eda-hero-wafer { display: none; }
+@media (prefers-reduced-transparency: no-preference) {
+.wSkVaW_root[data-phase="hero"] > .eda-hero-wafer {
+  display: block; position: absolute; inset: 0; width: 100%; height: 100%;
+  z-index: -1; pointer-events: none;
+  mask-image: linear-gradient(to bottom, currentColor 30%, rgb(var(--eda-rgb-black) / .25) 59%, currentColor 82%);
+  color: hsl(var(--cm-hue, 209) 51% 50%);
+  border-top-color: hsl(var(--cm-companion-hue, 251) 45% 64%);
+}
+}
+
+/* Widen the actual conversation composer by 30%, capped by available space. */
+[data-phase] > [class*="_body"] {
+  /* One rail for transcript cards and the composer. The previous formula
+   * widened only the composer and left replies on the old narrow rail. */
+  --dsh-chat-content-width: min(1240px, calc(100vw - 32px)) !important;
+  --dsh-composer-card-max-width: var(--dsh-chat-content-width) !important;
+}
+
+/* The official conversation body and composer used different max-widths. Keep
+ * the readable message column on the same horizontal rails as the composer so
+ * long replies do not appear trapped in a narrower central strip. The selectors
+ * intentionally use the upstream's stable suffixes and fall back harmlessly on
+ * builds that already share the same width. */
+[data-phase] > [class*="_body"] > [class*="_content"],
+[data-phase] > [class*="_body"] > [class*="_messages"],
+[data-phase] > [class*="_body"] [class*="_messageList"] {
+  width: min(var(--dsh-composer-card-max-width, 980px), calc(100% - 32px));
+  max-width: min(var(--dsh-composer-card-max-width, 980px), calc(100% - 32px));
+  margin-inline: auto;
+}
+
+.eda-brand-tag {
+  font-size: var(--eda-type-tag);
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  padding: 1px 4px;
+  border: 1px solid var(--eda-border, rgb(var(--eda-rgb-ink) / 0.2));
+  border-radius: var(--eda-radius-sm);
+  opacity: 0.6;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+}
+
+/* ----- sidebar navigation + header shortcuts ------------------------------ */
+.eda-nav-glyph {
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-640));
+  filter: grayscale(1);
+}
+
+.eda-nav-glyph.is-active { color: var(--dsw-alias-label-primary, var(--eda-palette-ink-soft)); }
+.eda-hero-badge { display: none !important; }
+
+.eda-footer-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: var(--eda-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  font: inherit;
+  font-size: var(--eda-type-13);
+  cursor: pointer;
+  text-align: left;
+  transition: background 140ms cubic-bezier(0.4, 0, 0.2, 1), color 140ms;
+}
+
+.eda-version-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  text-align: start;
+  color: var(--eda-text);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.eda-version-number {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.eda-version-channel {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-accent-soft);
+  color: var(--eda-accent-text);
+  font-size: var(--eda-type-11);
+}
+.eda-sidebar-version { display: flex; flex: none; max-width: 100%; padding: 5px 9px 2px; }
+.eda-sidebar-version[data-rail] { display: none; }
+/* Plugin discovery and creation already live in Plugins. */
+.hHd-Xa_panelList > .hHd-Xa_moreAnchor { display: none; }
+
+.eda-settings-launcher {
+  min-height: 34px;
+  font-weight: 600;
+  color: var(--eda-text);
+}
+.eda-settings-launcher[data-rail] {
+  justify-content: center;
+  padding-inline: 0;
+}
+.eda-settings-launcher:is(:hover, [aria-expanded="true"]) svg {
+  color: var(--eda-accent-text);
+}
+
+.eda-footer-action:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+}
+
+.eda-update-action {
+  min-width: 0;
+  text-decoration: none;
+  color: var(--eda-accent-text, var(--eda-palette-blue-600));
+}
+
+.eda-update-action:hover {
+  color: var(--eda-accent-text, var(--eda-palette-blue-600));
+}
+
+.eda-update-glyph {
+  display: inline-flex;
+  flex: 0 0 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: var(--eda-type-12);
+  line-height: 1;
+}
+
+.eda-update-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ----- right sidebar EDA panel -------------------------------------------- */
+.eda-panel {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+  font-size: var(--eda-type-13);
+  line-height: 20px;
+  font-family: inherit;
+}
+
+.eda-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 10px;
+  border-bottom: 1px solid var(--dsw-alias-border-l1, rgb(var(--eda-rgb-black) / 0.06));
+}
+
+.eda-panel-glyph {
+  display: inline-flex;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  flex: none;
+}
+
+.eda-panel-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.eda-panel-heading .eda-brand-wordmark {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.eda-panel-subtitle {
+  font-size: var(--eda-type-11);
+  line-height: 16px;
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eda-panel-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 12px 14px;
+}
+
+.eda-panel-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid var(--dsw-alias-border-l1, rgb(var(--eda-rgb-black) / 0.06));
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  font-size: var(--eda-type-11);
+  line-height: 16px;
+}
+
+.eda-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.eda-section-title {
+  margin: 0;
+  font-size: var(--eda-type-11);
+  font-weight: var(--eda-weight-label);
+  letter-spacing: var(--eda-track-caps);
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  text-transform: uppercase;
+}
+
+.eda-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.eda-field {
+  display: grid;
+  grid-template-columns: minmax(64px, auto) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.eda-field-label {
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  font-size: var(--eda-type-12);
+  white-space: nowrap;
+}
+
+.eda-field-value {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+}
+
+.eda-path {
+  font-family: var(--eda-font-mono);
+  font-size: var(--eda-type-12);
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.04));
+  border-radius: var(--eda-radius-sm);
+  padding: 0 5px;
+  overflow-wrap: anywhere;
+}
+
+.eda-badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: var(--eda-type-11);
+  line-height: 18px;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+  white-space: nowrap;
+}
+
+.eda-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: var(--eda-radius-sm);
+  font-size: var(--eda-type-11);
+  line-height: 16px;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+}
+
+.eda-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.eda-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+}
+
+.eda-state-running::before {
+  background: var(--dsw-alias-state-success-primary, var(--eda-palette-green-500));
+}
+
+.eda-muted {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  font-size: var(--eda-type-12);
+}
+
+.eda-alert {
+  margin: 0;
+  color: var(--dsw-alias-state-error-primary, var(--eda-palette-red-600));
+  font-size: var(--eda-type-12);
+}
+
+.eda-counts {
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-12);
+}
+
+.eda-counts strong {
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+  font-weight: 600;
+}
+
+.eda-runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.eda-run {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 5px 7px;
+  border-radius: var(--eda-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.03));
+}
+
+.eda-run-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+}
+
+.eda-run-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  font-size: var(--eda-type-11);
+  line-height: 16px;
+}
+
+.eda-run-id {
+  font-family: var(--eda-font-mono);
+  font-size: var(--eda-type-11);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.eda-run-time {
+  margin-left: auto;
+  flex: none;
+}
+
+.eda-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* Legacy panel button contract (theme.css owns the real button primitives). */
+.eda-button {
+  border-color: var(--dsw-alias-border-l2, rgb(var(--eda-rgb-ink) / 0.12));
+}
+
+.eda-note {
+  display: block;
+  margin-top: 4px;
+  font-size: var(--eda-type-11);
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.eda-note-pending,
+.eda-note-done {
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+}
+
+.eda-note-error {
+  color: var(--dsw-alias-state-error-primary, var(--eda-palette-red-600));
+}
+
+/* ----- composer-context strip (same seat as the official GoalBar) ----- */
+.eda-dock {
+  box-sizing: border-box;
+  width: calc(100% - var(--dsh-composer-side-clearance, 0px) - var(--dsh-composer-side-clearance, 0px) - var(--dsh-composer-dock-inset, 6px) - var(--dsh-composer-dock-inset, 6px) - var(--dsh-composer-dock-inset, 6px) - var(--dsh-composer-dock-inset, 6px));
+  margin: 0 auto;
+}
+
+.eda-dock-bar {
+  isolation: isolate;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: calc(var(--dsh-composer-card-max-width, 760px) - 4 * var(--dsh-composer-dock-inset, 6px));
+  border-radius: var(--eda-radius-sm);
+  height: 36px;
+  box-shadow: var(--dsw-elevation-panel, 0 1px 2px rgb(var(--eda-rgb-black) / 0.06));
+  border: 0;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  padding: 4px 5px 4px 12px;
+  display: flex;
+  position: relative;
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+  font-size: var(--eda-type-13);
+  line-height: 20px;
+}
+
+.eda-dock-bar:before {
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--dsw-specific-menu, var(--eda-palette-white));
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+}
+
+.eda-dock-glyph {
+  flex: none;
+  display: inline-flex;
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+}
+
+.eda-dock-label {
+  flex: none;
+  font-size: var(--eda-type-13);
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+}
+
+.eda-dock-workspace {
+  min-width: 0;
+  max-width: 40%;
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-12);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.eda-dock-spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.eda-dock .eda-note {
+  margin: 0;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Live run state projection (host read-model; projection only, not acceptance). */
+.eda-live-tag {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: var(--eda-type-11);
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+}
+
+.eda-run-state {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: var(--eda-type-11);
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+  color: var(--dsw-alias-label-secondary, var(--eda-palette-slate-650));
+}
+
+.eda-run-state-passed {
+  color: var(--eda-ok-text, var(--eda-palette-green-500));
+}
+
+.eda-run-state-failed,
+.eda-run-state-interrupted {
+  color: var(--eda-bad-text, var(--eda-palette-red-600));
+}
+
+.eda-run-state-running {
+  color: var(--eda-accent-text, var(--eda-palette-blue-600));
+}
+
+.eda-run-metrics {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--eda-type-11);
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- delete conversation (official Session row + shell overlay) ---------- */
+
+.eda-session-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--eda-radius-sm);
+  background: transparent;
+  color: var(--dsw-alias-label-tertiary, var(--eda-palette-slate-500));
+  cursor: pointer;
+}
+
+.eda-session-delete:hover {
+  background: var(--eda-bad-soft, rgb(var(--eda-rgb-red) / 0.1));
+  color: var(--eda-bad-text, var(--eda-palette-red-700));
+}
+
+.eda-session-delete:focus-visible {
+  outline: 2px solid var(--eda-accent-line, rgb(var(--eda-rgb-blue) / 0.38));
+  outline-offset: 1px;
+}
+
+.eda-session-delete-body {
+  display: grid;
+  gap: 10px;
+}
+
+.eda-session-delete-line {
+  margin: 0;
+  color: var(--dsw-alias-label-primary, var(--eda-palette-ink));
+  font-size: var(--eda-type-13);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.eda-delete-note {
+  margin: 0;
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-13);
+  line-height: 1.55;
+}
+.eda-delete-dialog[role="dialog"] { width: min(460px, 100%); }
+
+.eda-session-delete-error {
+  margin: 0;
+  color: var(--eda-bad-text, var(--eda-palette-red-700));
+  font-size: var(--eda-type-12);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.eda-session-delete-confirm {
+  background: var(--eda-bad, var(--eda-palette-red-600)) !important;
+  border-color: var(--eda-bad, var(--eda-palette-red-600)) !important;
+  color: var(--eda-palette-white) !important;
+}
+
+.eda-session-delete-confirm:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--eda-bad, var(--eda-palette-red-600)) 86%, var(--eda-palette-black)) !important;
+  border-color: color-mix(in srgb, var(--eda-bad, var(--eda-palette-red-600)) 86%, var(--eda-palette-black)) !important;
+}
+
+.eda-session-delete-confirm:disabled {
+  opacity: 0.6;
+}
+
+/* ----- export trajectory (Session header + workbench toolbar) -------------- */
+
+.eda-trajectory-export {
+  display: grid;
+  gap: 10px;
+}
+
+.eda-trajectory-hint {
+  margin: 0;
+  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-13);
+  line-height: 1.6;
+}
+
+.eda-trajectory-option {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 11px 13px;
+  border: 1px solid var(--eda-border, rgb(var(--eda-rgb-ink) / 0.14));
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-surface, var(--eda-palette-white));
+  color: var(--eda-text, var(--eda-palette-ink));
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+/* Leave room for bilingual export labels and their explanatory copy. */
+.eda-trajectory-option {
+  padding-inline: 15.6px;
+}
+
+.eda-trajectory-option strong {
+  font-size: var(--eda-type-13);
+  font-weight: 600;
+}
+
+.eda-trajectory-option span {
+  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-12);
+  line-height: 1.5;
+}
+
+.eda-trajectory-option:hover {
+  border-color: var(--eda-accent-line, rgb(var(--eda-rgb-blue) / 0.38));
+  background: var(--eda-accent-soft, rgb(var(--eda-rgb-blue) / 0.09));
+}
+
+.eda-trajectory-option:focus-visible {
+  outline: 2px solid var(--eda-accent-line, rgb(var(--eda-rgb-blue) / 0.38));
+  outline-offset: 1px;
+}
+
+.eda-trajectory-path {
+  display: block;
+  padding: 8px 10px;
+  border: 1px solid var(--eda-border-soft, rgb(var(--eda-rgb-ink) / 0.06));
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-surface-sunken, var(--eda-palette-slate-50));
+  color: var(--eda-text, var(--eda-palette-ink));
+  font-family: var(--eda-font-mono);
+  font-size: var(--eda-type-12);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.eda-trajectory-meta {
+  margin: 0;
+  color: var(--eda-text-3, var(--eda-palette-slate-600));
+  font-size: var(--eda-type-12);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ----- in-app update prompt (official shell overlay slot) ------------------ */
+
+.eda-update-modal[role="dialog"] {
+  width: min(620px, calc(100vw - 32px));
+  max-height: calc(100dvh - 48px);
+}
+
+.eda-update-modal-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.eda-update-modal-content > :is([class$="_body"], [class*="_body "]) {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.eda-update-modal > :is([class$="_footer"], [class*="_footer "]) {
+  flex: none;
+  flex-wrap: wrap;
+}
+
+.eda-update-content {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  font-family: var(--eda-font-sans);
+  overflow-wrap: anywhere;
+}
+
+.eda-update-versions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.eda-update-version-current {
+  color: var(--eda-text-3, var(--eda-palette-slate-600));
+  font-size: var(--eda-type-13);
+}
+
+.eda-update-version-arrow {
+  flex: none;
+  color: var(--eda-text-3, var(--eda-palette-slate-600));
+}
+
+.eda-update-version-latest {
+  color: var(--eda-accent-text, var(--eda-palette-blue-600));
+  font-size: var(--eda-type-16);
+  font-weight: 600;
+}
+
+.eda-update-section {
+  display: grid;
+  gap: 6px;
+}
+
+.eda-update-section-title {
+  margin: 0;
+  color: var(--eda-text, var(--eda-palette-ink));
+  font-size: var(--eda-type-13);
+  font-weight: 600;
+}
+
+.eda-update-notes {
+  margin: 0;
+  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-13);
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.eda-update-installers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.eda-update-installers > li + li {
+  border-block-start: 1px solid var(--eda-border-soft);
+}
+
+.eda-update-installer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: var(--cm-radius-control, var(--eda-radius-sm));
+  color: var(--eda-text, var(--eda-palette-ink));
+  text-decoration: none;
+  transition: background-color var(--eda-transition);
+}
+
+.eda-update-installer:hover {
+  background: var(--eda-accent-soft, rgb(var(--eda-rgb-blue) / 0.09));
+}
+
+.eda-update-installer:focus-visible {
+  outline: var(--eda-focus);
+  outline-offset: -2px;
+}
+
+.eda-update-installer-icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--eda-accent-text, var(--eda-palette-blue-600));
+}
+
+.eda-update-installer-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.eda-update-installer-text strong {
+  font-size: var(--eda-type-13);
+  font-weight: 600;
+}
+
+.eda-update-installer-text span {
+  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-12);
+}
+
+.eda-update-installer-meta {
+  flex: none;
+  color: var(--eda-text-3, var(--eda-palette-slate-600));
+  font-size: var(--eda-type-11);
+  font-variant-numeric: tabular-nums;
+}
+
+.eda-update-hint {
+  margin: 0;
+  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  font-size: var(--eda-type-12);
+  line-height: 1.6;
+}
+
+.eda-update-hint.error {
+  color: var(--eda-bad-text);
+}
+
+
+/* Conversation polish: use one horizontal rail for replies and the composer. */
+[data-phase] > [class*="_body"],
+[data-phase] [class*="_body"] {
+  --dsh-chat-content-width: min(1240px, calc(100vw - 32px)) !important;
+  --dsh-composer-card-max-width: var(--dsh-chat-content-width) !important;
+}
+[data-phase] [class*="_body"] {
+  box-sizing: border-box;
+  min-width: 0;
+  width: 100% !important;
+  max-width: none !important;
+}
+[data-phase] [class*="_stack"] {
+  width: 100% !important;
+  max-width: var(--dsh-composer-card-max-width) !important;
+  margin-inline: auto;
+}
+[data-phase] [class*="_column"],
+[data-phase] [class*="_scroll"] > [class*="_column"] {
+  width: 100% !important;
+  max-width: var(--dsh-composer-card-max-width, 980px) !important;
+  box-sizing: border-box;
+  margin-inline: auto;
+}
+[data-phase] [class*="_scroll"] {
+  padding-inline: calc(var(--dsh-composer-side-clearance, 0px) + 16px) !important;
+}
+
+/* Keep the editor inside the composer card and remove the nested scrollbar rail. */
+[data-phase] [class*="_input"] {
+  box-sizing: border-box !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+/* Harness owns overflow. Its inner transcript grows with the messages and
+   must pass wheel input through to [data-conversation-scroll]. */
+[data-phase] [class*="_scroll"] {
+  scrollbar-width: none !important;
+}
+[data-phase] [class*="_scroll"]::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+}
+
+/* The editor, placeholder and command button share the card's left inset. */
+[data-phase] [class*="_card"]:has([contenteditable="true"][role="textbox"]) {
+  --eda-composer-inline-inset: 14px;
+}
+[data-phase] [class*="_card"]:has([contenteditable="true"][role="textbox"]) [class*="_scroll"] {
+  padding-inline: 0 !important;
+}
+[data-phase] [class*="_card"]:has([contenteditable="true"][role="textbox"]) [class*="_input"] {
+  padding-left: var(--eda-composer-inline-inset) !important;
+}
+[data-phase] [class*="_card"]:has([contenteditable="true"][role="textbox"]) [class*="_placeholder"] {
+  inset-inline-start: var(--eda-composer-inline-inset);
+}
+[data-phase] [class*="_card"]:has([contenteditable="true"][role="textbox"]) > [class*="_row"] {
+  padding-inline: var(--eda-composer-inline-inset);
+}
+
+/* A small etched wafer sits on the running status baseline; only its face moves. */
+.eda-thinking-wafer {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  flex: none;
+}
+.eda-thinking-wafer::before {
+  content: "";
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 999px;
+  background:
+    repeating-linear-gradient(0deg, transparent 0 3px, var(--eda-surface) 3px 4px),
+    repeating-linear-gradient(90deg, transparent 0 3px, var(--eda-surface) 3px 4px),
+    linear-gradient(135deg, currentColor, color-mix(in srgb, currentColor 48%, var(--eda-surface)));
+  box-shadow: inset 0 0 0 1px currentColor, 0 1px 0 currentColor;
+  transform: perspective(65px) rotateZ(-18deg) rotateX(42deg);
+  animation: eda-thinking-wafer-spin 5s linear infinite;
+}
+@keyframes eda-thinking-wafer-spin {
+  0% { transform: perspective(65px) rotateZ(-18deg) rotateX(42deg) rotateZ(0turn); }
+  50% { transform: perspective(65px) rotateZ(-18deg) rotateX(59deg) rotateZ(.5turn); }
+  100% { transform: perspective(65px) rotateZ(-18deg) rotateX(42deg) rotateZ(1turn); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eda-thinking-wafer::before { animation: none; }
+}

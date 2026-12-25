@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "canonical": {
+    "checks": "FUNCTIONAL_PASS checks=<executed_count>",
+    "coverage": "COVERAGE_HIT <bin_name> count=<actual_hits>"
+  },
+  "accepted_aliases": [
+    "CHECKS_PASSED=N CHECKS_TOTAL=N",
+    "CHECKS=N FAILS=0 with the configured pass marker",
+    "COVERAGE_BIN <bin_name> <actual_hits>"
+  ],
+  "rules": {
+    "en": "A spec-based self-checking RTL test must complete with its configured pass marker and no simulator/assertion failures before synthesis. Exact counts and coverage summaries are optional. If supplied, report actual runtime values, never expected constants. Count/coverage metadata inconsistencies are diagnostics in the simple workflow; actual failed-check summaries and explicitly zero executed checks still fail. Optional reference diagnostics may apply their declared evidence rules. Formatting aliases are normalized without editing RTL, tests or logs."
+  },
+  "fault_controls": {
+    "en": "Optional reference diagnostic only; never a prerequisite for synthesis. Use checked DUT outputs and a failure_marker emitted by real assertions. Verilator forces activate one testbench time unit after initialization; the test must run beyond activation. A matching assertion abort is a detected fault; compile errors, timeouts and unrelated crashes are not."
+  },
+  "simulator_selection": {
+    "en": "Unspecified reference simulator inherits design.simulator (default iverilog); acceptance.json simulator explicitly overrides it. Selection is frozen at admission. Mapped gate replay uses zero-delay models generated from the pinned Nangate45 Liberty. Never replace RTL to work around simulator compatibility."
+  }
+}

@@ -1,0 +1,78 @@
+name: Desktop source checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: desktop-source-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  unit-and-build:
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: '1'
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: 'desktop/.nvmrc'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Resolve the runner's temporary directory
+        run: |
+          $tempPath = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
+          "TEMP=$tempPath" >> $env:GITHUB_ENV
+          "TMP=$tempPath" >> $env:GITHUB_ENV
+      - run: npx --yes npm@11.17.0 ci
+      - run: node node_modules/electron/install.js
+      - run: python -m pip install -r lint-requirements.txt
+      - run: |
+          python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: npm run check:source
+      - run: npm run test:legacy
+      - run: npm run build:eda-client && node scripts/build-eda-client.mjs --check
+      - run: python -m compileall -q eda
+      - run: npm run test:chipgo-api
+      - run: npx playwright test tests/workbench-session-deletion.spec.js tests/update-popup.spec.js
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: desktop-test-failure
+          retention-days: 3
+          path: desktop/.runtime/test-results
+      - name: Audit locked dependencies
+        if: always()
+        run: npx --yes npm@11.17.0 audit --package-lock-only --audit-level=low
+  verifier-behavior:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: 'desktop/.nvmrc'
+      - run: node --test tests/toolchain-setup.test.js
+      - run: python eda/tests/run_suite.py --require-iverilog
+      # The transport and process tests execute Linux commands. Hosted Windows
+      # runners have no Ubuntu WSL distribution registered.
+      - run: npx --yes npm@11.17.0 ci
+      - name: Run all agent core scenarios with Linux path handling
+        run: node --test tests/agent-core.test.js
+      - run: |
+          python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: npm run test:integration

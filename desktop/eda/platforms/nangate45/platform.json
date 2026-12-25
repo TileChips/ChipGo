@@ -1,0 +1,81 @@
+{
+  "label": "Nangate45",
+  "profile": "orfs",
+  "library": "NangateOpenCellLibrary",
+  "corner": "typical",
+  "ruleLabel": "FreePDK45",
+  "drcDescription": "FreePDK45 DRC runset",
+  "routingLayers": "metal2-metal10",
+  "defaultDriver": [
+    "INV_X1",
+    "ZN"
+  ],
+  "cellRepairs": [
+    "ANTENNA_BUFFER_PORTS",
+    "ELECTRICAL_UPSIZE"
+  ],
+  "files": {
+    "liberty": "lib/NangateOpenCellLibrary_typical.lib",
+    "techLef": "lef/NangateOpenCellLibrary.tech.lef",
+    "cellLef": "lef/NangateOpenCellLibrary.macro.mod.lef",
+    "bindingLef": "lef/NangateOpenCellLibrary.macro.lef",
+    "gds": "gds/NangateOpenCellLibrary.gds",
+    "cdl": "cdl/NangateOpenCellLibrary.cdl",
+    "drc": "drc/FreePDK45.lydrc",
+    "rcx": "rcx_patterns.rules",
+    "streamTech": "FreePDK45.lyt",
+    "layers": "FreePDK45.lyp",
+    "license": "LICENSE"
+  },
+  "mapping": [
+    "cells_latch.v",
+    "cells_clkgate.v",
+    "cells_adders.v"
+  ],
+  "pdn": "grid_strategy-M1-M4-M7.tcl",
+  "floorplanScripts": [
+    "make_tracks.tcl",
+    "fastroute.tcl",
+    "tapcell.tcl"
+  ],
+  "appendExclusions": false,
+  "defaultExclusions": [
+    "TAPCELL_X1",
+    "FILLCELL_X1",
+    "AOI211_X1",
+    "OAI211_X1"
+  ],
+  "defPinGeometry": null,
+  "followAssetLinks": false,
+  "makeVariables": {},
+  "drc": {},
+  "lvs": {
+    "runtime": "bundle",
+    "deck": "platforms/nangate45/FreePDK45.lvs",
+    "integrity": [
+      "lvs/klayout-lock.json",
+      "platforms/nangate45/FreePDK45.lvs",
+      "platforms/nangate45/LICENSE"
+    ],
+    "arguments": {
+      "input": "gds",
+      "schematic": "reference",
+      "lvs_report": "report"
+    },
+    "wellGeometry": true
+  },
+  "capabilities": {
+    "drcRuleGroups": true,
+    "sramComparison": true
+  },
+  "receipt": {
+    "profileFiles": [
+      "liberty",
+      "drc"
+    ],
+    "profileHashes": false,
+    "registryPins": false,
+    "includeFilePins": false,
+    "excludeHashes": []
+  }
+}

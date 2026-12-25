@@ -1,0 +1,29 @@
+# ChipGO 安装包校验与升级
+
+从 [ChipGO v0.1.0 发行页](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) 下载适用于 Ubuntu 26.04 LTS Desktop x64、Apple Silicon macOS 或 Windows 11 x64 的安装包。
+
+<a name="verify-downloads"></a>
+
+## 校验下载
+
+| 平台 | 手动校验 SHA-256 | 校验依据 |
+| --- | --- | --- |
+| Windows 11 x64 | `Get-FileHash -Algorithm SHA256 -LiteralPath <安装包>` | 发行页签名清单中对应 EXE 的大小与 SHA-256 |
+| Ubuntu 26.04 LTS Desktop x64 | `sha256sum <安装包>` | 发行页签名清单中对应 DEB 的大小与 SHA-256 |
+| macOS Apple Silicon | `shasum -a 256 <安装包>` | 已签名发行清单中的 DMG 大小和 SHA-256 |
+
+三个平台的一行安装命令均校验发行说明内嵌清单的 Ed25519 签名、安装包大小和 SHA-256。macOS 还会校验应用包签名。首次工具链配置会检查签名启动组件和固定镜像的摘要。[安装包及验收记录](VALIDATION-0.1.0.md)
+
+<a name="upgrade-and-qualification"></a>
+
+## 升级与验收
+
+结束活动运行并备份工程、会话和报告。Windows 运行安装器更新已注册的安装目录，Ubuntu 通过 APT 原位升级，macOS 退出应用后重新运行一行安装命令或替换「应用程序」中的应用包。
+
+三个平台升级后均应运行环境自检，并确认保存的工程和会话仍可打开。涉及安装或升级的贡献应记录目标平台、实测结果及观察到的限制。[EDA 环境](EDA_ENVIRONMENT.md) · [贡献指南（英文）](../CONTRIBUTING.md)
+
+## 准备新版本
+
+公开源码应从已审查的完整提交导出，使用 `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>`。仅在组织仓库创建对应版本的标签。发布前核对授权、维护者身份与镜像归属。如需发布公证版 macOS 应用，请使用 Developer ID 签名并通过 Gatekeeper 检查。v0.1.0 使用临时签名。
+
+一行命令从公开版标签获取脚本。执行前可从可信的源码快照查阅[引导文件摘要](../../toolchain/bootstrap.sha256)，按 Git 中的 LF 换行核对下载内容。

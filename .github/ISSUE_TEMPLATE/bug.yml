@@ -1,0 +1,35 @@
+name: Bug report
+description: Report a reproducible issue in ChipGO
+title: "[Bug] "
+body:
+  - type: input
+    id: version
+    attributes:
+      label: Application version and install source
+      description: Include the exact version from the app and whether it is an installer or a source checkout.
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: Include OS version, architecture, and WSL or native Ubuntu when applicable.
+    validations:
+      required: true
+  - type: textarea
+    id: toolchain
+    attributes:
+      label: Toolchain and active flow
+      description: Include ORFS image or manifest version, PDK, and the Stage or Host error category when relevant.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Provide expected and actual behavior and a minimal shareable project if available.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized logs or screenshots
+      description: Remove credentials, internal paths and hostnames, confidential RTL and raw vendor logs before submitting.

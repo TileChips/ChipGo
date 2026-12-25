@@ -1,0 +1,58 @@
+/** Bounded presentation snapshots; every explicit refresh still reads the Host. */
+export function createWorkbenchCache({read, keyOf, valid, now=Date.now, maxAge=30000, capacity=3, selectionChanged=()=>Error('Workbench selection changed during loading')}) {
+  const snapshots=new Map(), inflight=new Map();
+  const peek=(selection,fresh=false)=>{
+    const key=keyOf(selection), entry=key && snapshots.get(key);
+    if(!entry)return null;
+    if(!valid(entry.value,selection)){snapshots.delete(key);return null;}
+    // An older same-session snapshot can still paint immediately. It must not
+    // satisfy a fresh prefetch, and the mounted workbench always revalidates.
+    if(fresh && now()-entry.at>=maxAge)return null;
+    snapshots.delete(key);snapshots.set(key,entry);
+    return entry.value;
+  };
+  const load=(selection={}, {preferCache=false}={})=>{
+    if(preferCache){const value=peek(selection,true);if(value)return Promise.resolve(value);}
+    const key=keyOf(selection);
+    if(!key)return Promise.resolve().then(()=>read(selection));
+    if(inflight.has(key))return inflight.get(key);
+    const pending=Promise.resolve().then(()=>read(selection)).then(value=>{
+      // A deleted/archived session or changed project must not be repopulated
+      // by a late background response. It also cannot supply foreground data.
+      if(keyOf(selection)!==key)throw Object.assign(selectionChanged(),{code:'WORKBENCH_SELECTION_CHANGED'});
+      if(valid(value,selection)){
+        snapshots.delete(key);snapshots.set(key,{at:now(),value});
+        while(snapshots.size>capacity)snapshots.delete(snapshots.keys().next().value);
+      }
+      return value;
+    }).finally(()=>{if(inflight.get(key)===pending)inflight.delete(key);});
+    inflight.set(key,pending);return pending;
+  };
+  load.peek=(selection={})=>peek(selection);
+  // Speculative failures stay silent. Opening the workbench retries normally.
+  load.prefetch=(selection={})=>load(selection,{preferCache:true}).catch(()=>null);
+  return load;
+}
+
+/** One speculative read at a time; rapid conversation changes keep only the latest. */
+export function createConversationPrefetch(load, delay=80) {
+  let timer=null, running=false, queued=null, lastKey=null, disposed=false;
+  const pump=async()=>{
+    timer=null;
+    if(disposed||running||!queued)return;
+    const selection=queued;queued=null;running=true;
+    try{await load.prefetch(selection);}finally{
+      running=false;
+      if(!disposed&&queued)timer=setTimeout(pump,delay);
+    }
+  };
+  return {
+    select(selection,key){
+      if(disposed||key===lastKey)return;
+      lastKey=key;queued=selection;
+      clearTimeout(timer);timer=null;
+      if(selection&&!running)timer=setTimeout(pump,delay);
+    },
+    dispose(){disposed=true;queued=null;clearTimeout(timer);},
+  };
+}

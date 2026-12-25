@@ -1,0 +1,25 @@
+# ChipGO installer verification and upgrades
+
+Download [ChipGO v0.1.0](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) for Ubuntu 26.04 LTS Desktop x64, macOS on Apple Silicon, or Windows 11 x64.
+
+## Verify downloads
+
+| Platform | Manual SHA-256 check | What to compare |
+| --- | --- | --- |
+| Windows 11 x64 | `Get-FileHash -Algorithm SHA256 -LiteralPath <installer>` | EXE size and SHA-256 in the signed release inventory |
+| Ubuntu 26.04 LTS Desktop x64 | `sha256sum <installer>` | DEB size and SHA-256 in the signed release inventory |
+| macOS Apple Silicon | `shasum -a 256 <installer>` | DMG size and SHA-256 in the signed release inventory |
+
+All three one-line installers verify the Ed25519 signature on the manifest embedded in the release notes and check the installer size and SHA-256. macOS also checks the app bundle signature. First-time toolchain setup verifies the signed bootstrap components and pinned image digests. [Installer and qualification record](VALIDATION-0.1.0.md)
+
+## Upgrade and qualification
+
+Finish active runs and back up projects, sessions, and reports. On Windows, run the installer against the registered installation. On Ubuntu, upgrade through APT. On macOS, quit the app, then rerun the one-line installer or replace the bundle in Applications.
+
+On each platform, run the environment check after upgrading and confirm that saved projects and sessions still open. For contributions that affect installation or upgrades, record the target platform, observed results, and any limits of verification. [EDA environment](EDA_ENVIRONMENT.md) · [Contributing](../CONTRIBUTING.md)
+
+## Preparing a new release
+
+Export a reviewed commit with `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>`. Create the corresponding public tag only in the organization repository. Check branding authorization, maintainer identity and registry ownership before release. For a notarized macOS build, use Developer ID and verify Gatekeeper acceptance. The v0.1.0 app uses an ad hoc signature.
+
+One-line commands fetch scripts from the public release tag. Before execution, compare downloads with the [bootstrap digests](../../toolchain/bootstrap.sha256) from a trusted source snapshot, using the LF line endings stored in Git.

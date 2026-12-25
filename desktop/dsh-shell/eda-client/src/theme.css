@@ -1,0 +1,610 @@
+/* Shared visual scale. Glass surfaces follow the selected palette.
+   Brand and status colors stay independent of it. Keep spacing separate from text zoom and from
+   fixed interactive hit areas, plot geometry and virtualized row heights. */
+
+html:root {
+  --eda-font-cjk: 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC';
+  --dsh-font-family-text-default: system-ui, 'Segoe UI', var(--eda-font-cjk), sans-serif;
+  --eda-font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, 'SFMono-Regular', Menlo, 'Liberation Mono', ui-monospace, var(--eda-font-cjk), monospace;
+  --dsh-font-family-code-default: var(--eda-font-mono);
+  --eda-type-11: 11px;
+  --eda-type-12: 12px;
+  --eda-type-13: 13px;
+  --eda-type-14: 14px;
+  --eda-type-16: 16px;
+  --eda-type-20: 20px;
+  --eda-type-page: 22px;
+  --eda-type-verdict: 26px;
+  --eda-type-section: var(--eda-type-16);
+  --eda-type-body: var(--eda-type-14);
+  --eda-type-data: var(--eda-type-13);
+  --eda-type-caption: var(--eda-type-12);
+  --eda-type-metric: var(--eda-type-24);
+  --eda-leading-page: 30px;
+  --eda-leading-verdict: 34px;
+  --eda-type-24: 24px;
+  --eda-type-tag: 11px;
+  --eda-weight-label: 600;
+  --eda-track-tight: -0.02em;
+  --eda-track-caps: 0.06em;
+  --eda-leading-12: 18px;
+  --eda-leading-13: 20px;
+  --eda-leading-14: 22px;
+  --eda-leading-16: 24px;
+  --eda-leading-20: 28px;
+  --eda-leading-24: 32px;
+  --eda-leading-prose: 1.65;
+  --eda-kpi-weight: 700;
+  --eda-palette-amber-500: #f59e0b;
+  --eda-palette-amber-700: #b45309;
+  --eda-palette-black: #000;
+  --eda-palette-blue-250: #9ecbff;
+  --eda-palette-blue-500: #4977d5;
+  --eda-palette-blue-550: #2689e4;
+  --eda-palette-blue-600: #0969da;
+  --eda-palette-blue-700: #145cac;
+  --eda-palette-blue-750: #0758b6;
+  --eda-palette-calibration-ink: #142b40;
+  --eda-palette-calibration-paper: #edf3f7;
+  --eda-palette-calibration-stripe: #20374d;
+  --eda-palette-calibration-surface: #dae2e8;
+  --eda-palette-calibration-track: #e9eff3;
+  --eda-palette-frame-shadow: #101d3026;
+  --eda-palette-green-500: #22c55e;
+  --eda-palette-ink: #0f1115;
+  --eda-palette-ink-soft: #111317;
+  --eda-palette-layout-green: #6bdc30;
+  --eda-palette-layout-red: #ed4545;
+  --eda-palette-mint-600: #16a56d;
+  --eda-palette-mint-700: #26916c;
+  --eda-palette-navy-800: #192b3b;
+  --eda-palette-navy-850: #172636;
+  --eda-palette-layout-bg: #101820;
+  --eda-palette-red-600: #ec1313;
+  --eda-palette-red-700: #c81e1e;
+  --eda-palette-rose-600: #d94a57;
+  --eda-palette-shadow-translucent: #0003;
+  --eda-palette-slate-200: #e5e7eb;
+  --eda-palette-slate-50: #f6f7f9;
+  --eda-palette-slate-500: #81858c;
+  --eda-palette-slate-600: #6b7076;
+  --eda-palette-slate-640: #62666b;
+  --eda-palette-slate-650: #61666b;
+  --eda-palette-slate-700: #526071;
+  --eda-palette-slate-75: #f2f5fa;
+  --eda-palette-slate-800: #344355;
+  --eda-palette-slate-850: #202936;
+  --eda-palette-syntax-green: #216c53;
+  --eda-palette-syntax-green-light: #91dcb4;
+  --eda-palette-syntax-violet: #7145a4;
+  --eda-palette-syntax-violet-light: #d8b9ff;
+  --eda-palette-violet-500: #8965ca;
+  --eda-palette-white: #fff;
+  --eda-palette-wordmark-ink: #0c0d10;
+  --eda-palette-wordmark-light: #f4f5f7;
+  --eda-rgb-amber: 245 158 11;
+  --eda-rgb-black: 0 0 0;
+  --eda-rgb-blue: 9 105 218;
+  --eda-rgb-ink: 15 17 21;
+  --eda-rgb-red: 239 68 68;
+  --eda-rgb-white: 255 255 255;
+}
+
+/* Chinese text labels need a little more space. Numeric and Latin tags stay compact. */
+html:root:lang(zh) {
+  --eda-type-11: 12px;
+  --eda-weight-label: 500;
+  --eda-track-tight: 0;
+  --eda-track-caps: 0;
+}
+
+body {
+  --eda-font-sans: var(--dsw-font-family, var(--dsh-font-family-text-default));
+
+  --eda-accent: #0969DA;
+  --eda-accent-strong: #0969DA;
+  --eda-accent-text: #0969DA;
+  --eda-accent-soft: color-mix(in srgb, var(--dsw-static-deepseek-500, #0969DA) 9%, transparent);
+  --eda-accent-soft-strong: color-mix(in srgb, var(--dsw-static-deepseek-500, #0969DA) 16%, transparent);
+  --eda-accent-line: color-mix(in srgb, var(--dsw-static-deepseek-500, #0969DA) 38%, transparent);
+  --eda-accent-on: var(--dsw-alias-label-primary-inverted, #fff);
+
+  --eda-canvas: color-mix(in srgb, var(--dsw-static-neutral-bluish-50, #f9fafb) 72%, var(--dsw-alias-bg-base, #fff));
+  --eda-surface: var(--dsw-alias-bg-layer-1, #fff);
+  --eda-surface-2: var(--dsw-alias-bg-layer-2, #f1f3f5);
+  --eda-surface-sunken: color-mix(in srgb, var(--dsw-static-neutral-bluish-75, #f1f3f5) 74%, var(--dsw-alias-bg-base, #fff));
+  --eda-border: var(--dsw-alias-border-l2, rgba(15, 17, 21, 0.1));
+  --eda-border-soft: var(--dsw-alias-border-l1, rgba(15, 17, 21, 0.05));
+  --eda-border-strong: var(--dsw-alias-border-l4, rgba(15, 17, 21, 0.16));
+  --eda-text: var(--dsw-alias-label-primary, #0f1115);
+  --eda-text-2: var(--dsw-alias-label-secondary, #61666b);
+  --eda-text-3: #6b7076;
+  --eda-ok: var(--dsw-alias-state-success-primary, #22c55e);
+  --eda-ok-text: #15803d;
+  --eda-ok-soft: color-mix(in srgb, var(--dsw-static-green-500, #22c55e) 10%, transparent);
+  --eda-warn: var(--dsw-alias-state-warn-primary, #f59e0b);
+  --eda-warn-text: #b45309;
+  --eda-warn-soft: color-mix(in srgb, var(--dsw-static-amber-500, #f59e0b) 12%, transparent);
+  --eda-bad: var(--dsw-alias-state-error-primary, #ec1313);
+  --eda-bad-text: #c81e1e;
+  --eda-bad-soft: color-mix(in srgb, var(--dsw-static-red-500, #ef4444) 10%, transparent);
+  --eda-busy-soft: color-mix(in srgb, var(--dsw-static-blue-500, #0969DA) 11%, transparent);
+
+  --eda-radius-sm: 8px;
+  --eda-radius: 12px;
+  --eda-radius-lg: 16px;
+  --eda-shadow-card: 0 1px 2px rgba(15, 17, 21, 0.04);
+  --eda-shadow-pop: 0 18px 60px rgba(15, 17, 21, 0.18);
+  --eda-focus: 2px solid var(--eda-accent);
+  --eda-transition: 140ms cubic-bezier(0.4, 0, 0.2, 1);
+  --cm-radius-island: 20px;
+  --cm-radius-menu: var(--eda-radius);
+  --cm-radius-card: var(--eda-radius-lg);
+  --cm-radius-control: var(--eda-radius-sm);
+  --cm-radius-badge: 6px;
+  --cm-radius-pill: 999px;
+
+  /* Glacier fallback for the material preview in Classic mode. */
+  --cm-hue: 209;
+  --cm-companion-hue: 247;
+  --cm-tint: #b5d7ef;
+  --cm-companion: #cad7ec;
+  --cm-space-frame: 10px;
+  --cm-section-gap: 12px;
+  --cm-field-gap: 12px;
+  --cm-pad-block: 14px;
+  --cm-pad-inline: 16px;
+  --cm-row-padding: 8px;
+  --cm-table-inset: 12px;
+  --cm-metric-height: 96px;
+  --cm-row-min: calc(21px + 2 * var(--cm-row-padding));
+}
+body[data-eda-density="compact"] {
+  --cm-section-gap: 8px;
+  --cm-field-gap: 8px;
+  --cm-pad-block: 10px;
+  --cm-pad-inline: 12px;
+  --cm-row-padding: 5px;
+  --cm-table-inset: 10px;
+  --cm-metric-height: 78px;
+}
+body[data-eda-density="comfortable"] {
+  --cm-section-gap: 16px;
+  --cm-field-gap: 16px;
+  --cm-pad-block: 18px;
+  --cm-pad-inline: 20px;
+  --cm-row-padding: 11px;
+  --cm-table-inset: 14px;
+  --cm-metric-height: 108px;
+}
+
+body[data-ds-dark-theme] {
+  --eda-accent: #0969DA;
+  --eda-accent-strong: #0969DA;
+  --eda-accent-text: #0969DA;
+  --eda-accent-soft: color-mix(in srgb, var(--dsw-static-deepseek-450, #0969DA) 14%, transparent);
+  --eda-accent-soft-strong: color-mix(in srgb, var(--dsw-static-deepseek-450, #0969DA) 22%, transparent);
+  --eda-accent-line: color-mix(in srgb, var(--dsw-static-deepseek-450, #0969DA) 46%, transparent);
+  --eda-accent-on: #fff;
+
+  --eda-canvas: var(--dsw-alias-bg-base, #151517);
+  --eda-surface: var(--dsw-alias-bg-layer-1, #232324);
+  --eda-surface-2: var(--dsw-alias-bg-layer-2, #2c2c2e);
+  --eda-surface-sunken: color-mix(in srgb, var(--dsw-alias-bg-base, #151517) 82%, #ffffff 4%);
+  --eda-border: var(--dsw-alias-border-l3, rgba(255, 255, 255, 0.16));
+  --eda-border-soft: var(--dsw-alias-border-l1, rgba(255, 255, 255, 0.06));
+  --eda-border-strong: var(--dsw-alias-border-l4, rgba(255, 255, 255, 0.2));
+  --eda-text: var(--dsw-alias-label-primary, #f9fafb);
+  --eda-text-2: var(--dsw-alias-label-secondary, #cfd3d6);
+  --eda-text-3: var(--dsw-alias-label-tertiary, #adb2b8);
+  --eda-ok-text: var(--dsw-static-green-400, #4ed17e);
+  --eda-warn-text: var(--dsw-static-amber-400, #f7ad31);
+  --eda-bad-text: var(--dsw-static-red-400, #f25a5a);
+  --eda-shadow-card: 0 1px 0 rgba(255, 255, 255, 0.02);
+  --eda-shadow-pop: 0 22px 70px rgba(0, 0, 0, 0.55);
+}
+
+/* ----- shared primitives -------------------------------------------------- */
+
+.eda-num {
+  font-family: var(--eda-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.eda-mono {
+  font-family: var(--eda-font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+.eda-eyebrow {
+  display: block;
+  font-size: var(--eda-type-11);
+  line-height: 1.6;
+  font-weight: var(--eda-weight-label);
+  letter-spacing: var(--eda-track-caps);
+  text-transform: uppercase;
+  color: var(--eda-text-3);
+}
+
+.eda-muted {
+  color: var(--eda-text-3);
+}
+
+.eda-hint {
+  font-size: var(--eda-type-12);
+  line-height: 1.7;
+  color: var(--eda-text-3);
+}
+
+.eda-link {
+  color: var(--eda-accent-text);
+  text-decoration: none;
+}
+
+.eda-link:hover {
+  text-decoration: underline;
+}
+
+.eda-code,
+.eda-path {
+  font-family: var(--eda-font-mono);
+  font-size: var(--eda-type-12);
+  color: var(--eda-text-2);
+  overflow-wrap: anywhere;
+}
+
+.eda-path {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-surface-sunken);
+  border: 1px solid var(--eda-border-soft);
+}
+
+/* Buttons: one high-contrast primary, one blue accent, quiet/outline secondaries. */
+.eda-btn,
+.eda-button,
+.eda-icon-button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  /* Product-wide rectangular controls get a 20% wider touch target while
+     icon-only controls keep their compact square footprint below. */
+  padding: 0 14.4px;
+  border: 1px solid transparent;
+  border-radius: var(--eda-radius-sm);
+  background: transparent;
+  color: var(--eda-text);
+  font: 500 var(--eda-type-13)/1 var(--eda-font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--eda-transition), border-color var(--eda-transition), color var(--eda-transition), opacity var(--eda-transition);
+}
+
+.eda-btn svg,
+.eda-button svg {
+  flex: none;
+}
+
+.eda-btn:hover,
+.eda-button:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+}
+
+.eda-btn:focus-visible,
+.eda-button:focus-visible,
+.eda-icon-button:focus-visible,
+.eda-btn-primary:focus-visible {
+  outline: var(--eda-focus);
+  outline-offset: 2px;
+}
+
+.eda-btn-primary,
+.eda-btn-accent,
+.eda-button-accent {
+  --eda-command-fill: var(--cm-action-fill, var(--eda-accent));
+  background: var(--eda-command-fill);
+  border-color: transparent;
+  color: var(--cm-wb-action-ink, var(--eda-accent-on));
+}
+
+:is(.eda-btn-primary, .eda-btn-accent, .eda-button-accent):hover:not(:disabled) {
+  --eda-command-fill: color-mix(in srgb, var(--cm-action-fill, var(--eda-accent)) 90%, var(--eda-text));
+  background: var(--eda-command-fill);
+}
+
+.eda-btn-outline {
+  background: var(--eda-surface);
+  border-color: var(--eda-border);
+}
+
+.eda-btn-outline:hover {
+  background: var(--eda-surface-2);
+}
+
+.eda-btn-quiet,
+.eda-button-quiet {
+  color: var(--eda-text-2);
+}
+
+.eda-btn-quiet:hover {
+  color: var(--eda-text);
+}
+
+.eda-btn-sm,
+.eda-button-small {
+  height: 27px;
+  padding: 0 10.8px;
+  font-size: var(--eda-type-12);
+}
+
+.eda-btn-lg {
+  height: 38px;
+  padding: 0 19.2px;
+  font-size: var(--eda-type-14);
+  border-radius: var(--eda-radius);
+}
+
+.eda-btn:disabled,
+.eda-button:disabled,
+.eda-icon-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.eda-icon-button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: var(--eda-radius-sm);
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-20);
+}
+
+.eda-icon-button:hover {
+  background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
+  color: var(--eda-text);
+}
+
+/* Pills / badges */
+.eda-pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  border: 1px solid var(--eda-border);
+  background: var(--eda-surface-2);
+  color: var(--eda-text-2);
+  font: 500 var(--eda-type-11)/1 var(--eda-font-sans);
+  white-space: nowrap;
+}
+
+.eda-pill-good {
+  border-color: color-mix(in srgb, var(--eda-ok) 30%, transparent);
+  background: var(--eda-ok-soft);
+  color: var(--eda-ok-text);
+}
+
+.eda-pill-warn {
+  border-color: color-mix(in srgb, var(--eda-warn) 32%, transparent);
+  background: var(--eda-warn-soft);
+  color: var(--eda-warn-text);
+}
+
+.eda-pill-bad {
+  border-color: color-mix(in srgb, var(--eda-bad) 30%, transparent);
+  background: var(--eda-bad-soft);
+  color: var(--eda-bad-text);
+}
+
+.eda-pill-busy {
+  border-color: var(--eda-accent-line);
+  background: var(--eda-busy-soft);
+  color: var(--eda-accent-text);
+}
+
+.eda-pill-accent {
+  border-color: var(--eda-accent-line);
+  background: var(--eda-accent-soft);
+  color: var(--eda-accent-text);
+}
+
+.eda-pill-muted {
+  background: transparent;
+  color: var(--eda-text-3);
+}
+
+/* Tiles & cards */
+.eda-card {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--eda-border-soft);
+  border-radius: var(--eda-radius-lg);
+  background: var(--eda-surface);
+  box-shadow: var(--eda-shadow-card);
+}
+
+.eda-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  min-height: 20px;
+}
+
+.eda-card-head h2,
+.eda-card-head h3 {
+  margin: 0;
+  font-size: var(--eda-type-14);
+  font-weight: 600;
+  color: var(--eda-text);
+}
+
+.eda-card-head-icon {
+  display: inline-flex;
+  color: var(--eda-text-3);
+}
+
+.eda-card-head .eda-card-extra {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--eda-type-12);
+  color: var(--eda-text-3);
+}
+
+.eda-card-note {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--eda-border-soft);
+  font-size: var(--eda-type-12);
+  line-height: 1.7;
+  color: var(--eda-text-3);
+}
+
+.eda-empty {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+  padding: 18px 4px;
+  color: var(--eda-text-3);
+  font-size: var(--eda-type-13);
+  line-height: 1.75;
+}
+
+.eda-empty strong {
+  color: var(--eda-text-2);
+  font-weight: 500;
+}
+
+.eda-alert {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: var(--eda-radius-sm);
+  border: 1px solid color-mix(in srgb, var(--eda-bad) 30%, transparent);
+  background: var(--eda-bad-soft);
+  color: var(--eda-bad-text);
+  font-size: var(--eda-type-12);
+  line-height: 1.7;
+}
+
+/* Form controls */
+.eda-input,
+.eda-select,
+.eda-textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--eda-border);
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-surface);
+  color: var(--eda-text);
+  font: var(--eda-type-13)/1.5 var(--eda-font-sans);
+  transition: border-color var(--eda-transition), box-shadow var(--eda-transition);
+}
+
+.eda-textarea {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.7;
+}
+
+.eda-input::placeholder,
+.eda-textarea::placeholder {
+  color: var(--eda-text-3);
+}
+
+.eda-input:focus,
+.eda-select:focus,
+.eda-textarea:focus {
+  outline: none;
+  border-color: var(--eda-accent);
+  box-shadow: 0 0 0 3px var(--eda-accent-soft);
+}
+
+.eda-workbench .eda-field,
+.eda-task-dialog .eda-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.eda-workbench .eda-field > span,
+.eda-workbench .eda-field-label,
+.eda-task-dialog .eda-field > span {
+  font-size: var(--eda-type-12);
+  font-weight: 500;
+  color: var(--eda-text-2);
+}
+
+.eda-segmented {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-surface-sunken);
+  border: 1px solid var(--eda-border-soft);
+}
+
+.eda-segmented button {
+  height: 25px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--eda-radius-sm);
+  background: transparent;
+  color: var(--eda-text-2);
+  font: 500 var(--eda-type-12)/1 var(--eda-font-sans);
+  cursor: pointer;
+  transition: background var(--eda-transition), color var(--eda-transition);
+}
+
+.eda-segmented button:hover {
+  color: var(--eda-text);
+}
+
+.eda-segmented button[aria-pressed='true'],
+.eda-segmented button.is-active {
+  background: var(--eda-surface);
+  color: var(--eda-text);
+  box-shadow: 0 1px 2px rgb(var(--eda-rgb-ink) / 0.08);
+}
+
+/* Keyboard focus for any custom interactive element inside the workbench. */
+.eda-workbench :focus-visible,
+.eda-task-dialog :focus-visible {
+  outline: var(--eda-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eda-btn,
+  .eda-button,
+  .eda-segmented button {
+    transition: none;
+  }
+}
+
+/* Product accent: public tokens, shared by the native shell and workbench. */
+body, body[data-ds-dark-theme] {
+  --dsw-static-deepseek-400: #0969DA;
+  --dsw-static-deepseek-450: #0969DA;
+  --dsw-static-deepseek-500: #0969DA;
+  --dsw-static-deepseek-600: #0969DA;
+  --dsw-static-blue-400: #0969DA;
+  --dsw-static-blue-450: #0969DA;
+  --dsw-static-blue-500: #0969DA;
+  --dsw-static-blue-600: #0969DA;
+  --dsw-alias-link: #0969DA;
+}

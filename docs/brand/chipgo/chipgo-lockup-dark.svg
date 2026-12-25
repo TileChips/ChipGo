@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="700" height="148" viewBox="0 0 700 148" role="img">
+  <title>ChipGO</title>
+  <g transform="translate(74 72) scale(.15) translate(-603 -640)">
+    <defs>
+      <linearGradient id="body" x1="200" y1="350" x2="950" y2="1010" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#06DDED" />
+        <stop offset=".37" stop-color="#087DF5" />
+        <stop offset=".7" stop-color="#2340E9" />
+        <stop offset="1" stop-color="#AA25F4" />
+      </linearGradient>
+      <radialGradient id="bodyLight" cx="0" cy="0" r="1" gradientTransform="translate(350 685) rotate(40) scale(630 340)" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#66D9FF" stop-opacity=".95" />
+        <stop offset=".55" stop-color="#1B98FF" stop-opacity=".3" />
+        <stop offset="1" stop-color="#0329D9" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="top" x1="290" y1="380" x2="913" y2="200" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#17CDEA" />
+        <stop offset=".28" stop-color="#4AE5F2" />
+        <stop offset=".64" stop-color="#66B8F7" />
+        <stop offset=".86" stop-color="#AAA8F5" />
+        <stop offset="1" stop-color="#DBB2F7" />
+      </linearGradient>
+      <radialGradient id="topLight" cx="0" cy="0" r="1" gradientTransform="translate(368 381) rotate(-37) scale(340 145)" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#ACFFFF" stop-opacity=".75" />
+        <stop offset="1" stop-color="#A5FFFF" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="fold" x1="730" y1="360" x2="988" y2="491" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#342AC1" />
+        <stop offset=".48" stop-color="#7943D7" />
+        <stop offset="1" stop-color="#E595FA" />
+      </linearGradient>
+      <linearGradient id="lower" x1="442" y1="808" x2="959" y2="943" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#2269F5" />
+        <stop offset=".34" stop-color="#5758F8" />
+        <stop offset=".67" stop-color="#AE6AF7" />
+        <stop offset="1" stop-color="#D969F4" />
+      </linearGradient>
+      <radialGradient id="lowerLight" cx="0" cy="0" r="1" gradientTransform="translate(826 965) rotate(-25) scale(244 73)" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#F8C6FF" stop-opacity=".88" />
+        <stop offset="1" stop-color="#E9ADFF" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id="bar" x1="603" y1="570" x2="1030" y2="753" gradientUnits="userSpaceOnUse">
+        <stop stop-color="#10CBEE" />
+        <stop offset=".38" stop-color="#237BFA" />
+        <stop offset=".7" stop-color="#564CF6" />
+        <stop offset="1" stop-color="#AA34F1" />
+      </linearGradient>
+      <path id="c" d="M 1012.147817412 369.618783945 A 460 460 0 1 0 947.800078925 981.846619720 A67.193895 67.193895 0 0 0 951.556299 885.634355A198 198 0 0 0 756.753829 830.746686C707.394184 843.972563 665.818750 884.972502 610.751358 878.211076 A 240 240 0 1 1 777.658344724 443.403509371 A 241.494961329 241.494961329 0 0 0 970.572132408 480.870916312 A 71.220277365 71.220277365 0 0 0 1012.147817412 369.618783945 Z" />
+      <path id="topFace" d="M 1012.147817412 369.618783945 A 460 460 0 0 0 207.741394438 797.32926593 A 677.54879276 677.54879276 0 0 1 1012.147817412 369.618783945 Z" />
+      <path id="upperFold" d="M 527.326824931 428.092577714 A 240 240 0 0 1 777.658344724 443.403509371 A 241.494961329 241.494961329 0 0 0 970.572132408 480.870916312 A 71.220277365 71.220277365 0 0 0 1012.147817412 369.618783945 A 677.54879276 677.54879276 0 0 0 527.326824931 428.092577714 Z" />
+      <path id="lowerFace" d="M 947.800078925 981.846619720 A67.193895 67.193895 0 0 0 951.556299 885.634355A198 198 0 0 0 756.753829 830.746686C707.394184 843.972563 665.818750 884.972502 610.751358 878.211076 A 240 240 0 0 1 400 640 A 380.562228744 380.562228744 0 0 0 947.800078925 981.846619720 Z" />
+      <clipPath id="clipC">
+        <use href="#c" />
+      </clipPath>
+    </defs>
+    <g clip-path="url(#clipC)">
+      <use href="#c" fill="url(#body)" />
+      <use href="#c" fill="url(#bodyLight)" />
+      <use href="#upperFold" fill="url(#fold)" />
+      <use href="#topFace" fill="url(#top)" />
+      <use href="#topFace" fill="url(#topLight)" />
+      <use href="#lowerFace" fill="url(#lower)" />
+      <use href="#lowerFace" fill="url(#lowerLight)" />
+    </g>
+    <path id="crossbar" d="M706 568H906C994 568 1039 613 1034 697C1031.374865 741.102275 1022.327916 761.540942 1005 794.130011A30 30 0 0 1 961.229994 804.568243A266 266 0 0 0 808 756H706A94 94 0 0 1 706 568Z" fill="url(#bar)" />
+  </g>
+  <g transform="translate(170 10)">
+    <defs>
+      <linearGradient id="go" gradientUnits="userSpaceOnUse" x1="303" y1="22" x2="510" y2="114">
+        <stop stop-color="#36D7FF" />
+        <stop offset=".5" stop-color="#668DFF" />
+        <stop offset="1" stop-color="#B181FF" />
+      </linearGradient>
+    </defs>
+    <g fill="#FFFFFF">
+      <path d="M86 28Q88 30.5 85.5 33L77 41Q74 44 71 40.5C65 33 58 30 49 30C31 30 21 43 21 61C21 80 32 92 49 92C59 92 66 88 72 81.5Q75 78.5 78 81.5L86.5 89.5Q89 92 87 94.5C78 106 65 112 48 112C20 112 0 91 0 61S20 10 49 10C65 10 77 17 86 28Z" />
+      <path d="M99 10Q99 6 103 6H115Q119 6 119 10V46C124 39 132 35 143 35C160 35 170 46 170 65V106Q170 110 166 110H154Q150 110 150 106V69C150 59 145 53 136 53C126 53 119 60 119 71V106Q119 110 115 110H103Q99 110 99 106Z" />
+      <rect x="184" y="37" width="20" height="73" rx="4" />
+      <rect x="183.5" y="6" width="21" height="21" rx="6" fill="#35D4EF" />
+      <path fill-rule="evenodd" d="M218 41Q218 37 222 37H233Q237 37 237 41V46C242 39 250 35 261 35C281 35 296 51 296 73.5S281 112 261 112C251 112 243 108 238 102V132Q238 136 234 136H222Q218 136 218 132ZM237 73.5C237 86 245 94 256.5 94S276 86 276 73.5S268 53 256.5 53S237 61 237 73.5Z" />
+    </g>
+    <g transform="translate(5 0)" fill="url(#go)">
+      <path d="M392 28Q394 30.5 391.5 33L383 41Q380 44 377 40.5C371 34 363 30 354 30C336 30 324 43 324 61C324 80 336 93 354 93C367 93 378 86 380 73H361A9 9 0 0 1 361 55H396Q402 55 402 61V63C402 93 382 112 353 112C324 112 303 91 303 61S324 10 354 10C370 10 383 17 392 28Z" />
+      <path fill-rule="evenodd" transform="translate(1 0)" d="M462 10C492 10 513 32 513 61S492 112 462 112S411 90 411 61S432 10 462 10ZM462 30C444 30 432 43 432 61S444 92 462 92S492 79 492 61S480 30 462 30Z" />
+    </g>
+  </g>
+</svg>

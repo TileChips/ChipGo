@@ -1,0 +1,6 @@
+# Reproducible browser output built from pinned official packages, not source.
+/ui/harness-view.js
+/ui/harness-view.css
+/ui/harness-official.css
+/ui/harness-upstream.json
+/ui/fonts/

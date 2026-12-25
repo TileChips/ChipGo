@@ -1,0 +1,626 @@
+/* Component bindings for the shared material, spacing and color scales.
+   The frame carries the optical rim. Reading surfaces and nested data wells
+   have a solid base and never sample the content underneath. */
+/* ----- 1. tokens ---------------------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cmx-ease: cubic-bezier(.2, .8, .2, 1);
+  --cmx-fast: 140ms;
+  --cmx-island: hsl(var(--cm-hue) 38% 99% / .56);
+  --cmx-panel: var(--cm-reading);
+  --cmx-panel-hover: color-mix(in srgb, var(--cm-reading) 94%, var(--cm-accent));
+  --cmx-well: hsl(var(--cm-hue) 26% 90% / .52);
+  --cmx-well-line: hsl(var(--cm-hue) 22% 40% / .12);
+  --cmx-control: hsl(var(--cm-hue) 40% 100% / .74);
+  --cmx-control-hover: hsl(var(--cm-hue) 55% 100% / .94);
+  --cmx-rim: rgb(255 255 255 / .92);
+  --cmx-rim-soft: rgb(255 255 255 / .55);
+  --cmx-edge: hsl(var(--cm-hue) 24% 38% / .16);
+  --cmx-edge-strong: hsl(var(--cm-hue) 30% 36% / .26);
+  --cmx-sheen: linear-gradient(172deg, rgb(255 255 255 / .42), rgb(255 255 255 / .08) 38%, transparent 62%);
+  --cmx-depth-1: 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05), 0 4px 14px -6px hsl(var(--cm-hue) 34% 22% / .12);
+  --cmx-depth-2: 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06), 0 14px 34px -14px hsl(var(--cm-hue) 40% 22% / .26);
+  --cmx-depth-pop: 0 2px 6px hsl(var(--cm-hue) 30% 18% / .08), 0 28px 70px -18px hsl(var(--cm-hue) 40% 16% / .38);
+  --cmx-inner: inset 0 1px 0 var(--cmx-rim), inset 0 0 0 1px var(--cmx-edge);
+  --cmx-inner-well: inset 0 1px 2px hsl(var(--cm-hue) 30% 20% / .07), inset 0 0 0 1px var(--cmx-well-line);
+  --cmx-active: var(--cm-accent);
+  --cmx-active-soft: color-mix(in srgb, var(--cm-accent) 13%, transparent);
+  --cmx-active-line: color-mix(in srgb, var(--cm-accent) 42%, transparent);
+  --cmx-ring: 0 0 0 3px color-mix(in srgb, var(--cm-accent) 22%, transparent);
+  --cmx-title: var(--cm-ink);
+  --cmx-code: var(--eda-font-mono);
+  --eda-transition: var(--cmx-fast) var(--cmx-ease);
+}
+body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cmx-island: hsl(var(--cm-hue) 26% 13% / .62);
+  --cmx-well: hsl(var(--cm-hue) 30% 6% / .42);
+  --cmx-well-line: hsl(var(--cm-hue) 30% 80% / .08);
+  --cmx-control: hsl(var(--cm-hue) 24% 26% / .62);
+  --cmx-control-hover: hsl(var(--cm-hue) 26% 32% / .78);
+  --cmx-rim: hsl(var(--cm-hue) 40% 92% / .14);
+  --cmx-rim-soft: hsl(var(--cm-hue) 40% 92% / .07);
+  --cmx-edge: hsl(var(--cm-hue) 30% 82% / .13);
+  --cmx-edge-strong: hsl(var(--cm-hue) 34% 82% / .24);
+  --cmx-sheen: linear-gradient(172deg, rgb(255 255 255 / .07), transparent 40%);
+  --cmx-depth-1: 0 1px 2px rgb(0 0 0 / .2), 0 6px 18px -8px rgb(0 0 0 / .45);
+  --cmx-depth-2: 0 1px 2px rgb(0 0 0 / .24), 0 18px 40px -16px rgb(0 0 0 / .6);
+  --cmx-depth-pop: 0 2px 8px rgb(0 0 0 / .3), 0 32px 80px -20px rgb(0 0 0 / .7);
+  --cmx-inner-well: inset 0 1px 2px rgb(0 0 0 / .28), inset 0 0 0 1px var(--cmx-well-line);
+  --cmx-active-soft: color-mix(in srgb, var(--cm-accent) 18%, transparent);
+}
+/* Opaque mode keeps hierarchy through tone and edges, not transparency. */
+body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance="classic"]) {
+  --cmx-island: var(--cm-solid);
+  --cmx-well: hsl(var(--cm-hue) 22% 93%);
+  --cmx-control: hsl(var(--cm-hue) 30% 100%);
+  --cmx-control-hover: hsl(var(--cm-hue) 40% 97%);
+  --cmx-sheen: linear-gradient(transparent, transparent);
+}
+body[data-ds-dark-theme][data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance="classic"]) {
+  --cmx-well: hsl(var(--cm-hue) 18% 10%);
+  --cmx-control: hsl(var(--cm-hue) 22% 22%);
+  --cmx-control-hover: hsl(var(--cm-hue) 24% 27%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+    --cmx-island: var(--cm-solid) !important;
+    --cmx-panel: var(--cm-solid) !important;
+    --cmx-sheen: linear-gradient(transparent, transparent) !important;
+  }
+}
+
+/* ----- 3. islands: sidebar, title bar, workspace -------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sidebarCol, .eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header) {
+  border-color: transparent;
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+  border-color: transparent;
+  background: var(--cmx-sheen), var(--cmx-island);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
+}
+/* Use the same lens fill on the large content Island. Its decorative layer
+   keeps the scrollport and its nested menus out of the backdrop filter. */
+body[data-eda-appearance]:is([data-cm-liquid-mode="optical"], [data-cm-liquid-mode="fallback"]):not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+  background: transparent;
+  box-shadow: var(--cm-lens-shadow);
+  &::before, &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: inherit;
+    corner-shape: inherit;
+  }
+  &::before {
+    background: var(--cm-lens-fill);
+    backdrop-filter: var(--cm-lens-ambient);
+    box-shadow: var(--cm-lens-rim);
+  }
+  &::after { z-index: 3; }
+  &:where(.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) *)::before { backdrop-filter: none; }
+}
+
+/* Sidebar: navigation rows share the control language of the workbench. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelRow {
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  transition: background-color var(--eda-transition), color var(--eda-transition), box-shadow var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelRow:hover:not(.hHd-Xa_panelActive) {
+  background: var(--cm-hover);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelActive {
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 3px hsl(var(--cm-hue) 30% 20% / .08);
+  color: var(--cm-ink);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelActive :is(.hHd-Xa_panelIcon, .hHd-Xa_panelGlyph, svg) {
+  color: var(--cm-accent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root:not(.hHd-Xa_collapsed) .hHd-Xa_newSession {
+  background: var(--cmx-sheen), var(--cmx-control);
+  border-color: transparent;
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
+  font-weight: 600;
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root:not(.hHd-Xa_collapsed) .hHd-Xa_newSession:hover {
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-2);
+}
+
+/* Title bar controls. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-surface-control {
+  border-color: transparent;
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  font-weight: 600;
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition), transform var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) button.eda-surface-control:is(:hover, [aria-expanded="true"]):not(:disabled) {
+  border-color: transparent;
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-1);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) button.eda-surface-control:active:not(:disabled) {
+  transform: translateY(.5px);
+  box-shadow: var(--cmx-inner-well);
+}
+/* The single primary title action (new task) carries the accent. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-surface-control[data-eda-workbench-action="new-task"] {
+  background: var(--cm-action-fill);
+  color: var(--eda-palette-white);
+  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .2);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-surface-control[data-eda-workbench-action="new-task"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cm-action-fill) 92%, var(--eda-palette-white));
+  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .25);
+}
+body[data-eda-appearance="classic"] .eda-surface-control[data-eda-workbench-action="new-task"] {
+  background: var(--eda-palette-blue-700);
+  color: var(--eda-palette-white);
+}
+
+/* ----- 4. workbench chrome ------------------------------------------------ */
+.eda-workbench .eda-wb-chrome {
+  transition: box-shadow 180ms var(--cmx-ease, ease);
+}
+/* Once the page scrolls, the fixed chrome casts a hairline shadow so the
+   boundary between navigation and evidence stays legible. */
+.eda-workbench .eda-wb-workspace[data-eda-scrolled] .eda-wb-chrome {
+  box-shadow: 0 1px 0 var(--eda-border-soft), 0 8px 16px -14px hsl(var(--cm-hue, 209) 30% 20% / .35);
+}
+/* Tab track: a recessed well; the selected tab is a raised lens. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-workbench-tabs {
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 4px;
+  border: 0;
+  background: var(--cmx-well);
+  box-shadow: var(--cmx-inner-well);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab {
+  min-height: var(--eda-tab-control-height);
+  padding: 6px clamp(8px, calc(4cqw - 18px), 14px);
+  margin: 0;
+  border: 0;
+  color: var(--eda-text-2);
+  font-weight: 600;
+  line-height: 22px;
+  background: transparent;
+  box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab:hover:not([aria-selected="true"]) {
+  color: var(--eda-text);
+  background: color-mix(in srgb, var(--cmx-control) 60%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab[aria-selected="true"] {
+  color: var(--cmx-title);
+  font-weight: 600;
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .1), 0 3px 10px -4px hsl(var(--cm-hue) 34% 22% / .22);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab[aria-selected="true"] svg {
+  color: var(--cm-accent);
+}
+/* With the optical controller active, the lens element owns the raised look. */
+body[data-eda-appearance][data-cm-liquid-mode] .eda-workbench [data-cm-selection-group] .eda-wb-tab[aria-selected="true"] {
+  background: transparent;
+  box-shadow: none;
+}
+body[data-eda-appearance][data-cm-liquid-mode] .eda-workbench [data-cm-selection-group] .cm-selection-lens {
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .1), 0 3px 10px -4px hsl(var(--cm-hue) 34% 22% / .22) !important;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab-count {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  box-shadow: none;
+  background: var(--cmx-well);
+  color: var(--eda-text-2);
+  font: 600 var(--eda-type-tag)/1 var(--eda-font-sans);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab-count.is-alert {
+  background: var(--eda-bad);
+  color: var(--eda-palette-white);
+}
+/* Keyboard shortcut hint for the tabs (Alt+1..6) shown on focus/hover only. */
+.eda-workbench .eda-wb-tab[data-eda-shortcut]::after {
+  content: attr(data-eda-shortcut);
+  display: none;
+  margin-left: 2px;
+  padding: 0 4px;
+  border-radius: var(--eda-radius-sm);
+  font: 600 var(--eda-type-tag)/16px var(--eda-font-sans);
+  color: var(--eda-text-3);
+  background: var(--eda-surface-sunken);
+}
+.eda-workbench[data-eda-alt-held] .eda-wb-tab[data-eda-shortcut]::after {
+  display: inline-block;
+}
+
+/* ----- 5. page head ------------------------------------------------------- */
+.eda-workbench .eda-page-head {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-page-head h2 {
+  font-size: var(--eda-type-page);
+  line-height: var(--eda-leading-page);
+  font-weight: 600;
+  letter-spacing: var(--eda-track-tight);
+  color: var(--cmx-title);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-page-head h2 svg {
+  color: var(--cm-accent);
+}
+
+/* ----- 6. panels ---------------------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench :is(.eda-card, .eda-kpi-grid), .eda-execution-call.eda-card) {
+  border-color: var(--cm-rule);
+  background: var(--cmx-panel);
+  box-shadow: none;
+  backdrop-filter: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card .eda-card {
+  background: var(--cm-solid);
+  box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-head h2,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-head h3 {
+  color: var(--cmx-title);
+  font-weight: 600;
+}
+/* Card icons sit in a small glass chip so headings align on one optical axis. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench,.eda-execution-call) .eda-card-head-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--eda-radius-sm);
+  corner-shape: superellipse(1.25);
+  color: var(--cm-accent);
+  background: color-mix(in srgb, var(--cm-accent) 10%, var(--cmx-control));
+  box-shadow: inset 0 1px 0 var(--cmx-rim-soft), inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 14%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-head {
+  gap: 10px;
+}
+
+/* ----- 7. status banner -------------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner {
+  --cmx-tone: var(--eda-text-3);
+  position: relative;
+  overflow: hidden;
+  gap: var(--cm-field-gap);
+  padding: var(--cm-pad-block) var(--cm-pad-inline);
+  border-color: transparent;
+  background:
+    linear-gradient(95deg, color-mix(in srgb, var(--cmx-tone) 11%, transparent), transparent 46%),
+    var(--cmx-panel);
+  box-shadow: inset 0 0 0 1px var(--cm-rule);
+  backdrop-filter: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-ok { --cmx-tone: var(--eda-ok); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-warn { --cmx-tone: var(--eda-warn); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-bad { --cmx-tone: var(--eda-bad); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-busy { --cmx-tone: var(--cm-info); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-idle { --cmx-tone: var(--cm-accent); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-icon {
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: var(--eda-radius);
+  corner-shape: superellipse(1.25);
+  color: var(--cmx-tone);
+  background: color-mix(in srgb, var(--cmx-tone) 13%, var(--cmx-control));
+  box-shadow: inset 0 1px 0 var(--cmx-rim-soft), inset 0 0 0 1px color-mix(in srgb, var(--cmx-tone) 22%, transparent);
+}
+@container (max-width: 900px) {
+  body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner { grid-template-columns: 40px minmax(0, 1fr); align-items: center; }
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-icon svg { width: 20px; height: 20px; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-body h3 {
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-busy .eda-status-icon svg {
+  animation: cmx-spin 1.4s linear infinite;
+}
+@keyframes cmx-spin { to { transform: rotate(360deg); } }
+
+/* ----- 8. KPI strip: instrument readouts --------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-kpi-grid {
+  padding: 0;
+  overflow: hidden;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-kpi {
+  position: relative;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: var(--cm-pad-block) min(var(--cm-pad-inline), 2cqi);
+  border-radius: 0;
+  background: transparent;
+  transition: background-color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-kpi {
+  border-right: 1px solid var(--cmx-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench button.eda-kpi:hover {
+  background: var(--cmx-panel-hover);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench button.eda-kpi:active {
+  background: var(--cmx-well);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench button.eda-kpi:focus-visible {
+  outline: 2px solid var(--cm-accent);
+  outline-offset: -3px;
+  border-radius: var(--cm-radius-card);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-kpi-label {
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+  font-weight: 500;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-kpi-value {
+  letter-spacing: -.025em;
+}
+/* Clickable readouts hint at where they lead. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench button.eda-kpi .eda-kpi-label::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+  opacity: 0;
+  transition: opacity var(--eda-transition), transform var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench button.eda-kpi:is(:hover, :focus-visible) .eda-kpi-label::after {
+  opacity: .7;
+  transform: translateX(2px) rotate(45deg);
+}
+
+/* ----- 9. ledgers, tables, metric lists ---------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-stage-columns {
+  color: var(--eda-text-3);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-stage-record-row:is(.is-failed, .is-fail) .eda-stage-record-mark {
+  color: var(--eda-bad-text);
+  background: var(--eda-bad-soft);
+  border-radius: 999px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-log, .eda-input-code) {
+  border: 0;
+  background: var(--cmx-well);
+  box-shadow: var(--cmx-inner-well);
+  font-family: var(--cmx-code);
+  font-size: var(--eda-type-13);
+  line-height: 1.7;
+}
+
+/* File rows: one interaction surface per row. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-file-row {
+  border-radius: var(--eda-radius);
+  transition: background-color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-file-row:hover {
+  background: var(--cmx-active-soft);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-file-icon {
+  color: var(--cm-accent);
+}
+
+/* Suggestions and issues share the evidence row rhythm. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-suggestion, .eda-artifact, .eda-subpanel, .eda-mode-card) {
+  border-color: transparent;
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05);
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition), transform var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-artifact, .eda-mode-card):hover {
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-2);
+  transform: translateY(-1px);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-suggestion-index {
+  font-family: var(--eda-font-sans);
+  color: var(--cm-accent);
+  background: color-mix(in srgb, var(--cm-accent) 10%, transparent);
+  box-shadow: none;
+}
+/* Issues: separate rounded rows; severity is a short inset rail. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-list {
+  gap: 8px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-row {
+  position: relative;
+  padding: 12px 12px 12px 16px;
+  border: 0;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05);
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-row:hover {
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-icon {
+  border-radius: var(--eda-radius-sm);
+  background: var(--cmx-well);
+}
+
+/* ----- 10. controls ------------------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-file-sidebar, .eda-appearance-settings, .eda-setting-dialog) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger, .eda-setting-launch):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent):not(.eda-button-accent) {
+  border-color: transparent;
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-file-sidebar, .eda-appearance-settings, .eda-setting-dialog) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger, .eda-setting-launch):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent):not(.eda-button-accent) {
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-1);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-file-sidebar, .eda-appearance-settings, .eda-setting-dialog) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger, .eda-setting-launch):active:not(:disabled):not(.eda-input-preview-trigger) {
+  box-shadow: var(--cmx-inner-well);
+  transform: translateY(.5px);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-file-sidebar) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger) {
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition), color var(--eda-transition), transform 80ms ease-out !important;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal) .eda-btn.eda-btn-outline:not(.eda-input-preview-trigger):not(:is(.eda-btn-primary,.eda-btn-accent)) {
+  background: transparent;
+  border-color: var(--eda-border-strong);
+  box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal) .eda-btn.eda-btn-quiet {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal) .eda-btn:is(.eda-btn-outline,.eda-btn-quiet):hover:not(:disabled):not(.eda-input-preview-trigger):not(:is(.eda-btn-primary,.eda-btn-accent)) {
+  background: var(--eda-accent-soft);
+  box-shadow: none;
+}
+/* Dialog-level primary actions outside the optical controller's reach. */
+
+/* Inputs: recessed wells with an accent focus ring. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal, .eda-setting-dialog, .eda-general-settings) :is(.eda-input, .eda-textarea, .eda-select, .eda-setting-input) {
+  border-color: transparent;
+  background: var(--cmx-well);
+  box-shadow: var(--cmx-inner-well);
+  transition: box-shadow var(--eda-transition), background-color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal, .eda-setting-dialog, .eda-general-settings) :is(.eda-input, .eda-textarea, .eda-select, .eda-setting-input):hover {
+  box-shadow: var(--cmx-inner-well), inset 0 0 0 1px var(--cmx-edge-strong);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal, .eda-setting-dialog, .eda-general-settings) :is(.eda-input, .eda-textarea, .eda-select, .eda-setting-input):focus {
+  outline: none;
+  background: var(--cmx-control-hover);
+  box-shadow: inset 0 0 0 1px var(--cm-accent), var(--cmx-ring);
+}
+
+/* Segmented groups and launch modes share the tab-track language. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog) :is(.eda-segmented, .eda-launch-modes) {
+  border: 0;
+  background: var(--cmx-well);
+  box-shadow: var(--cmx-inner-well);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog) :is(.eda-segmented button, .eda-launch-modes button) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--eda-text-2);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog) :is(.eda-segmented button[aria-pressed="true"], .eda-segmented button.is-active, .eda-launch-modes button[aria-pressed="true"]) {
+  color: var(--cmx-title);
+  font-weight: 600;
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), 0 2px 8px -3px hsl(var(--cm-hue) 34% 22% / .25);
+}
+
+/* Pills: quiet glass by default, tinted only when they carry status. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal) :is(.eda-pill, .eda-badge, .eda-tag, .eda-cat-chip, .eda-wb-chip) {
+  border-color: transparent;
+  background: var(--cmx-control);
+  box-shadow: inset 0 0 0 1px var(--cmx-edge);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal) :is(.eda-pill-good, .eda-pill-warn, .eda-pill-bad, .eda-pill-busy, .eda-pill-accent, .eda-cat-chip.is-bad, .eda-cat-chip.is-ok) {
+  background: color-mix(in srgb, currentColor 11%, var(--cmx-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal) .eda-path {
+  background: var(--cmx-well);
+  box-shadow: inset 0 0 0 1px var(--cmx-well-line);
+  border-color: transparent;
+}
+
+/* ----- 11. overlays: menus, dialogs, modals, update, file sidebar -------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-task-dialog, .eda-detail-dialog, dialog.eda-modal, .eda-file-sidebar, [role="menu"]:not([data-eda-model-list]), [data-eda-model-menu]) {
+  border-color: transparent;
+  box-shadow: var(--cmx-inner), var(--cmx-depth-pop);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dialog, dialog.eda-modal, .eda-setting-dialog)::backdrop {
+  background: hsl(var(--cm-hue) 30% 14% / .28);
+  backdrop-filter: blur(6px) saturate(1.1);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-menu {
+  padding: 6px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-option {
+  transition: background-color var(--eda-transition), color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-option:hover:not([aria-selected="true"]):not(:disabled) {
+  background: var(--cmx-active-soft);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-dialog-head, .eda-modal-head) h2,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-modal-head strong {
+  color: var(--cmx-title);
+  font-weight: 600;
+  letter-spacing: var(--eda-track-tight);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-dialog-foot, .eda-modal-head) {
+  border-color: var(--cmx-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-modal-body pre {
+  font-family: var(--cmx-code);
+}
+
+/* Settings panes use the same material. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-theme-preset) {
+  border-color: transparent;
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  transition: box-shadow var(--eda-transition), transform var(--eda-transition), background-color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-theme-preset:hover:not(:disabled) {
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  transform: translateY(-1px);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-2);
+}
+/* ----- 12. footer + scrollbars ------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-workbench-status {
+  border-top-color: var(--cmx-edge);
+  color: var(--eda-text-3);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-modal, .eda-file-sidebar) ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-modal, .eda-file-sidebar) ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: var(--cm-scroll);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-modal, .eda-file-sidebar) ::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in srgb, var(--cm-scroll) 70%, var(--cm-ink));
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-modal, .eda-file-sidebar) ::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ----- 13. focus + motion ------------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog, .eda-detail-dialog, .eda-modal) :focus-visible {
+  outline: 2px solid var(--cm-accent);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-eda-appearance] .eda-workbench :is(.eda-artifact, .eda-mode-card, .eda-kpi, .eda-btn, .eda-button),
+  body[data-eda-appearance] .eda-theme-preset,
+  body[data-eda-appearance] :is(.eda-surface-control, .hHd-Xa_panelRow, .hHd-Xa_newSession) {
+    transition: none !important;
+    transform: none !important;
+  }
+  body[data-eda-appearance] .eda-workbench .eda-status-banner.is-busy .eda-status-icon svg { animation: none; }
+}
+.wSkVaW_heroWorkspaceRow:has([data-eda-prompt-templates]) { flex-wrap: wrap; }

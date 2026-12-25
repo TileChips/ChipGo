@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="960" viewBox="123 160 960 960" role="img">
+  <title>ChipGO</title>
+  <defs>
+    <linearGradient id="body" x1="200" y1="350" x2="950" y2="1010" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#06DDED" />
+      <stop offset=".37" stop-color="#087DF5" />
+      <stop offset=".7" stop-color="#2340E9" />
+      <stop offset="1" stop-color="#AA25F4" />
+    </linearGradient>
+    <radialGradient id="bodyLight" cx="0" cy="0" r="1" gradientTransform="translate(350 685) rotate(40) scale(630 340)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#66D9FF" stop-opacity=".95" />
+      <stop offset=".55" stop-color="#1B98FF" stop-opacity=".3" />
+      <stop offset="1" stop-color="#0329D9" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="top" x1="290" y1="380" x2="913" y2="200" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#17CDEA" />
+      <stop offset=".28" stop-color="#4AE5F2" />
+      <stop offset=".64" stop-color="#66B8F7" />
+      <stop offset=".86" stop-color="#AAA8F5" />
+      <stop offset="1" stop-color="#DBB2F7" />
+    </linearGradient>
+    <radialGradient id="topLight" cx="0" cy="0" r="1" gradientTransform="translate(368 381) rotate(-37) scale(340 145)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#ACFFFF" stop-opacity=".75" />
+      <stop offset="1" stop-color="#A5FFFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="fold" x1="730" y1="360" x2="988" y2="491" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#342AC1" />
+      <stop offset=".48" stop-color="#7943D7" />
+      <stop offset="1" stop-color="#E595FA" />
+    </linearGradient>
+    <linearGradient id="lower" x1="442" y1="808" x2="959" y2="943" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2269F5" />
+      <stop offset=".34" stop-color="#5758F8" />
+      <stop offset=".67" stop-color="#AE6AF7" />
+      <stop offset="1" stop-color="#D969F4" />
+    </linearGradient>
+    <radialGradient id="lowerLight" cx="0" cy="0" r="1" gradientTransform="translate(826 965) rotate(-25) scale(244 73)" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F8C6FF" stop-opacity=".88" />
+      <stop offset="1" stop-color="#E9ADFF" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="bar" x1="603" y1="570" x2="1030" y2="753" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#10CBEE" />
+      <stop offset=".38" stop-color="#237BFA" />
+      <stop offset=".7" stop-color="#564CF6" />
+      <stop offset="1" stop-color="#AA34F1" />
+    </linearGradient>
+    <!-- Facing arcs share center (808, 1022). Radii 198 and 266 leave a 68-unit gap. -->
+    <path id="c" d="M 1012.147817412 369.618783945 A 460 460 0 1 0 947.800078925 981.846619720 A67.193895 67.193895 0 0 0 951.556299 885.634355A198 198 0 0 0 756.753829 830.746686C707.394184 843.972563 665.818750 884.972502 610.751358 878.211076 A 240 240 0 1 1 777.658344724 443.403509371 A 241.494961329 241.494961329 0 0 0 970.572132408 480.870916312 A 71.220277365 71.220277365 0 0 0 1012.147817412 369.618783945 Z" />
+    <path id="topFace" d="M 1012.147817412 369.618783945 A 460 460 0 0 0 207.741394438 797.32926593 A 677.54879276 677.54879276 0 0 1 1012.147817412 369.618783945 Z" />
+    <path id="upperFold" d="M 527.326824931 428.092577714 A 240 240 0 0 1 777.658344724 443.403509371 A 241.494961329 241.494961329 0 0 0 970.572132408 480.870916312 A 71.220277365 71.220277365 0 0 0 1012.147817412 369.618783945 A 677.54879276 677.54879276 0 0 0 527.326824931 428.092577714 Z" />
+    <path id="lowerFace" d="M 947.800078925 981.846619720 A67.193895 67.193895 0 0 0 951.556299 885.634355A198 198 0 0 0 756.753829 830.746686C707.394184 843.972563 665.818750 884.972502 610.751358 878.211076 A 240 240 0 0 1 400 640 A 380.562228744 380.562228744 0 0 0 947.800078925 981.846619720 Z" />
+    <clipPath id="clipC">
+      <use href="#c" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#clipC)">
+    <use href="#c" fill="url(#body)" />
+    <use href="#c" fill="url(#bodyLight)" />
+    <use href="#upperFold" fill="url(#fold)" />
+    <use href="#topFace" fill="url(#top)" />
+    <use href="#topFace" fill="url(#topLight)" />
+    <use href="#lowerFace" fill="url(#lower)" />
+    <use href="#lowerFace" fill="url(#lowerLight)" />
+  </g>
+  <path id="crossbar" d="M706 568H906C994 568 1039 613 1034 697C1031.374865 741.102275 1022.327916 761.540942 1005 794.130011A30 30 0 0 1 961.229994 804.568243A266 266 0 0 0 808 756H706A94 94 0 0 1 706 568Z" fill="url(#bar)" />
+</svg>

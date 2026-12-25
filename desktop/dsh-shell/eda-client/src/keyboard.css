@@ -1,0 +1,64 @@
+/* Keep hover actions discoverable while a workspace or session row has focus. */
+.pI_x6G_sidebarCol [data-row-key]:focus-within .YDXeBa_rowActions {
+  display: flex;
+}
+
+.pI_x6G_sidebarCol .YDXeBa_sessionRow:focus-within :is(.YDXeBa_time, .YDXeBa_pinIndicator) {
+  display: none;
+}
+
+body :is(.pI_x6G_frame, [role="dialog"], dialog) :is(button, a[href], input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible {
+  outline: 2px solid var(--eda-accent, var(--eda-palette-blue-600));
+  outline-offset: 2px;
+}
+
+body :is([data-row-key], [data-conversation-scroll], [data-eda-workbench-scroll], .eda-input-code, .eda-report-scroll, .Y0dWHa_tablePane):focus-visible {
+  outline-offset: -3px;
+}
+
+body .pI_x6G_frame > .pI_x6G_handle[role="separator"]:focus-visible {
+  outline: none;
+}
+
+.pI_x6G_handle[role="separator"]:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset-block-start: calc(50% - 20px);
+  inset-inline-start: 2px;
+  inline-size: 4px;
+  block-size: 40px;
+  border-radius: var(--eda-radius-sm);
+  background-color: var(--eda-accent, var(--eda-palette-blue-600));
+}
+
+.eda-keyboard-status {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+[data-chipgo-trajectory-keyboard]:focus-visible {
+  outline-offset: -2px;
+}
+
+[data-timeline-span][data-keyboard-current="true"] {
+  z-index: 1;
+  outline: 2px solid var(--eda-text, var(--eda-palette-navy-850));
+  outline-offset: 1px;
+}
+
+@media (forced-colors: active) {
+  body :is(.pI_x6G_frame, [role="dialog"], dialog) :focus-visible {
+    outline-color: Highlight;
+  }
+  .pI_x6G_handle[role="separator"]:focus-visible::after {
+    forced-color-adjust: none;
+    background-color: Highlight;
+  }
+  [data-timeline-span][data-keyboard-current="true"] {
+    outline-color: Highlight;
+  }
+}

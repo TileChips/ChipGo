@@ -1,0 +1,276 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {createHash} from 'node:crypto';
+import {Script} from 'node:vm';
+import {normalizeClient, replaceOne} from './build-dsh-keyboard.mjs';
+import {brandClientCopy} from './build-client-brand.mjs';
+import hashes from './client-adapters.json' with {type: 'json'};
+import manifest from '../package.json' with {type: 'json'};
+
+function region(source, from, until, replacement) {
+  const start = source.indexOf(from);
+  const end = source.indexOf(until, start + from.length);
+  if (start < 0 || end < 0) throw Error('Review DSH region ' + from);
+  return source.slice(0, start) + replacement + source.slice(end);
+}
+
+function account(source) {
+  const settings =
+    'ctx.remoteAccess.whenAccess("account/watch", () => ctx.slots.inject("settings.section", ';
+  const launcher =
+    'ctx.remoteAccess.whenAccess("account/watch", () => ctx.slots.inject("settings.launcher", ';
+  source = region(source, launcher, '\n', '');
+  const registration = source.match(
+    /unregister \?\?= (ctx\.slots\.register\(.*?, AccountSection\));/,
+  );
+  if (!registration) throw Error('Missing DSH account settings');
+  return region(
+    source,
+    settings,
+    '\n  }',
+    settings + '() => ' + registration[1].replace('order: -10', 'order: 80') + '));',
+  );
+}
+
+function chat(source) {
+  const icon = `function RunningWafer() {
+      return (0, react_jsx_runtime.jsx)("span", {className:"eda-thinking-wafer", "aria-hidden":"true"});
+    }`;
+  let bundle = region(source, 'function RunningWhaleTail()', 'const RunningStatus =', icon + '\n');
+  bundle = replaceOne(bundle, '(RunningWhaleTail, {})', '(RunningWafer, {})');
+  for (const [key, oldText, newText] of [
+    ['chat.deepDiving', '深度求索中', 'ChipGO 正在思考'],
+    [
+      'chat.deepDivingFor',
+      '深度求索中，用时 {duration} ···',
+      'ChipGO 正在思考，用时 {duration}',
+    ],
+    ['chat.deepDiving', 'Deep diving', 'ChipGO is thinking'],
+    [
+      'chat.deepDivingFor',
+      'Deep diving for {duration} ···',
+      'ChipGO is thinking for {duration}',
+    ],
+  ]) {
+    const entry = (text) => JSON.stringify(key) + ': ' + JSON.stringify(text);
+    if (!bundle.includes(entry(newText))) {
+      const prior = newText.replace('ChipGO 正在', '正在').replace('ChipGO is thinking', 'Thinking');
+      const previous = [prior, oldText].find((text) => bundle.includes(entry(text)));
+      bundle = replaceOne(bundle, entry(previous ?? oldText), entry(newText));
+    }
+  }
+  bundle = region(
+    bundle,
+    'openFile: async (path, options) => {',
+    'resolveFilePath: sessionFilePath',
+    'openFile: async (path, options) => ctx.get("chipgoDocuments").openPath(sessionId,path,options?.line), ',
+  );
+  bundle = region(
+    bundle,
+    'if (linkOpening.getSnapshot() === "sidebar"',
+    'window.open(url, "_blank", "noopener,noreferrer");',
+    '',
+  );
+  bundle = replaceOne(bundle, '(FileOpenErrorDialog, {', '(ChipGOFileNotice, {');
+  return region(
+    bundle,
+    'function FileOpenErrorDialog(',
+    'const SIMPLE_ESCAPES =',
+    `function ChipGOFileNotice({message,busy,onClose,onRetry,t}){
+      const jsx=react_jsx_runtime.jsx;
+      return react_jsx_runtime.jsxs("aside",{className:"eda-card eda-chat-file-notice",role:"alert",children:[
+        jsx("span",{children:message}),
+        jsx("button",{type:"button",className:"eda-btn eda-btn-sm",disabled:busy,onClick:onRetry,children:t("retry")}),
+        jsx("button",{type:"button",className:"eda-btn eda-btn-sm",onClick:onClose,children:t("close")})
+      ]});
+    }
+    `,
+  );
+}
+
+function desktopSurfaces(patch) {
+  patch('deliverables', (source) => {
+    source = region(
+      source,
+      'const inject = [',
+      'ctx.uiConversation.events.register(deliverablesDefinition);',
+      'const inject=["locale","uiConversation"]; function apply(ctx){ ',
+    );
+    return region(
+      source,
+      'ctx.slots.inject("conversation.chat.turnTail"',
+      'ctx.provide("chatFileMentions"',
+      'const t=ctx.locale.bind(NS); ',
+    );
+  });
+  patch('schedule', (source) => {
+    if (source.includes('data-cm-schedule-create')) return source;
+    return replaceOne(
+      source,
+      'className: TaskManagerPage_module_css_default.creationActions,',
+      'className: TaskManagerPage_module_css_default.creationActions, "data-cm-schedule-create":"", hidden:status==="ready" && rows.length===0,',
+    )
+      .replace(
+        'No tasks yet. Tasks created in your sessions appear here.',
+        'Create a task in chat, for example “Summarize the latest timing report every Monday.”',
+      )
+      .replace(
+        '还没有自动化任务，在会话中创建的任务会显示在这里',
+        '在对话中创建任务，例如“每周一汇总最新的时序报告”。',
+      );
+  });
+  patch('settings-models', (source) => {
+    if (!source.includes('data-cm-defer-model')) {
+      source = replaceOne(
+        source,
+        '!state.writable && state.status === "ready" ?',
+        `
+        document.body.hasAttribute("data-cm-first-model") && (0, react_jsx_runtime.jsx)("button", {
+          type:"button", "data-cm-defer-model":"",
+          onClick:()=>window.dispatchEvent(new Event("chipgo-defer-model")),
+          children:document.documentElement.lang.startsWith("zh") ? "稍后配置，先浏览工作区" : "Explore workspace first"
+        }),
+        !state.writable && state.status === "ready" ?`,
+      );
+    }
+    source = region(source, 'const deepSeekOnboardingInjected =', 'ctx.effect(() => {', '');
+    return source
+      .replace('welcomeController.dispose();', '')
+      .replace(/^.*ctx\.slots\.inject\("settings.onboarding".*$/gm, '');
+  });
+  patch('sidebar-right', (source) => {
+    // Let the product reader own close and fullscreen shortcuts when it has focus.
+    const focused = 'const target = sidebar.focusedTarget(element);';
+    const readerCommand = `const reader=element?.closest("[data-eda-file-sidebar]");
+      if(reader){
+        if(kind==="close" || kind==="fullscreen")return {status:"handled",run:()=>reader.dispatchEvent(new CustomEvent("chipgo-file-command",{detail:kind}))};
+        return {status:"blocked",reason:t("command.noFocus")};
+      }
+      `;
+    if (!source.includes(focused)) throw Error('Missing DSH sidebar command');
+    source = source.replaceAll(focused, readerCommand + focused);
+    const start = source.lastIndexOf(
+      'ctx.effect(() => {',
+      source.indexOf('const handle = createSidebarRightStore'),
+    );
+    const end = source.indexOf('}, "ui-sidebar-right: seats and shipped tab type");', start);
+    if (start < 0 || end < 0) throw Error('Native right dock registrations changed');
+    const seat =
+      '/* ChipGO file sidebar seat */\nctx.effect(()=>ctx.slots.inject("rightbar",()=>ctx.slots.register({name:"rightbar"},()=>null)));';
+    const bundle =
+      source.slice(0, start) +
+      seat +
+      source.slice(end + '}, "ui-sidebar-right: seats and shipped tab type");'.length);
+    return bundle;
+  });
+}
+
+function feedback(source) {
+  const anchor = 'function navIcon(id) {';
+  const adapted = `${anchor}
+			if (id === "feedback") return (0, react_jsx_runtime.jsx)("svg", {
+				className: SettingsRoot_module_css_default.navIcon,
+				"data-eda-feedback-icon": "",
+				"aria-hidden": "true",
+				width: 16, height: 16, viewBox: "0 0 24 24",
+				fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round",
+				children: (0, react_jsx_runtime.jsx)("path", { d: "M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5ZM8.5 11.5h7m-7-3.5H13" })
+			});`;
+  return replaceOne(source, anchor, adapted);
+}
+
+function workspace(source) {
+  const anchor = 'const timeout = AbortSignal.timeout(this.config.documentsLookupTimeoutMs);';
+  const adapted = `const chipgoDirectory = process.env.CHIPGO_DEFAULT_CONVERSATION_DIR;
+        if (chipgoDirectory) {
+          signal.throwIfAborted();
+          return validateDocumentsDirectory(chipgoDirectory);
+        }
+        ${anchor}`;
+  return replaceOne(source, anchor, adapted);
+}
+
+const digest = (text) => createHash('sha256').update(text).digest('hex');
+export function adaptHarness(desktop, {check, refresh}) {
+  const root = path.join(desktop, 'node_modules/@deepseek-ai');
+  const version = manifest.dependencies['@deepseek-ai/dsh'];
+  const fingerprints = {};
+  const pending = [];
+  const adapt = (pkg, entry, edit) => {
+    const filename = `${pkg}/lib/${entry}.js`;
+    const file = path.join(root, filename);
+    if (JSON.parse(fs.readFileSync(path.join(root, pkg, 'package.json'))).version !== version)
+      throw Error('DSH package version mismatch: ' + pkg);
+    const raw = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+    const actual = digest(raw);
+    const previous = hashes[filename];
+    if (!refresh && previous?.adapted === actual) return;
+    if (
+      check ||
+      (!refresh && previous?.source !== actual) ||
+      (refresh && previous?.adapted === actual)
+    )
+      throw Error('Unexpected DSH file, reinstall clean dependencies and rebuild: ' + filename);
+    const client = entry === 'client';
+    const output = edit(client ? normalizeClient(raw) : raw);
+    const result = client ? brandClientCopy(output, pkg) : output;
+    if (client) new Script(result, {filename});
+    fingerprints[filename] = {source: actual, adapted: digest(result)};
+    pending.push([file, result]);
+    if (!refresh && previous.adapted !== digest(result))
+      throw Error('Review DSH adapter output: ' + filename);
+  };
+  const patch = (name, edit) => adapt('dsh-client-ui-' + name, 'client', edit);
+  // rc.4 separates the schema list from the presentation waterfall. Expose
+  // this step's detached schemas to ChipGO while preserving native execution,
+  // declaration identity checks and the independent tools.guard policy.
+  adapt('dsh-system-prompt', 'index', (source) => {
+    const assembly = 'const assembly = { sections,';
+    let text = replaceOne(source, assembly, 'const assembly = { tools, sections,');
+    for (const next of [
+      '() => []',
+      '(retry) => this.systemUpdates(session, renderedSections, retry)',
+    ]) {
+      text = replaceOne(
+        text,
+        `...presentation, tools, systemUpdates: ${next}`,
+        `...presentation, tools: presentation.tools, systemUpdates: ${next}`,
+      );
+    }
+    return text;
+  });
+  adapt('dsh-api-workspace-controller', 'index', workspace);
+  for (const entry of ['index', 'client']) {
+    adapt('dsh-client-ui-theme', entry, (s) =>
+      replaceOne(
+        replaceOne(s, 'default: 14', 'default: 16'),
+        'const DEFAULT_FONT_SIZE = 14;',
+        'const DEFAULT_FONT_SIZE = 16;',
+      ),
+    );
+    adapt('dsh-client-ui-chat', entry, (s) => {
+      const field = 'union([...TRANSCRIPT_VIEW_SETTING_VALUES]).loose()';
+      s = replaceOne(
+        s,
+        'const DEFAULT_TRANSCRIPT_VIEW_MODE = "detailed";',
+        'const DEFAULT_TRANSCRIPT_VIEW_MODE = "standard";',
+      );
+      s = replaceOne(
+        s,
+        field,
+        'union([...TRANSCRIPT_VIEW_SETTING_VALUES]).default(DEFAULT_TRANSCRIPT_VIEW_MODE).loose()',
+      );
+      return entry === 'client' ? chat(s) : s;
+    });
+  }
+  patch('settings-account', account);
+  patch('settings-general', feedback);
+  patch('plugin-manager', (source) => source);
+  desktopSurfaces(patch);
+  if (refresh)
+    fs.writeFileSync(
+      new URL('./client-adapters.json', import.meta.url),
+      JSON.stringify(fingerprints, null, 2) + '\n',
+    );
+  for (const [file, text] of pending) fs.writeFileSync(file, text);
+}

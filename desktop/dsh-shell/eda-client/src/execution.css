@@ -1,0 +1,718 @@
+/* Execution trace surfaces: header strip, chat tool cards, workbench waveform
+   lanes and trajectory phase bands. One glyph vocabulary is shared by all four:
+   square = stage, diamond = review decision, ring = probe, dot = failure. */
+:is(.eda-execution-call, .eda-execution-timeline, .eda-trajectory-stage-bands, .eda-current-progress) {
+  --execution-blue: var(--cm-info, var(--eda-accent));
+  --execution-violet: var(--cm-assistant, #7655ac);
+  --execution-teal: color-mix(in srgb, var(--eda-ok-text) 62%, var(--execution-blue));
+  --execution-green: var(--eda-ok-text);
+}
+
+/* Phase hue follows flow order, so colour also says how far along a stage is. */
+[data-execution-phase] { --execution-phase: var(--execution-blue); }
+[data-execution-phase="floorplan"] { --execution-phase: color-mix(in srgb, var(--execution-blue) 72%, var(--execution-teal)); }
+[data-execution-phase="placement"] { --execution-phase: color-mix(in srgb, var(--execution-blue) 40%, var(--execution-teal)); }
+:is([data-execution-phase="cts"], [data-execution-phase="functional"]) { --execution-phase: var(--execution-teal); }
+:is([data-execution-phase="route"], [data-execution-phase="route_probe"]) { --execution-phase: var(--execution-violet); }
+[data-execution-phase="extracted_sta"] { --execution-phase: color-mix(in srgb, var(--execution-violet) 62%, var(--execution-blue)); }
+:is([data-execution-phase="signoff"], [data-execution-phase="verify"], [data-execution-phase="independent_verify"]) { --execution-phase: var(--execution-green); }
+:is([data-execution-phase="input"], [data-execution-phase="failure"]) { --execution-phase: var(--eda-text-3); }
+
+[data-execution-status] { --execution-state: var(--eda-text-2); }
+[data-execution-status="running"] { --execution-state: var(--cm-info, var(--eda-accent-text)); }
+[data-execution-status="succeeded"] { --execution-state: var(--eda-ok-text); }
+[data-execution-status="failed"] { --execution-state: var(--eda-bad-text); }
+:is([data-execution-status="blocked"], [data-execution-status="stopped"]) { --execution-state: var(--eda-warn-text); }
+
+.eda-execution-sr {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+.eda-execution-time, .eda-execution-value, .eda-current-substep small, .eda-execution-axis span {
+  font-family: var(--eda-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared decision glyph: a small violet diamond in front of every decision label. */
+:is(.eda-current-decision, .eda-execution-call-detail) > strong::before {
+  content: "";
+  display: inline-block;
+  inline-size: 6px;
+  block-size: 6px;
+  margin-inline-end: 6px;
+  vertical-align: 2px;
+  rotate: 45deg;
+  border-radius: var(--eda-radius-sm);
+  background: var(--execution-violet);
+}
+
+/* The shared header keeps progress below the navigation and window controls. */
+.eda-current-progress {
+  position: relative;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  min-width: 0;
+  -webkit-app-region: no-drag;
+  display: grid;
+  gap: 5px;
+  padding: 1px 2px 0;
+  color: var(--eda-text-2);
+  font: var(--eda-type-12)/18px var(--eda-font-sans);
+}
+.eda-current-progress-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.eda-current-clock {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 7px;
+}
+.eda-host-usage, .eda-host-meter {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+.eda-host-usage {
+  gap: 9px;
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+  font-variant-numeric: tabular-nums;
+}
+.eda-host-meter { gap: 4px; }
+.eda-host-meter b { color: var(--eda-text); font-weight: 600; }
+.eda-host-usage[data-eda-host-usage="last"] .eda-stage-progress-fill { stroke: var(--eda-text-2); }
+@container chipgo-header (max-width: 440px) {
+  .eda-current-progress-main:has(.eda-host-usage) { flex-wrap: wrap; row-gap: 3px; }
+}
+.eda-current-clock:has(.eda-execution-time) {
+  padding: 2px 8px;
+  border-radius: var(--cm-radius-badge);
+  background: var(--cmr-well, var(--eda-surface-sunken));
+}
+.eda-current-clock .eda-execution-time {
+  color: var(--eda-text);
+  font-family: var(--eda-font-sans);
+  font-weight: 600;
+}
+.eda-current-pulse {
+  position: relative;
+  flex: none;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--execution-state);
+}
+.eda-current-substep {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  color: var(--eda-text);
+  font-size: var(--eda-type-13);
+  font-weight: 600;
+}
+.eda-current-step-name, .eda-current-decision > strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.eda-current-substep small {
+  flex: none;
+  padding-inline: 5px;
+  border-radius: var(--cm-radius-badge);
+  background: var(--eda-accent-soft);
+  color: var(--eda-accent-text);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+}
+.eda-current-state { flex: none; color: var(--execution-state); font-weight: 600; }
+.eda-current-decision {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  padding-inline-start: 10px;
+  border-inline-start: 1px solid var(--eda-border);
+}
+.eda-current-decision strong { color: var(--eda-text-2); font-weight: 600; }
+.eda-current-track {
+  --eda-stage-gap: 3px;
+  position: relative;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--eda-stage-gap);
+  block-size: 3px;
+}
+.eda-current-track > span {
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-border);
+  overflow: hidden;
+}
+.eda-current-track > [data-stage-state="done"] { background: var(--eda-accent); }
+.eda-current-track > [data-stage-state="failed"] { background: var(--eda-bad-text); }
+.eda-current-track > [data-stage-state="blocked"] { background: var(--eda-warn-text); }
+.eda-current-track > [data-stage-state="active"] {
+  background: linear-gradient(90deg, var(--eda-accent) var(--segment-fill, 40%), var(--eda-accent-soft-strong) 0);
+}
+:is(.eda-current-progress, .eda-progress-ring) {
+  --eda-progress-highlight: color-mix(in srgb, var(--cm-info, var(--eda-accent)) 72%, var(--eda-palette-white));
+}
+.eda-stage-progress-breath { opacity: 0; stroke: var(--eda-progress-highlight); }
+@media (prefers-reduced-motion: no-preference) {
+  [data-progress-breathing] :is(.eda-current-pulse, .eda-current-track)::after,
+  .eda-stage-progress-breath {
+    animation: eda-progress-breathe 1.8s ease-in-out infinite;
+  }
+  [data-progress-breathing] :is(.eda-current-pulse, .eda-current-track)::after {
+    content: "";
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  [data-progress-breathing] .eda-current-pulse::after {
+    inset: -3px;
+    border-radius: inherit;
+    border: 1.5px solid var(--execution-state);
+  }
+  /* Keep a single overlay mounted when the next stage starts, so the
+     segment stays in phase with the dot while the highlighted slot changes. */
+  [data-progress-breathing] .eda-current-track::after {
+    --eda-stage-step: calc((100% + var(--eda-stage-gap)) / var(--eda-stage-count));
+    inset-block: 0;
+    inset-inline-start: calc(var(--eda-active-stage-index) * var(--eda-stage-step));
+    inline-size: calc(var(--eda-stage-step) - var(--eda-stage-gap));
+    border-radius: var(--eda-radius-sm);
+    background: var(--eda-progress-highlight);
+  }
+  .pI_x6G_frame:is([data-eda-frame-resizing], [data-eda-rightbar-mode="fullscreen"]) {
+    & [data-progress-breathing] :is(.eda-current-pulse, .eda-current-track)::after,
+    & .eda-stage-progress-breath { animation-play-state: paused; }
+  }
+}
+@keyframes eda-progress-breathe {
+  0%, 100% { opacity: 0; }
+  50% { opacity: .55; }
+}
+@container chipgo-header (max-width: 540px) {
+  .eda-current-progress { grid-row: 3; }
+}
+
+/* ----- Chat tool card ----- */
+.eda-card:is(.eda-execution-call,.eda-chat-changes) {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border-radius: var(--cm-radius-card, var(--eda-radius));
+  corner-shape: superellipse(1.25);
+  color: var(--eda-text);
+  font: var(--eda-type-12)/18px var(--eda-font-sans);
+  overflow: hidden;
+}
+.eda-execution-call-main, .eda-execution-call-labels, .eda-execution-call-detail, .eda-execution-call-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+:is(.eda-execution-call-main, .eda-chat-changes > header) > .eda-card-head-icon {
+  flex: none;
+  inline-size: 26px;
+  block-size: 26px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-accent-soft);
+  color: var(--eda-accent-text);
+}
+.eda-execution-call-labels { flex: 1 1 13rem; }
+.eda-execution-call-labels > strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--eda-type-14);
+  font-weight: 600;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .eda-execution-call .eda-status-badge[data-eda-badge-state="active"] .eda-status-dot { animation: eda-execution-blink 1.4s ease-in-out infinite; }
+}
+@keyframes eda-execution-blink { 50% { opacity: .35; } }
+.eda-execution-stage-tag {
+  flex: none;
+  padding: 0 7px;
+  border-radius: var(--cm-radius-badge);
+  corner-shape: squircle;
+  color: color-mix(in srgb, var(--execution-phase) 70%, var(--eda-text));
+  background: color-mix(in srgb, var(--execution-phase) 13%, transparent);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+  line-height: 20px;
+  white-space: nowrap;
+}
+.eda-execution-call-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin-inline-start: auto;
+}
+.eda-execution-time { color: var(--eda-text-2); white-space: nowrap; }
+.eda-execution-call-detail {
+  margin-block-start: 5px;
+  color: var(--eda-text-2);
+}
+.eda-execution-call-detail > strong { color: var(--eda-text); font-weight: 600; }
+.eda-execution-reason { min-width: 0; overflow-wrap: anywhere; }
+.eda-execution-value {
+  padding: 0 7px;
+  border: 1px solid var(--eda-border);
+  border-radius: var(--cm-radius-badge);
+  corner-shape: squircle;
+  color: var(--eda-text);
+  background: var(--eda-surface-sunken);
+  font-size: var(--eda-type-12);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.eda-execution-call :is(.eda-execution-call-detail,.eda-execution-call-actions,.eda-execution-raw) {
+  padding-inline-start: 34px;
+}
+.eda-execution-call .eda-execution-call-actions { gap: 6px; margin-block-start: 7px; }
+.eda-execution-call-actions { gap: 2px; margin-block-start: 4px; padding-inline-start: 18px; }
+.eda-execution-text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-block-size: 24px;
+  padding: 0 7px;
+  color: var(--eda-text-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--cm-radius-badge);
+  corner-shape: squircle;
+  font: inherit;
+  cursor: pointer;
+  transition: color var(--eda-transition), background-color var(--eda-transition);
+}
+.eda-execution-text-button:hover { color: var(--eda-accent-text); background: var(--eda-accent-soft); }
+.eda-execution-text-button svg { transition: rotate var(--eda-transition); }
+.eda-execution-text-button[aria-expanded="true"] { color: var(--eda-accent-text); }
+.eda-execution-text-button[aria-expanded="true"] svg { rotate: 180deg; }
+.eda-execution-raw { display: grid; gap: 8px; margin-block-start: 6px; padding-inline-start: 24px; min-width: 0; }
+.eda-execution-raw strong { color: var(--eda-text-2); font-size: var(--eda-type-12); font-weight: var(--eda-weight-label); }
+.eda-execution-raw pre {
+  overflow: auto;
+  max-width: 100%;
+  max-height: 16rem;
+  margin: 3px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--eda-border-soft);
+  border-radius: var(--cm-radius-badge);
+  background: var(--eda-surface-sunken);
+  color: var(--eda-text);
+  font: var(--eda-type-12)/1.55 var(--eda-font-mono);
+  white-space: pre;
+}
+/* ----- Workbench execution timeline: a logic-analyzer view of the run ----- */
+.eda-execution-timeline {
+  min-width: 0;
+  --trace-stage: #2064b6;
+  --trace-decision: #753fb0;
+  --trace-probe: #087873;
+  --trace-repair: #a55c07;
+  --trace-failure: #ba2d3b;
+  --trace-reuse: #596e26;
+}
+body[data-ds-dark-theme] .eda-execution-timeline {
+  --trace-stage: #79b4ff;
+  --trace-decision: #cda5ff;
+  --trace-probe: #59d7d1;
+  --trace-repair: #ffc36b;
+  --trace-failure: #ff8f9b;
+  --trace-reuse: #bdce87;
+}
+.eda-workbench .eda-execution-timeline .eda-card-head { margin-bottom: 4px; flex-wrap: wrap; }
+.eda-execution-empty { margin: 8px 0 0; color: var(--eda-text-2); font-size: var(--eda-type-13); }
+.eda-execution-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 10px;
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+}
+.eda-execution-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+.eda-execution-legend i { inline-size: 10px; block-size: 10px; }
+.eda-execution-chart-scroll {
+  --execution-label-width: 11rem;
+  container-type: inline-size;
+  max-inline-size: 100%;
+  overflow-x: auto;
+  scroll-padding-inline-start: var(--execution-label-width);
+}
+.eda-execution-chart {
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+}
+.eda-execution-chart :is(th, td) {
+  padding: 0;
+  text-align: start;
+  border-bottom: 1px solid var(--eda-table-rule);
+}
+.eda-execution-chart :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--eda-table-rule); }
+.eda-execution-chart tbody tr:last-child > :is(th,td) { border-bottom: 0; }
+.eda-execution-chart .eda-execution-stage-column {
+  box-sizing: border-box;
+  inline-size: var(--execution-label-width);
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 3;
+}
+.eda-execution-chart thead .eda-execution-stage-column { padding-inline: 12px; }
+.eda-execution-chart tbody .eda-execution-stage-column { font-weight: 400; background: var(--eda-table-base); }
+.eda-execution-axis {
+  position: relative;
+  block-size: 18px;
+  margin-inline: 14px 18px;
+  color: var(--eda-text-3);
+  font-size: var(--eda-type-11);
+  font-weight: 400;
+}
+.eda-execution-axis > span { position: absolute; translate: -50% 0; white-space: nowrap; }
+.eda-execution-axis > span:first-child { translate: 0; }
+.eda-execution-axis > span:last-child:not(:first-child) { translate: -100% 0; }
+.eda-execution-attempt-title {
+  display: block;
+  padding: 5px 14px 0;
+  color: var(--eda-text);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+  line-height: 20px;
+}
+.eda-execution-lane-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-block-size: 26px;
+  padding-inline: 12px 8px;
+  color: var(--eda-text-2);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.eda-execution-overview {
+  background: color-mix(in srgb, var(--eda-text-2) 5%, transparent);
+}
+.eda-execution-overview .eda-execution-lane-label { font-weight: 600; }
+.eda-execution-coverage {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--event-start);
+  inline-size: var(--event-length);
+  block-size: 10px;
+  translate: 0 -50%;
+  border: 0;
+  padding: 0;
+  background: var(--trace-mark);
+}
+.eda-execution-coverage[data-mark="gap"] {
+  border-block: 1px dotted var(--eda-text-3);
+  background: color-mix(in srgb, var(--eda-text-3) 12%, transparent);
+  cursor: crosshair;
+}
+.eda-execution-coverage[data-mark="gap"]:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--eda-text-3) 24%, transparent);
+}
+.eda-execution-tracks { margin-inline: 14px 18px; }
+.eda-execution-track { position: relative; block-size: 26px; }
+.eda-execution-track::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  border-top: 1px solid var(--eda-border-soft);
+}
+.eda-execution-gridline {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 0;
+  border-inline-start: 1px dotted var(--eda-border);
+  pointer-events: none;
+}
+.eda-execution-event {
+  position: absolute;
+  top: 50%;
+  left: var(--event-start);
+  inline-size: 22px;
+  block-size: 22px;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--eda-radius-sm);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  z-index: 1;
+  scroll-margin-inline: 14px;
+}
+.eda-execution-event i { display: block; inline-size: 10px; block-size: 10px; transition: scale var(--eda-transition); }
+.eda-execution-event:is(:hover, :focus-visible) i { scale: 1.25; }
+.eda-execution-event:is([data-interval], [data-timed-operation]) {
+  inline-size: max(10px, var(--event-length));
+  left: clamp(0%, var(--event-start), calc(100% - 10px));
+  translate: 0 -50%;
+}
+.eda-execution-event[data-interval] { z-index: 0; }
+.eda-execution-event[data-timed-operation] { min-inline-size: 14px; }
+.eda-execution-event[data-timed-operation]::before {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  block-size: 4px;
+  border-radius: var(--eda-radius-sm);
+  background: color-mix(in srgb, var(--trace-mark) 50%, transparent);
+}
+.eda-execution-event[data-timed-operation] i { position: relative; }
+.eda-execution-event[data-interval] i {
+  justify-self: stretch;
+  inline-size: auto;
+  block-size: 8px;
+  border-radius: var(--eda-radius-sm);
+}
+.eda-execution-event[data-interval]:is(:hover, :focus-visible) i { scale: 1 1.4; }
+.eda-execution-event[data-interval][data-execution-status="running"] i {
+  background: color-mix(in srgb, var(--trace-mark) 70%, transparent);
+}
+.eda-execution-event[data-interval][data-execution-status="running"] i::after,
+.eda-trajectory-stage-bands > span[data-execution-status="running"]::after {
+  content: "";
+  position: absolute;
+  inset-block-start: 50%;
+  translate: 0 -50%;
+  border-radius: 999px;
+  background: var(--execution-phase, var(--eda-accent));
+  pointer-events: none;
+}
+.eda-execution-event[data-interval][data-execution-status="running"] i { position: relative; }
+.eda-execution-event[data-interval][data-execution-status="running"] i::after {
+  box-sizing: border-box;
+  inset-inline-end: 0;
+  inline-size: 10px;
+  block-size: 10px;
+  border: 2px solid var(--eda-surface-sunken);
+  background: var(--trace-mark);
+}
+.eda-execution-event[data-inspected]:not([data-interval]) { z-index: 2; background: var(--eda-accent-soft); box-shadow: inset 0 0 0 1px var(--eda-accent-line); }
+.eda-execution-event[data-inspected][data-interval] i { outline: 1px solid var(--trace-mark); outline-offset: 2px; }
+
+/* Glyph vocabulary, shared by legend, lanes and the inspection header. */
+.eda-execution-timeline [data-mark="stage"] { --trace-mark: var(--trace-stage); }
+.eda-execution-timeline [data-mark="decision"] { --trace-mark: var(--trace-decision); }
+.eda-execution-timeline [data-mark="probe"] { --trace-mark: var(--trace-probe); }
+.eda-execution-timeline [data-mark="repair"] { --trace-mark: var(--trace-repair); }
+.eda-execution-timeline [data-mark="failure"] { --trace-mark: var(--trace-failure); }
+.eda-execution-timeline [data-mark="reuse"] { --trace-mark: var(--trace-reuse); }
+.eda-execution-timeline [data-mark="operation"] { --trace-mark: var(--eda-text-2); }
+.eda-execution-timeline [data-mark="gap"] { --trace-mark: var(--eda-text-3); }
+:is(i[data-mark], [data-mark] > i) { background: var(--trace-mark); }
+:is(.eda-execution-legend, .eda-execution-inspection-head) i[data-mark="stage"] {
+  inline-size: 14px;
+  block-size: 6px;
+  border-radius: var(--eda-radius-sm);
+}
+:is(i[data-mark="decision"], [data-mark="decision"] > i) { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+:is(i[data-mark="probe"], [data-mark="probe"] > i) {
+  box-sizing: border-box;
+  border: 2px solid var(--trace-mark);
+  border-radius: 999px;
+  background: var(--eda-surface-sunken);
+}
+:is(i[data-mark="repair"], [data-mark="repair"] > i) { border-radius: var(--eda-radius-sm); }
+:is(i[data-mark="failure"], [data-mark="failure"]:not([data-interval]) > i) {
+  clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%);
+}
+.eda-execution-tag-icon { display: block; flex: none; color: var(--trace-mark); }
+:is(i[data-mark="operation"], [data-mark="operation"] > i) { border-radius: 999px; }
+.eda-execution-timeline i[data-mark="gap"] {
+  inline-size: 14px;
+  border-block: 1px dotted var(--trace-mark);
+  background: transparent;
+}
+
+/* Selected-event readout, attached below the trace like a cursor read-out. */
+.eda-execution-inspection {
+  display: grid;
+  gap: 4px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--eda-studio-rule, var(--eda-border-soft));
+  border-radius: var(--eda-radius-sm);
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+}
+.eda-execution-inspection-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.eda-execution-inspection-glyph {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  inline-size: 22px;
+  block-size: 22px;
+  border-radius: var(--eda-radius-sm);
+  corner-shape: squircle;
+  background: color-mix(in srgb, var(--trace-mark) 14%, transparent);
+}
+.eda-execution-inspection-glyph > i { inline-size: 9px; block-size: 9px; }
+.eda-execution-inspection-head > strong { color: var(--eda-text); font-size: var(--eda-type-13); font-weight: 600; }
+.eda-execution-inspection p { margin: 0; padding-inline-start: 32px; color: var(--eda-text); overflow-wrap: anywhere; }
+.eda-execution-neighbors { display: flex; flex-wrap: wrap; gap: 2px 20px; }
+.eda-execution-neighbors > span { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
+.eda-execution-neighbors small { flex: none; color: var(--eda-text-2); font-size: var(--eda-type-12); }
+.eda-execution-operation-id {
+  justify-self: start;
+  max-width: 100%;
+  margin-inline-start: 32px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--eda-text-3);
+  font: var(--eda-type-11)/18px var(--eda-font-mono);
+}
+.eda-execution-inspection .eda-execution-call-actions { gap: 6px; margin-block-start: 6px; padding-inline-start: 25px; }
+:is(.eda-execution-inspection,.eda-execution-call) .eda-execution-text-button {
+  min-block-size: 28px;
+  padding-inline: 10px;
+  border: 1px solid var(--eda-accent-line);
+  border-radius: 999px;
+  corner-shape: round;
+  background: var(--eda-accent-soft);
+  color: var(--eda-accent-text);
+  font-weight: 600;
+}
+:is(.eda-execution-inspection,.eda-execution-call) .eda-execution-text-button:hover { background: var(--eda-accent-soft-strong); }
+.eda-execution-call .eda-execution-text-button[aria-expanded]:not(:hover) {
+  border-color: var(--eda-border-soft);
+  background: var(--eda-surface-sunken);
+  color: var(--eda-text-2);
+}
+
+:is(.eda-execution-event, .eda-execution-coverage, .eda-execution-chart-scroll, .eda-execution-text-button, .eda-execution-raw pre):focus-visible {
+  outline: 2px solid var(--eda-accent);
+  outline-offset: 1px;
+}
+
+/* ----- Trajectory overview: a phase strip under the stock lanes ----- */
+/* Keep the native pointer and keyboard interaction plane above the phase strip. */
+._1p9O6q_plot:has(.eda-trajectory-stage-bands) {
+  --eda-trajectory-stage-bottom: 4px;
+  --eda-trajectory-stage-height: 14px;
+  height: 66px;
+}
+._1p9O6q_plot:has(.eda-trajectory-stage-bands) ._1p9O6q_lanes { bottom: 22px; }
+._1p9O6q_labels [data-eda-trajectory-stage-label] { display: none; }
+._1p9O6q_plot:has(.eda-trajectory-stage-bands) [data-eda-trajectory-stage-label] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  bottom: var(--eda-trajectory-stage-bottom);
+  height: var(--eda-trajectory-stage-height);
+}
+.eda-trajectory-stage-bands {
+  position: absolute;
+  left: var(--trajectory-domain-left);
+  width: var(--trajectory-domain-width);
+  bottom: var(--eda-trajectory-stage-bottom);
+  height: var(--eda-trajectory-stage-height);
+  pointer-events: none;
+  z-index: 2;
+  font: 500 var(--eda-type-11)/14px var(--eda-font-sans);
+}
+.eda-trajectory-stage-bands > span {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 3px;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--execution-phase, var(--eda-accent)) 60%, var(--eda-text));
+  border-radius: var(--eda-radius-sm);
+  background: color-mix(in srgb, var(--execution-phase, var(--eda-accent)) 16%, transparent);
+}
+.eda-trajectory-stage-bands > span[data-execution-status="failed"] {
+  color: var(--eda-bad-text);
+  background: color-mix(in srgb, var(--eda-bad-text) 14%, transparent);
+}
+.eda-trajectory-stage-bands > span[data-execution-status="running"] {
+  background: color-mix(in srgb, var(--execution-phase, var(--eda-accent)) 20%, transparent);
+}
+.eda-trajectory-stage-bands > span[data-execution-status="running"]::after {
+  inset-inline-end: 3px;
+  inline-size: 5px;
+  block-size: 5px;
+}
+.eda-trajectory-stage-bands > span > span { display: block; padding-inline: 4px; overflow: hidden; text-align: center; text-overflow: ellipsis; }
+.eda-trajectory-stage-bands > span[data-execution-status="running"] > span { padding-inline: 11px; }
+@media (prefers-reduced-motion: no-preference) {
+  .eda-trajectory-stage-bands[data-animate-viewport="true"] { transition: left .18s ease-out; }
+}
+.Y0dWHa_detailTabs:has(#trajectory-detail-tool-list) { flex-wrap:wrap; height:auto; }
+.Y0dWHa_detailTabs:has(#trajectory-detail-tool-list) > button { min-height:32px; padding-inline:6px; }
+.eda-trajectory-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:10px; min-width:0; font:var(--eda-type-13)/1.5 var(--eda-font-sans); color:var(--eda-text); }
+.eda-trajectory-tools .Y0dWHa_toolCatalogItem { overflow-wrap:anywhere; }
+.eda-trajectory-tools .Y0dWHa_toolCatalogTree { overflow-x:auto; }
+.eda-trajectory-tools-bar { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; justify-content:space-between; }
+.eda-trajectory-tools button:not([class]) { padding:2px 4px; color:var(--eda-accent-text); background:transparent; border:0; font:inherit; cursor:pointer; }
+.eda-trajectory-tools input { width:100%; min-width:0; box-sizing:border-box; }
+
+.eda-chat-changes > header, .eda-chat-change-row, .eda-change-counts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.eda-chat-changes > header { padding-bottom: 6px; border-bottom: 1px solid var(--eda-border); }
+.eda-chat-changes > header strong { font-size: var(--eda-type-13); }
+.eda-chat-change-row {
+  width: 100%; min-width: 0; padding: 5px 4px; border: 0; border-radius: var(--eda-radius-sm);
+  text-align: start; background: transparent; color: var(--eda-text-2); font: inherit; cursor: pointer;
+}
+.eda-chat-change-row:hover, .eda-chat-change-row:focus-visible { background: var(--eda-accent-soft); color: var(--eda-text); }
+.eda-change-path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eda-change-counts { margin-inline-start: auto; gap: 4px; flex: none; }
+.eda-change-counts > span, .eda-change-total {
+  padding: 0 6px; border-radius: 999px; font-size: var(--eda-type-11); font-variant-numeric: tabular-nums;
+}
+.eda-change-type { margin-inline-start: auto; flex: none; color: var(--eda-text-2); }
+.eda-change-total { background: var(--eda-accent-soft); color: var(--eda-accent-text); }
+.eda-change-counts > :first-child { color: var(--eda-ok-text); background: var(--eda-ok-soft); }
+.eda-change-counts > :last-child { color: var(--eda-bad-text); background: var(--eda-bad-soft); }
+
+.eda-chat-file-notice {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px;
+  color: var(--eda-text-2); font: var(--eda-type-13)/1.5 var(--eda-font-sans);
+}
+.eda-chat-file-notice > span { flex: 1 1 12rem; overflow-wrap: anywhere; }
+
+.eda-execution-lane:has(.eda-execution-event:is([aria-pressed="true"],:focus-visible)) > :is(th,td) {
+  background-color: color-mix(in srgb, var(--eda-table-base), var(--eda-accent) 10%);
+}
+.eda-execution-lane:has(.eda-execution-event[data-inspected]) .eda-execution-lane-label {
+  color: var(--eda-accent-text);
+  font-weight: 600;
+}

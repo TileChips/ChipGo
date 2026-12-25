@@ -1,0 +1,146 @@
+/* The dock and the main Islands share the same column boundary throughout
+   the transition, including focus mode and the automatic narrow layout. */
+body .pI_x6G_frame[data-eda-rightbar-mode] {
+  --cm-sidebar-duration: 260ms;
+  --cm-sidebar-easing: cubic-bezier(.22, .7, .24, 1);
+  grid-template-columns: var(--cm-left-track) minmax(0, 1fr) var(--cm-right-track) !important;
+}
+body .pI_x6G_frame[data-eda-sidebar-motion="closing"] { --cm-sidebar-duration: 210ms; }
+body .pI_x6G_frame[data-eda-rightbar-mode]:not([data-dragging]) {
+  transition: grid-template-columns var(--cm-sidebar-duration) var(--cm-sidebar-easing);
+}
+/* Slide the Island edges while keeping document wrapping, table measurement
+   and terminal fitting out of the frame-by-frame width changes. */
+.pI_x6G_frame[data-eda-frame-resizing] {
+  --cm-material: none;
+  --cm-motion-body-width: max(0px, calc(var(--cm-motion-center-width) - var(--cm-space-frame, 10px) - 2px));
+}
+.pI_x6G_frame[data-eda-frame-resizing] > .pI_x6G_centerCol
+  :is(.wSkVaW_body[data-content-phase="active"] [data-conversation-scroll], .eda-wb-workspace > .eda-wb-scroll) {
+  box-sizing: border-box;
+  inline-size: var(--cm-motion-body-width);
+  max-inline-size: none;
+}
+.pI_x6G_frame[data-eda-frame-resizing] .wSkVaW_body[data-content-phase="active"] {
+  --dsh-conversation-column-width: var(--cm-motion-body-width);
+}
+.pI_x6G_frame[data-eda-frame-resizing] .wSkVaW_body[data-content-phase="active"] [data-composer-seat] {
+  inline-size: var(--cm-motion-body-width);
+}
+.pI_x6G_frame[data-eda-frame-resizing] .qBU-ya_root { backdrop-filter: none !important; }
+.pI_x6G_frame[data-eda-frame-resizing] [data-rightbar-col] [data-sidebar-right-panel] {
+  overflow: clip;
+}
+.pI_x6G_frame[data-eda-frame-resizing] [data-rightbar-col]
+  :is([data-dockkit-host="dock"], .eda-file-sidebar-scroll) {
+  box-sizing: border-box;
+  inline-size: max(0px, calc(var(--cm-motion-right-width) - var(--cm-space-frame, 10px) - 2px));
+  max-inline-size: none;
+}
+.pI_x6G_frame[data-eda-rightbar-mode] .hHd-Xa_fading > * { transition-duration: 120ms; }
+.pI_x6G_frame[data-eda-rightbar-mode] .hHd-Xa_railIn
+  :is(.hHd-Xa_iconButton, .hHd-Xa_newSession, .hHd-Xa_panelList, .hHd-Xa_regionArea) {
+  animation-name: hHd-Xa_rail-fade-in;
+}
+.pI_x6G_frame[data-eda-rightbar-mode] > .pI_x6G_centerCol {
+  transition: opacity var(--cm-sidebar-duration) var(--cm-sidebar-easing);
+}
+.pI_x6G_frame[data-eda-rightbar-mode="fullscreen"] > .pI_x6G_centerCol { opacity: 0; }
+.pI_x6G_frame[data-eda-rightbar-mode] > .pI_x6G_handle[data-side="rightbar"] {
+  grid-area: 1 / 3 / 2 / 4;
+  left: 0 !important;
+  transition: none;
+}
+.pI_x6G_frame[data-eda-rightbar-mode] [data-rightbar-col] [data-sidebar-right-panel] {
+  inset: var(--cm-space-frame, 10px) var(--cm-space-frame, 10px) var(--cm-space-frame, 10px) 0;
+  width: auto !important;
+  max-width: none;
+  border-radius: var(--cm-radius-island);
+  corner-shape: superellipse(1.25);
+}
+.pI_x6G_frame[data-eda-rightbar-mode="fullscreen"] [data-rightbar-col] [data-sidebar-right-panel] {
+  left: max(0px, calc(var(--cm-space-frame, 10px) - var(--cm-left-track)));
+}
+.pI_x6G_frame[data-eda-rightbar-mode] [data-sidebar-right-panel] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+  transform: none;
+  transition: visibility 0s linear var(--cm-sidebar-duration);
+}
+.pI_x6G_frame[data-eda-rightbar-mode] [data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+  transition: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_frame[data-eda-rightbar-mode] [data-sidebar-right-open] {
+  background: var(--cm-veil), var(--cm-sidebar);
+  box-shadow: var(--cm-frame-shadow);
+}
+.eda-rightbar-start { display: inline-flex; align-items: center; gap: 6px; }
+.eda-file-sidebar {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--eda-surface);
+  border: 1px solid var(--eda-border);
+}
+[data-rightbar-col]:has([data-sidebar-right-panel][data-sidebar-right-open]:not([data-eda-file-sidebar], [hidden] *)) > [data-eda-file-sidebar] {
+  visibility: hidden;
+}
+.eda-file-sidebar > .eda-file-tree {
+  flex: 1;
+  border-inline-start: 0;
+}
+.eda-file-sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--eda-border-soft);
+}
+.eda-file-sidebar-head > :not(strong) { flex: none; }
+.eda-file-sidebar-head strong { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eda-file-tab-list {
+  display: flex;
+  gap: 4px;
+  flex: none;
+  overflow-x: auto;
+  padding: 6px 10px;
+  scrollbar-width: thin;
+}
+.eda-file-tab-list > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 11rem;
+  flex: none;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--eda-radius-sm);
+  color: var(--eda-text-2);
+  background: transparent;
+  cursor: pointer;
+}
+.eda-file-tab-list > button[aria-selected="true"] { border-color: var(--eda-border); background: var(--eda-surface-2); color: var(--eda-text); }
+.eda-file-tab-list > button > svg { flex: none; }
+.eda-file-tab-list > button > span, .eda-file-tab-actions > code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eda-file-tab-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 12px; }
+.eda-file-tab-actions > code { color: var(--eda-text-2); font-size: var(--eda-type-12); }
+.eda-file-tab-actions > button { flex: none; }
+.eda-file-document { display: flex; flex: 1 1 auto; min-width: 0; min-height: 0; }
+.eda-file-document[hidden] { display: none; }
+[data-eda-file-sidebar-narrow] .eda-file-sidebar [data-eda-file-fullscreen] { display: none; }
+.eda-file-sidebar-report-actions { display: flex; justify-content: flex-end; padding: 10px 14px; border-top: 1px solid var(--eda-border-soft); }
+.eda-file-sidebar-note { margin: 8px 12px 0; color: var(--eda-text-2); font-size: var(--eda-type-12); }
+.eda-file-sidebar-empty { margin: 20px 16px; color: var(--eda-text-2); font-size: var(--eda-type-13); }
+.eda-file-sidebar-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+body .eda-file-sidebar .eda-file-sidebar-scroll:focus-visible {
+  outline: 1px solid color-mix(in srgb, var(--eda-accent) 45%, transparent);
+  outline-offset: -2px;
+}
+.eda-file-sidebar .eda-file-sidebar-scroll { max-height: none; }
+@media (prefers-reduced-motion: reduce) {
+  body .pI_x6G_frame[data-eda-rightbar-mode] { --cm-sidebar-duration: 0ms; }
+  .pI_x6G_frame[data-eda-rightbar-mode] .hHd-Xa_fading > * { transition: none; }
+  .pI_x6G_frame[data-eda-rightbar-mode]
+    :is(.hHd-Xa_railIn *, .hHd-Xa_root .hHd-Xa_wide) { animation: none; }
+}

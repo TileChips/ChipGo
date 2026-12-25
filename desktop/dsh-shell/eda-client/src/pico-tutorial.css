@@ -1,0 +1,90 @@
+[data-eda-pico-tour] {
+  --eda-tour-accent: color-mix(in srgb, var(--eda-accent-text) 76%, var(--eda-surface));
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  pointer-events: none;
+}
+
+.eda-tour-spotlight,
+.eda-tour-note {
+  position: fixed;
+  box-sizing: border-box;
+}
+
+.eda-tour-spotlight {
+  border: 2px solid var(--eda-tour-accent);
+  border-radius: var(--eda-radius-sm);
+  box-shadow: 0 0 0 100vmax rgb(var(--eda-rgb-black) / .23);
+}
+
+.eda-tour-arrow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--eda-tour-accent);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.eda-tour-note {
+  width: min(310px, calc(100vw - 28px));
+  max-height: calc(100vh - 62px);
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--eda-tour-accent);
+  border-radius: var(--eda-radius-lg);
+  color: var(--eda-text);
+  background: hsl(var(--cm-hue, 209) 30% 98%);
+  box-shadow: 0 12px 32px rgb(var(--eda-rgb-black) / .24);
+  font-family: var(--eda-font-sans);
+  pointer-events: auto;
+}
+
+body[data-ds-dark-theme] .eda-tour-note {
+  background: hsl(var(--cm-hue, 209) 24% 15%);
+}
+
+.eda-tour-heading,
+.eda-tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eda-tour-heading {
+  color: var(--eda-accent-text);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+}
+
+.eda-tour-count {
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.eda-tour-note h2 {
+  margin: 8px 0 4px;
+  font-size: var(--eda-type-16);
+  line-height: var(--eda-leading-16);
+}
+
+.eda-tour-note p {
+  margin: 0;
+  font-size: var(--eda-type-13);
+  line-height: var(--eda-leading-13);
+}
+
+.eda-tour-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.eda-tour-actions .eda-btn-primary {
+  --cm-wb-action-ink: var(--eda-palette-white);
+}

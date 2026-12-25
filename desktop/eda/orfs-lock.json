@@ -1,0 +1,17 @@
+{
+  "image": "openroad/orfs@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d",
+  "image_id": "sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d",
+  "architecture": "linux/amd64",
+  "root": "/OpenROAD-flow-scripts",
+  "simulation_image": "chipmind/orfs-simulation:v2",
+  "simulation_image_id": "sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19",
+  "distribution": {
+    "repository": "docker.io/ericyexuanzhe/chipmind-toolchain",
+    "simulationBuild": {
+      "verilator": "5.040",
+      "verilatorSha256": "56c7c46314adfad06dd093b77823bfd9b49ebef72342549f790718199c3e8223",
+      "iverilog": "13.0",
+      "iverilogSha256": "c897bbfa9848688982c6d5c30529fc29d68df0b9ff22ffa73bad89db73a7ce49"
+    }
+  }
+}

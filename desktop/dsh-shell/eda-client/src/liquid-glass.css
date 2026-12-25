@@ -1,0 +1,102 @@
+/* Material hierarchy. The ground blends the two hues of the selected preset. Only navigation,
+   floating edges and the selection lens sample a displaced backdrop.
+   Reading surfaces (chipgo-ui.css) never sample it. */
+body[data-eda-appearance][data-cm-liquid-mode="optical"],body[data-eda-appearance][data-cm-liquid-mode="fallback"] {
+  --cm-pool-a:hsl(var(--cm-hue) 56% 83% / .53);
+  --cm-pool-b:hsl(var(--cm-companion-hue) 47% 87% / .41);
+  --cm-mixed-hue:calc(var(--cm-hue) + (var(--cm-companion-hue) - var(--cm-hue)) * .42);
+  --cm-wash-hue:calc(var(--cm-hue) + (var(--cm-companion-hue) - var(--cm-hue)) * .63);
+  --cm-pool-c:hsl(var(--cm-mixed-hue) 43% 85% / .42);
+  --cm-wash-1:hsl(var(--cm-hue) 40% 97%);
+  --cm-wash-2:hsl(var(--cm-hue) 32% 93.5%);
+  --cm-wash-3:hsl(var(--cm-wash-hue) 34% 95%);
+  --cm-backdrop:
+    radial-gradient(ellipse 70% 60% at 6% 4%,var(--cm-pool-a),transparent 70%),
+    radial-gradient(ellipse 55% 50% at 96% 10%,var(--cm-pool-b),transparent 72%),
+    radial-gradient(ellipse 80% 65% at 82% 98%,var(--cm-pool-c),transparent 72%),
+    linear-gradient(155deg,var(--cm-wash-1),var(--cm-wash-2) 52%,var(--cm-wash-3));
+  --cm-lens-fill:hsl(var(--cm-hue) 42% 96% / .14);
+  --cm-lens-bright:rgb(255 255 255 / .76);
+  --cm-lens-dark:hsl(var(--cm-hue) 30% 30% / .22);
+  --cm-lens-shadow:0 3px 12px hsl(var(--cm-hue) 28% 22% / .075);
+  --cm-lens-rim:inset 0 1px 1px var(--cm-lens-bright),inset 0 -1px 1px var(--cm-lens-dark);
+  --cm-lens-ambient:blur(1.4px) saturate(1.05);
+  background-image:var(--cm-backdrop);
+  background-size:100vw 100vh;
+  background-repeat:no-repeat;
+}
+body[data-ds-dark-theme][data-eda-appearance][data-cm-liquid-mode] {
+  --cm-pool-a:hsl(var(--cm-hue) 41% 24% / .55);
+  --cm-pool-b:hsl(var(--cm-companion-hue) 32% 21% / .42);
+  --cm-pool-c:hsl(var(--cm-mixed-hue) 28% 19% / .42);
+  --cm-wash-1:hsl(var(--cm-hue) 22% 11%);
+  --cm-wash-2:hsl(var(--cm-hue) 18% 8%);
+  --cm-wash-3:hsl(var(--cm-wash-hue) 18% 10%);
+  --cm-lens-fill:hsl(var(--cm-hue) 22% 13% / .34);
+  --cm-lens-bright:rgb(225 240 255 / .28);
+  --cm-lens-dark:rgb(0 0 0 / .48);
+  --cm-lens-shadow:0 5px 18px rgb(0 0 0 / .22);
+}
+:where([data-cm-liquid]) {position:relative;isolation:isolate;}
+body[data-cm-liquid-mode] [data-cm-liquid] {
+  background:var(--eda-command-fill,transparent) !important;
+  backdrop-filter:none !important;
+  box-shadow:var(--cm-lens-shadow) !important;
+  --cm-light-x:28%;--cm-light-y:15%;--cm-press-scale:1;
+}
+[data-cm-liquid]::before,[data-cm-liquid]::after {
+  content:"";position:absolute;inset:0;border-radius:inherit;corner-shape:inherit;pointer-events:none;z-index:-1;
+  transform:scale(var(--cm-press-scale));transition:transform 160ms cubic-bezier(.2,.8,.2,1),opacity 160ms ease;
+}
+[data-cm-liquid]::before {
+  background:var(--cm-lens-fill);
+  backdrop-filter:var(--cm-refraction) var(--cm-lens-ambient);
+  box-shadow:var(--cm-lens-rim);
+}
+/* The content Island shares the optical edge without a displacement map. */
+:is([data-cm-liquid], :where(body[data-cm-liquid-mode]:not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .wSkVaW_root:not([data-phase="hero"]) .wSkVaW_body)))::after {
+  padding:1px;box-sizing:border-box;
+  background:radial-gradient(ellipse at var(--cm-light-x, 28%) var(--cm-light-y, 15%),var(--cm-lens-bright),transparent 65%),linear-gradient(155deg,var(--cm-lens-bright),transparent 35%,var(--cm-lens-dark) 72%,var(--cm-lens-bright));
+  mask:linear-gradient(var(--eda-palette-white) 0 0) content-box,linear-gradient(var(--eda-palette-white) 0 0);mask-composite:exclude;
+}
+[data-cm-liquid][data-cm-light-state="hover"]::after {padding:1.5px;opacity:1;}
+[data-cm-liquid][data-cm-light-state="pressed"]::before {background:color-mix(in srgb,var(--cm-lens-fill),var(--cm-select) 25%);}
+/* The primary action retains its solid brand fill in optical mode. */
+[data-cm-liquid="primary"]::before {background:var(--eda-command-fill);backdrop-filter:none;}
+[data-cm-liquid="dialog"], [data-cm-liquid="menu"] {
+  --cm-lens-fill:color-mix(in srgb,var(--cm-overlay) 68%,transparent);
+  --cm-lens-shadow:var(--cmx-depth-pop);
+  --cm-lens-ambient:blur(2.5px) saturate(1.08);
+}
+[data-cm-liquid="menu"] {
+  --cm-lens-shadow:var(--cmx-depth-2);
+  border-radius:var(--cm-radius-menu);
+}
+[data-cm-liquid="composer"] {
+  --cm-lens-fill:color-mix(in srgb,var(--cm-reading) 84%,transparent);
+  --cm-lens-ambient:blur(2px) saturate(1.03);
+}
+[data-cm-liquid="primary"] { --cm-lens-shadow:var(--cm-wb-control-shadow); }
+body[data-cm-overlay-open] :is([data-cm-liquid="sidebar"],[data-cm-liquid="header"],[data-cm-liquid="composer"],[data-cm-liquid="selection"],.eda-wb-workspace,.wSkVaW_body)::before {
+  backdrop-filter:none !important;
+}
+.cm-liquid-reading-backing {--cm-reading-inset:8px;position:absolute;inset:var(--cm-reading-inset);z-index:-1;pointer-events:none;border-radius:max(calc(var(--eda-radius-sm) / 2), calc(var(--cm-optical-radius) - var(--cm-reading-inset)));corner-shape:inherit;background:var(--cm-solid);filter:blur(3px);}
+[data-cm-liquid="menu"] > .cm-liquid-reading-backing {--cm-reading-inset:4px;filter:blur(2px);}
+body[data-cm-liquid-mode="fallback"] [data-cm-liquid]:not([data-cm-liquid="primary"])::before {backdrop-filter:blur(10px);}
+/* Keep the tint and rim while the shared grid is moving. Sampling a backdrop
+   while its bounds change every frame is substantially more expensive. */
+.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) [data-cm-liquid]::before {
+  backdrop-filter: none !important;
+}
+[data-cm-selection-group] {position:relative;isolation:isolate;}
+.cm-selection-lens {position:absolute;left:0;top:0;pointer-events:none;z-index:-1;border-radius:var(--cm-radius-control);corner-shape:superellipse(1.25);transform-origin:0 0;}
+body[data-eda-appearance][data-cm-liquid-mode] .eda-workbench [data-cm-selection-group] .eda-wb-tab[aria-selected="true"] {background:transparent;box-shadow:none;border-color:transparent;}
+[data-cm-liquid="selection"]::before {background:color-mix(in srgb,var(--cm-accent) 9%,var(--cmx-control-hover));}
+.cm-optical-calibration {position:fixed;z-index:2147483600;left:50%;top:50%;transform:translate(-50%,-50%);width:480px;height:320px;background:var(--eda-palette-calibration-surface);box-shadow:0 12px 40px var(--eda-palette-shadow-translucent);isolation:isolate;}
+.cm-calibration-pattern {position:absolute;inset:0;background:repeating-linear-gradient(90deg,var(--eda-palette-calibration-stripe) 0 3px,var(--eda-palette-calibration-track) 3px 15px);}
+.cm-calibration-lens {position:absolute;left:60px;top:70px;width:360px;height:180px;border-radius:var(--cm-radius-island);corner-shape:superellipse(1.25);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--eda-palette-calibration-ink);font:var(--eda-type-14)/1.5 Consolas,monospace;--cm-lens-fill:rgb(255 255 255 / .4);}
+.cm-calibration-lens strong,.cm-calibration-lens span {background:var(--eda-palette-calibration-paper);padding:2px 8px;}
+.cm-calibration-lens strong img {height:1.5em;width:auto;vertical-align:middle;}
+@media (prefers-reduced-motion:reduce) {
+  [data-cm-liquid]::before,[data-cm-liquid]::after {transition:none;transform:none;}
+}

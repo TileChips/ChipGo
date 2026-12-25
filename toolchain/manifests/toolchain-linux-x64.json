@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "appVersion": "1.10.15",
+  "target": "linux-x64",
+  "components": [
+    {
+      "name": "ubuntu-runtime.tar",
+      "size": 324628480,
+      "sha256": "e8cf453d53d4d6c5cab910a0d8189ad0b578fd67ba853e902bf43bee20e48ef3",
+      "parts": [
+        {
+          "name": "linux-x64-ubuntu-runtime.tar.part001",
+          "size": 268435456,
+          "sha256": "370f87f74aa45a72049e7bb9a693ba91fb22fdd2405e56a3c67dea0df02742b4"
+        },
+        {
+          "name": "linux-x64-ubuntu-runtime.tar.part002",
+          "size": 56193024,
+          "sha256": "c06c61f71e86e6279e0bbb0b30e6c16069dbfeef2eb2bac280b16323b30ddaab"
+        }
+      ]
+    },
+    {
+      "name": "ubuntu-system-debs.tar",
+      "size": 110254080,
+      "sha256": "84bc7d4f35e2aa02154c474400cecf49cb2a6dfe7a043c390f84dbe0da08ee3c",
+      "parts": [
+        {
+          "name": "linux-x64-ubuntu-system-debs.tar.part001",
+          "size": 110254080,
+          "sha256": "84bc7d4f35e2aa02154c474400cecf49cb2a6dfe7a043c390f84dbe0da08ee3c"
+        }
+      ]
+    },
+    {
+      "name": "orfs-images.tar",
+      "size": 1594718647,
+      "sha256": "1b132c17be29b6249f3fa1371b9f9f0b246867011cae320163ad261f60e2b0ed",
+      "parts": [
+        {
+          "name": "orfs-images.tar.part001",
+          "size": 268435456,
+          "sha256": "1e99474ed592a09cf87e4a611bf3a4f90b88d409554f77b60024e7649a2ccc6a"
+        },
+        {
+          "name": "orfs-images.tar.part002",
+          "size": 268435456,
+          "sha256": "1c66cea4e610828c5c982c7835ac4ba742bcf5e48bb641813aaca7a7ed94b2d2"
+        },
+        {
+          "name": "orfs-images.tar.part003",
+          "size": 268435456,
+          "sha256": "8f8bf80dec299de355462624df4bec0a6fc5b0f2fef2cdcf5b3b8cfa957541d9"
+        },
+        {
+          "name": "orfs-images.tar.part004",
+          "size": 268435456,
+          "sha256": "5976243f7d3be2a715707eda797e4050ccd0a73b4388a951ca13f48137719c12"
+        },
+        {
+          "name": "orfs-images.tar.part005",
+          "size": 268435456,
+          "sha256": "52b6003dc91eff102c8e6d855e40f8efed6d9ce1a00ba5c6f2e3453622ca6ed6"
+        },
+        {
+          "name": "orfs-images.tar.part006",
+          "size": 252541367,
+          "sha256": "b34e9039e9b3ac7160b2bcd589ceb05b5800851c53d184270a2c91f90557825d"
+        }
+      ]
+    },
+    {
+      "name": "chipmind-manuals.json",
+      "size": 237103,
+      "sha256": "f130e31a4a3aa32b5b69dbbbe0a061a2c9ad9019115c850ae2b3bae1566d6770",
+      "parts": [
+        {
+          "name": "chipmind-manuals.json.part001",
+          "size": 237103,
+          "sha256": "f130e31a4a3aa32b5b69dbbbe0a061a2c9ad9019115c850ae2b3bae1566d6770"
+        }
+      ]
+    }
+  ],
+  "signature": "0SRZk0uIeUq93NEI5pgUPxWNQwz3xl+yuSjyV6yzTqtAvieiIpA4P6UdW9lunr9tchSUOlW+BH7VV9PfEEx4Bw=="
+}

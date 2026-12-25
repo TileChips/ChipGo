@@ -1,0 +1,174 @@
+// Unit tests for EDA workspace auto-detection (desktop/dsh-shell/workspace-detect.cjs).
+//
+// Every fixture lives under os.tmpdir(); the real profile and checkouts are never touched.
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const detect = require('../dsh-shell/workspace-detect.cjs');
+
+const tmp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+
+function scratch(prefix, run) {
+  const root = tmp(prefix);
+  try {
+    run(root);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true, maxRetries: 5, retryDelay: 20});
+  }
+}
+
+/** Create an EDA runtime checkout skeleton at `dir`. */
+function makeEdaCheckout(dir) {
+  fs.mkdirSync(path.join(dir, 'desktop', 'eda'), {recursive: true});
+  fs.writeFileSync(path.join(dir, 'desktop', 'eda', 'engine.py'), '# fake engine\n');
+  fs.mkdirSync(path.join(dir, 'desktop', 'eda', '.runtime'), {recursive: true});
+  return dir;
+}
+
+function makeDesignProject(root) {
+  const project = path.join(root, 'ChipMind-Bench', 'benchmark', 'fixture-project');
+  fs.mkdirSync(project, {recursive: true});
+  return project;
+}
+
+function writeRegistry(file, rows) {
+  fs.mkdirSync(path.dirname(file), {recursive: true});
+  const workspaces = {};
+  for (const [index, row] of rows.entries()) {
+    workspaces['id-' + index] = {path: row.project, title: path.basename(row.project), updatedAt: row.updatedAt || '2026-11-02T00:00:00.000Z'};
+  }
+  fs.writeFileSync(file, JSON.stringify({unit: {name: 'workspace', version: 2}, global: {initialized: true}, tables: {workspaces}}, null, 2));
+}
+
+test('recent design project resolves to the sibling EDA runtime checkout', () => {
+  scratch('eda-wsdetect-project-', root => {
+    const runtime = makeEdaCheckout(path.join(root, 'EDA-Agent'));
+    const project = makeDesignProject(root);
+    const registry = path.join(root, 'dsh-home', 'storages', 'workspace.json');
+    writeRegistry(registry, [{project}]);
+    const candidates = detect.detectWorkspaceCandidates({prefs: {}, registryFile: registry, env: {}});
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].workspace, fs.realpathSync(runtime));
+    assert.equal(candidates[0].source, 'recent-workspace');
+    assert.equal(candidates[0].project, path.resolve(project));
+    assert.deepEqual(detect.autoBindWorkspace({prefs: {}, registryFile: registry, env: {}}), candidates[0]);
+  });
+});
+
+test('explicit settings workspace is preferred over the registry', () => {
+  scratch('eda-wsdetect-settings-', root => {
+    const explicit = makeEdaCheckout(path.join(root, 'explicit-EDA-Agent'));
+    // Keep the registry branch in its own directory so walking up from the design project
+    // finds this runtime before reaching `root` (where the explicit checkout also lives).
+    const other = makeEdaCheckout(path.join(root, 'registry', 'runtime-EDA-Agent'));
+    const project = path.join(root, 'registry', 'ChipMind-Bench', 'benchmark', 'X');
+    const registry = path.join(root, 'storages', 'workspace.json');
+    writeRegistry(registry, [{project}]);
+    const candidates = detect.detectWorkspaceCandidates({prefs: {workspace: explicit}, registryFile: registry, env: {}});
+    assert.equal(candidates[0].workspace, fs.realpathSync(explicit));
+    assert.equal(candidates[0].source, 'settings');
+    assert.ok(candidates.some(candidate => candidate.workspace === fs.realpathSync(other)));
+  });
+});
+
+test('default workspace and environment are valid candidates', () => {
+  scratch('eda-wsdetect-default-', root => {
+    const byDefault = makeEdaCheckout(path.join(root, 'runtime-default'));
+    const byEnv = makeEdaCheckout(path.join(root, 'runtime-env'));
+    const candidates = detect.detectWorkspaceCandidates({
+      prefs: {defaultWorkspace: path.join(root, 'agent-workspace')},
+      env: {EDA_WORKSPACE: byEnv},
+    });
+    // defaultWorkspace points at a directory without an EDA checkout; walking up finds the
+    // runtime-default checkout as a sibling of root, so it is still a valid candidate.
+    assert.equal(candidates[0].workspace, fs.realpathSync(byEnv));
+    assert.equal(candidates[0].source, 'environment');
+    assert.ok(candidates.some(candidate => candidate.workspace === fs.realpathSync(byDefault)));
+  });
+});
+
+test('missing files and empty prefs produce no candidates', () => {
+  scratch('eda-wsdetect-empty-', root => {
+    assert.deepEqual(detect.detectWorkspaceCandidates({prefs: {}, registryFile: path.join(root, 'absent.json'), env: {}}), []);
+    assert.equal(detect.autoBindWorkspace({prefs: {}, registryFile: path.join(root, 'absent.json'), env: {}}), null);
+    // A directory that merely exists (no desktop/eda/engine.py) is not a checkout.
+    const plain = path.join(root, 'plain');
+    fs.mkdirSync(plain);
+    assert.deepEqual(detect.detectWorkspaceCandidates({prefs: {workspace: plain}, env: {}}), []);
+  });
+});
+
+test('malformed registry JSON and a BOM are tolerated', () => {
+  scratch('eda-wsdetect-json-', root => {
+    const runtime = makeEdaCheckout(path.join(root, 'runtime'));
+    const project = path.join(root, 'design');
+    fs.mkdirSync(project, {recursive: true});
+    const registry = path.join(root, 'workspace.json');
+    const payload = {tables: {workspaces: {one: {path: project, updatedAt: '2026-11-01T00:00:00.000Z'}}}};
+    fs.writeFileSync(registry, '\uFEFF' + JSON.stringify(payload));
+    assert.equal(detect.detectWorkspaceCandidates({prefs: {}, registryFile: registry, env: {}})[0].workspace, fs.realpathSync(runtime));
+    fs.writeFileSync(registry, '\uFEFF{ not json');
+    assert.deepEqual(detect.detectWorkspaceCandidates({prefs: {}, registryFile: registry, env: {}}), []);
+  });
+});
+
+test('duplicate candidates are de-duplicated across settings and registry', () => {
+  scratch('eda-wsdetect-dedupe-', root => {
+    const runtime = makeEdaCheckout(path.join(root, 'runtime'));
+    const project = path.join(root, 'design');
+    fs.mkdirSync(project, {recursive: true});
+    const registry = path.join(root, 'workspace.json');
+    writeRegistry(registry, [{project}]);
+    const candidates = detect.detectWorkspaceCandidates({prefs: {workspace: runtime}, registryFile: registry, env: {}});
+    assert.equal(candidates.length, 1);
+    assert.equal(candidates[0].source, 'settings');
+  });
+});
+
+test('ambiguous recent projects are never auto-bound to the first checkout', () => {
+  scratch('eda-wsdetect-ambiguous-', root => {
+    const first = makeEdaCheckout(path.join(root, 'group-a', 'runtime-a'));
+    const second = makeEdaCheckout(path.join(root, 'group-b', 'runtime-b'));
+    const firstProject = path.join(root, 'group-a', 'design-a');
+    const secondProject = path.join(root, 'group-b', 'design-b');
+    fs.mkdirSync(firstProject, {recursive: true});
+    fs.mkdirSync(secondProject, {recursive: true});
+    const registry = path.join(root, 'workspace.json');
+    writeRegistry(registry, [{project: firstProject, updatedAt: '2026-11-02T00:00:00.000Z'}, {project: secondProject, updatedAt: '2026-11-01T00:00:00.000Z'}]);
+    // Each project is deliberately placed beside a different runtime checkout.
+    // Detection can report both choices, but automatic binding must stop and ask.
+    const candidates = detect.detectWorkspaceCandidates({prefs: {}, registryFile: registry, env: {}});
+    assert.equal(candidates.length, 2);
+    assert.equal(detect.autoBindWorkspace({prefs: {}, registryFile: registry, env: {}}), null);
+    assert.ok(candidates.some(candidate => candidate.workspace === fs.realpathSync(first)));
+    assert.ok(candidates.some(candidate => candidate.workspace === fs.realpathSync(second)));
+  });
+});
+
+test('workspaceRegistryFile points at the Host storage layout', () => {
+  assert.equal(detect.workspaceRegistryFile('D:\\data\\dsh-home'), path.join('D:\\data\\dsh-home', 'storages', 'workspace.json'));
+});
+
+
+test('sibling checkouts are all surfaced and an invalid override never falls back', () => {
+  const {mkdtempSync, mkdirSync, writeFileSync, rmSync} = require('node:fs');
+  const temp = mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-ambiguous-'));
+  try {
+    const project = path.join(temp, 'design');
+    mkdirSync(project);
+    const roots = ['alpha', 'beta'].map(name => path.join(temp, name));
+    for (const root of roots) {
+      mkdirSync(path.join(root, 'desktop/eda/.runtime'), {recursive:true});
+      writeFileSync(path.join(root, 'desktop/eda/engine.py'), '');
+    }
+    const prefs = {defaultWorkspace:project};
+    assert.deepEqual(detect.detectWorkspaceCandidates({prefs, env:{}}).map(row=>row.workspace),
+      roots.map(root=>require('node:fs').realpathSync(root)));
+    assert.equal(detect.autoBindWorkspace({prefs, env:{}}), null);
+    assert.equal(detect.autoBindWorkspace({prefs:{workspace:roots[0]}, env:{EDA_WORKSPACE:project}}), null);
+  } finally {
+    rmSync(temp, {recursive:true, force:true});
+  }
+});

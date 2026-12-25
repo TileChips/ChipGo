@@ -1,0 +1,594 @@
+/* ChipGO glass materials. Geometry, typography and data semantics remain owned
+   by the existing layout styles. No animated backdrops or per-row blur layers. */
+body[data-eda-appearance="glacier"], [data-eda-accent="glacier"] {
+  --cm-hue: 209; --cm-companion-hue: 247; --cm-tint: #b5d7ef; --cm-companion: #cad7ec; --cm-action-fill: #145cac;
+}
+body[data-eda-appearance="jade"], [data-eda-accent="jade"] {
+  --cm-hue: 165; --cm-companion-hue: 215; --cm-tint: #b2dcd2; --cm-companion: #c3d6dc; --cm-action-fill: #126a60;
+}
+body[data-eda-appearance="amber"], [data-eda-accent="amber"] {
+  --cm-hue: 36; --cm-companion-hue: 15; --cm-tint: #e8d5ae; --cm-companion: #e2c9ba; --cm-action-fill: #835621;
+}
+body[data-eda-appearance="iris"], [data-eda-accent="iris"] {
+  --cm-hue: 265; --cm-companion-hue: 224; --cm-tint: #cfc5e6; --cm-companion: #c4d6e9; --cm-action-fill: #68509d;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cm-accent: var(--cm-action-fill);
+  --cm-ground: hsl(var(--cm-hue) 24% 95%);
+  --cm-ink: #192b3b;
+  --cm-secondary: #445665;
+  --cm-muted: #516170;
+  --cm-info: #0969da;
+  --cm-assistant: #65428c;
+  --cm-solid: hsl(var(--cm-hue) 28% 97%);
+  --cm-reading: hsl(var(--cm-hue) 32% 98.5%);
+  --cm-panel: hsl(var(--cm-hue) 34% 99% / .64);
+  --cm-sidebar: hsl(var(--cm-hue) 30% 99% / .46);
+  --cm-overlay: hsl(var(--cm-hue) 30% 99% / .94);
+  --cm-control: hsl(var(--cm-hue) 36% 100% / .68);
+  --cm-line: hsl(var(--cm-hue) 20% 42% / .21);
+  --cm-rule: hsl(var(--cm-hue) 20% 42% / .14);
+  --cm-highlight: rgb(255 255 255 / .86);
+  --cm-shadow: 0 6px 20px hsl(var(--cm-hue) 30% 25% / .045);
+  --cm-frame-shadow: inset 0 0 0 1px var(--cm-line), inset 0 1px 0 var(--cm-highlight), var(--cm-shadow);
+  --cm-popup-shadow: 0 18px 56px hsl(var(--cm-hue) 30% 18% / .2);
+  --cm-material: blur(20px) saturate(1.18);
+  --cm-veil: linear-gradient(145deg, rgb(255 255 255 / .34), transparent 48%, rgb(255 255 255 / .12));
+  --cm-hover: hsl(var(--cm-hue) 40% 76% / .24);
+  --cm-select: hsl(var(--cm-hue) 50% 78% / .34);
+  --cm-scroll: hsl(var(--cm-hue) 14% 47% / .45);
+  --eda-canvas: var(--cm-ground);
+  --eda-surface: var(--cm-panel);
+  --eda-surface-2: var(--cm-control);
+  --eda-surface-sunken: hsl(var(--cm-hue) 24% 92% / .7);
+  --eda-border: var(--cm-line);
+  --eda-border-soft: var(--cm-rule);
+  --eda-border-strong: hsl(var(--cm-hue) 24% 40% / .4);
+  --eda-text: var(--cm-ink);
+  --eda-text-2: var(--cm-secondary);
+  --eda-text-3: var(--cm-muted);
+  --eda-accent: var(--cm-accent);
+  --eda-accent-strong: var(--cm-accent);
+  --eda-accent-text: var(--cm-accent);
+  --eda-accent-soft: var(--cm-hover);
+  --eda-accent-soft-strong: var(--cm-select);
+  --eda-accent-line: color-mix(in srgb, var(--cm-accent) 38%, transparent);
+  --eda-shadow-card: var(--cm-shadow);
+  --eda-shadow-pop: var(--cm-popup-shadow);
+  /* Official shell tokens: !important also covers the official inline theme presenter. */
+  --dsw-alias-bg-base: transparent !important;
+  --dsw-alias-bg-layer-1: var(--cm-overlay) !important;
+  --dsw-alias-bg-layer-2: var(--cm-control) !important;
+  --dsw-alias-bg-layer-3: var(--cm-solid) !important;
+  --dsw-alias-bg-module-platform: var(--cm-panel) !important;
+  --dsw-alias-label-primary: var(--cm-ink) !important;
+  --dsw-alias-label-secondary: var(--cm-secondary) !important;
+  --dsw-alias-label-tertiary: var(--cm-muted) !important;
+  --dsw-alias-label-caption: var(--cm-muted) !important;
+  --dsw-alias-border-l1: var(--cm-rule) !important;
+  --dsw-alias-border-l2: var(--cm-line) !important;
+  --dsw-alias-border-l3: var(--cm-line) !important;
+  --dsw-alias-border-l4: var(--eda-border-strong) !important;
+  --dsw-alias-interactive-bg-hover: var(--cm-hover) !important;
+  --dsw-alias-interactive-bg-active: var(--cm-select) !important;
+  --dsw-specific-sidebar-fill: transparent !important;
+  --dsw-specific-sidebar-nav-item-active: var(--cm-control) !important;
+  --dsw-specific-sidebar-nav-item-hover: var(--cm-hover) !important;
+  --dsw-specific-menu: var(--cm-overlay) !important;
+  --dsw-specific-tip: var(--cm-overlay) !important;
+  --dsw-specific-selector: var(--cm-control) !important;
+  --dsw-specific-input-major: var(--cm-panel) !important;
+  --dsw-specific-bubble: var(--cm-panel) !important;
+  --dsw-specific-bubble-highlight: var(--cm-select) !important;
+  color: var(--cm-ink);
+  background-color: var(--cm-ground);
+  --cm-backdrop:
+    radial-gradient(ellipse at 5% 18%, color-mix(in srgb, var(--cm-tint) 48%, transparent), transparent 58%),
+    radial-gradient(ellipse at 96% 88%, color-mix(in srgb, var(--cm-companion) 48%, transparent), transparent 60%);
+  background-image: var(--cm-backdrop);
+  background-attachment: fixed;
+  caret-color: var(--cm-accent);
+}
+body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cm-ground: hsl(var(--cm-hue) 28% 9%);
+  --cm-tint: hsl(var(--cm-hue) 43% 22%);
+  --cm-companion: hsl(var(--cm-companion-hue) 27% 16%);
+  --cm-accent: hsl(var(--cm-hue) 65% 78%);
+  --cm-ink: #eef3f7;
+  --cm-secondary: #c4d1dc;
+  --cm-muted: #afc0cf;
+  --cm-info: #8dc4ff;
+  --cm-assistant: #d3baff;
+  --cm-solid: hsl(var(--cm-hue) 16% 15%);
+  --cm-reading: hsl(var(--cm-hue) 18% 17%);
+  --cm-panel: hsl(var(--cm-hue) 17% 14% / .86);
+  --cm-sidebar: hsl(var(--cm-hue) 16% 12% / .64);
+  --cm-overlay: hsl(var(--cm-hue) 16% 15% / .96);
+  --cm-control: hsl(var(--cm-hue) 22% 26% / .58);
+  --cm-line: hsl(var(--cm-hue) 30% 82% / .2);
+  --cm-rule: hsl(var(--cm-hue) 25% 78% / .13);
+  --cm-highlight: hsl(var(--cm-hue) 25% 90% / .16);
+  --cm-shadow: 0 8px 24px rgb(0 0 0 / .12);
+  --cm-popup-shadow: 0 22px 64px rgb(0 0 0 / .42);
+  --cm-veil: linear-gradient(145deg, rgb(255 255 255 / .045), transparent 48%, rgb(255 255 255 / .015));
+  --cm-hover: hsl(var(--cm-hue) 35% 60% / .17);
+  --cm-select: hsl(var(--cm-hue) 40% 65% / .24);
+  --cm-scroll: hsl(var(--cm-hue) 20% 70% / .4);
+  --eda-surface-sunken: hsl(var(--cm-hue) 24% 10% / .8);
+  --eda-border-strong: hsl(var(--cm-hue) 25% 80% / .35);
+  --eda-ok-text: #79ddb1; --eda-warn-text: #f4ce80; --eda-bad-text: #ffa2a6;
+}
+
+/* Adapter for the pinned Harness client shell. The sidebar keeps its grid
+   track; only its own surface is inset, as requested. No blanket div selectors. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_frame { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_sidebarCol {
+  margin: var(--cm-space-frame);
+  min-height: 0;
+  border-radius: var(--cm-radius-island);
+  background: var(--cm-veil), var(--cm-sidebar);
+  box-shadow: var(--cm-frame-shadow);
+  backdrop-filter: var(--cm-material);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_sidebarCol > * {
+  width: 100% !important;
+  box-sizing: border-box;
+  border-radius: inherit;
+  background: transparent;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root {
+  width: 100% !important;
+  --dsh-sidebar-inline-padding: 10px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_logoRow { gap: 6px; padding-left: 0; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-sidebar-collapsed] .pI_x6G_sidebarCol {
+  margin: var(--cm-space-frame); border-radius: var(--cm-radius-island);
+}
+/* The 56px rail contains a 36px glass surface after its two 10px insets.
+   Its 36px icon buttons already fill that surface: extra inline padding
+   displaces them and makes the parent clip their right edge. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root.hHd-Xa_collapsed { padding-inline: 0; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_collapsed :is(.hHd-Xa_logoRow, .hHd-Xa_panelList) { align-items: center; justify-content: center; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_collapsed .hHd-Xa_newSession { align-self: center; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root:not(.hHd-Xa_collapsed) .hHd-Xa_newSession {
+  background: var(--cm-veil), var(--cm-control);
+  border-color: var(--cm-line);
+  box-shadow: inset 0 1px 0 var(--cm-highlight);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid) {
+  background: var(--cm-veil), var(--cm-panel);
+  border-color: var(--cm-line);
+  box-shadow: inset 0 1px 0 var(--cm-highlight), var(--cm-shadow);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-card .eda-card {
+  background: transparent; box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-btn-quiet, .eda-button, .eda-btn-outline, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
+  background: var(--cm-veil), var(--cm-control);
+  border-color: var(--cm-line);
+  box-shadow: inset 0 1px 0 var(--cm-highlight), 0 2px 4px rgb(var(--eda-rgb-black) / .025);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-btn, .eda-button, .eda-context-select-trigger):hover:not(:disabled) {
+  border-color: var(--eda-accent-line);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, [role="dialog"], [role="menu"]:not([data-eda-model-list]), [data-eda-model-menu]) {
+  background: var(--cm-veil), var(--cm-overlay);
+  backdrop-filter: var(--cm-material);
+  box-shadow: inset 0 1px 0 var(--cm-highlight), var(--cm-popup-shadow);
+  color: var(--cm-ink);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-eda-model-menu] {
+  border-radius: var(--cm-radius-menu);
+  corner-shape: superellipse(1.25);
+  overflow: hidden;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .uV2eYG_card {
+  background: var(--cm-veil), var(--cm-panel);
+  border-color: var(--cm-line);
+  backdrop-filter: var(--cm-material);
+  box-shadow: inset 0 1px 0 var(--cm-highlight), var(--cm-shadow);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_header {
+  background: transparent;
+  border-color: var(--cm-rule);
+  box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_headerBlank {
+  background: transparent;
+  border: 0;
+}
+/* One tinted reading surface for trajectory, with no repeated translucent
+   layers on each row. Sticky controls remain opaque for legibility. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_split {
+  background: var(--cm-panel);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table {
+  background: transparent;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.fV0t5q_root, ._1p9O6q_plot) {
+  background: var(--cm-solid);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_tabActive { color: var(--cm-accent); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_tabActive::after { background: var(--cm-accent); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_assistantVioletBright {
+  color: var(--cm-assistant);
+  background: color-mix(in srgb, var(--cm-assistant) 12%, var(--cm-solid));
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_user {
+  color: var(--cm-info);
+  background: color-mix(in srgb, var(--cm-info) 12%, var(--cm-solid));
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_toolAmber, .Y0dWHa_subtoolAmber) {
+  color: var(--eda-warn-text);
+  background: color-mix(in srgb, var(--eda-warn-text) 10%, var(--cm-solid));
+}
+/* Native <dialog> has no explicit role attribute. Dense report text must not
+   inherit the translucent workbench surface through --eda-surface. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-log, .eda-input-code, .eda-layout-frame, dialog.eda-modal) {
+  background: var(--cm-solid);
+}
+/* Running states stay blue; palette accents must never read as success/warning. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-stage-record, .eda-status-banner.is-busy, .eda-pill.is-busy) {
+  --eda-accent: var(--cm-info); --eda-accent-text: var(--cm-info);
+  --eda-accent-soft: color-mix(in srgb, var(--cm-info) 12%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) ::selection { background: var(--cm-select); color: var(--cm-ink); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) ::-webkit-scrollbar-thumb { background-color: var(--cm-scroll); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :focus-visible { outline-color: var(--cm-accent); }
+/* Theme picker is the only new layout. Miniatures depict this app's two panes. */
+.eda-density-setting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: var(--cm-field-gap);
+  font-size: var(--eda-type-body);
+}
+.eda-density-setting select {
+  box-sizing: border-box;
+  width: min(100%, 156px);
+  min-height: 34px;
+  padding-inline: 10px;
+  font: inherit;
+  background-color: var(--eda-surface-2);
+  color: var(--eda-text);
+  border: 1px solid var(--eda-border);
+  border-radius: var(--cm-radius-control);
+}
+.eda-density-setting select:focus-visible { outline: var(--eda-focus); outline-offset: 2px; }
+.eda-appearance-settings { padding: var(--cm-pad-block) 0; border-bottom: 1px solid var(--eda-border); color: var(--eda-text); }
+.eda-appearance-settings h3 { margin: 0 0 12px; font-size: var(--eda-type-14); line-height: 22px; font-weight: 500; }
+.eda-theme-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.eda-accent-options { display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0; padding:0; min-width:0; border:0; }
+.eda-accent-options legend { margin-block-end:6px; padding:0; color:var(--eda-text-2); }
+.eda-accent-option { display:inline-flex; align-items:center; gap:6px; min-height:32px; padding:3px 8px; background:transparent; color:var(--eda-text); border:1px solid transparent; border-radius:var(--cm-radius-control); font:inherit; cursor:pointer; }
+.eda-accent-option:is(:hover,[aria-pressed=true]) { background:var(--eda-surface-2); border-color:var(--eda-border); }
+.eda-accent-swatch { display:grid; place-items:center; width:17px; height:17px; border-radius:999px; color:var(--eda-palette-white); background:linear-gradient(120deg, var(--cm-action-fill), hsl(var(--cm-companion-hue) 44% 47%)); }
+.eda-theme-preset {
+  padding: 5px; border: 1px solid var(--eda-border); border-radius: var(--eda-radius);
+  font: inherit; font-size: var(--eda-type-13); color: var(--eda-text); background: var(--eda-surface);
+  cursor: pointer; min-width: 0; text-align: left;
+}
+.eda-theme-preset[aria-pressed="true"] { border-color: var(--eda-accent); box-shadow: 0 0 0 1px var(--eda-accent); }
+.eda-theme-preset:hover:not(:disabled) { background: var(--eda-accent-soft); }
+.eda-theme-preset:disabled { cursor: default; }
+.eda-theme-preset:focus-visible { outline: var(--eda-focus); outline-offset: 3px; }
+.eda-theme-sample {
+  display: flex; gap: 5px; height: 52px; padding: 6px; border-radius: var(--eda-radius-sm);
+  background: linear-gradient(135deg, var(--cm-tint), var(--cm-companion));
+}
+.eda-theme-mini-sidebar { width: 22%; border-radius: var(--eda-radius-sm); background: rgb(var(--eda-rgb-white) / .44); box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .8); }
+.eda-theme-mini-panel { flex: 1; margin-block: 7px; border-radius: var(--eda-radius-sm); background: rgb(var(--eda-rgb-white) / .65); box-shadow: inset 0 1px 0 var(--eda-palette-white); }
+[data-eda-theme="classic"] { --cm-tint: #edf0f3; --cm-companion: #fafbfc; }
+[data-eda-theme="classic"] .eda-theme-mini-sidebar { border-radius: 0; background: var(--eda-palette-slate-200); }
+body[data-ds-dark-theme] .eda-theme-preset:not([data-eda-theme="classic"]) {
+  --cm-tint: hsl(var(--cm-hue) 43% 22%); --cm-companion: hsl(var(--cm-companion-hue) 27% 16%);
+}
+body[data-ds-dark-theme] .eda-theme-preset .eda-theme-mini-sidebar { background: rgb(var(--eda-rgb-white) / .1); box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .18); }
+body[data-ds-dark-theme] .eda-theme-preset .eda-theme-mini-panel { background: rgb(var(--eda-rgb-white) / .16); box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .2); }
+body[data-ds-dark-theme] [data-eda-theme="classic"] { --cm-tint: #242729; --cm-companion: #34383a; }
+.eda-theme-name { display: flex; align-items: center; justify-content: space-between; padding: 7px 3px 3px; gap: 3px; overflow-wrap: anywhere; }
+.eda-theme-check { display: inline-flex; flex: none; width: 14px; color: var(--eda-accent-text); }
+.eda-appearance-options { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; margin-top: 12px; font-size: var(--eda-type-12); line-height: 20px; color: var(--eda-text-2); }
+.eda-appearance-options label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.eda-appearance-options input { accent-color: var(--eda-accent); }
+.eda-appearance-settings [role="alert"] { color: var(--eda-bad-text); font-size: var(--eda-type-13); }
+@media (prefers-reduced-motion: reduce) {
+  body[data-eda-appearance] :is(.eda-theme-preset, .eda-btn, .eda-button) { transition: none; }
+}
+/* Opaque fallback also keeps the palette: reducing transparency isn't a different theme. */
+body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance="classic"]) {
+  --cm-panel: var(--cm-solid); --cm-sidebar: var(--cm-solid); --cm-overlay: var(--cm-solid);
+  --cm-control: var(--cm-solid); --cm-material: none; --cm-veil: linear-gradient(transparent, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+    --cm-panel: var(--cm-solid) !important; --cm-sidebar: var(--cm-solid) !important; --cm-overlay: var(--cm-solid) !important;
+    --cm-control: var(--cm-solid) !important; --cm-material: none !important;
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+    --cm-panel: var(--cm-solid) !important; --cm-sidebar: var(--cm-solid) !important; --cm-overlay: var(--cm-solid) !important;
+  }
+}
+
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_split, .Y0dWHa_table) { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.fV0t5q_root, ._1p9O6q_plot) {
+  background: var(--cm-control);
+  border-color: var(--cm-rule);
+}
+/* Raised controls, softly recessed data, and one material per card. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid) {
+  background: var(--cm-veil), var(--cm-sidebar);
+  backdrop-filter: blur(16px) saturate(1.12);
+  box-shadow: inset 0 1px 0 var(--cm-highlight), inset 0 -1px 0 var(--cm-rule), 0 8px 24px hsl(var(--cm-hue) 30% 20% / .07);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-card .eda-card {
+  background: var(--cm-control);
+  backdrop-filter: none;
+  box-shadow: none;
+}
+body[data-eda-reduce-transparency] :is(.qBU-ya_root, .eda-card, .eda-status-banner, .eda-kpi-grid) { backdrop-filter: none !important; }
+
+@media (prefers-reduced-transparency: reduce) {
+  body[data-eda-appearance] :is(.qBU-ya_root, .eda-card, .eda-status-banner, .eda-kpi-grid) { backdrop-filter: none; }
+}
+
+/* Functional metadata remains legible on translucent surfaces. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_kindTagLabel, .YDXeBa_time) { font-size: var(--eda-type-11); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]):not([data-ds-dark-theme]) .Y0dWHa_user { color: var(--eda-palette-blue-750); }
+
+/* Small controls inherit the same material as their parent, without a costly
+   backdrop layer on every badge. currentColor preserves semantic status hues. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-pill, .eda-wb-chip, .eda-cat-chip, .eda-wb-tab-count, .eda-wb-runtime, .eda-badge, .eda-tag, .eda-path) {
+  background: var(--cm-veil), color-mix(in srgb, currentColor 7%, var(--cm-control));
+  box-shadow: inset 0 1px 0 var(--cm-highlight), inset 0 -1px 0 var(--cm-rule);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-input, .eda-textarea) {
+  background: var(--cm-veil), var(--cm-control);
+  border-color: var(--cm-line);
+  box-shadow: inset 0 1px 0 var(--cm-highlight), inset 0 -1px 0 var(--cm-rule);
+}
+/* File names are text links within a row, not separate button surfaces. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-input-preview-trigger {
+  background: transparent;
+  box-shadow: none;
+  border-color: transparent;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-input-preview-trigger:hover { color: var(--eda-accent-text); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_turnLabel {
+  background: transparent;
+  color: var(--cm-muted);
+  box-shadow: none;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_turnLabelActive { color: var(--cm-info); }
+
+/* Trajectory roles have their own blue/violet palette. Amber is reserved for
+   actual warnings, not the ordinary tool-call lane. Keep timing segmentation. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .qBU-ya_root {
+  --cm-trace-blue: #2459b0;
+  --cm-trace-violet: #6947a4;
+  --cm-trace-bar-blue: #4977d5;
+  --cm-trace-bar-violet: #8965ca;
+}
+body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) .qBU-ya_root {
+  --cm-trace-blue: #9bc4ff;
+  --cm-trace-violet: #d1b8ff;
+  --cm-trace-bar-blue: #7ba8ee;
+  --cm-trace-bar-violet: #b79be8;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_toolAmber, .Y0dWHa_subtoolAmber) {
+  color: var(--cm-trace-blue);
+  background: var(--cm-veil), color-mix(in srgb, var(--cm-trace-blue) 10%, var(--cm-panel));
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_assistantVioletBright {
+  color: var(--cm-trace-violet);
+  background: var(--cm-veil), color-mix(in srgb, var(--cm-trace-violet) 10%, var(--cm-panel));
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span:is([data-timeline-span="tool"], [data-timeline-span="subtool"]) {
+  background: var(--cm-trace-bar-blue);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span[data-timeline-span="message"] {
+  --trajectory-assistant-decoding-color: var(--cm-trace-bar-violet);
+  --trajectory-assistant-ttft-color: color-mix(in srgb, var(--cm-trace-bar-violet) 45%, var(--cm-solid));
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span[data-error="true"] { background: var(--eda-bad); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) tr[data-error="true"] :is(.Y0dWHa_toolAmber, .Y0dWHa_subtoolAmber) {
+  color: var(--eda-bad-text);
+  background: color-mix(in srgb, var(--eda-bad-text) 12%, var(--cm-panel));
+}
+
+/* Workbench material family. Shared curvature with size-appropriate radii;
+   status circles and the cells inside a shared KPI strip keep their geometry. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --eda-transition: 140ms ease-out;
+  --cm-wb-face: hsl(var(--cm-hue) 40% 99% / .48);
+  --cm-wb-sheen: linear-gradient(165deg, rgb(255 255 255 / .64), transparent 46%, hsl(var(--cm-hue) 65% 84% / .12));
+  --cm-wb-edge: inset 0 1px 1px var(--cm-highlight), inset 0 -1px 1px var(--cm-rule);
+  --cm-wb-shadow: 0 8px 24px hsl(var(--cm-hue) 30% 20% / .07);
+  --cm-wb-control-shadow: 0 2px 6px hsl(var(--cm-hue) 28% 25% / .07);
+  --cm-wb-action-ink: #fff;
+}
+body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cm-wb-face: hsl(var(--cm-hue) 24% 23% / .54);
+  --cm-wb-sheen: linear-gradient(165deg, rgb(255 255 255 / .1), transparent 46%, hsl(var(--cm-hue) 45% 50% / .05));
+  --cm-wb-shadow: 0 8px 24px rgb(0 0 0 / .2);
+  --cm-wb-control-shadow: 0 2px 6px rgb(0 0 0 / .16);
+  --cm-wb-action-ink: #fff;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-context-select-menu) {
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-shell { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-card, .eda-status-banner, .eda-kpi-grid) {
+  border-radius: var(--cm-radius-card);
+  background: var(--cm-wb-sheen), var(--cm-sidebar);
+  border-color: var(--cm-line);
+  box-shadow: var(--cm-wb-edge), var(--cm-shadow);
+  backdrop-filter: none;
+}
+/* A nested surface shares its parent's frost instead of blurring twice. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card .eda-card {
+  background: var(--cm-wb-sheen), var(--cm-wb-face);
+  backdrop-filter: none;
+  box-shadow: var(--cm-wb-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dialog, .eda-detail-dialog) {
+  background: var(--cm-wb-sheen), var(--cm-overlay);
+  border-color: var(--cm-line);
+  backdrop-filter: var(--cm-material);
+  box-shadow: var(--cm-wb-edge), var(--cm-popup-shadow);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-dialog-foot { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-launch-modes, .eda-launch-modes button),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-mode-card {
+  border-radius: var(--cm-radius-card);
+  background: var(--cm-wb-sheen), var(--cm-wb-face);
+  border-color: var(--cm-line);
+  box-shadow: var(--cm-wb-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-launch-modes button:not([aria-pressed="true"]) { background: transparent; box-shadow: none; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-launch-modes button, .eda-mode-card):hover:not(:disabled) { background-color: var(--cm-hover); transform: none; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-detail-dialog, .eda-task-dialog, .eda-modal),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-subpanel, .eda-mode-card, .eda-artifact, .eda-suggestion, .eda-log, .eda-log-empty, .eda-layout-frame) {
+  border-radius: var(--cm-radius-card);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent, .eda-button-accent) {
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: var(--cm-wb-sheen), var(--cm-wb-face);
+  border-color: var(--cm-line);
+  box-shadow: var(--cm-wb-edge), var(--cm-wb-control-shadow);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
+  transition: background-color var(--eda-transition), border-color var(--eda-transition), color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
+  background-color: var(--cm-hover);
+  border-color: var(--eda-accent-line);
+  box-shadow: var(--cm-wb-edge), 0 3px 8px hsl(var(--cm-hue) 28% 20% / .12);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):active:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
+  background-color: var(--cm-select);
+  box-shadow: inset 0 1px 3px var(--cm-rule), inset 0 -1px 0 var(--cm-highlight);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-trigger[aria-expanded="true"] {
+  background: var(--cm-wb-sheen), var(--cm-select);
+  border-color: var(--eda-accent-line);
+  box-shadow: var(--cm-wb-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):disabled {
+  box-shadow: none;
+  opacity: .48;
+  cursor: not-allowed;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-pill, .eda-wb-chip, .eda-cat-chip, .eda-wb-tab-count, .eda-wb-runtime, .eda-badge, .eda-tag, .eda-path) {
+  border-radius: var(--cm-radius-badge);
+  corner-shape: superellipse(1.25);
+  background: var(--cm-wb-sheen), color-mix(in srgb, currentColor 8%, var(--cm-wb-face));
+  box-shadow: var(--cm-wb-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-surface-tabs, .eda-workbench-tabs) {
+  border-radius: var(--eda-radius-lg);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-surface-tabs > button,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-wb-tab, .eda-segmented button),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-option {
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab[aria-selected="true"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-segmented button[aria-pressed="true"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-launch-modes button[aria-pressed="true"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-option[aria-selected="true"] {
+  color: var(--eda-accent-text);
+  background: var(--cm-wb-sheen), var(--cm-select);
+  box-shadow: var(--cm-wb-edge), inset 0 0 0 1px var(--eda-accent-line);
+  border-bottom-color: transparent;
+}
+/* Keep text links and dense data quiet. Layout preview controls stay dark so
+   their white glyphs remain readable against the black layout canvas. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-input-preview-trigger {
+  background: transparent; box-shadow: none; border-color: transparent; border-radius: 0;
+}
+body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance="classic"]) {
+  --cm-wb-face: var(--cm-solid);
+  --cm-wb-sheen: linear-gradient(transparent, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  body[data-eda-appearance] { --cm-wb-face: var(--cm-solid) !important; --cm-wb-sheen: linear-gradient(transparent, transparent) !important; }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  body[data-eda-appearance] { --cm-wb-face: var(--cm-solid) !important; --cm-wb-sheen: linear-gradient(transparent, transparent) !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-eda-appearance] :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger) { transition: none !important; }
+}
+
+/* Shared shape hierarchy across the shell, workbench and owned overlays. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sidebarCol, .eda-wb-header, .eda-wb-workspace, .eda-detail-dialog, .eda-task-dialog, .eda-modal, [role="dialog"]) {
+  border-radius: var(--cm-radius-island);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-mode-card, .eda-subpanel, .eda-suggestion, .eda-log, .eda-log-empty, .eda-layout-frame, .qBU-ya_root) {
+  border-radius: var(--cm-radius-card);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-input, .eda-textarea, .eda-artifact-preview, .eda-button, .eda-theme-preset, .hHd-Xa_newSession) {
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-shortcut-modal="settings"] :is(button:not([role="switch"]), input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-file-kind {
+  border-radius: var(--cm-radius-badge);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-grid {
+  align-items: stretch;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-tab, .eda-context-select-option, .hHd-Xa_newSession) {
+  transition: color 140ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out;
+}
+@keyframes eda-page-enter {
+  from { opacity: .82; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes eda-overlay-enter {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.eda-wb-pages > [role="tabpanel"]:not([hidden]),
+.wSkVaW_body[data-content-phase="active"] :is(.EvIC1a_scroll, .qBU-ya_root) {
+  animation: eda-page-enter 160ms cubic-bezier(.2,.8,.2,1);
+}
+:is(.eda-modal[open], .eda-detail-dialog, .eda-task-dialog, .eda-context-select-menu) {
+  animation: eda-overlay-enter 180ms cubic-bezier(.2,.8,.2,1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .eda-wb-pages > [role="tabpanel"],
+  .wSkVaW_body[data-content-phase="active"] :is(.EvIC1a_scroll, .qBU-ya_root),
+  :is(.eda-modal, .eda-detail-dialog, .eda-task-dialog, .eda-context-select-menu) { animation: none !important; }
+  body[data-eda-appearance] :is(.eda-wb-tab, .eda-context-select-option, .hHd-Xa_newSession) { transition: none; }
+}
+
+.eda-theme-mini-panel { display: flex; justify-content: flex-end; align-items: flex-end; padding: 5px; }
+.eda-theme-mini-panel i {
+  display: block;
+  width: 34%;
+  height: 8px;
+  border-radius: var(--eda-radius-sm);
+  background: var(--cm-action-fill,var(--eda-palette-blue-700));
+}
+[data-eda-theme="classic"] .eda-theme-mini-panel i { background: var(--eda-palette-blue-700); }
+/* The native color scheme group is immediately above the material controls. */
+body[data-eda-appearance] ._8HJdBW_group:has(+ .eda-appearance-settings) { border-block-end: 0; padding-block-end: 0; }
+.eda-appearance-options { align-items: center; flex-wrap: wrap; gap: 12px; }
+.eda-action-preview { margin-inline-start: auto; pointer-events: none; }
+.eda-action-preview .eda-btn { min-height: 30px; padding-inline: 12px; }

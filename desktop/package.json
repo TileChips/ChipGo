@@ -1,0 +1,268 @@
+{
+  "name": "eda-agent-studio",
+  "version": "0.1.0",
+  "description": "Local Spec/RTL-to-GDSII agent desktop, design cockpit and evidence workspace",
+  "author": "ChipGO contributors",
+  "private": true,
+  "main": "dsh-shell/main.cjs",
+  "engines": {
+    "node": "^24.22.3"
+  },
+  "scripts": {
+    "toolchain:check": "node --env-file-if-exists=.env.source scripts/check-toolchain.mjs",
+    "toolchain:sync": "node scripts/sync-toolchain.mjs",
+    "harness:check": "node scripts/harness-version.mjs",
+    "harness:pin": "node scripts/harness-version.mjs --pin",
+    "harness:review": "node scripts/build-eda-client.mjs --refresh-adapters",
+    "start": "npm run build:eda-client && node --env-file-if-exists=.env.source node_modules/electron/cli.js .",
+    "test": "npm run test:unit",
+    "test:ui": "playwright test",
+    "test:flow-profiles": "npm run build:eda-client && playwright test --config playwright.flow.config.cjs",
+    "test:chipgo-api": "npm run build:eda-client && playwright test --config playwright.chipgo.config.js",
+    "dist": "npm run build:eda-client && electron-builder --win dir --x64",
+    "dist:nsis": "npm run build:eda-client && electron-builder --win nsis --x64",
+    "start:dsh": "npm start",
+    "build:eda-client": "node scripts/harness-version.mjs && node scripts/build-eda-client.mjs",
+    "build:icons": "node scripts/build-icons.mjs",
+    "test:ui-fixes": "npm run build:eda-client && playwright test tests/workbench-session-deletion.spec.js",
+    "preview:workbench": "node scripts/preview-workbench.mjs",
+    "test:unit": "node scripts/test-unit.mjs",
+    "pretest:unit": "npm run build:eda-client",
+    "test:python": "python eda/tests/run_suite.py",
+    "lint:css": "stylelint \"dsh-shell/eda-client/src/**/*.css\"",
+    "check:source": "npm run lint:css && npm run format:check && python -m ruff format --check eda/stage_failure.py && python -m ruff check --select F401,F841 eda harness scripts ../docs/brand && node scripts/check-machine-paths.mjs && npm run test:unit && npm run test:python",
+    "format:core": "prettier --write dsh-shell/eda/{host-fingerprint,tool-registration}.mjs harness/task.mjs harness/access.mjs harness/recovery.mjs harness/verification-dependencies.mjs tests/verification-dependencies.test.js tests/dsh-lifecycle-regression.test.js scripts/test-unit.mjs",
+    "format:check": "prettier --check dsh-shell/eda/{host-fingerprint,tool-registration}.mjs harness/task.mjs harness/access.mjs harness/recovery.mjs harness/verification-dependencies.mjs tests/verification-dependencies.test.js tests/dsh-lifecycle-regression.test.js scripts/test-unit.mjs",
+    "dist:legacy-mac": "npm run build:eda-client && electron-builder --mac dmg zip",
+    "dist:macos:release": "node scripts/package-public-macos.mjs",
+    "dist:macos:arm64": "npm run build:eda-client && electron-builder --mac dmg --arm64 --publish never -c.mac.identity=-",
+    "dist:linux:dir": "npm run build:eda-client && electron-builder --linux dir --x64 --publish never",
+    "test:startup": "node scripts/measure-startup.cjs",
+    "pretest:ui": "npm run build:eda-client",
+    "test:integration": "node scripts/test-unit.mjs integration",
+    "test:legacy": "node scripts/test-unit.mjs legacy"
+  },
+  "devDependencies": {
+    "@deepseek-ai/dsh-client-store": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-theme": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-client-ui-trajectory": "0.3.0-rc.4",
+    "@playwright/test": "1.64.0",
+    "@shikijs/langs": "4.3.1",
+    "@tanstack/react-virtual": "3.14.10",
+    "clsx": "2.0.0",
+    "diff": "9.0.0",
+    "electron": "44.10.0",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.25.12",
+    "immer": "10.1.1",
+    "katex": "0.18.2",
+    "mdast-util-from-markdown": "2.0.3",
+    "micromark-core-commonmark": "2.0.3",
+    "micromark-factory-space": "2.0.1",
+    "micromark-util-character": "2.1.1",
+    "micromark-util-classify-character": "2.0.1",
+    "micromark-util-sanitize-uri": "2.0.1",
+    "micromark-util-symbol": "2.0.1",
+    "micromark-util-types": "2.0.2",
+    "prettier": "3.6.2",
+    "semver": "7.8.6",
+    "sharp": "0.35.5",
+    "shiki": "4.3.1",
+    "stylelint": "16.26.1"
+  },
+  "build": {
+    "appId": "org.agenticeda.studio",
+    "productName": "ChipGO",
+    "npmRebuild": false,
+    "directories": {
+      "output": ".runtime/release"
+    },
+    "files": [
+      "examples/starter.json",
+      "agent-core/**/*",
+      "harness/**/*",
+      "!harness/{plugin,session-server,adapter,questions,access-review}.mjs",
+      "eda/platforms/**/*.json",
+      "eda/power_window.py",
+      "eda/power_activity.py",
+      "eda/evidence-protocol.json",
+      "eda/flow-stages.json",
+      "eda/flow-providers.json",
+      "eda/implementation-parameters.json",
+      "eda/orfs-lock.json",
+      "licenses/**/*",
+      "THIRD_PARTY_NOTICES.md",
+      "assets/**/*",
+      "package.json",
+      "builtin-skills/**/*",
+      "dsh-shell/**/*",
+      "!dsh-shell/eda-client/src/!(run-comparison.mjs|update-core.mjs|format.mjs|analysis-basis.mjs|i18n.js|flow-stages.mjs)"
+    ],
+    "asarUnpack": [
+      "builtin-skills/**/*",
+      "examples/starter.json",
+      "agent-core/**/*",
+      "harness/**/*",
+      "!harness/{plugin,session-server,adapter,questions,access-review}.mjs",
+      "eda/platforms/**/*.json",
+      "eda/power_window.py",
+      "eda/power_activity.py",
+      "eda/evidence-protocol.json",
+      "eda/flow-stages.json",
+      "eda/flow-providers.json",
+      "eda/implementation-parameters.json",
+      "eda/orfs-lock.json",
+      "node_modules/**/*",
+      "dsh-shell/**/*",
+      "!dsh-shell/eda-client/src/!(run-comparison.mjs|update-core.mjs|format.mjs|analysis-basis.mjs|i18n.js|flow-stages.mjs)"
+    ],
+    "win": {
+      "target": "dir",
+      "icon": "assets/icon.ico",
+      "signExecutable": false,
+      "signAndEditExecutable": true
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerLanguages": [
+        "en_US",
+        "zh_CN"
+      ],
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ChipGO",
+      "include": "build/installer.nsh"
+    },
+    "artifactName": "ChipGO-${version}.${ext}",
+    "extraResources": [
+      {
+        "from": ".runtime/parser-deps",
+        "to": "attachment-parsers",
+        "filter": [
+          "pypdf-6.21.4-py3-none-any.whl"
+        ]
+      },
+      {
+        "from": ".runtime/host-runtime",
+        "to": "host-runtime"
+      },
+      {
+        "from": "examples/flow",
+        "to": "flow-examples",
+        "filter": [
+          "registry.json",
+          "adapter.py"
+        ]
+      },
+      {
+        "from": "examples/projects",
+        "to": "example-projects",
+        "filter": [
+          "**/*",
+          "!**/out/**",
+          "!**/__pycache__/**",
+          "!**/.chipgo/**",
+          "!**/.chipmind/**"
+        ]
+      }
+    ],
+    "mac": {
+      "signIgnore": [
+        "Contents/Resources/host-runtime/node$"
+      ],
+      "extraResources": [
+        {
+          "from": "../toolchain/macos",
+          "to": "macos-eda",
+          "filter": [
+            "install.cjs",
+            "provision-guest.sh"
+          ]
+        },
+        {
+          "from": "../toolchain/manifests/toolchain-linux-x64.json",
+          "to": "macos-eda/toolchain-linux-x64.json"
+        }
+      ],
+      "icon": "assets/icon-macos.png",
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.developer-tools",
+      "identity": null,
+      "artifactName": "ChipGO-${version}-macOS-${arch}.${ext}"
+    },
+    "linux": {
+      "icon": "assets/icon.png",
+      "executableName": "chipgo",
+      "category": "Development",
+      "target": "dir"
+    },
+    "beforePack": "./scripts/stage-host-runtime.cjs",
+    "afterPack": "./scripts/stage-eda-engine.cjs"
+  },
+  "dependencies": {
+    "@deepseek-ai/cordis-plugin-group": "1.2.1",
+    "@deepseek-ai/dsh": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-anonymous-user-id": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-attachment": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-bash-local": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-compaction": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-deepseek-account": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-fs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-jobs": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm-deepseek": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-output-retention": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-ptc-runtime": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-sandbox": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-scope": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-sdk-protocol": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-data": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-persistence": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-query": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-store": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-telemetry": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-session-title-llm": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-shell": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-spill": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-tool-registry-native": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-time": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-util-workspace-path": "0.3.0-rc.4",
+    "@deepseek-ai/dsh-workflow": "0.3.0-rc.4",
+    "diff": "9.0.0",
+    "node-pty": "1.2.0-beta.15",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "unpdf": "2.2.3",
+    "yaml": "2.9.1"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TileChips/ChipGO.git"
+  },
+  "homepage": "https://github.com/TileChips/ChipGO#readme",
+  "bugs": {
+    "url": "https://github.com/TileChips/ChipGO/issues"
+  },
+  "overrides": {
+    "semver@>=7 <7.8.6": "7.8.6",
+    "glob@7.2.3": "14.0.6",
+    "cross-spawn@>=7.0.0 <7.1.2": "7.1.2",
+    "zod@>=4 <4.6.6": "4.6.7",
+    "undici@>=7 <8": "7.30.1",
+    "undici@>=8 <9": "8.12.2",
+    "@modelcontextprotocol/client@>=2 <2.3": "2.3.0",
+    "@modelcontextprotocol/server@>=2 <2.3": "2.3.0",
+    "fast-uri@>=3 <3.1.9": "3.1.9",
+    "fflate@>=0.8 <0.8.3": "0.8.3",
+    "undici@>=6 <7": "6.29.1",
+    "minimatch@>=7 <11.0.10": "11.0.10",
+    "tar@>=7 <8": "8.0.5",
+    "katex": "$katex"
+  }
+}

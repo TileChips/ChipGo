@@ -1,0 +1,139 @@
+/* Shared workbench table surface. Grid-ledgers and the timeline keep their own column layout. */
+.eda-data-surface {
+  --eda-table-base: var(--cm-solid, var(--eda-surface));
+  --eda-table-heading: color-mix(in srgb, var(--eda-table-base) 95%, var(--eda-text));
+  --eda-table-rule: color-mix(in srgb, var(--eda-text) 12%, transparent);
+  --eda-table-hover: color-mix(in srgb, var(--eda-text) 4%, transparent);
+  --eda-table-selected: color-mix(in srgb, var(--eda-accent) 11%, transparent);
+  --eda-table-inset: var(--cm-table-inset);
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  border: 1px solid var(--eda-table-rule);
+  border-radius: var(--eda-radius-sm);
+  background: var(--eda-table-base);
+  color: var(--eda-text);
+  font-family: var(--eda-font-sans);
+  font-size: var(--eda-type-13);
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+[data-eda-reduce-transparency] .eda-data-surface { background: var(--eda-table-base); }
+@media (prefers-reduced-transparency: reduce) {
+  .eda-data-surface { background: var(--eda-table-base); }
+}
+.eda-table-region {
+  container-type: inline-size;
+  min-block-size: 0;
+  max-height: min(52vh, 480px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+  scrollbar-color: var(--eda-border-strong) transparent;
+  scrollbar-width: thin;
+}
+.eda-data-surface:focus-visible { outline: var(--eda-focus); outline-offset: -2px; }
+.eda-table {
+  inline-size: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: inherit;
+  font-size: var(--eda-type-data);
+  line-height: var(--eda-leading-13);
+}
+.eda-table :is(th,td) {
+  padding: var(--cm-row-padding) var(--eda-table-inset);
+  border-block-end: 1px solid var(--eda-table-rule);
+  text-align: start;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.eda-table thead th,
+.eda-execution-chart thead th,
+.eda-stage-columns,
+.eda-overview-metric-group > h3 {
+  background: var(--eda-table-heading);
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+  font-weight: var(--eda-weight-label);
+  line-height: 20px;
+}
+.eda-table thead th { position: sticky; inset-block-start: 0; z-index: 2; }
+.eda-table th[aria-sort] { color: var(--eda-accent-text); }
+.eda-table tbody th { font-weight: 600; font-size: var(--eda-type-13); }
+.eda-table tbody tr:last-child > *,
+.eda-stage-record-row:last-child,
+.eda-overview-metric-group dl > div:last-child { border-block-end: 0; }
+.eda-table .is-num { text-align: end; font-variant-numeric: tabular-nums; }
+.eda-table .eda-table-selection { inline-size: 1%; text-align: center; }
+.eda-table .is-bad { color: var(--eda-bad-text); }
+.eda-table :is(.is-ok,.is-good) { color: var(--eda-ok-text); }
+.eda-table .is-primary { font-weight: 600; }
+.eda-table tbody tr:is(:hover, :has(:focus-visible)),
+.eda-stage-record-row:hover,
+.eda-overview-metric-group dl > div:hover { background-color: var(--eda-table-hover); }
+.eda-table tbody tr:is([aria-selected='true'], [data-eda-table-selected]),
+.eda-stage-record-row[aria-current='step'] { background-color: var(--eda-table-selected); }
+.eda-table-check {
+  inline-size: 16px;
+  block-size: 16px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--eda-accent);
+  cursor: pointer;
+}
+
+.eda-stage-record, .eda-overview-metric-group { overflow: hidden; }
+.eda-stage-columns,
+.eda-stage-record-row,
+.eda-overview-metric-group > h3,
+.eda-overview-metric-group dl > div {
+  box-sizing: border-box;
+  padding: var(--cm-row-padding) var(--eda-table-inset);
+  border-block-end: 1px solid var(--eda-table-rule);
+}
+.eda-stage-record-row,
+.eda-overview-metric-group dl > div { min-block-size: var(--cm-row-min); }
+.eda-stage-record-name { font-weight: 500; }
+.eda-overview-metric-group > h3 { margin: 0; }
+.eda-overview-metric-group dd { color: var(--eda-text); font-weight: 500; }
+
+.eda-environment-table .eda-table { table-layout: fixed; }
+.eda-environment-table thead th:first-child { inline-size: 28%; }
+.eda-environment-table thead th:nth-child(2) { inline-size: 19%; }
+.eda-environment-table :is(th, td) { box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+.eda-environment-table td .eda-meta-pill { max-inline-size: 100%; white-space: normal; }
+@container (max-width: 340px) {
+  .eda-environment-table .eda-table { --eda-table-inset: 8px; }
+  .eda-environment-table thead th:first-child { inline-size: 29%; }
+  .eda-environment-table thead th:nth-child(2) { inline-size: 24%; }
+}
+.eda-environment-table summary { cursor: pointer; font-weight: 500; overflow-wrap: anywhere; }
+.eda-environment-table summary:is(:hover,:focus-visible) { color: var(--eda-accent-text); }
+.eda-workbench [data-eda-environment-action='run'] { --cm-wb-action-ink: var(--eda-palette-white); font-weight: 600; }
+.eda-environment-detail { margin-block-start: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.eda-environment-detail p { margin-block: 6px 0; color: var(--eda-text-2); }
+
+@container (max-width: 700px) {
+  .eda-table { --eda-table-inset: 10px; }
+}
+
+/* Keep the object in view while comparing columns, except on very small panes. */
+@container (min-width: 420px) {
+  .eda-table-region :is([data-eda-timing-trace],.eda-opt-matrix) th:first-child {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    max-inline-size: min(220px, 38cqw);
+    background-color: var(--eda-table-base);
+    border-inline-end: 1px solid var(--eda-table-rule);
+  }
+  .eda-table-region :is([data-eda-timing-trace],.eda-opt-matrix) thead th:first-child {
+    z-index: 3;
+    background-color: var(--eda-table-heading);
+  }
+}
+.eda-engineering-checks[data-accepted] .eda-stage-record-row:is(.is-pass,.is-done) {
+  min-block-size: calc(var(--cm-row-min) - 4px);
+  padding-block: max(4px, calc(var(--cm-row-padding) - 2px));
+}

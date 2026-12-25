@@ -1,0 +1,1 @@
+module.exports={...require('./playwright.config.js'),testMatch:['appearance.spec.js','conversation-glass.spec.js','dsh-conversation-layout.spec.js','startup-continuity.spec.js','sidebar-collapse.spec.js','workbench-prefetch.spec.js','liquid-glass.spec.js']};

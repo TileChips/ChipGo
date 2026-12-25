@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "project": "PicoRV32",
+  "source": "https://github.com/YosysHQ/picorv32",
+  "revision": "ef203c2b0a3fb793280f5114941416c425c5b461",
+  "top": "picorv32",
+  "clock": "clk",
+  "period_ns": 2,
+  "pdk": "nangate45",
+  "library": "NangateOpenCellLibrary",
+  "corner": "typical",
+  "design": {
+    "config": "orfs.json"
+  },
+  "verification_policy": "physical-signoff",
+  "config_sha256": "8650c7a79d4ef1e475d7558206ce07aa254667370242874d797cb452eca4cd8e",
+  "sdc_sha256": {
+    "constraints/pnr.sdc": "e78c39fbbe17d87260d4f5d8ec7ed88a96f4520da9419b9704933099409caa70"
+  },
+  "rtl_sha256": {
+    "rtl/picorv32.v": "0836050971b3c6cdd28ac3b1e5719a67fb645161912bef1e472e63995ceb0622"
+  },
+  "provenance": "support/provenance.json",
+  "functional_inputs": [],
+  "constraint_profile": "common-2ns"
+}

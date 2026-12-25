@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import {PROGRESS_POLICY} from '../../harness/verification-policy.mjs';
+import {canonical} from '../../harness/task.mjs';
+import {digest} from '../../harness/project.mjs';
+import {readJson} from './state.mjs';
+
+function snapshot(dir) {
+  return Object.fromEntries(fs.readdirSync(dir,{recursive:true,withFileTypes:true}).filter(entry=>entry.isFile()).map(entry=>{
+    const file=path.join(entry.parentPath,entry.name);
+    return [path.relative(dir,file).replaceAll('\\','/'),digest(file)];
+  }));
+}
+
+export function unchangedVerificationStop(jobs, admitted, identity, workspace, flow) {
+  if(![PROGRESS_POLICY,'adaptive-pre-pnr'].includes(identity?.verificationPolicy))return null;
+  const stop=identity.verificationPolicy===PROGRESS_POLICY?'verification_stalled':'budget_exhausted';
+  let currentInputs, currentController, pins;
+  const lock = flow?.toolchain?.lock;
+  if (lock) {
+    pins = {...lock};
+    delete pins.distribution;
+  }
+  for(const job of jobs){
+    const manifest=readJson(path.join(job,'manifest.json'));
+    if(!manifest?.task||manifest.task.id!==identity.id||manifest.task.version!==identity.version||
+       manifest.task.requirementHash!==identity.requirementHash||!manifest.inputs||!manifest.controller)continue;
+    const attemptFolders=fs.readdirSync(job,{withFileTypes:true}).filter(entry=>entry.isDirectory()&&/^attempt-\d+$/.test(entry.name));
+    for(const {name} of attemptFolders){
+      const attempt=path.join(job,name);
+      const receipt=`${name}/synthesis-functional/verdict.json`;
+      const file=path.join(job,receipt);
+      const gate=readJson(file);
+      const seal=readJson(path.join(attempt,'synthesis-functional/seal.json'));
+      if(gate?.passed!==false||gate.status!==stop||seal?.result!==receipt||
+         !seal.files?.[receipt]||digest(file)!==seal.files[receipt])continue;
+      if(canonical(readJson(path.join(attempt,'input/config.json')))!==canonical(admitted.config))continue;
+      currentInputs??=snapshot(admitted.dir);
+      if(canonical(currentInputs)!==canonical(manifest.inputs))continue;
+      const engine=path.join(workspace,'desktop/eda');
+      if(!currentController) {
+        const files=fs.readdirSync(engine).filter(name=>name.endsWith('.py'));
+        if(lock) files.push('implementation-parameters.json','flow-stages.json','flow-providers.json',
+          'cts_repair_budget.tcl','port_antenna_repair.tcl','synth_netlist_compat.tcl');
+        currentController=Object.fromEntries(files.map(name=>[name,digest(path.join(engine,name))]));
+      }
+      if(canonical(currentController)!==canonical(manifest.controller))continue;
+      pins??=readJson(path.join(engine,'orfs-lock.json'));
+      if(!pins?.image_id||pins.image_id!==manifest.tool_identity?.image_id)continue;
+      if(lock) {
+        // Python extends the runtime pins with PDK fields. Compare the whole frozen
+        // flow (including technology) and every runtime field independently.
+        if(canonical(flow)!==canonical(manifest.flowProfile) ||
+           manifest.pins?.platform!==flow.technology.pdk ||
+           manifest.tool_identity.simulation_image_id!==pins.simulation_image_id ||
+           Object.entries(pins).some(([key,value])=>canonical(value)!==canonical(manifest.pins?.[key])))continue;
+      } else if(canonical(pins)!==canonical(manifest.pins))continue;
+      return {tag:path.basename(job),attempt:name,receipt};
+    }
+  }
+  return null;
+}

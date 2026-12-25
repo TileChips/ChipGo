@@ -1,0 +1,130 @@
+# Credentials and local configuration
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+.npmrc
+.netrc
+_netrc
+.git-credentials
+.pypirc
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+*.pem
+!desktop/dsh-shell/release-public-key.pem
+!desktop/dsh-shell/setup/preview-public-key.pem
+!desktop/dsh-shell/setup/stable-public-key.pem
+*.key
+# Dependencies, sessions, PDKs and generated artifacts
+node_modules/
+.runtime/
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.lnk
+# Browser/API debugging exports kept at repository root (e.g. curl payloads)
+/api-*.json
+# electron-builder writes its build log next to desktop/package.json (already
+# matched by *.log; listed explicitly so the intent is not lost)
+/desktop/electron-builder*.log
+# Generic scratch/temporary files from local tooling and editors
+*.tmp
+*.temp
+*.bak
+*.orig
+*~
+pdks/
+# Local experiment output and historical validation evidence
+/local-history/
+/output/
+_stdcells/
+.runs/
+runs/
+final/
+playwright-report/
+test-results/
+# Reproducible client outputs
+desktop/dsh-shell/eda-client/lib/client.js
+desktop/dsh-shell/agent-preset-client/lib/client.js
+desktop/dsh-shell/workspace-client/lib/
+desktop/dsh-shell/model-selection-client/lib/
+desktop/dsh-shell/eda-client/lib/layout-window.js
+desktop/dsh-shell/trajectory-client/lib/client.js
+desktop/dsh-shell/terminal-client/lib/
+desktop/dsh-shell/preload.bundle.cjs
+# Local editor/OS state
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Screenshots and local historical QA output from tests
+desktop/evidence/
+desktop/eda/evidence/
+
+# Independent website checkout
+/website/
+
+# Publish only the reviewed documentation and assets listed below.
+/docs/*
+!/docs/CODE_OF_CONDUCT.md
+!/docs/CONTRIBUTING.md
+!/docs/README.md
+!/docs/SECURITY.md
+!/docs/THIRD_PARTY_NOTICES.md
+!/docs/zh/
+/docs/zh/*
+!/docs/zh/ADAPTER_DIAGNOSTICS.md
+!/docs/zh/AGENT_API.md
+!/docs/zh/ARCHITECTURE.md
+!/docs/zh/CHANGELOG.md
+!/docs/zh/DEVELOPMENT_TOOLS.md
+!/docs/zh/EDA_ENVIRONMENT.md
+!/docs/zh/FLOW_ADAPTERS.md
+!/docs/zh/HARNESS_UPGRADE.md
+!/docs/zh/README.md
+!/docs/zh/RELEASE_NOTES.md
+!/docs/zh/RELEASING.md
+!/docs/zh/REPAIR_POLICY.md
+!/docs/zh/SSH_BACKEND.md
+!/docs/zh/TOOLCHAIN_PROFILES.md
+!/docs/zh/VALIDATION-[0-9]*.[0-9]*.[0-9]*.md
+!/docs/zh/WORKBENCH-RECOVERY.md
+!/docs/en/
+/docs/en/*
+!/docs/en/ADAPTER_DIAGNOSTICS.md
+!/docs/en/AGENT_API.md
+!/docs/en/ARCHITECTURE.md
+!/docs/en/CHANGELOG.md
+!/docs/en/DEVELOPMENT_TOOLS.md
+!/docs/en/EDA_ENVIRONMENT.md
+!/docs/en/FLOW_ADAPTERS.md
+!/docs/en/README.md
+!/docs/en/RELEASE_NOTES.md
+!/docs/en/RELEASING.md
+!/docs/en/REPAIR_POLICY.md
+!/docs/en/SSH_BACKEND.md
+!/docs/en/TOOLCHAIN_PROFILES.md
+!/docs/en/VALIDATION-[0-9]*.[0-9]*.[0-9]*.md
+!/docs/en/WORKBENCH-RECOVERY.md
+!/docs/brand/
+/docs/brand/*
+!/docs/brand/chipgo/
+!/docs/images/
+/docs/images/*
+!/docs/images/chipgo-home-*.png
+!/docs/images/chipgo-highlights-*.gif
+!/docs/images/chipgo-pico-*.png

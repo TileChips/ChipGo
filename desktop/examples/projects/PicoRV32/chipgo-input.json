@@ -1,0 +1,9 @@
+{
+  "design": {
+    "config": "orfs.json"
+  },
+  "verification_policy": "physical-signoff",
+  "autonomous": false,
+  "timeout": 3600,
+  "minimum_memory_mib": 8192
+}

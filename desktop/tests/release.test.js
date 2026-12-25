@@ -1,0 +1,312 @@
+const {test} = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
+
+test('engine staging includes the SRAM LVS runtime files', async (t) => {
+  const stageEngine = require('../scripts/stage-eda-engine.cjs');
+  const projectDir = path.resolve(__dirname, '..');
+  const appOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-sram-engine-'));
+  t.after(() => fs.rmSync(appOutDir, {recursive:true, force:true}));
+  await stageEngine({appOutDir, packager:{projectDir, getResourcesDir: (output) => output}});
+
+  const engine = path.join(appOutDir, 'eda-engine', 'desktop', 'eda');
+  const required = [
+    'lvs_sram.py',
+    'lvs/normalize_chip_sram.py',
+    'lvs/sram_comparison.rb',
+    'lvs/sram_topology.py',
+  ];
+  assert.deepEqual(required.filter((name) => !fs.existsSync(path.join(engine, name))), []);
+});
+
+test('publisher signatures bind package name, size, hash and version before update launch',()=>{
+  const integrity=require('../dsh-shell/update-integrity.cjs');
+  const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
+  const asset={name:'ChipGO-1.1.0.exe',size:100,sha256:'a'.repeat(64)};
+  const payload=integrity.payload({schemaVersion:1,version:'1.1.0',assets:[asset]});
+  const manifest={...payload,signature:crypto.sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
+  const candidate={...asset,version:'1.1.0',integrity:manifest};
+  assert.deepEqual(integrity.verifyAsset(candidate,publicKey),asset);
+  for(const patch of [{size:99},{sha256:'b'.repeat(64)},{version:'2.0.0'},{name:'ChipGO-2.0.0.exe'},{integrity:{...manifest,signature:'AAAA'}}])assert.throws(()=>integrity.verifyAsset({...candidate,...patch},publicKey));
+  const release={version:'1.1.0',assets:{windows:[{...asset}],macos:[{...asset,name:'missing.zip'}]}};
+  assert.throws(()=>integrity.bindRelease(release,manifest,publicKey));
+  assert.equal(release.assets.windows[0].integrity,undefined);
+  assert.throws(()=>integrity.verifyManifest(manifest,crypto.generateKeyPairSync('ed25519').publicKey));
+});
+
+test('public one-line downloads require a signed stable installer for exactly the requested platform', async () => {
+  const {stableInstaller} = await import('../scripts/download-stable.mjs');
+  const {publicKey, privateKey} = crypto.generateKeyPairSync('ed25519');
+  const asset = {name:'ChipGO-2.0.1-linux-x64-online.deb', size:100, sha256:'a'.repeat(64)};
+  const payload = {schemaVersion:2, channel:'public', version:'2.0.1', assets:[asset]};
+  const manifest = {...payload,signature:crypto.sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
+  assert.deepEqual(stableInstaller(manifest,'2.0.1','linux-x64',publicKey),asset);
+  const {bindSetupRelease} = require('../dsh-shell/update-integrity.cjs');
+  const release = {version:'2.0.1',assets:{windows:[],macos:[],linux:[asset]}};
+  assert.equal(bindSetupRelease(release,manifest,publicKey),release);
+  assert.throws(() => bindSetupRelease({...release,assets:{...release.assets,linux:[{...asset,size:101}]}},manifest,publicKey), /does not match/);
+  assert.throws(() => stableInstaller(manifest,'2.0.1','windows-x64',publicKey), /requested installer/);
+  assert.throws(() => stableInstaller({...manifest,assets:[{...asset,size:101}]},'2.0.1','linux-x64',publicKey), /signed setup release/);
+});
+
+test('Linux setup builds and qualification accept only the supported Ubuntu release', async t => {
+  const {requireUbuntuSetupHost} = await import('../scripts/verify-setup-release.mjs');
+  let osRelease = 'ID=ubuntu\nVERSION_ID="26.04"\n';
+  t.mock.method(require('node:fs/promises'),'readFile', async file => {
+    assert.equal(file,'/etc/os-release');
+    return osRelease;
+  });
+  await requireUbuntuSetupHost();
+  osRelease = 'ID=ubuntu\nVERSION_ID="22.04"\n';
+  await assert.rejects(requireUbuntuSetupHost(), /require Ubuntu 26\.04/);
+  osRelease = 'ID=debian\nID_LIKE=ubuntu\nVERSION_ID="26.04"\n';
+  await assert.rejects(requireUbuntuSetupHost(), /require Ubuntu 26\.04/);
+});
+
+test('publication verifies every platform and refuses incomplete or corrupt remote uploads', async t => {
+  const {verifyReleaseAssets} = await import('../scripts/verify-release-assets.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-release-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const names = ['ChipGO-1.2.3.exe','SHA256SUMS-windows-x64.txt'];
+  for (const arch of ['x64','arm64']) names.push(`ChipGO-1.2.3-macOS-${arch}.dmg`,`ChipGO-1.2.3-macOS-${arch}.zip`,`SHA256SUMS-macOS-${arch}.txt`);
+  const assets = names.map(name => {
+    fs.writeFileSync(path.join(dir,name),name);
+    return {name,size:Buffer.byteLength(name),state:'uploaded',digest:'sha256:'+crypto.createHash('sha256').update(name).digest('hex')};
+  });
+  assert.equal((await verifyReleaseAssets(dir,assets,'1.2.3')).length,8);
+  await assert.rejects(verifyReleaseAssets(dir,assets.slice(1),'1.2.3'),/missing/);
+  await assert.rejects(verifyReleaseAssets(dir,[...assets,assets[0]],'1.2.3'),/duplicate/);
+  for (const patch of [{state:'starter'},{size:0},{digest:'sha256:wrong'}]) {
+    await assert.rejects(verifyReleaseAssets(dir,[{...assets[0],...patch},...assets.slice(1)],'1.2.3'),/Incomplete|SHA256/);
+  }
+  fs.writeFileSync(path.join(dir,'extra.txt'),'unexpected');
+  await assert.rejects(verifyReleaseAssets(dir,assets,'1.2.3'),/exactly/);
+});
+
+test('local ZIP-only release still requires Windows and both Mac architectures with valid checksums', async t => {
+  const {releaseAssetNames,verifyLocalRelease,verifyReleaseAssets} = await import('../scripts/verify-release-assets.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'eda-local-release-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const names = releaseAssetNames('1.2.3','zip');
+  assert.equal(names.length,6);
+  for (const platform of ['windows-x64','macOS-x64','macOS-arm64']) {
+    const file = names.find(x=>platform==='windows-x64'?x.endsWith('.exe'):x.endsWith(`-${platform}.zip`));
+    fs.writeFileSync(path.join(dir,file),file);
+    fs.writeFileSync(path.join(dir,`SHA256SUMS-${platform}.txt`),crypto.createHash('sha256').update(file).digest('hex')+'  '+file+'\n');
+  }
+  const rows = await verifyLocalRelease(dir,'1.2.3','zip');
+  assert.equal((await verifyReleaseAssets(dir,rows,'1.2.3','zip')).length,6);
+  await assert.rejects(verifyReleaseAssets(dir,rows,'1.2.3'),/exactly/);
+  fs.appendFileSync(path.join(dir,names.find(x=>x.endsWith('.exe'))),'modified');
+  await assert.rejects(verifyLocalRelease(dir,'1.2.3','zip'),/stale checksum/);
+  fs.unlinkSync(path.join(dir,names.find(x=>x.endsWith('-macOS-arm64.zip'))));
+  await assert.rejects(verifyLocalRelease(dir,'1.2.3','zip'),/exactly/);
+});
+
+test('the legacy publisher refuses releases that require the four-platform installer inventory', async () => {
+  const {releaseAssetNames} = await import('../scripts/verify-release-assets.mjs');
+  for (const version of ['1.8.0', '1.8.0-beta.1', '1.9.0', '2.0.0']) {
+    assert.throws(() => releaseAssetNames(version, 'dmg+zip', true), /four-platform/);
+  }
+});
+
+test('Mach-O validation distinguishes Windows/Linux, thin targets and universal binaries', () => {
+  const {machoArchitectures} = require('../scripts/macho.cjs');
+  const thin = Buffer.alloc(32);thin.writeUInt32BE(0xcffaedfe);thin.writeUInt32LE(0x0100000c,4);
+  assert.deepEqual(machoArchitectures(thin),['arm64']);
+  thin.writeUInt32LE(0x01000007,4);assert.deepEqual(machoArchitectures(thin),['x64']);
+  assert.deepEqual(machoArchitectures(Buffer.from('MZwindowsbinary')),[]);
+  assert.deepEqual(machoArchitectures(Buffer.from('\x7fELFlinuxbinary')),[]);
+  const fat = Buffer.alloc(48);fat.writeUInt32BE(0xcafebabe);fat.writeUInt32BE(2,4);fat.writeUInt32BE(0x01000007,8);fat.writeUInt32BE(0x0100000c,28);
+  assert.deepEqual(machoArchitectures(fat),['x64','arm64']);
+  assert.deepEqual(machoArchitectures(fat.subarray(0,20)),[]);
+});
+
+test('packaged supervisor entries stay in app.asar.unpacked', () => {
+  const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
+  const files = packageJson.build?.files || [];
+  const unpack = packageJson.build?.asarUnpack || [];
+  assert.ok(files.includes('dsh-shell/**/*'));
+  assert.ok(unpack.includes('dsh-shell/**/*'));
+  const verifier = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'verify-package.mjs'), 'utf8');
+  assert.match(verifier, /dsh-shell\/main\.cjs/);
+  assert.match(verifier, /dsh-shell\/host-bootstrap\.cjs/);
+});
+
+test('native host runtime staging can reuse a validated cached Node license offline', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'stage-host-runtime.cjs'), 'utf8');
+  assert.match(source, /cachedLicense/);
+  assert.match(source, /fs\.existsSync\(cachedLicense\)/);
+});
+
+
+test('Host fingerprint covers admission modules and is independent of directory location', async t => {
+  const {hostFingerprint} = await import('../dsh-shell/eda/host-fingerprint.mjs');
+  const os = require('node:os');
+  const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-host-fingerprint-'));
+  t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
+  const source = path.resolve(__dirname, '..');
+  for (const file of ['dsh-shell/eda', 'harness', 'agent-core', 'dsh-shell/appearance.cjs',
+    'dsh-shell/environment-command.cjs', 'dsh-shell/manual-library.cjs', 'dsh-shell/project-files.cjs',
+    'dsh-shell/session-store.cjs', 'dsh-shell/text-preview.cjs', 'eda/evidence-protocol.json', 'eda/flow-stages.json', 'eda/flow-providers.json',
+    'eda/implementation-parameters.json', 'eda/orfs-lock.json', 'eda/platforms']) {
+    fs.mkdirSync(path.dirname(path.join(parent, file)), {recursive:true});
+    fs.cpSync(path.join(source, file), path.join(parent, file), {recursive:true});
+  }
+  const original = hostFingerprint();
+  assert.equal(hostFingerprint(parent), original);
+  fs.appendFileSync(path.join(parent, 'dsh-shell/eda/tool-registration.mjs'), '\n// changed admission behavior');
+  assert.notEqual(hostFingerprint(parent), original);
+});
+
+test('the public series authenticates all three installers independently of the application version', async () => {
+  const {generateKeyPairSync,sign} = require('node:crypto');
+  const {verifySetupAsset,bindSetupRelease} = require('../dsh-shell/update-integrity.cjs');
+  const {stableInstaller} = await import('../scripts/download-stable.mjs');
+  const {isNewerVersion,parseRelease} = await import('../dsh-shell/eda-client/src/update-core.mjs');
+  const {setupBuildSelection,validSetupQualificationRun} = await import('../scripts/verify-setup-release.mjs');
+  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../harness/setup-release-contract.mjs');
+  const version = '0.0.2';
+  assert.equal(isNewerVersion(version,'0.0.1'),true);
+  assert.equal(isNewerVersion('0.0.1','1.10.15'),false);
+  assert.deepEqual(setupBuildSelection('0.0.1',false,NATIVE_SETUP_SCHEMA),{targets:NATIVE_SETUP_TARGETS,modes:['online']});
+  const {publicKey,privateKey} = generateKeyPairSync('ed25519');
+  const assets = NATIVE_SETUP_TARGETS.map(target => ({
+    name:setupInstallerName(version,target,'online',NATIVE_SETUP_SCHEMA),size:100,sha256:'a'.repeat(64),
+  }));
+  const payload = {schemaVersion:NATIVE_SETUP_SCHEMA,channel:'public',version,targets:NATIVE_SETUP_TARGETS,modes:['online'],assets};
+  const manifest = {...payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
+  const root = 'https://github.com/TileChips/ChipGO/releases/';
+  const release = parseRelease({tag_name:'v'+version,html_url:root+'tag/v'+version,
+    body:'Update notes\n<!-- chipgo-release-schema:3 -->',
+    assets:assets.map(asset => ({...asset,browser_download_url:root+'download/v'+version+'/'+asset.name})),
+  });
+  assert.equal(release.notes,'Update notes');
+  bindSetupRelease(release,manifest,publicKey);
+  const renamed = {...assets[0], name:'Other-' + version + '-windows-x64-online.exe'};
+  const foreign = {...payload, assets:[renamed]};
+  const integrity = {...foreign, signature:sign(null,Buffer.from(JSON.stringify(foreign)),privateKey).toString('base64')};
+  assert.throws(() => verifySetupAsset({...renamed,version,integrity},publicKey,'windows-x64'), /signed release/);
+  assert.throws(() => stableInstaller(integrity,version,'windows-x64',publicKey), /requested installer/);
+  const other = {...payload,channel:'private'};
+  const privateManifest = {...other,signature:sign(null,Buffer.from(JSON.stringify(other)),privateKey).toString('base64')};
+  assert.throws(()=>bindSetupRelease(release,privateManifest,publicKey),/signature/);
+  assert.throws(()=>stableInstaller(privateManifest,version,NATIVE_SETUP_TARGETS[0],publicKey),/signed setup/);
+  assert.throws(()=>bindSetupRelease(release,{...privateManifest,channel:'public'},publicKey),/signature/);
+  assert.throws(()=>bindSetupRelease(release,manifest,publicKey,'private'),/signature/);
+  for (const [index,target] of NATIVE_SETUP_TARGETS.entries()) {
+    const [candidate] = release.assets[target.split('-')[0]];
+    assert.deepEqual(stableInstaller(manifest,version,target,publicKey),assets[index]);
+    assert.deepEqual(verifySetupAsset({...candidate,version},publicKey,target),assets[index]);
+    assert.throws(() => verifySetupAsset({...candidate,version,sha256:'b'.repeat(64)},publicKey,target),/signed release/);
+  }
+  assert.throws(() => bindSetupRelease(release,{...manifest,version:'0.0.1'},publicKey),/signature/);
+  const artifact = {sha256:'a'.repeat(64)};
+  const run = {channel:"public",cleanDevice:true,defaultSystemPolicy:true,verifiedPayloadCache:false,network:'connected',
+    hostReady:true,workbenchReady:true,installerSha256:artifact.sha256,toolchainManifestSha256:artifact.sha256,
+    verdict:{passed:true,verifierExit:0,drcPassed:true,lvsPassed:true,gdsSha256:artifact.sha256,reportSha256:artifact.sha256}};
+  const options = {installer:artifact,manifestFile:artifact,mode:'online',schemaVersion:NATIVE_SETUP_SCHEMA};
+  assert.equal(validSetupQualificationRun(run,{...options,version:'0.0.1'}),true);
+  assert.equal(validSetupQualificationRun(run,{...options,version:'0.0.2'}),false);
+  assert.equal(validSetupQualificationRun({...run,verifiedPayloadCache:true},{...options,version:'0.0.1'}),false);
+});
+
+test('the one-line downloader executes through a symlinked temporary directory', t => {
+  const {execFileSync} = require('node:child_process');
+  const {pathToFileURL} = require('node:url');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-download-entry-'));
+  t.after(() => fs.rmSync(root,{force:true,recursive:true}));
+  const destination = path.join(root,'real');
+  const alias = path.join(root,'alias');
+  fs.mkdirSync(destination);
+  fs.symlinkSync(destination,alias,'junction');
+  fs.copyFileSync(path.join(__dirname,'../scripts/download-stable.mjs'),path.join(destination,'download.mjs'));
+  const preload = path.join(destination,'preload.mjs');
+  fs.writeFileSync(preload,"globalThis.fetch = async () => { throw Error('Executed downloader CLI'); };\n");
+  assert.throws(() => execFileSync(process.execPath,
+    ['--import',pathToFileURL(preload).href,path.join(alias,'download.mjs'),'macos-arm64',root],
+    {stdio:'pipe'}),
+  error => error.status === 1 && String(error.stderr).includes('Executed downloader CLI'));
+});
+
+test('release policy rejects a private marker or incorrect default repository in a public package', async t => {
+  const {verifyDistribution}=await import('../scripts/verify-distribution.mjs');
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-dist-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  const file=path.join(root,'app.asar.unpacked/harness/repositories.json');
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  const repos=require('../harness/repositories.json');
+  fs.writeFileSync(file,JSON.stringify(repos));
+  assert.equal(verifyDistribution(root,false).updates,repos.publicRelease);
+  assert.throws(()=>verifyDistribution(root,true),/channel/);
+  fs.mkdirSync(path.join(root,'eda-setup'));
+  fs.writeFileSync(path.join(root,'eda-setup/private-collaborators.txt'),'1\n');
+  assert.throws(()=>verifyDistribution(root,false),/channel/);
+  assert.equal(verifyDistribution(root,true).toolchain,repos.toolchainTesting);
+  fs.writeFileSync(file,JSON.stringify({...repos,privateDevelopment:repos.publicRelease}));
+  assert.throws(()=>verifyDistribution(root,true),/repository/);
+});
+
+test('both READMEs use the public ChipGO bootstrap and installer names', async () => {
+  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../harness/setup-release-contract.mjs');
+  const {version,build} = require('../package.json');
+  const {publicRelease} = require('../harness/repositories.json');
+  assert.equal(build.productName,'ChipGO');
+  assert.equal(publicRelease,'TileChips/ChipGO');
+  const raw = `https://raw.githubusercontent.com/${publicRelease}/refs/tags/v${version}`;
+  for (const file of ['README.md','README.zh.md']) {
+    const text = fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
+    assert.equal(text.split(`curl -fsSL ${raw}/install.sh | bash`).length - 1,2,file);
+    assert.ok(text.includes(`irm ${raw}/install.ps1 | iex`),file);
+    for (const target of NATIVE_SETUP_TARGETS) {
+      const name = setupInstallerName(version,target,'online',NATIVE_SETUP_SCHEMA);
+      assert.ok(text.includes(`https://github.com/${publicRelease}/releases/download/v${version}/${name}`),file);
+    }
+  }
+});
+
+test('installers authenticate the pinned bootstrap and cloud deployment matches the runtime lock',()=>{
+  const read=file=>fs.readFileSync(path.resolve(__dirname,'../..',file),'utf8').replaceAll('\r\n','\n');
+  const hashes=Object.fromEntries(read('toolchain/bootstrap.sha256').trim().split('\n').map(row=>{
+    const [expected,file]=row.split('  ');
+    assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.resolve(__dirname,'../..',file))).digest('hex'),expected,file);
+    return [file,expected];
+  }));
+  const series=require('../harness/release-series.json');
+  const desktopVersion=require('../package.json').version;
+  for(const name of ['install.sh','install.ps1']) {
+    assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
+    assert.ok(read(name).includes('/refs/tags/v'+desktopVersion+'/desktop/scripts/download-stable.mjs'));
+  }
+  const manifest=JSON.parse(read('toolchain/manifests/toolchain-linux-x64.json'));
+  const deploy=read('toolchain/cloud/deploy.sh');
+  const pins=require('../eda/orfs-lock.json');
+  assert.equal(series.toolchainManifestVersion,manifest.appVersion);
+  assert.equal(series.toolchainManifestVersion,JSON.parse(read('toolchain/manifests/toolchain-windows-x64.json')).appVersion);
+  assert.match(series.toolchainVersion,/^\d+\.\d+\.\d+$/);
+  assert.ok(deploy.includes('version='+series.toolchainVersion+'\n'));
+  for(const guide of ['toolchain/cloud/README.md','toolchain/cloud/README.en.md']) {
+    assert.ok(read(guide).includes('bash deploy.sh --version '+series.toolchainVersion+' --ssh-user'));
+  }
+  assert.ok(deploy.includes('runtime_sha='+manifest.components.find(x=>x.name==='ubuntu-runtime.tar').sha256));
+  assert.ok(deploy.includes('orfs_id='+pins.image_id));
+  assert.ok(deploy.includes('simulation_id='+pins.simulation_image_id));
+});
+
+test('the public v0.1.0 inventory key is scoped to this version and matches the bootstrap', async () => {
+  const {installerPublicKey} = require('../dsh-shell/update-integrity.cjs');
+  const {readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const stable = readStableSetupPublicKey();
+  const first = installerPublicKey('0.1.0', 'public');
+  assert.equal(crypto.createPublicKey(first).asymmetricKeyType, 'ed25519');
+  assert.notEqual(first.trim(), stable.toString().trim());
+  assert.deepEqual(installerPublicKey('0.1.0', 'private'), stable);
+  assert.deepEqual(installerPublicKey('0.1.1', 'public'), stable);
+  const bootstrap = fs.readFileSync(path.join(__dirname, '../scripts/download-stable.mjs'), 'utf8');
+  assert.ok(bootstrap.includes(first));
+  const {pickReleaseAssets} = await import('../dsh-shell/eda-client/src/update-core.mjs');
+  const name = 'ChipGO-0.1.0-macOS-arm64.dmg';
+  const url = 'https://github.com/TileChips/ChipGo/releases/download/v0.1.0/' + name;
+  const assets = pickReleaseAssets([{name, browser_download_url:url}], '0.1.0', 3);
+  assert.equal(assets.macos[0].url, url.replace('/ChipGo/', '/ChipGO/'));
+});

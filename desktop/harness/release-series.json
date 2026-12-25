@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 3,
+  "channel": "public",
+  "firstVersion": "0.0.1",
+  "previousPrivateVersions": ["1.0.0", "1.10.18", "1.10.17", "1.10.16", "1.10.15"],
+  "toolchainVersion": "0.1.0",
+  "toolchainManifestVersion": "1.10.15"
+}

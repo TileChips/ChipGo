@@ -1,0 +1,77 @@
+:root {
+  color-scheme: light;
+  --surface: #edf3f8;
+  --control: #fafcfe;
+  --hover: #e0ecf9;
+  --border: #bac9d7;
+  --text: #192b3b;
+  --focus: #0875df;
+}
+
+:root[data-dark] {
+  color-scheme: dark;
+  --surface: #192634;
+  --control: #233445;
+  --hover: #30465d;
+  --border: #3b5268;
+  --text: #eef5fb;
+  --focus: #82bcff;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  margin: 0;
+  background: var(--surface);
+  color: var(--text);
+  font: 13px/1.4 system-ui, 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif;
+}
+
+header, .controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#context {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+  opacity: .86;
+}
+header {
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+button {
+  min-width: 34px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--control);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:hover { background: var(--hover); }
+button:focus-visible, main:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+output { min-width: 5ch; text-align: center; font-variant-numeric: tabular-nums; }
+main { position: relative; overflow: hidden; background: #101820; cursor: grab; touch-action: none; user-select: none; }
+main.is-dragging { cursor: grabbing; }
+main > img, main > canvas { position: absolute; pointer-events: none; }
+main > img { top: 50%; left: 50%; }
+main > canvas { inset: 0; width: 100%; height: 100%; }
+#ruler, #detail-status { position: absolute; bottom: 10px; padding: 4px 8px; border: 1px solid #435462; border-radius: 6px; background: #192634; color: #eef5fb; }
+#ruler { left: 10px; }
+#detail-status { right: 10px; }
+main > p { position: absolute; inset: 0; display: grid; place-items: center; color: #eef5fb; }
+[hidden] { display: none; }

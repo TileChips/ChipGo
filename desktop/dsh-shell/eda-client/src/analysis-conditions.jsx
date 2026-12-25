@@ -1,0 +1,2 @@
+import {lz} from './i18n.js';
+export const analysisKeyLabel = key => ({requirementHash:lz('输入/任务哈希','Input/task hash'),image:lz('工具链镜像','Toolchain image'),pdk:'PDK',pdkRevision:lz('PDK 版本','PDK revision'),library:lz('库','Library'),clock:lz('时钟','Clock'),period:lz('周期 (ns)','Period (ns)'),corners:lz('分析角','Corners'),activity:lz('活动率依据','Activity basis'),powerMethod:lz('功耗方法','Power method'),powerCorner:lz('功耗分析角','Power corner'),coverage:lz('功耗范围','Power scope')})[key] || key;

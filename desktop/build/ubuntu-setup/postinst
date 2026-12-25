@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+
+if [ "$1" = configure ] && [ -r /sys/module/apparmor/parameters/enabled ] &&
+    [ "$(cat /sys/module/apparmor/parameters/enabled)" = Y ]; then
+    apparmor_parser --replace /etc/apparmor.d/org.agenticeda.studio
+fi

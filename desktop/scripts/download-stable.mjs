@@ -1,0 +1,154 @@
+import {createHash, verify} from 'node:crypto';
+import {execFileSync} from 'node:child_process';
+import {createReadStream} from 'node:fs';
+import {createWriteStream} from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {Readable, Transform} from 'node:stream';
+import {pipeline} from 'node:stream/promises';
+import {fileURLToPath} from 'node:url';
+
+// This script also runs standalone when fetched by the one-line installers.
+const repository = 'TileChips/ChipGO';
+const key = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAyxz8hth6Y/u8dIXOeqvnCrAivsODlXyMhoUTXz81+GE=
+-----END PUBLIC KEY-----`;
+// Only the first public installer inventory uses this key. Toolchain trust is independent.
+const firstReleaseKey = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAdzjE34ViBWEwvraRJnAGzN2dD+xCck7dneKpGIRJPNg=
+-----END PUBLIC KEY-----`;
+const downloadHosts = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'];
+
+export function stableInstaller(manifest, version, target, publicKey, channel = 'public') {
+  publicKey ??= channel === 'public' && version === '0.1.0' ? firstReleaseKey : key;
+  const suffix = {'windows-x64':'windows-x64-online.exe', 'linux-x64':'linux-x64-online.deb',
+    'macos-arm64':'macOS-arm64.dmg'}[target];
+  if (!suffix || !/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid installer target or version');
+  const {signature, ...payload} = manifest ?? {};
+  const previousPrivate = channel === 'private' && payload.channel === undefined && ['1.10.15','1.10.16','1.10.17'].includes(version);
+  if ((payload.channel !== channel && !previousPrivate) || payload.version !== version || ![1, 2, 3].includes(payload.schemaVersion) ||
+      (target === 'macos-arm64' && payload.schemaVersion !== 3) ||
+      (payload.schemaVersion === 3 && (!Array.isArray(payload.targets) || !payload.targets.includes(target) ||
+        payload.modes?.length !== 1 || payload.modes[0] !== 'online')) ||
+      typeof signature !== 'string' || !verify(null, Buffer.from(JSON.stringify(payload)), publicKey, Buffer.from(signature,'base64')) || !Array.isArray(payload.assets)) {
+    throw Error('Invalid signed setup release manifest');
+  }
+  const name = `ChipGO-${version}-${suffix}`;
+  const entries = payload.assets.filter(asset => asset?.name === name);
+  const [asset] = entries;
+  if (entries.length !== 1 || !/^[a-f0-9]{64}$/.test(asset.sha256) || !Number.isSafeInteger(asset.size) || asset.size <= 0 || asset.size > 2 * 1024 ** 3) {
+    throw Error('The signed release does not contain the requested installer');
+  }
+  return asset;
+}
+
+async function fetchAsset(url, timeout) {
+  for (let hops = 0; hops < 5; hops++) {
+    if (url.protocol !== 'https:' || !downloadHosts.includes(url.hostname) || url.port || url.username || url.password) throw Error('Unexpected download origin');
+    const response = await fetch(url,{redirect:'manual',signal:timeout});
+    if ([301,302,303,307,308].includes(response.status)) {
+      const next = response.headers.get('location');
+      await response.body?.cancel();
+      if (!next) throw Error('Missing download redirect');
+      url = new URL(next,url);
+      continue;
+    }
+    if (!response.ok || !response.body) throw Error(`Release download failed (HTTP ${response.status})`);
+    return response.body;
+  }
+  throw Error('Too many release redirects');
+}
+
+export function receiptFromNotes(body) {
+  const entry = /<!-- chipgo-integrity:([A-Za-z0-9+/=]+) -->/.exec(body || '');
+  if (!entry) return null;
+  if (entry[1].length > 1024*1024) throw Error('Oversized release receipt');
+  return JSON.parse(Buffer.from(entry[1],'base64').toString('utf8'));
+}
+
+async function legacyReceipt(root) {
+  const manifestBody = await fetchAsset(new URL('setup-release-integrity.json',root),AbortSignal.timeout(15000));
+  const chunks = [];
+  let bytes = 0;
+  for await (const chunk of Readable.fromWeb(manifestBody)) {
+    bytes += chunk.length;
+    if (bytes > 1024*1024) throw Error('Release manifest exceeds 1 MiB');
+    chunks.push(chunk);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
+
+async function main(target,directory) {
+  const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`,{signal:AbortSignal.timeout(10000)});
+  if (!response.ok) throw Error(`No public stable release is available (HTTP ${response.status})`);
+  const release = await response.json();
+  if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) throw Error('No public stable release is available');
+  const root = `https://github.com/${repository}/releases/download/${release.tag_name}/`;
+  const manifest = receiptFromNotes(release.body) ?? await legacyReceipt(root);
+  const asset = stableInstaller(manifest,release.tag_name.slice(1),target);
+  const body = await fetchAsset(new URL(asset.name,root),AbortSignal.timeout(20 * 60 * 1000));
+  const hash = createHash('sha256');
+  const destination = path.join(directory,asset.name);
+  let bytes = 0;
+  try {
+    await pipeline(Readable.fromWeb(body),new Transform({transform(chunk,_encoding,callback) {
+      bytes += chunk.length;
+      if (bytes > asset.size) return callback(Error('Installer exceeds the signed size'));
+      hash.update(chunk);
+      callback(null,chunk);
+    }}),createWriteStream(destination,{flags:'wx',mode:0o600}));
+    if (bytes !== asset.size || hash.digest('hex') !== asset.sha256) throw Error('Installer does not match the signed release');
+  } catch (error) {
+    if (error.code !== 'EEXIST') await fs.rm(destination,{force:true});
+    throw error;
+  }
+  console.log(asset.name);
+}
+
+async function privateInstaller(target,directory) {
+  const {privateDevelopment:privateRepository} = JSON.parse(await fs.readFile(new URL('../harness/repositories.json',import.meta.url),'utf8'));
+  const gh = args => execFileSync('gh',args,{encoding:'utf8',stdio:['ignore','pipe','inherit']}).trim();
+  const release=JSON.parse(gh(['api','--hostname','github.com',`repos/${privateRepository}/releases/latest`]));
+  const tag=release.tag_name;
+  if (!/^v\d+\.\d+\.\d+$/.test(tag)) throw Error('No private stable release is available');
+  const receipt='setup-release-integrity.json';
+  let downloadedReceipt=false;
+  try {
+    let manifest=receiptFromNotes(release.body);
+    if (!manifest) {
+      gh(['release','download',tag,'--repo',privateRepository,'--pattern',receipt,'--dir',directory]);
+      downloadedReceipt=true;
+      const file=path.join(directory,receipt);
+      if ((await fs.stat(file)).size>1024*1024) throw Error('Release manifest exceeds 1 MiB');
+      manifest=JSON.parse(await fs.readFile(file,'utf8'));
+    }
+    const asset=stableInstaller(manifest,tag.slice(1),target,key,'private');
+    const destination=path.join(directory,asset.name);
+    if (await fs.stat(destination).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;})) throw Error('Installer destination already exists');
+    try {
+      gh(['release','download',tag,'--repo',privateRepository,'--pattern',asset.name,'--dir',directory]);
+      if ((await fs.stat(destination)).size!==asset.size) throw Error('Installer size does not match the signed release');
+      const hash=createHash('sha256');
+      for await (const chunk of createReadStream(destination)) hash.update(chunk);
+      if (hash.digest('hex')!==asset.sha256) throw Error('Installer does not match the signed release');
+    } catch (error) {
+      await fs.rm(destination,{force:true});
+      throw error;
+    }
+    console.log(asset.name);
+  } finally {
+    if (downloadedReceipt) await fs.rm(path.join(directory,receipt),{force:true});
+  }
+}
+
+let mainModule = import.meta.main;
+if (mainModule === undefined && process.argv[1]) {
+  // Early versions of Node.js 22 lack import.meta.main.
+  const entry = await fs.realpath(process.argv[1]).catch(() => null);
+  const moduleFile = await fs.realpath(fileURLToPath(import.meta.url));
+  mainModule = entry !== null && path.relative(entry,moduleFile) === '';
+}
+if (mainModule) {
+  const download=process.argv[4]==='--private-collaborators' ? privateInstaller : main;
+  download(process.argv[2],process.argv[3]).catch(error => { console.error(error.message); process.exitCode = 1; });
+}

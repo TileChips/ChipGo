@@ -1,0 +1,88 @@
+diff --git a/src/db/db/dbHierNetworkProcessor.cc b/src/db/db/dbHierNetworkProcessor.cc
+index 0ef16ef..3254456 100644
+--- a/src/db/db/dbHierNetworkProcessor.cc
++++ b/src/db/db/dbHierNetworkProcessor.cc
+@@ -1576,6 +1576,41 @@ connected_clusters<T>::add_connection (typename local_cluster<T>::id_type id, co
+   m_rev_connections [inst] = id;
+ }
+ 
++template <class T>
++void
++connected_clusters<T>::rename_connections (const std::vector<ClusterInstance> &instances, typename local_cluster<T>::id_type to_id)
++{
++  // Group edits by parent cluster. Traverse each downward list once.
++  typedef typename local_cluster<T>::id_type cluster_id;
++  std::map<cluster_id, std::map<ClusterInstance, bool> > edits;
++  for (const auto &inst : instances) {
++    if (inst.id () == to_id) continue;
++    auto rc = m_rev_connections.find (inst);
++    if (rc == m_rev_connections.end ()) continue;
++    auto id = rc->second;
++    m_rev_connections.erase (rc);
++    ClusterInstance replacement (to_id, inst);
++    bool remove = m_rev_connections.find (replacement) != m_rev_connections.end ();
++    if (!remove) m_rev_connections.insert (std::make_pair (replacement, id));
++    edits[id].insert (std::make_pair (inst, remove));
++  }
++  for (const auto &edit : edits) {
++    auto &connections = m_connections[edit.first];
++    auto previous = connections.end ();
++    for (auto current = connections.begin (); current != connections.end (); ) {
++      auto change = edit.second.find (*current);
++      if (change != edit.second.end () && change->second) {
++        ++current;
++        if (previous == connections.end ()) connections.pop_front ();
++        else connections.erase_after (previous);
++      } else {
++        if (change != edit.second.end ()) *current = ClusterInstance (to_id, *current);
++        previous = current; ++current;
++      }
++    }
++  }
++}
++
+ template <class T>
+ void
+ connected_clusters<T>::rename_connection (const ClusterInstance &inst, typename local_cluster<T>::id_type to_id)
+diff --git a/src/db/db/dbHierNetworkProcessor.h b/src/db/db/dbHierNetworkProcessor.h
+index e246052..16603f3 100644
+--- a/src/db/db/dbHierNetworkProcessor.h
++++ b/src/db/db/dbHierNetworkProcessor.h
+@@ -1265,6 +1265,7 @@ public:
+    *  @brief Changes the cluster ID of the connection
+    */
+   void rename_connection (const ClusterInstance &inst, typename local_cluster<T>::id_type to_id);
++  void rename_connections (const std::vector<ClusterInstance> &instances, typename local_cluster<T>::id_type to_id);
+ 
+   /**
+    *  @brief Joins the cluster id with the cluster with_id
+diff --git a/src/db/db/dbLayoutToNetlist.cc b/src/db/db/dbLayoutToNetlist.cc
+index cc3de4a..3b7f577 100644
+--- a/src/db/db/dbLayoutToNetlist.cc
++++ b/src/db/db/dbLayoutToNetlist.cc
+@@ -223,17 +223,18 @@ void LayoutToNetlist::link_nets (const db::Net *net, const db::Net *with)
+ 
+   const db::Cell &cc = internal_layout ()->cell (net->circuit ()->cell_index ());
+ 
++  std::map<db::cell_index_type, std::vector<db::ClusterInstance> > parent_edits;
+   for (db::Cell::parent_inst_iterator p = cc.begin_parent_insts (); ! p.at_end (); ++p) {
+-
+-    connected_clusters<db::NetShape> &pclusters = m_net_clusters.clusters_per_cell (p->parent_cell_index ());
+-
+     db::CellInstArray ci = p->child_inst ().cell_inst ();
+-    for (db::CellInstArray::iterator ia = ci.begin (); ! ia.at_end(); ++ia) {
+-      db::ClusterInstance cli (with->cluster_id (), ci.object ().cell_index (), ci.complex_trans (*ia), p->child_inst ().prop_id ());
+-      pclusters.rename_connection (cli, net->cluster_id ());
++    auto &edits = parent_edits[p->parent_cell_index ()];
++    for (db::CellInstArray::iterator ia = ci.begin (); ! ia.at_end (); ++ia) {
++      edits.push_back (db::ClusterInstance (with->cluster_id (), ci.object ().cell_index (), ci.complex_trans (*ia), p->child_inst ().prop_id ()));
+     }
+-
+   }
++  for (const auto &edit : parent_edits) {
++    m_net_clusters.clusters_per_cell (edit.first).rename_connections (edit.second, net->cluster_id ());
++  }
++
+ }
+ 
+ size_t LayoutToNetlist::link_net_to_parent_circuit (const Net *subcircuit_net, Circuit *parent_circuit, const DCplxTrans &dtrans)

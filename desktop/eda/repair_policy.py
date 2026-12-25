@@ -1,0 +1,78 @@
+"""Native ORFS implementation parameters and immutable task constraints."""
+import math
+from pathlib import Path
+from common import read
+from floorplan_constraints import CONSTRAINT_KEYS, validate_constraint
+from physical_repair import valid_repair
+
+CONTRACT = read(Path(__file__).with_name('implementation-parameters.json'))
+CONTRACT['readmission'].extend(CONTRACT['orfsTcl'])
+STAGES = CONTRACT['stages']
+IMPLEMENTATION = CONTRACT['implementation']
+NUMERIC = {key: (spec['minimum'], spec['maximum']) for key, spec in IMPLEMENTATION.items()
+           if 'minimum' in spec}
+BOOLEAN = ()
+CORNERS = CONTRACT['corners']
+
+
+def change_plan(changes):
+    if not isinstance(changes, dict):
+        raise ValueError('Repair changes must be an object')
+    groups = {name: [] for name in ('frozen','implementation','readmission','unsupported')}
+    for key in sorted(changes):
+        category = ('frozen' if key in CONTRACT['frozen'] else 'implementation' if key in IMPLEMENTATION
+                    else 'readmission' if key in CONTRACT['readmission'] else 'unsupported')
+        groups[category].append(key)
+    order = list(CONTRACT['orfsCheckpoints'])
+    uses = {key: CONTRACT['firstUse'].get(key, 'canonicalize') for key in changes}
+    first = min(uses.values(), key=order.index, default=None)
+    stage = CONTRACT['orfsCheckpoints'][first]['stage'] if first else None
+    index = STAGES.index(stage) if stage else len(STAGES)
+    return dict(**groups, earliest_stage=stage, first_use=uses,
+                invalidated_checkpoints=STAGES[index:], validation='independent-acceptance' if changes else None)
+
+
+def rectangle(value):
+    try:
+        box = [float(v) for v in (value.split() if isinstance(value,str) else value)]
+    except (ValueError,TypeError):
+        return None
+    return box if len(box)==4 and all(math.isfinite(v) for v in box) and box[0]<box[2] and box[1]<box[3] else None
+
+
+def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None):
+    plan = change_plan(changes)
+    if plan['unsupported']:
+        raise ValueError('UNSUPPORTED_IMPLEMENTATION_PARAMETER: '+', '.join(plan['unsupported']))
+    for group in ('frozen','readmission'):
+        if plan[group]:
+            raise ValueError(('FROZEN_TASK_PARAMETER' if group=='frozen' else 'READMISSION_REQUIRED')+': '+', '.join(plan[group]))
+    for key,value in changes.items():
+        if key in NUMERIC:
+            low,high = NUMERIC[key]
+            valid = (type(value) in (int,float) and math.isfinite(value) and low<=value<=high
+                     and (IMPLEMENTATION[key]['type']!='integer' or int(value)==value))
+        elif IMPLEMENTATION[key]['type'] in ('port-list','driver-list'):
+            valid = valid_repair(key,value)
+        elif key in CONSTRAINT_KEYS:
+            validate_constraint(key, value)
+            continue
+        else:
+            valid = rectangle(value) is not None
+        if not valid:
+            raise ValueError('Parameter outside admitted space: '+key)
+    if config and changes.get('ELECTRICAL_UPSIZE'):
+        forbidden = set(config.get('ADDITIONAL_DONT_USE_CELLS', []))
+        if any(row['to'] in forbidden for row in changes['ELECTRICAL_UPSIZE']):
+            raise ValueError('ELECTRICAL_UPSIZE target excluded by frozen library policy')
+    if config and ('DIE_AREA' in config or 'CORE_AREA' in config):
+        die,core = rectangle(config.get('DIE_AREA')),rectangle(config.get('CORE_AREA'))
+        if not die or not core or not (die[0]<=core[0]<core[2]<=die[2] and die[1]<=core[1]<core[3]<=die[3]):
+            raise ValueError('Explicit ORFS floorplan requires CORE_AREA inside DIE_AREA')
+
+
+def parameter_schema():
+    return dict(numeric={key:dict(minimum=lo,maximum=hi) for key,(lo,hi) in NUMERIC.items()},
+                boolean=[],geometry={'DIE_AREA':'x0 y0 x1 y1','CORE_AREA':'x0 y0 x1 y1'},
+                parameters=CONTRACT,validation='Fresh ORFS attempt and independent acceptance',
+                scope='Clock, technology, RTL, SDC and acceptance requirements remain frozen')

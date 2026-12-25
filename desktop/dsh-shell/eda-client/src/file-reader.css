@@ -1,0 +1,219 @@
+.eda-reader-shell, .eda-reader {
+  --reader-control-radius:var(--eda-radius);
+  --reader-toolbar-height:42px;
+  --reader-paper:#fcfcfd;
+  --reader-edge:#dce1e7;
+  --reader-ink:#202e3c;
+  --reader-muted:#536475;
+  --reader-gutter:#627387;
+  --reader-wash:#edf3fa;
+  --reader-mark:#ffecae;
+  --reader-mark-active:#ffc870;
+  --reader-chrome:#f5f7fa;
+  --reader-selection:#eaf3ff;
+}
+body[data-ds-dark-theme] :is(.eda-reader-shell,.eda-reader) {
+  --reader-paper:#18202b;
+  --reader-edge:#364454;
+  --reader-ink:#e5edf6;
+  --reader-muted:#b1c0d1;
+  --reader-gutter:#8fa3b9;
+  --reader-wash:#25384d;
+  --reader-mark:#6d5323;
+  --reader-mark-active:#805412;
+  --reader-chrome:#222c39;
+  --reader-selection:#233850;
+}
+.eda-reader-shell { position:absolute; }
+.eda-reader-shell .eda-file-sidebar-head,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-reader-shell .eda-file-sidebar-head {
+  display:flex; align-items:center; gap:4px; flex:0 0 42px; min-height:42px;
+  padding:2px 10px; border:0; border-bottom:1px solid var(--reader-edge);
+}
+.eda-reader-shell .eda-file-tab-space { flex:1; min-width:0; }
+.eda-reader-shell .eda-file-tab-list { display:flex; align-items:center; gap:3px; overflow:auto hidden; scrollbar-width:none; padding:0 2px; height:36px; }
+.eda-reader-tab { display:flex; align-items:center; gap:1px; flex:0 1 auto; min-width:min-content; max-width:140px; padding:1px 2px 1px 0; border:1px solid transparent; border-radius:var(--reader-control-radius); corner-shape:superellipse(1.25); }
+.eda-reader-tab[data-active] { background:var(--reader-paper); border-color:var(--reader-edge); }
+.eda-reader-tab > [role=tab] {
+  display:flex; align-items:center; gap:6px; min-width:0; height:26px; padding:0 2px 0 7px;
+  border:0; border-radius:inherit; corner-shape:inherit; background:transparent; color:var(--reader-ink); font:inherit; font-size:var(--eda-type-12); cursor:pointer;
+}
+.eda-reader-tab > [role=tab] > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:11ch; }
+.eda-reader-lang { font:600 var(--eda-type-tag)/1 var(--eda-font-mono,monospace); color:var(--reader-muted); flex:none; }
+.eda-reader-lang:is([data-language=SV],[data-language=V]) { color:var(--eda-palette-syntax-violet); }
+.eda-reader-lang[data-language=RPT] { color:var(--eda-palette-syntax-green); }
+body[data-ds-dark-theme] .eda-reader-lang:is([data-language=SV],[data-language=V]) { color:var(--eda-palette-syntax-violet-light); }
+body[data-ds-dark-theme] .eda-reader-lang[data-language=RPT] { color:var(--eda-palette-syntax-green-light); }
+.eda-reader-tab > .eda-reader-icon { opacity:0; flex:none; }
+.eda-reader-tab:is(:hover,:focus-within) > .eda-reader-icon { opacity:1; }
+:is(.eda-reader,.eda-reader-shell) .eda-reader-icon {
+  display:inline-grid; place-items:center; flex:none; padding:0; border:0; border-radius:var(--reader-control-radius); corner-shape:superellipse(1.25); box-shadow:none;
+  inline-size:24px; block-size:24px; color:var(--reader-muted); background:transparent; font:inherit; line-height:1; cursor:pointer;
+}
+:is(.eda-reader,.eda-reader-shell) .eda-reader-icon:is(:hover,[aria-pressed=true],[aria-expanded=true]) { background:var(--reader-wash); color:var(--eda-accent-text); }
+.eda-reader-icon[data-up] svg { transform:rotate(180deg); }
+.eda-file-viewer.eda-reader { position:relative; display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; background:var(--reader-paper); color:var(--reader-ink); isolation:isolate; container:file-reader / inline-size; }
+.eda-reader-shell .eda-reader { block-size:auto; }
+.eda-reader-crumb { display:flex; flex:none; align-items:center; gap:8px; min-height:var(--reader-toolbar-height); padding:5px 9px; border-bottom:1px solid var(--reader-edge); color:var(--reader-muted); font-size:var(--eda-type-13); min-width:0; }
+.eda-reader-parts { display:flex; flex:0 1 auto; align-items:center; min-width:0; height:30px; box-sizing:border-box; gap:4px; padding:0 8px; border:1px solid var(--reader-edge); border-radius:var(--reader-control-radius); corner-shape:superellipse(1.25); background:var(--reader-chrome); white-space:nowrap; }
+.eda-reader-root { flex:0 1 auto; max-width:clamp(72px,calc(100cqi - 216px),26ch); overflow:hidden; text-overflow:ellipsis; }
+.eda-reader-trail { position:relative; display:flex; align-items:center; gap:4px; min-width:0; overflow:auto hidden; scrollbar-width:none; }
+.eda-reader-trail > * { flex:none; }
+.eda-reader-parts.eda-reader-full-path { display:block; flex:1; height:auto; min-height:30px; max-height:5.5em; overflow:auto; padding:4px 8px; white-space:normal; overflow-wrap:anywhere; line-height:1.45; }
+.eda-reader-symbol { margin-inline-start:6px; }
+.eda-reader-crumb button:not(.eda-reader-icon) { padding:2px 3px; border:0; border-radius:var(--eda-radius-sm); background:none; color:inherit; font:inherit; cursor:pointer; }
+.eda-reader-crumb button:not(.eda-reader-icon):hover { color:var(--reader-ink); }
+.eda-reader-crumb .eda-reader-absolute button { display:inline; max-width:100%; padding:0; font:inherit; white-space:normal; overflow-wrap:anywhere; text-align:start; }
+.eda-reader-crumb .eda-reader-absolute [aria-current=page] { color:var(--reader-ink); font-weight:600; }
+.eda-reader-crumb .eda-reader-trail [aria-current=page] { max-width:100%; overflow:hidden; text-overflow:ellipsis; color:var(--reader-ink); font-weight:600; }
+.eda-reader-crumb-actions { display:flex; flex:none; align-items:center; gap:4px; margin-inline-start:auto; }
+.eda-reader .eda-reader-crumb-actions > .eda-reader-icon { width:28px; height:28px; }
+.eda-reader-field { overflow:hidden; text-overflow:ellipsis; max-width:22ch; white-space:nowrap; }
+.eda-reader-editor { display:flex; flex:1; min-height:0; min-width:0; position:relative; }
+.eda-reader-split { display:grid; grid-template-columns:minmax(0,1fr); flex:1; min-height:0; min-width:0; }
+.eda-reader[data-tree-open] .eda-reader-split { grid-template-columns:minmax(0,1fr) clamp(190px,42%,370px); }
+.eda-reader[data-tree-open] > .eda-reader-float { position:static; flex:none; align-self:flex-end; margin:4px 6px; }
+.eda-file-tree { min-width:0; min-height:0; display:flex; flex-direction:column; border-inline-start:1px solid var(--reader-edge); background:var(--reader-chrome); color:var(--reader-ink); font-size:var(--eda-type-12); }
+.eda-file-tree-header,.eda-file-tree-root { display:flex; align-items:center; gap:6px; min-width:0; }
+.eda-file-tree-header { min-height:34px; padding:3px 8px 0 10px; }
+.eda-file-tree-root { flex:1; }
+.eda-file-tree-root > strong { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+.eda-file-tree-root > svg,.eda-file-tree-filter > svg { flex:none; color:var(--reader-muted); }
+.eda-file-tree-filter { display:flex; align-items:center; gap:6px; margin:0 8px 5px; padding:0 8px; border:1px solid var(--reader-edge); border-radius:var(--reader-control-radius); corner-shape:superellipse(1.25); background:var(--reader-paper); }
+.eda-file-tree-filter:focus-within { border-color:var(--eda-accent-text); }
+.eda-file-tree-filter > input { flex:1; min-width:0; height:24px; color:inherit; background:none; border:0; outline:none; font:inherit; }
+.eda-file-tree-filter > input::placeholder { color:var(--reader-muted); }
+body :is(.pI_x6G_frame,dialog) .eda-file-tree-filter > input:focus-visible { outline:none; }
+.eda-file-tree-rows { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 4px 6px; }
+.eda-file-tree-rows > [role=treeitem] { display:flex; align-items:center; width:100%; gap:5px; min-height:26px; padding:1px 6px 1px calc(5px + 11px * var(--tree-depth)); border:0; border-radius:var(--reader-control-radius); corner-shape:superellipse(1.25); color:inherit; background:transparent; text-align:start; font:inherit; cursor:pointer; }
+.eda-file-tree-rows > [role=treeitem]:is(:hover,[aria-current=true]) { background:var(--reader-wash); }
+.eda-file-tree-rows > [aria-disabled=true] { color:var(--reader-muted); cursor:default; }
+.eda-file-tree-rows > [aria-current=true] { color:var(--eda-accent-text); }
+.eda-file-tree-rows > [role=treeitem] > svg { flex:none; color:var(--file-type-color,var(--reader-muted)); }
+.eda-file-tree svg:is([data-file-type=rtl],[data-file-type=layout]) { --file-type-color:var(--eda-palette-syntax-violet); }
+.eda-file-tree svg:is([data-file-type=report],[data-file-type=table]) { --file-type-color:var(--eda-palette-syntax-green); }
+.eda-file-tree svg:is([data-file-type=timing],[data-file-type=script],[data-file-type=image]) { --file-type-color:var(--eda-palette-blue-700); }
+.eda-file-tree svg[data-file-type=data] { --file-type-color:var(--eda-warn-text); }
+.eda-file-tree svg[data-file-type=pdf] { --file-type-color:var(--eda-bad-text); }
+body[data-ds-dark-theme] .eda-file-tree svg:is([data-file-type=rtl],[data-file-type=layout]) { --file-type-color:var(--eda-palette-syntax-violet-light); }
+body[data-ds-dark-theme] .eda-file-tree svg:is([data-file-type=report],[data-file-type=table]) { --file-type-color:var(--eda-palette-syntax-green-light); }
+body[data-ds-dark-theme] .eda-file-tree svg:is([data-file-type=timing],[data-file-type=script],[data-file-type=image]) { --file-type-color:var(--eda-palette-blue-250); }
+.eda-file-tree-rows > [role=treeitem] > span:last-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.eda-file-tree-indent { flex:0 0 11px; }
+.eda-file-tree-note { margin:4px 6px; padding-inline-start:calc(9px * var(--tree-depth,0)); color:var(--reader-muted); overflow-wrap:anywhere; }
+.eda-file-tree-note > button { margin-inline-start:4px; border:0; color:var(--eda-accent-text); background:none; font:inherit; cursor:pointer; }
+@container file-reader (max-width:450px) {
+  .eda-reader[data-tree-open] .eda-reader-split { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,36%) minmax(0,1fr); }
+  .eda-reader[data-tree-open] .eda-reader-editor { grid-row:2; }
+  .eda-reader[data-tree-open] .eda-file-tree { grid-row:1; border-inline-start:0; border-block-end:1px solid var(--reader-edge); }
+}
+.eda-reader .eda-report-scroll.eda-reader-scroll {
+  overflow:auto; overscroll-behavior:contain; scrollbar-gutter:stable; max-height:none;
+  padding:0; margin:0; border:0; background:var(--reader-paper); color:var(--reader-ink);
+  overscroll-behavior-x:contain;
+  scrollbar-width:auto; scrollbar-color:auto;
+}
+.eda-reader-scroll::-webkit-scrollbar { width:10px; height:10px; background:var(--reader-paper); }
+.eda-reader-scroll::-webkit-scrollbar-thumb { background:color-mix(in srgb,var(--reader-muted) 50%,var(--reader-paper)); border:2px solid var(--reader-paper); border-radius:var(--eda-radius-sm); }
+.eda-reader-scroll::-webkit-scrollbar-corner { background:var(--reader-paper); }
+.eda-reader-scroll > p { padding:8px 12px; margin:0; color:var(--reader-muted); font-size:var(--eda-type-12); }
+.eda-reader[data-eda-file-viewer] .eda-report-lines {
+  position:relative; width:100%; min-width:100%; border:0; background:transparent; box-shadow:none;
+}
+.eda-reader[data-eda-file-viewer] .eda-report-lines, .eda-detail-body pre.eda-detail-json {
+  font-family:var(--eda-font-mono,monospace); font-size:var(--eda-type-13); line-height:1.6; font-variant-ligatures:none;
+}
+.eda-detail-body pre.eda-detail-json { overflow-x:auto; max-width:100%; white-space:pre; }
+.eda-reader[data-eda-file-viewer] .eda-report-line {
+  position:absolute; left:0; width:100%; box-sizing:border-box; min-height:20px; padding:0;
+  display:grid; grid-template-columns:calc(var(--reader-gutter-size) + 20px) minmax(0,1fr); border:0; gap:0; border-radius:0;
+  color:var(--reader-ink); background:transparent;
+}
+.eda-reader .eda-report-line > code {
+  font:inherit; display:block; font-variant-ligatures:none; border:0; background:none; padding:0 10px 0 4px;
+}
+.eda-reader .eda-report-line[data-report-selected] { background:var(--reader-selection); }
+.eda-reader-gutter { display:flex; justify-content:flex-end; align-items:flex-start; min-width:0; position:relative; border-left:2px solid transparent; }
+.eda-reader [data-report-selected] > .eda-reader-gutter { border-left-color:var(--eda-accent-text); }
+.eda-reader [data-file-cited] > .eda-reader-gutter::before { content:''; position:absolute; left:3px; top:8px; width:4px; height:4px; border-radius:999px; background:var(--eda-accent-text); }
+.eda-reader .eda-file-line-number, .eda-reader .eda-reader-fold { font:inherit; color:var(--reader-gutter); user-select:none; border:0; background:none; cursor:pointer; min-height:20px; }
+.eda-reader .eda-file-line-number { flex:1; padding:0 1px 0 0; min-width:0; text-align:right; }
+.eda-reader .eda-reader-fold { display:grid; width:14px; place-items:center; padding:0; visibility:hidden; }
+.eda-reader-gutter:has(.eda-reader-fold) .eda-reader-fold { visibility:visible; opacity:0; }
+.eda-reader-gutter:not(:has(.eda-reader-fold))::after { content:''; width:14px; flex:none; }
+.eda-report-line:is(:hover,:focus-within) .eda-reader-gutter .eda-reader-fold,.eda-reader-gutter .eda-reader-fold[aria-expanded=false] { opacity:1; }
+.eda-reader [data-report-current] .eda-file-line-number { color:var(--reader-ink); font-weight:600; }
+.eda-reader .eda-report-line[data-severity=error], .eda-reader [data-slack=VIOLATED], .eda-reader [data-error] { color:var(--eda-bad-text); }
+.eda-reader .eda-report-line[data-severity=warning] { color:var(--eda-warn-text); }
+.eda-reader .eda-report-line:is([data-severity=error],[data-severity=warning]) > code > .eda-code-keyword { color:inherit; }
+.eda-reader [data-slack=MET] { color:var(--eda-ok-text,var(--eda-good-text)); }
+.eda-reader[data-log] .eda-report-line[data-severity=info] { color:var(--reader-muted); }
+.eda-reader-lens { grid-column:1/-1; display:flex; gap:8px; align-items:center; height:22px; padding-inline:calc(var(--reader-gutter-size) + 24px) 8px;
+  border-top:1px solid var(--reader-edge); background:var(--reader-chrome); font:var(--eda-type-11)/1.3 var(--eda-font-mono,monospace); }
+.eda-reader-lens strong { flex:none; }
+.eda-reader-lens > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--reader-muted); }
+.eda-reader[data-eda-file-viewer] mark { background:var(--reader-mark); color:var(--reader-ink); }
+.eda-reader[data-eda-file-viewer] mark[data-current] { background:var(--reader-mark-active); }
+.eda-reader-ruler { position:absolute; inset:1px 1px 10px auto; width:7px; pointer-events:none; }
+.eda-reader-ruler i { position:absolute; height:2px; width:100%; left:0; }
+.eda-reader-ruler i[data-severity=error] { background:var(--eda-bad-text); }
+.eda-reader-ruler i[data-severity=warning] { background:var(--eda-warn-text); width:65%; }
+.eda-reader-ruler i[data-severity=match] { background:var(--eda-accent-text); width:45%; left:auto; right:0; }
+.eda-reader-status { display:flex; flex:0 0 22px; align-items:center; gap:9px; padding:0 7px; border-top:1px solid var(--reader-edge); overflow:hidden; font-size:var(--eda-type-11); color:var(--reader-muted); background:var(--reader-chrome); white-space:nowrap; }
+.eda-reader-status button { border:none; background:none; padding:1px 2px; color:inherit; cursor:pointer; font:inherit; flex:none; }
+.eda-reader-status button:hover { color:var(--reader-ink); }
+.eda-reader-notice { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+.eda-reader-problems { display:flex; gap:3px; }
+.eda-reader-problems > button { display:flex; align-items:center; gap:2px; font-variant-numeric:tabular-nums; }
+.eda-reader-problems > button[data-severity=error] { color:var(--eda-bad-text); }
+.eda-reader-problems > button[data-severity=warning] { color:var(--eda-warn-text); }
+.eda-reader-problems > button[aria-pressed=true] { border-radius:var(--eda-radius-sm); background:var(--reader-wash); }
+.eda-reader-status > time { overflow:hidden; text-overflow:ellipsis; min-width:0; }
+.eda-reader-float, .eda-reader-menu, .eda-reader-selection, .eda-reader-inspector {
+  border:1px solid var(--reader-edge); background:var(--reader-chrome); color:var(--reader-ink);
+  border-radius:var(--eda-radius-sm); box-shadow:0 4px 14px var(--eda-palette-frame-shadow); font-size:var(--eda-type-12);
+}
+.eda-reader-float { position:absolute; z-index:5; top:calc(var(--reader-toolbar-height) + 4px); inset-inline-end:9px; display:flex; align-items:center; gap:1px; padding:4px; max-width:calc(100% - 18px); }
+.eda-reader-find-docked,.eda-reader:has(.eda-reader-inspector,.eda-reader-review) .eda-reader-jump { position:static; flex:none; align-self:flex-end; margin:4px 6px 0; }
+.eda-reader-float input { width:118px; min-width:36px; height:24px; border:1px solid var(--reader-edge); border-radius:var(--eda-radius-sm); padding:0 5px; color:var(--reader-ink); background:var(--reader-paper); font:inherit; }
+.eda-reader-jump input { width:172px; }
+.eda-reader-count { min-width:4ch; text-align:center; font-size:var(--eda-type-11); color:var(--reader-muted); }
+.eda-reader-menu { position:absolute; z-index:8; inset-inline-end:7px; top:calc(var(--reader-toolbar-height) + 4px); min-width:154px; max-width:calc(100% - 14px); max-height: min(340px, 58vh); overflow:auto; padding:4px; }
+.eda-reader-shell > .eda-reader-menu { top:33px; }
+.eda-reader-menu > button, .eda-reader-inspector-scroll button { display:flex; align-items:center; gap:6px; width:100%; text-align:start; border:0; border-radius:var(--eda-radius-sm); padding:5px 7px; background:none; color:inherit; cursor:pointer; font:inherit; }
+.eda-reader-menu > button:hover, .eda-reader-inspector-scroll button:hover { background:var(--reader-wash); }
+.eda-reader-menu[data-positioned] { right:auto; top:0; }
+.eda-reader-menu hr { border:0; border-top:1px solid var(--reader-edge); margin:4px; }
+.eda-reader-menu > p { margin:5px 7px; }
+.eda-reader-menu > button > svg:last-child { margin-inline-start:auto; }
+.eda-reader-menu kbd { margin-inline-start:auto; padding-inline-start:7px; color:var(--reader-muted); font-size:var(--eda-type-11); }
+.eda-reader-selection { position:absolute; z-index:4; inset-inline-end:16px; display:flex; align-items:center; padding:2px; max-width:calc(100% - 20px); }
+.eda-reader-selection > button:not(.eda-reader-icon) { display:inline-flex; align-items:center; gap:4px; border:0; border-radius:var(--eda-radius-sm); background:none; padding:4px; color:var(--reader-ink); font:inherit; cursor:pointer; }
+.eda-reader-selection > button:not(.eda-reader-icon):hover { background:var(--reader-wash); }
+.eda-reader-inspector { margin:4px 6px; overflow:hidden; flex:none; }
+.eda-reader-inspector-head { display:flex; align-items:center; justify-content:space-between; padding:1px 5px 1px 8px; border-bottom:1px solid var(--reader-edge); }
+.eda-reader-sort { margin-inline-start:auto; border:0; border-radius:var(--eda-radius-sm); padding:3px 5px; background:none; color:var(--reader-muted); font:inherit; cursor:pointer; }
+.eda-reader-sort:hover { background:var(--reader-wash); }
+.eda-reader-inspector-scroll { max-height:132px; overflow:auto; padding:3px; }
+.eda-reader-inspector-scroll small { margin-inline-start:auto; color:var(--reader-muted); }
+.eda-reader-paths { display:grid; grid-template-columns:max-content minmax(0,1fr) auto minmax(0,1fr); }
+.eda-reader-path { display:grid; align-items:center; grid-column:1/-1; grid-template-columns:subgrid; }
+.eda-reader-path button { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.eda-modal[open]:has(> .eda-reader) { display:flex; flex-direction:column; height:min(720px,88vh); }
+.eda-modal[open]:has(> .eda-reader) > .eda-reader { flex:1 1 0; }
+.eda-modal:has(> .eda-reader) .eda-modal-head { flex:none; }
+body :is(.pI_x6G_frame, dialog) .eda-reader .eda-reader-scroll:focus-visible { outline:1px solid var(--reader-edge); outline-offset:-1px; }
+.eda-reader-chat-reference { border:0; border-radius:var(--eda-radius-sm); background:var(--eda-accent-soft); color:var(--eda-accent-text); padding:0 4px; font:inherit; cursor:pointer; }
+.eda-reader-chat-reference:hover { text-decoration:underline; }
+.eda-reader .eda-report-line[data-diff="added"] { background:color-mix(in srgb,var(--eda-ok-text) 14%,var(--reader-paper)); }
+.eda-reader .eda-report-line[data-diff="removed"] { background:color-mix(in srgb,var(--eda-bad-text) 13%,var(--reader-paper)); }
+.eda-reader .eda-report-line[data-diff="section"] { color:var(--eda-accent-text); }
+.eda-reader [data-file-changed] .eda-reader-gutter { box-shadow:inset 2px 0 var(--eda-ok-text); }
+.eda-reader-review { flex:none; font-size:var(--eda-type-12); background:var(--reader-chrome); }
+.eda-reader-review strong { margin-inline-end:auto; }
+.eda-reader-review > p { margin:4px 8px; }
+.eda-reader-inline-change { grid-column:1/-1; min-width:0; }
+.eda-reader-inline-change header { display:flex; align-items:center; justify-content:space-between; gap:4px; padding:2px 6px; background:var(--reader-chrome); border-top:1px solid var(--reader-edge); font:var(--eda-type-11)/1.4 var(--eda-font,system-ui); }
+.eda-reader-inline-change header button { border:0; border-radius:var(--eda-radius-sm); background:transparent; color:var(--eda-accent-text); font:inherit; padding:3px 6px; cursor:pointer; }
+.eda-reader-inline-change header button:hover { background:var(--reader-wash); }
+.eda-reader-inline-change > code { display:block; padding:0 8px 0 calc(var(--reader-gutter-size) + 24px); white-space:pre; font:inherit; background:color-mix(in srgb,var(--eda-bad-text) 13%,var(--reader-paper)); }

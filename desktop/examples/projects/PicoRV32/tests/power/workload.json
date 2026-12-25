@@ -1,0 +1,4 @@
+{
+  "scope": "tb/dut",
+  "description": "RV32I add/branch loop with a checked store of 32 to address 0x100"
+}

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; img-src blob:; base-uri 'none'; form-action 'none'">
+  <link rel="stylesheet" href="./layout-window.css">
+  <script defer src="./eda-client/lib/layout-window.js"></script>
+</head>
+<body>
+  <header>
+    <strong id="title">Layout</strong>
+    <span id="context"></span>
+    <div class="controls">
+      <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+      <output id="scale">100%</output>
+      <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+      <button type="button" id="fit">Fit to window</button>
+    </div>
+  </header>
+  <main id="viewport" tabindex="0" aria-label="Layout view" aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0">
+    <img id="preview" alt="GDS layout preview" draggable="false" hidden>
+    <canvas id="geometry" aria-hidden="true" hidden></canvas>
+    <output id="ruler" hidden></output>
+    <span id="detail-status" role="status" hidden></span>
+    <p id="error" role="alert" hidden></p>
+  </main>
+</body>
+</html>

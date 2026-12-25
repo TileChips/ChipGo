@@ -1,0 +1,35 @@
+{
+  "assetHashes": {
+    "config.mk": "1ab8a25c54e376c5aa2ef5f983f969cdd943cc747785f9a641bb47467e64a6d3",
+    "lib/gf180mcu_fd_sc_mcu9t5v0__tt_025C_5v00.lib.gz": "75de8f18d2ecc8564a8ff73e48f1507cb184fd0915ba15f4ff72785cbeb243d2",
+    "lef/gf180mcu_5LM_1TM_9K_9t_sc.lef": "eae43c3dd03d065f5e8516dac7638489c7c082720c2b82c812875d61f654329d",
+    "lef/gf180mcu_5LM_1TM_9K_9t_tech.lef": "126f13f69fb7a05bcf6a3a5df0c2092709e2bc2b1e75f0cad0add837f25231e2",
+    "KLayout/gf180mcu_5LM_1TM_9K_9t.lyt": "7b3b2b9c085cbcdf1729973be856dc210b8cdf59a5a2f0bbc455bf4a54d9a90c",
+    "KLayout/gf180mcu.lyp": "4d0e42a66b16f598bc4c401c193e60b8aeabc45bba7ff96d2f93e84cf6acb31f",
+    "openROAD/pdn/pdn_grid_strategy_9t_6M.cfg": "92f6fdbd12e900f95e159a146fbeae4d99d419ee778c158233a82946577ee0c1",
+    "openROAD/tapcell.tcl": "df82d8f3904bc6de86e441be3766b9b6e8d9a7a22d1e9219faa9244d9b830638",
+    "openROAD/rcx/gf180mcu_1p5m_1tm_9k_sp_smim_OPTB_typ.rules": "39ca464e9e5b588c2bf8a81e2dfd2b8430f1f6da2d909ea5ee56610366a64128",
+    "cells_adders.v": "b310f12c9f6003b46c1f7e4d4fa98de1304af435efe31de12f41a5952a821cbf",
+    "cells_latch.v": "7e0cfebde5bab67c6ea7f2334c6ae786ef8f475cd18027fce53f8c26ed975626",
+    "setRC.tcl": "6be67945e3c76ffcb2d8bebd9c17c8996f9d40ce91d8cda2be00605e5ad90539",
+    "fastroute.tcl": "0639ce7367b64816197dcee8f395eb327b7b83e008db973ac926c2bf02554aef",
+    "gds/9t/gf180mcu_5LM_1TM_9K_9t_edi2gds.layermap": "c70579e2a4f1e8972411308c32e75efbe877a3397490af5ba411a0195381b64e"
+  },
+  "implementationAssets": {
+    "gf180/pdn.tcl": "47b762e2d02ddec41fc0be3b6b5b8e794ba1067561c473f2c27c2eaad37baf00",
+    "gf180/rc.tcl": "76eefea9b422745e062a72d5db9d64a075ed532b8685b0ff24262dd0bc7ae08e",
+    "gf180/tapcell.tcl": "9a0a0311663dffa37f1703c2ca8e6e01a4ee9088592c2e6d79ad861703ee37f4"
+  },
+  "localRules": {},
+  "signoffBundle": {
+    "file": "platforms/gf180/signoff.tar.gz",
+    "sha256": "defb8407c132090e8141993c3d552e3f82774cac6491cde53c5236dc2a63818a",
+    "members": {
+      "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+      "cdl/gf180mcu_fd_sc_mcu9t5v0.cdl": "dcc93848faa340ad6e0c72424bcfe3820ba3f389434c9b9185b9b5fd4df03d12",
+      "drc/gf180mcu.drc": "1da08a5cefb3bb42caecf72397a23be67d7b03318501453ebc322297811fe14f",
+      "lvs/gf180mcu.lvs": "ae35e6d135fbec51750b2d511366d7248a365d6bf973054e04600a7e86e72990"
+    }
+  },
+  "provenance": {}
+}

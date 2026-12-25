@@ -1,0 +1,13 @@
+{
+  "DESIGN_NAME": "picorv32",
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 2,
+  "PDK": "nangate45",
+  "STD_CELL_LIBRARY": "NangateOpenCellLibrary",
+  "VERILOG_FILES": [
+    "dir::rtl/picorv32.v"
+  ],
+  "VERILOG_INCLUDE_DIRS": [],
+  "PNR_SDC_FILE": "dir::constraints/pnr.sdc",
+  "SIGNOFF_SDC_FILE": "dir::constraints/pnr.sdc"
+}

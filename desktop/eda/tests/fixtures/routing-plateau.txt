@@ -1,0 +1,314 @@
+Start 0th optimization iteration.
+Number of violations = 11507.
+Viol/Layer         li1   mcon   met1    via   met2   met3   met4
+Cut Spacing          0      8      0      0      0      0      0
+Metal Spacing      121      0   1412      0    374   1959     13
+Min Hole             0      0     82      0      9      0      0
+Recheck              2      0   1419      0    612     36     17
+Short                0      0   4635      1    722     79      6
+[INFO DRT-0267] cpu time = 00:03:08, elapsed time = 00:00:52, memory = 1113.34 (MB), peak = 1113.00 (MB)
+Start 1th optimization iteration.
+Number of violations = 5885.
+Viol/Layer        mcon   met1    via   met2   met3
+Cut Spacing          9      0      1      0      0
+Metal Spacing        0    558      0    149   1928
+Min Hole             0     33      0      9      0
+Recheck              0     12      0      2      0
+Short                0   2861      0    316      7
+[INFO DRT-0267] cpu time = 00:02:59, elapsed time = 00:00:51, memory = 1186.89 (MB), peak = 1206.63 (MB)
+Start 2th optimization iteration.
+Number of violations = 5556.
+Viol/Layer        mcon   met1   met2   met3   met4
+Cut Spacing          7      0      0      0      0
+Metal Spacing        0    535    141   1927      4
+Min Hole             0     31      8      0      0
+Recheck              0     26      7      1      0
+Short                0   2608    251     10      0
+[INFO DRT-0267] cpu time = 00:02:47, elapsed time = 00:00:45, memory = 1210.22 (MB), peak = 1210.03 (MB)
+Start 3th optimization iteration.
+Number of violations = 2359.
+Viol/Layer        mcon   met1   met2   met3   met4
+Cut Spacing          1      0      0      0      0
+Metal Spacing        0     84     43   1924      2
+Min Hole             0      2      0      0      0
+Recheck              0     16      9      0      0
+Short                0    218     53      7      0
+[INFO DRT-0267] cpu time = 00:03:28, elapsed time = 00:01:19, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 4th optimization iteration.
+Number of violations = 1921.
+Viol/Layer        met1   met3
+Metal Spacing        2   1914
+Short                5      0
+[INFO DRT-0267] cpu time = 00:02:00, elapsed time = 00:00:48, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 5th optimization iteration.
+Number of violations = 1910.
+Viol/Layer        met3
+Metal Spacing     1910
+[INFO DRT-0267] cpu time = 00:01:46, elapsed time = 00:00:40, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 6th optimization iteration.
+Number of violations = 1908.
+Viol/Layer        met3
+Metal Spacing     1908
+[INFO DRT-0267] cpu time = 00:01:44, elapsed time = 00:00:34, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 7th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:01:20, elapsed time = 00:00:27, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 8th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:01:06, elapsed time = 00:00:20, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 9th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:00:20, elapsed time = 00:00:06, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 10th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:01:36, elapsed time = 00:00:43, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 11th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:01:46, elapsed time = 00:00:44, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 12th optimization iteration.
+Number of violations = 1902.
+Viol/Layer        met3
+Metal Spacing     1902
+[INFO DRT-0267] cpu time = 00:01:51, elapsed time = 00:00:41, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 13th optimization iteration.
+Number of violations = 1902.
+Viol/Layer        met3
+Metal Spacing     1902
+[INFO DRT-0267] cpu time = 00:01:46, elapsed time = 00:00:35, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 14th optimization iteration.
+Number of violations = 1902.
+Viol/Layer        met3
+Metal Spacing     1902
+[INFO DRT-0267] cpu time = 00:01:25, elapsed time = 00:00:28, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 15th optimization iteration.
+Number of violations = 1902.
+Viol/Layer        met3
+Metal Spacing     1902
+[INFO DRT-0267] cpu time = 00:01:13, elapsed time = 00:00:24, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 16th optimization iteration.
+Number of violations = 1902.
+Viol/Layer        met3
+Metal Spacing     1902
+[INFO DRT-0267] cpu time = 00:00:24, elapsed time = 00:00:07, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 17th optimization iteration.
+Number of violations = 2075.
+Viol/Layer        met1   met2   met3   met4
+Metal Spacing       18     10   1920      3
+Min Hole             1      0      0      0
+Short               63     56      4      0
+[INFO DRT-0267] cpu time = 00:02:12, elapsed time = 00:00:49, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 18th optimization iteration.
+Number of violations = 1906.
+Viol/Layer        met3
+Metal Spacing     1906
+[INFO DRT-0267] cpu time = 00:01:43, elapsed time = 00:00:45, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 19th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:01:49, elapsed time = 00:00:46, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 20th optimization iteration.
+Number of violations = 1900.
+Viol/Layer        met3
+Metal Spacing     1900
+[INFO DRT-0267] cpu time = 00:02:30, elapsed time = 00:00:57, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 21th optimization iteration.
+Number of violations = 1900.
+Viol/Layer        met3
+Metal Spacing     1900
+[INFO DRT-0267] cpu time = 00:02:21, elapsed time = 00:00:48, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 22th optimization iteration.
+Number of violations = 1900.
+Viol/Layer        met3
+Metal Spacing     1900
+[INFO DRT-0267] cpu time = 00:01:52, elapsed time = 00:00:38, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 23th optimization iteration.
+Number of violations = 1900.
+Viol/Layer        met3
+Metal Spacing     1900
+[INFO DRT-0267] cpu time = 00:01:49, elapsed time = 00:00:33, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 24th optimization iteration.
+Number of violations = 1900.
+Viol/Layer        met3
+Metal Spacing     1900
+[INFO DRT-0267] cpu time = 00:00:30, elapsed time = 00:00:09, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 25th optimization iteration.
+Number of violations = 1908.
+Viol/Layer        met3
+Metal Spacing     1908
+[INFO DRT-0267] cpu time = 00:01:06, elapsed time = 00:00:21, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 26th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:02:22, elapsed time = 00:01:02, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 27th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:02:28, elapsed time = 00:01:04, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 28th optimization iteration.
+Number of violations = 1904.
+Viol/Layer        met3
+Metal Spacing     1904
+[INFO DRT-0267] cpu time = 00:02:24, elapsed time = 00:00:54, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 29th optimization iteration.
+Number of violations = 1902.
+Viol/Layer        met3
+Metal Spacing     1902
+[INFO DRT-0267] cpu time = 00:02:14, elapsed time = 00:00:44, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 30th optimization iteration.
+Number of violations = 1898.
+Viol/Layer        met3
+Metal Spacing     1898
+[INFO DRT-0267] cpu time = 00:02:06, elapsed time = 00:00:43, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 31th optimization iteration.
+Number of violations = 1895.
+Viol/Layer        met3
+Metal Spacing     1895
+[INFO DRT-0267] cpu time = 00:01:34, elapsed time = 00:00:32, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 32th optimization iteration.
+Number of violations = 1893.
+Viol/Layer        met3
+Metal Spacing     1893
+[INFO DRT-0267] cpu time = 00:00:29, elapsed time = 00:00:09, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 33th optimization iteration.
+Number of violations = 1899.
+Viol/Layer        met1   met3
+Metal Spacing        1   1898
+[INFO DRT-0267] cpu time = 00:00:27, elapsed time = 00:00:08, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 34th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:02:52, elapsed time = 00:01:20, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 35th optimization iteration.
+Number of violations = 1888.
+Viol/Layer        met3
+Metal Spacing     1888
+[INFO DRT-0267] cpu time = 00:02:53, elapsed time = 00:01:18, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 36th optimization iteration.
+Number of violations = 1888.
+Viol/Layer        met3
+Metal Spacing     1888
+[INFO DRT-0267] cpu time = 00:02:43, elapsed time = 00:01:06, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 37th optimization iteration.
+Number of violations = 1888.
+Viol/Layer        met3
+Metal Spacing     1888
+[INFO DRT-0267] cpu time = 00:02:22, elapsed time = 00:00:50, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 38th optimization iteration.
+Number of violations = 1888.
+Viol/Layer        met3
+Metal Spacing     1888
+[INFO DRT-0267] cpu time = 00:01:59, elapsed time = 00:00:42, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 39th optimization iteration.
+Number of violations = 1888.
+Viol/Layer        met3
+Metal Spacing     1888
+[INFO DRT-0267] cpu time = 00:01:33, elapsed time = 00:00:31, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 40th optimization iteration.
+Number of violations = 1885.
+Viol/Layer        met3
+Metal Spacing     1885
+[INFO DRT-0267] cpu time = 00:00:30, elapsed time = 00:00:10, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 41th optimization iteration.
+Number of violations = 1879.
+Viol/Layer        met3
+Metal Spacing     1879
+[INFO DRT-0267] cpu time = 00:00:13, elapsed time = 00:00:03, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 42th optimization iteration.
+Number of violations = 1879.
+Viol/Layer        met3
+Metal Spacing     1879
+[INFO DRT-0267] cpu time = 00:05:47, elapsed time = 00:02:42, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 43th optimization iteration.
+Number of violations = 1879.
+Viol/Layer        met3
+Metal Spacing     1879
+[INFO DRT-0267] cpu time = 00:05:51, elapsed time = 00:02:41, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 44th optimization iteration.
+Number of violations = 1879.
+Viol/Layer        met3
+Metal Spacing     1879
+[INFO DRT-0267] cpu time = 00:05:00, elapsed time = 00:01:57, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 45th optimization iteration.
+Number of violations = 1879.
+Viol/Layer        met3
+Metal Spacing     1879
+[INFO DRT-0267] cpu time = 00:04:57, elapsed time = 00:01:47, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 46th optimization iteration.
+Number of violations = 1878.
+Viol/Layer        met3
+Metal Spacing     1878
+[INFO DRT-0267] cpu time = 00:03:55, elapsed time = 00:01:26, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 47th optimization iteration.
+Number of violations = 1878.
+Viol/Layer        met3
+Metal Spacing     1878
+[INFO DRT-0267] cpu time = 00:03:01, elapsed time = 00:01:03, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 48th optimization iteration.
+Number of violations = 1878.
+Viol/Layer        met3
+Metal Spacing     1878
+[INFO DRT-0267] cpu time = 00:00:56, elapsed time = 00:00:18, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 49th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:00:40, elapsed time = 00:00:11, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 50th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:11:14, elapsed time = 00:05:19, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 51th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:10:41, elapsed time = 00:04:48, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 52th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:10:50, elapsed time = 00:04:28, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 53th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:09:44, elapsed time = 00:03:28, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 54th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:07:42, elapsed time = 00:02:47, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 55th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:06:08, elapsed time = 00:02:03, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 56th optimization iteration.
+Number of violations = 1889.
+Viol/Layer        met3
+Metal Spacing     1889
+[INFO DRT-0267] cpu time = 00:01:51, elapsed time = 00:00:36, memory = 1212.73 (MB), peak = 1295.05 (MB)
+Start 57th optimization iteration.
+Number of violations = 1884.
+Viol/Layer        met3
+Metal Spacing     1884
+[INFO DRT-0267] cpu time = 00:00:28, elapsed time = 00:00:08, memory = 1212.77 (MB), peak = 1295.05 (MB)
+Start 58th optimization iteration.
+Number of violations = 1882.
+Viol/Layer        met3
+Metal Spacing     1882
+[INFO DRT-0267] cpu time = 00:22:02, elapsed time = 00:10:03, memory = 1212.82 (MB), peak = 1295.05 (MB)

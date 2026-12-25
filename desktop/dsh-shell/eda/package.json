@@ -1,0 +1,12 @@
+{
+  "name": "@agentic-eda/dsh-plugin-eda",
+  "version": "0.2.0",
+  "private": true,
+  "description": "ChipGO host plugin for session state, project tools and durable RTL-to-GDSII runs.",
+  "type": "module",
+  "main": "host.mjs",
+  "exports": {
+    ".": "./host.mjs"
+  },
+  "license": "MIT"
+}

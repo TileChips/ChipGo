@@ -1,0 +1,43 @@
+$ErrorActionPreference = 'Stop'
+
+if ($env:OS -ne 'Windows_NT' -or $env:PROCESSOR_ARCHITECTURE -ne 'AMD64') {
+    throw 'ChipGO requires Windows 11 x64. Use the 64-bit PowerShell.'
+}
+$os = Get-CimInstance -ClassName Win32_OperatingSystem
+if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000) {
+    throw 'ChipGO requires Windows 11 x64.'
+}
+$directory = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('ChipGO-' + [guid]::NewGuid().ToString('N')))
+$helper = Join-Path $directory.FullName 'download-stable.mjs'
+$package = $null
+try {
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/desktop/scripts/download-stable.mjs' -OutFile $helper
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne '36c2923828b0ea5b0fcf334cd12667e0a6f54e746efe9253d6b328e48bd32126') { throw 'Installer helper checksum mismatch.' }
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    if ($node) {
+        & $node.Source -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'
+        if ($LASTEXITCODE -ne 0) { $node = $null }
+    }
+    if ($node) {
+        $nodePath = $node.Source
+    } else {
+        $archive = Join-Path $directory.FullName 'node.zip'
+        Invoke-WebRequest -UseBasicParsing -Uri 'https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip' -OutFile $archive
+        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97') {
+            throw 'Node.js bootstrap checksum verification failed.'
+        }
+        Expand-Archive -LiteralPath $archive -DestinationPath $directory.FullName
+        $nodePath = Join-Path $directory.FullName 'node-v22.23.2-win-x64\node.exe'
+    }
+    $name = & $nodePath $helper windows-x64 $directory.FullName
+    if ($LASTEXITCODE -ne 0 -or $name -cnotmatch '^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-windows-x64-online\.exe$') {
+        throw 'Could not verify and download the Windows installer.'
+    }
+    $package = Join-Path $directory.FullName $name
+    Write-Host "Verified $name (signed manifest and SHA-256)."
+    $setup = Start-Process -FilePath $package -ArgumentList '/S' -Wait -PassThru
+    if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
+    Write-Host 'Open ChipGO from the Start menu to set up the EDA tools and PDKs.'
+} finally {
+    Remove-Item -LiteralPath $directory.FullName -Recurse -Force
+}

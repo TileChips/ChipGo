@@ -1,0 +1,86 @@
+--- a/src/db/db/dbLayoutToNetlist.cc
++++ b/src/db/db/dbLayoutToNetlist.cc
+@@ -20,6 +20,7 @@
+ 
+ */
+ 
++#include "tlTimer.h"
+ #include "dbCommon.h"
+ #include "dbLayoutToNetlist.h"
+ #include "dbDeepRegion.h"
+@@ -451,10 +452,16 @@
+ 
+   db::NetlistExtractor netex;
+   netex.set_include_floating_subcircuits (m_include_floating_subcircuits);
+-  netex.extract_nets (dss (), m_layout_index, m_conn, *mp_netlist, m_net_clusters);
++  {
++    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind connection extraction");
++    netex.extract_nets (dss (), m_layout_index, m_conn, *mp_netlist, m_net_clusters);
++  }
+ 
+   //  treat soft connections
+-  do_soft_connections ();
++  {
++    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind soft connection merge");
++    do_soft_connections ();
++  }
+ 
+   //  implement the "join_nets" (aka "must connect") feature
+ #if defined(HAVE_DEBUG)
+@@ -464,7 +471,10 @@
+   //  this stage.
+   tl_assert (check_many_pins (mp_netlist.get ()));
+ #endif
+-  do_join_nets ();
++  {
++    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind implicit explicit merge");
++    do_join_nets ();
++  }
+ 
+   if (tl::verbosity () >= 41) {
+     MemStatisticsCollector m (false);
+--- a/src/db/db/dbNetlist.cc
++++ b/src/db/db/dbNetlist.cc
+@@ -20,6 +20,8 @@
+ 
+ */
+ 
++#include "tlTimer.h"
++#include "tlLog.h"
+ #include "dbNetlist.h"
+ 
+ #include <set>
+@@ -719,6 +721,7 @@
+ 
+ void Netlist::simplify ()
+ {
++  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind netlist simplification");
+   make_top_level_pins ();
+   purge ();
+ 
+--- a/src/db/db/dbLayoutVsSchematic.cc
++++ b/src/db/db/dbLayoutVsSchematic.cc
+@@ -21,6 +21,7 @@
+ 
+ */
+ 
++#include "tlTimer.h"
+ #include "dbCommon.h"
+ #include "dbLayoutVsSchematic.h"
+ #include "dbLayoutVsSchematicWriter.h"
+@@ -68,6 +69,7 @@
+ 
+ bool LayoutVsSchematic::compare_netlists (db::NetlistComparer *compare)
+ {
++  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind circuit comparison");
+   if (! netlist ()) {
+     throw tl::Exception (tl::to_string (tr ("The netlist has not been extracted yet")));
+   }
+@@ -137,6 +139,7 @@
+ 
+ void LayoutVsSchematic::save (const std::string &path, bool short_format)
+ {
++  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind LVS database write");
+   tl::OutputStream stream (path);
+   db::LayoutVsSchematicStandardWriter writer (stream, short_format);
+   set_filename (path);

@@ -1,0 +1,429 @@
+// Pure-node tests for the DSH-mode shell profile/config helpers.
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const profile=require('../dsh-shell/profile.cjs');
+
+const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
+const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
+const defaultPrefs={...profile.DEFAULT_SETTINGS};
+
+test('appearance presets survive profile reload without changing execution preferences', t => {
+  const dir=tmp('eda-appearance-');t.after(()=>rm(dir));
+  const current={...defaultPrefs,distro:'CustomLinux',encryptedKey:'KEEP_PRIVATE'};
+  for(const appearanceTheme of require('../dsh-shell/appearance.cjs').themes){
+    const result=profile.saveSettings(dir,current,{appearanceTheme,reduceTransparency:true});
+    assert.deepEqual(result.errors,{});
+    const loaded=profile.loadPrefs(dir);
+    assert.equal(loaded.appearanceTheme,appearanceTheme);
+    assert.equal(loaded.reduceTransparency,true);
+    assert.equal(loaded.distro,'CustomLinux');
+    assert.equal(loaded.encryptedKey,'KEEP_PRIVATE');
+    assert.equal(profile.publicSettings(loaded,'').encryptedKey,undefined);
+  }
+  assert.equal(profile.publicSettings({},'').appearanceDensity,'standard');
+  assert.equal(profile.publicSettings({appearanceDensity:'unknown'},'').appearanceDensity,'standard');
+  for(const density of ['compact','standard','comfortable']){
+    const {errors}=profile.saveSettings(dir,current,{appearanceDensity:density});
+    assert.deepEqual(errors,{});
+    assert.equal(profile.publicSettings(profile.loadPrefs(dir),'').appearanceDensity,density);
+  }
+  const jade = profile.saveSettings(dir, current, {appearanceTheme:'jade'}).prefs;
+  profile.saveSettings(dir, jade, {appearanceTheme:'classic'});
+  const classic = profile.loadPrefs(dir);
+  assert.equal(classic.appearanceTheme, 'classic');
+  assert.equal(profile.publicSettings(classic,'').appearanceGlassAccent, 'jade');
+  const before=fs.readFileSync(path.join(dir,'settings.json'),'utf8');
+  for(const patch of [{appearanceTheme:'unknown'},{reduceTransparency:'false'},{appearanceDensity:'other'}]){
+    assert.ok(Object.keys(profile.saveSettings(dir,current,patch).errors).length);
+    assert.equal(fs.readFileSync(path.join(dir,'settings.json'),'utf8'),before);
+  }
+});
+
+test('default design directory is independent of the engine checkout and persists atomically', t => {
+  const dir = tmp('eda-default-directory-');
+  t.after(() => rm(dir));
+  const design = path.join(dir, 'design project');
+  fs.mkdirSync(design);
+  const saved = profile.saveSettings(dir, defaultPrefs, {defaultWorkspace: design});
+  assert.deepEqual(saved.errors, {});
+  assert.equal(profile.loadPrefs(dir).defaultWorkspace, design);
+  assert.equal(profile.publicSettings(saved.prefs, null).defaultWorkspace, design);
+  assert.equal(profile.resolveWorkspace(saved.prefs, {getPath: () => dir}), null);
+  for (const invalid of ['relative/path', path.join(dir, 'missing'), path.join(dir, 'settings.json')]) {
+    const result = profile.saveSettings(dir, saved.prefs, {defaultWorkspace: invalid});
+    assert.ok(result.errors.defaultWorkspace);
+    assert.equal(profile.loadPrefs(dir).defaultWorkspace, design);
+  }
+  assert.deepEqual(profile.saveSettings(dir, saved.prefs, {defaultWorkspace: ''}).errors, {});
+  assert.equal(profile.loadPrefs(dir).defaultWorkspace, '');
+});
+
+test('workspace discovery stays empty until the user explicitly selects a checkout',()=>{
+  const root=tmp('eda-dsh-no-default-workspace-');
+  try {
+    fs.mkdirSync(path.join(root,'desktop/eda'),{recursive:true});
+    fs.writeFileSync(path.join(root,'desktop/eda/engine.py'),'# fixture\n');
+    const previous=process.cwd();
+    process.chdir(root);
+    try {
+      assert.equal(profile.resolveWorkspace({}, {getPath:()=>root}), null);
+      assert.equal(profile.resolveWorkspace({workspace:root}, {getPath:()=>root}), fs.realpathSync(root));
+    } finally { process.chdir(previous); }
+  } finally { rm(root); }
+});
+
+test('an explicitly selected design folder cannot bind an adjacent EDA runtime',()=>{
+  const root=tmp('eda-dsh-sibling-runtime-');
+  try {
+    const design=path.join(root,'ChipMind-Bench','experiments','frozen-inputs','E1');
+    const runtime=path.join(root,'EDA-Agent');
+    fs.mkdirSync(design,{recursive:true});
+    fs.mkdirSync(path.join(runtime,'desktop/eda'),{recursive:true});
+    fs.writeFileSync(path.join(runtime,'desktop/eda/engine.py'),'# fixture\n');
+    const bindings = [];
+    assert.equal(profile.resolveWorkspace({workspace:design}, {getPath:()=>root}, value=>bindings.push(value)), null);
+    assert.deepEqual(bindings, [{workspace:null, requested:design, source:'settings', reason:'invalid-explicit'}]);
+    process.env.EDA_WORKSPACE=design;
+    try {
+      assert.equal(profile.resolveWorkspace({workspace:runtime}, {getPath:()=>root}), null);
+    } finally {
+      delete process.env.EDA_WORKSPACE;
+    }
+    assert.equal(profile.resolveWorkspace({}, {getPath:()=>root}),null);
+  } finally { rm(root); }
+});
+
+test('copied client refreshes on an in-place upgrade, including legacy markers', () => {
+  const dir = tmp('eda-dsh-upgrade-');
+  const symlink = fs.symlinkSync;
+  const resources = process.resourcesPath;
+  try {
+    process.resourcesPath = path.join(dir, 'resources');
+    const source = path.join(process.resourcesPath, 'app.asar.unpacked/dsh-shell');
+    for (const [folder, entry] of [['eda', 'host.mjs'], ['eda-client', 'lib/client.js']]) {
+      const root = path.join(source, folder);
+      fs.mkdirSync(path.dirname(path.join(root, entry)), {recursive: true});
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: folder}));
+      fs.writeFileSync(path.join(root, entry), 'version-one');
+    }
+    fs.symlinkSync = () => {throw Object.assign(Error('junction unavailable'), {code: 'EPERM'});};
+    const prefs = path.join(dir, 'prefs');
+    const first = profile.ensureProfile({isPackaged: true}, prefs, defaultPrefs);
+    const client = path.join(first.nodeModules, '@agentic-eda/dsh-client-ui-eda');
+    let retryLinks=0;
+    fs.symlinkSync = () => {retryLinks++; throw Error('must retain copy deployment');};
+    fs.writeFileSync(path.join(source, 'eda-client/lib/client.js'), 'version-two');
+    profile.ensureProfile({isPackaged: true}, prefs, defaultPrefs);
+    assert.equal(fs.readFileSync(path.join(client, 'lib/client.js'), 'utf8'), 'version-two');
+    fs.writeFileSync(path.join(client, '.eda-runtime-copy.json'), JSON.stringify({target: path.join(source, 'eda-client')}));
+    fs.writeFileSync(path.join(client, 'lib/client.js'), 'legacy-stale-copy');
+    profile.ensureProfile({isPackaged: true}, prefs, defaultPrefs);
+    assert.equal(fs.readFileSync(path.join(client, 'lib/client.js'), 'utf8'), 'version-two');
+    const marker = JSON.parse(fs.readFileSync(path.join(client, '.eda-runtime-copy.json')));
+    assert.match(marker.fingerprint, /^[a-f0-9]{64}$/);
+    assert.equal(retryLinks,0);
+  } finally {
+    fs.symlinkSync = symlink;
+    if (resources === undefined) delete process.resourcesPath;
+    else process.resourcesPath = resources;
+    rm(dir);
+  }
+});
+
+test('profile boots from physical plugin packages when Windows junctions fail',()=>{
+  const dir=tmp('eda-dsh-link-fallback-');
+  const original=fs.symlinkSync;
+  try {
+    fs.symlinkSync=(_target,link)=>{
+      fs.mkdirSync(link); // Simulate an entry left behind by a failed link operation.
+      throw Object.assign(new Error('junction unavailable'),{code:'EPERM'});
+    };
+    const paths=profile.ensureProfile({isPackaged:false},dir,defaultPrefs);
+    const host=path.join(paths.nodeModules,'@agentic-eda/dsh-plugin-eda');
+    const client=path.join(paths.nodeModules,'@agentic-eda/dsh-client-ui-eda');
+    assert.equal(fs.lstatSync(host).isSymbolicLink(),false);
+    assert.match(fs.readFileSync(path.join(host,'host.mjs'),'utf8'),/export \* from "file:/);
+    assert.ok(fs.existsSync(path.join(client,'lib/client.js')));
+    assert.ok(fs.existsSync(path.join(client,'package.json')));
+    const patch=JSON.parse(fs.readFileSync(paths.patch,'utf8'));
+    const adapted=patch.flatMap(row=>(row.insert||[]).filter(entry=>
+      entry.id.startsWith('eda-keyboard-') || ['eda-ui-workspace','eda-ui-agent-preset','eda-ui-model-selection'].includes(entry.id)));
+    const packages=adapted.map(entry=>path.dirname(require('node:url').fileURLToPath(entry.name)));
+    assert.deepEqual(packages.map(folder=>JSON.parse(fs.readFileSync(path.join(folder,'package.json'))).name), [
+      '@deepseek-ai/dsh-client-ui-trajectory',
+      '@deepseek-ai/dsh-client-ui-sidebar-terminal',
+      '@deepseek-ai/dsh-client-ui-workspace',
+      '@deepseek-ai/dsh-client-ui-agent-preset',
+      '@deepseek-ai/dsh-client-ui-model-selection',
+    ]);
+    for(const deployed of packages) {
+      assert.ok(fs.existsSync(path.join(deployed,'lib/client.js')));
+      assert.ok(fs.existsSync(path.join(deployed,'.eda-runtime-copy.json')));
+    }
+    assert.equal(fs.readdirSync(path.join(paths.profileDir,'plugin-link-backups')).length,1+adapted.length);
+    // The absolute-import shim skips the junction attempt. Each browser plugin
+    // preserves the leftover entry from its simulated failed junction.
+    // Reopening the same deployment reuses the valid generated packages.
+    profile.ensureProfile({isPackaged:false},dir,defaultPrefs);
+    assert.ok(fs.existsSync(path.join(host,'.eda-runtime-copy.json')));
+  } finally {fs.symlinkSync=original;rm(dir);}
+});
+
+test('removing a profile junction never deletes the packaged plugin source',()=>{
+  const dir=tmp('eda-dsh-link-safety-');
+  const target=path.join(dir,'source');
+  const link=path.join(dir,'node_modules/@agentic-eda/dsh-plugin-eda');
+  try {
+    fs.mkdirSync(target,{recursive:true});
+    fs.writeFileSync(path.join(target,'package.json'),'{"name":"@agentic-eda/dsh-plugin-eda"}\n');
+    fs.writeFileSync(path.join(target,'host.mjs'),'export const ok = true;\n');
+    fs.mkdirSync(path.dirname(link),{recursive:true});
+    try { fs.symlinkSync(target,link,'junction'); } catch { return; } // Junction unavailable: nothing to prove.
+    assert.equal(fs.lstatSync(link).isSymbolicLink(),true);
+    assert.equal(profile.pluginEntryPresent('@agentic-eda/dsh-plugin-eda',link),true);
+    profile.removeProfileLink(link);
+    assert.equal(fs.existsSync(link),false);
+    // The real package must survive: a recursive rm through the junction used to wipe it.
+    assert.ok(fs.existsSync(path.join(target,'host.mjs')));
+    assert.ok(fs.existsSync(path.join(target,'package.json')));
+  } finally {rm(dir);}
+});
+
+test('gateway base URL strips the Chat Completions suffix and keeps API prefixes',()=>{
+  assert.equal(profile.gatewayBaseUrl('https://api.example.com/chat/completions'),'https://api.example.com');
+  assert.equal(profile.gatewayBaseUrl('https://api.example.com/chat/completions/'),'https://api.example.com');
+  assert.equal(profile.gatewayBaseUrl('https://gw.example.com/v1/chat/completions'),'https://gw.example.com/v1');
+  assert.equal(profile.gatewayBaseUrl('https://api.example.com'),'https://api.example.com');
+  assert.throws(()=>profile.gatewayBaseUrl('not-a-url'));
+});
+
+test('provider selection keeps the official DeepSeek route unless the endpoint is custom',()=>{
+  delete process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER;
+  assert.equal(profile.isCustomProvider(defaultPrefs),false);
+  assert.equal(profile.isCustomProvider({...defaultPrefs,endpoint:'https://gateway.example.com/v1/chat/completions'}),true);
+  assert.equal(profile.isCustomProvider({...defaultPrefs,endpoint:'https://api.deepseek.com/chat/completions'}),false);
+  process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER='1';
+  try { assert.equal(profile.isCustomProvider(defaultPrefs),true); }
+  finally { delete process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER; }
+});
+
+test('provider patch rows: default mode only overrides a non-default model, custom mode adds eda-gateway',()=>{
+  delete process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER;
+  assert.deepEqual(profile.providerPatchRows(defaultPrefs),[]);
+  const modelOverride=profile.providerPatchRows({...defaultPrefs,model:'deepseek-v4-pro'});
+  assert.deepEqual(modelOverride,[{id:'agent-default-model',config:{provider:'deepseek-official',model:'deepseek-v4-pro'}}]);
+
+  const custom=profile.providerPatchRows({...defaultPrefs,endpoint:'https://gateway.example.com/v1/chat/completions',model:'qwen-coder',contextWindow:65536});
+  assert.equal(custom.length,2);
+  const route=custom[0].config.providers['eda-gateway'];
+  assert.equal(route.api,'openai-completions');
+  assert.equal(route.baseURL,'https://gateway.example.com/v1');
+  assert.equal(route.apiKeyEnv,'EDA_LLM_API_KEY');
+  assert.equal(route.models[0].id,'qwen-coder');
+  assert.equal(route.models[0].contextWindow,65536);
+  assert.deepEqual(custom[1],{id:'agent-default-model',config:{provider:'eda-gateway',model:'qwen-coder',reasoningEffort:'high'}});
+
+  const nonThinking=profile.providerPatchRows({...defaultPrefs,endpoint:'https://gateway.example.com/chat/completions',thinking:false});
+  assert.equal(nonThinking[0].config.providers['eda-gateway'].models[0].reasoningEfforts,false);
+  assert.equal(nonThinking[1].config.reasoningEffort,undefined);
+});
+
+test('ensureProfile creates an isolated profile with plugin links and a stable patch, idempotently',()=>{
+  const dir=tmp('eda-dsh-profile-');
+  try {
+    const app={isPackaged:false};
+    const first=profile.ensureProfile(app,dir,defaultPrefs);
+    assert.ok(fs.existsSync(path.join(first.profileDir,'package.json')));
+    assert.ok(fs.existsSync(first.patch));
+    const rows=JSON.parse(fs.readFileSync(first.patch,'utf8'));
+    const inserted=rows.flatMap(row=>row.insert||[]);
+    assert.equal(rows.find(row=>row.id==='system-prompt').config.includeHarnessIdentity,false);
+    assert.equal(rows.find(row=>row.id==='harness-dev-context').disabled,true);
+    assert.equal(rows.find(row=>row.id==='session-log-deepseek').disabled,true);
+    assert.equal(rows.find(row=>row.id==='ui-settings-session-log').disabled,true);
+    assert.equal(rows.find(row=>row.id==='tool-registry-ptc').disabled,true);
+    assert.equal(rows.find(row=>row.id==='tool-registry-native').disabled,false,'confirmation must remain reachable without run_code');
+    assert.deepEqual(inserted.filter(row=>row.name.startsWith('@agentic-eda/')).map(row=>row.id),['eda-host','eda-client']);
+    assert.deepEqual(inserted.filter(row=>row.name==='@deepseek-ai/dsh-agent-preset').map(row=>row.config.id),
+      ['chipgo-frontend','chipgo-backend','chipgo-closure']);
+    assert.deepEqual(rows.filter(row=>row.id?.startsWith('preset-') && row.disabled).map(row=>row.id),
+      ['preset-chat','preset-ptc','preset-minimal','preset-cordis']);
+    assert.equal(rows.some(row=>row.id==='preset-standard'||row.id==='agent-preset-registry'),false);
+    assert.ok(fs.existsSync(path.join(first.nodeModules,'@agentic-eda/dsh-plugin-eda/package.json')));
+    assert.ok(fs.existsSync(path.join(first.nodeModules,'@agentic-eda/dsh-client-ui-eda/package.json')));
+    const second=profile.ensureProfile(app,dir,defaultPrefs);
+    assert.equal(fs.readFileSync(second.patch,'utf8'),fs.readFileSync(first.patch,'utf8'));
+  } finally { rm(dir); }
+});
+
+test('host environment keeps credentials in the process env only',()=>{
+  const dir=tmp('eda-dsh-env-');
+  try {
+    const custom=profile.isolatedDshEnv({dshHome:dir,workspace:'D:/w',key:'secret-custom',customProvider:true});
+    assert.equal(custom.ELECTRON_RUN_AS_NODE,undefined);
+    assert.equal(custom.DSH_HOME,dir);
+    assert.equal(custom.EDA_LLM_API_KEY,'secret-custom');
+    assert.equal(custom.DEEPSEEK_API_KEY,'secret-custom');
+    const official=profile.isolatedDshEnv({dshHome:dir,workspace:'D:/w',key:'secret-official',customProvider:false});
+    assert.equal(official.EDA_LLM_API_KEY,undefined);
+    assert.equal(official.DEEPSEEK_API_KEY,'secret-official');
+    const none=profile.isolatedDshEnv({dshHome:dir,workspace:'D:/w',key:null,customProvider:true});
+    assert.equal(none.EDA_LLM_API_KEY,undefined);
+    assert.equal(none.DEEPSEEK_API_KEY,undefined);
+  } finally { rm(dir); }
+});
+
+test('Unix desktop profiles protect new and previously group-writable DSH homes', {skip:process.platform==='win32'}, async t=>{
+  const userData=tmp('eda-private-profile-');
+  t.after(()=>rm(userData));
+  const app={isPackaged:false};
+  const oldUmask=process.umask(0o002);
+  let paths;
+  try {
+    profile.repairStorage(userData);
+    assert.equal(fs.statSync(path.join(userData,'dsh-home')).mode&0o777,0o700);
+    paths=profile.ensureProfile(app,userData,defaultPrefs);
+  } finally {
+    process.umask(oldUmask);
+  }
+  assert.equal(fs.statSync(paths.dshHome).mode&0o777,0o700);
+
+  const marker=path.join(paths.dshHome,'saved-session');
+  fs.writeFileSync(marker,'keep the existing profile');
+  fs.chmodSync(paths.dshHome,0o775);
+  profile.ensureProfile(app,userData,defaultPrefs);
+  assert.equal(fs.statSync(paths.dshHome).mode&0o777,0o700);
+  assert.equal(fs.readFileSync(marker,'utf8'),'keep the existing profile');
+  const {startAgentApi}=await import('../dsh-shell/eda/agent-api.mjs');
+  const api=await startAgentApi({directory:path.join(paths.dshHome,'eda-agent-api'),adapter:{}});
+  await api.close();
+});
+
+test('Unix profile startup refuses to repair a writable DSH home reached through a shared data directory', {skip:process.platform==='win32'}, t=>{
+  const userData=tmp('eda-shared-profile-');
+  t.after(()=>rm(userData));
+  fs.chmodSync(userData,0o755);
+  const dshHome=path.join(userData,'dsh-home');
+  fs.mkdirSync(dshHome);
+  fs.chmodSync(dshHome,0o775);
+  assert.throws(()=>profile.repairStorage(userData), /writable DSH profile in a shared directory/);
+  assert.equal(fs.statSync(dshHome).mode&0o777,0o775);
+  assert.deepEqual(fs.readdirSync(dshHome),[]);
+});
+
+test('providerKey prefers the project DeepSeek .env and never reads it from another checkout',()=>{
+  const dir=tmp('eda-dsh-key-');
+  try {
+    fs.writeFileSync(path.join(dir,'.env'),'DEEPSEEK_API_KEY="project-key"\n');
+    assert.equal(profile.providerKey({useProjectKey:true},dir),'project-key');
+    assert.equal(profile.providerKey({useProjectKey:true},path.join(dir,'missing')),null);
+  } finally { rm(dir); }
+});
+
+test('publicSettings masks the credential and reports provider/key source',()=>{
+  const dir=tmp('eda-dsh-public-');
+  try {
+    fs.writeFileSync(path.join(dir,'.env'),'DEEPSEEK_API_KEY=proj\n');
+    const project=profile.publicSettings({...defaultPrefs,useProjectKey:true,encryptedKey:'cipher'},dir);
+    assert.equal(project.keySource,'project');
+    assert.equal(project.hasStoredKey,true);
+    assert.equal(project.providerMode,'deepseek');
+    assert.equal(JSON.stringify(project).includes('cipher'),false);
+    const stored=profile.publicSettings({...defaultPrefs,endpoint:'https://gw.example.com/v1/chat/completions',model:'m',useProjectKey:false,encryptedKey:'cipher'},dir);
+    assert.equal(stored.keySource,'stored');
+    assert.equal(stored.providerMode,'custom');
+    const none=profile.publicSettings({...defaultPrefs,useProjectKey:false},path.join(dir,'missing'));
+    assert.equal(none.keySource,'none');
+  } finally { rm(dir); }
+});
+
+test('validateSettingsInput accepts a custom HTTPS gateway and rejects unsafe values',()=>{
+  const dir=tmp('eda-dsh-validate-');
+  try {
+    fs.mkdirSync(path.join(dir,'desktop/eda'),{recursive:true});
+    fs.writeFileSync(path.join(dir,'desktop/eda/engine.py'),'');
+    const ok=profile.validateSettingsInput({
+      endpoint:'https://gw.example.com/v1/chat/completions/',
+      model:'provider/model-1',
+      contextWindow:65536,
+      distro:'Ubuntu-22.04',
+      thinking:false,
+      useProjectKey:false,
+      workspace:dir,
+    });
+    assert.deepEqual(ok.errors,{});
+    assert.equal(ok.value.endpoint,'https://gw.example.com/v1/chat/completions');
+    assert.equal(ok.value.workspace,path.resolve(dir));
+    assert.equal(ok.value.contextWindow,65536);
+    assert.equal(ok.value.thinking,false);
+
+    const bad=profile.validateSettingsInput({
+      endpoint:'http://example.com/chat/completions',
+      model:'bad model!',
+      contextWindow:100,
+      distro:'bad distro',
+      apiKey:'short',
+      workspace:path.join(dir,'missing'),
+    });
+    for (const field of ['endpoint','model','contextWindow','distro','apiKey','workspace']) {
+      assert.ok(bad.errors[field],`expected error for ${field}`);
+    }
+    // A loopback HTTP gateway is allowed for local model servers.
+    assert.deepEqual(profile.validateSettingsInput({endpoint:'http://127.0.0.1:8000/v1/chat/completions'}).errors,{});
+  } finally { rm(dir); }
+});
+
+test('saveSettings persists validated settings and refuses a Key without safeStorage',()=>{
+  const dir=tmp('eda-dsh-save-');
+  try {
+    const first=profile.saveSettings(dir,defaultPrefs,{endpoint:'https://gw.example.com/v1/chat/completions',model:'saved-model',contextWindow:32000,distro:'Ubuntu'});
+    assert.deepEqual(first.errors,{});
+    const saved=JSON.parse(fs.readFileSync(path.join(dir,'settings.json'),'utf8'));
+    assert.equal(saved.endpoint,'https://gw.example.com/v1/chat/completions');
+    assert.equal(saved.model,'saved-model');
+    assert.equal(saved.contextWindow,32000);
+    assert.equal(saved.encryptedKey,undefined);
+    const before=fs.readFileSync(path.join(dir,'settings.json'),'utf8');
+    // Pure node has no Electron safeStorage; the shell reports it instead of writing plaintext.
+    const withKey=profile.saveSettings(dir,saved,{apiKey:'sk-test-abcdefgh'});
+    assert.ok(withKey.errors.apiKey.includes('安全存储'));
+    assert.equal(fs.readFileSync(path.join(dir,'settings.json'),'utf8'),before);
+  } finally { rm(dir); }
+});
+
+
+test('a qualified managed engine is used only when there is no explicit override', () => {
+  if (!['win32-x64', 'darwin-x64', 'darwin-arm64', 'linux-x64'].includes(process.platform + '-' + process.arch)) return;
+  const {stageEngine, markRuntimeReady} = require('../dsh-shell/setup/managed-runtime.cjs');
+  const root = tmp('chipgo-managed-profile-');
+  const resources = path.join(root, 'resources');
+  const userData = path.join(root, 'profile');
+  const source = path.join(resources, 'eda-engine/desktop/eda');
+  const version = '1.9.4';
+  const imageId = 'sha256:' + 'a'.repeat(64);
+  const simulationImageId = 'sha256:' + 'b'.repeat(64);
+  const app = {isPackaged:true, getVersion:()=>version, getPath:()=>userData};
+  const previous = process.env.EDA_WORKSPACE;
+  try {
+    delete process.env.EDA_WORKSPACE;
+    fs.mkdirSync(path.join(source, 'lvs'), {recursive:true});
+    for (const file of require('../harness/engine-inventory.json')) {
+      fs.mkdirSync(path.dirname(path.join(source,file)),{recursive:true});
+      fs.writeFileSync(path.join(source, file), 'fixture');
+    }
+    fs.writeFileSync(path.join(source, 'orfs-lock.json'), JSON.stringify({
+      image_id:imageId, simulation_image_id:simulationImageId,
+    }));
+    const workspace = stageEngine(resources, userData, version);
+    assert.equal(profile.resolveWorkspace({}, app), null);
+    markRuntimeReady({userData, version, report:{
+      passed:true, image_id:imageId, simulation_image_id:simulationImageId, native_lvs:'KLayout fixture',
+    }});
+    assert.equal(profile.resolveWorkspace({}, app), fs.realpathSync(workspace));
+    process.env.EDA_WORKSPACE = path.join(root, 'missing-root');
+    assert.equal(profile.resolveWorkspace({workspace}, app), null);
+  } finally {
+    if (previous === undefined) delete process.env.EDA_WORKSPACE;
+    else process.env.EDA_WORKSPACE=previous;
+    rm(root);
+  }
+});

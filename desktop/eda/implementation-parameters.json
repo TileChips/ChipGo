@@ -1,0 +1,323 @@
+{
+  "stages": [
+    "synthesis",
+    "floorplan",
+    "placement",
+    "cts",
+    "route",
+    "extracted_sta",
+    "signoff"
+  ],
+  "frozen": [
+    "DESIGN_NAME",
+    "CLOCK_PORT",
+    "CLOCK_PERIOD",
+    "PDK",
+    "STD_CELL_LIBRARY"
+  ],
+  "readmission": [
+    "VERILOG_FILES",
+    "VERILOG_INCLUDE_DIRS",
+    "SYNTH_HDL_FRONTEND",
+    "ADDITIONAL_DONT_USE_CELLS",
+    "ADDITIONAL_LEFS",
+    "ADDITIONAL_LIBS",
+    "ADDITIONAL_GDS",
+    "ADDITIONAL_CDL",
+    "PNR_SDC_FILE",
+    "SIGNOFF_SDC_FILE"
+  ],
+  "orfsTcl": [
+    "POST_CTS_TCL",
+    "POST_DENSITY_FILL_TCL",
+    "POST_DETAIL_PLACE_TCL",
+    "POST_DETAIL_ROUTE_TCL",
+    "POST_FILLCELL_TCL",
+    "POST_FINAL_REPORT_TCL",
+    "POST_FLOORPLAN_TCL",
+    "POST_GLOBAL_PLACE_SKIP_IO_TCL",
+    "POST_GLOBAL_PLACE_TCL",
+    "POST_GLOBAL_ROUTE_TCL",
+    "POST_IO_PLACEMENT_TCL",
+    "POST_MACRO_PLACE_TCL",
+    "POST_PDN_TCL",
+    "POST_RESIZE_TCL",
+    "POST_SYNTH_TCL",
+    "POST_TAPCELL_TCL",
+    "PRE_CTS_TCL",
+    "PRE_DENSITY_FILL_TCL",
+    "PRE_DETAIL_PLACE_TCL",
+    "PRE_DETAIL_ROUTE_TCL",
+    "PRE_FILLCELL_TCL",
+    "PRE_FINAL_REPORT_TCL",
+    "PRE_FLOORPLAN_TCL",
+    "PRE_GLOBAL_PLACE_SKIP_IO_TCL",
+    "PRE_GLOBAL_PLACE_TCL",
+    "PRE_GLOBAL_ROUTE_TCL",
+    "PRE_IO_PLACEMENT_TCL",
+    "PRE_MACRO_PLACE_TCL",
+    "PRE_PDN_TCL",
+    "PRE_RESIZE_TCL",
+    "PRE_SYNTH_TCL",
+    "PRE_TAPCELL_TCL",
+    "PLATFORM_TCL",
+    "SYNTH_CANONICALIZE_TCL",
+    "FOOTPRINT_TCL",
+    "FASTROUTE_TCL",
+    "MACRO_PLACEMENT_TCL",
+    "TAPCELL_TCL",
+    "PDN_TCL",
+    "MAKE_TRACKS",
+    "IO_CONSTRAINTS",
+    "MACRO_WRAPPERS",
+    "LAYER_PARASITICS_FILE",
+    "SET_RC_TCL"
+  ],
+  "orfsCheckpoints": {
+    "canonicalize": {"stage": "synthesis", "files": ["1_1_yosys_canonicalize.rtlil"]},
+    "yosys": {"stage": "synthesis", "files": ["1_2_yosys.v"]},
+    "synthesis": {"stage": "synthesis", "files": ["1_synth.odb", "1_synth.sdc"]},
+    "floorplan_init": {"stage": "floorplan", "files": ["2_1_floorplan.odb", "2_1_floorplan.sdc"]},
+    "macro_place": {"stage": "floorplan", "files": ["2_2_floorplan_macro.odb"]},
+    "tapcell": {"stage": "floorplan", "files": ["2_3_floorplan_tapcell.odb"]},
+    "pdn": {"stage": "floorplan", "files": ["2_4_floorplan_pdn.odb"]},
+    "floorplan": {"stage": "floorplan", "files": ["2_floorplan.odb", "2_floorplan.sdc"]},
+    "global_place_skip_io": {"stage": "placement", "files": ["3_1_place_gp_skip_io.odb"]},
+    "io_placement": {"stage": "placement", "files": ["3_2_place_iop.odb"]},
+    "global_place": {"stage": "placement", "files": ["3_3_place_gp.odb"]},
+    "resize": {"stage": "placement", "files": ["3_4_place_resized.odb"]},
+    "detail_place": {"stage": "placement", "files": ["3_5_place_dp.odb", "3_place.sdc"]},
+    "placement": {"stage": "placement", "files": ["3_place.odb", "3_place.sdc"]},
+    "cts_build": {"stage": "cts", "files": ["4_1_cts.odb", "4_cts.sdc"]},
+    "cts": {"stage": "cts", "files": ["4_cts.odb", "4_cts.sdc"]},
+    "global_route": {"stage": "route", "files": ["5_1_grt.odb", "5_1_grt.sdc", "route.guide"]},
+    "detail_route": {"stage": "route", "files": ["5_2_route.odb"]},
+    "fillcell": {"stage": "route", "files": ["5_3_fillcell.odb"]},
+    "route": {"stage": "route", "files": ["5_route.odb", "5_route.sdc"]},
+    "density_fill": {"stage": "extracted_sta", "files": ["6_1_fill.odb"]},
+    "final_report": {"stage": "extracted_sta", "files": ["6_final.odb", "6_final.sdc", "6_final.def", "6_final.v", "6_final.spef"]},
+    "gds_merge": {"stage": "extracted_sta", "files": ["6_1_merged.gds"]},
+    "extracted_sta": {"stage": "extracted_sta", "files": ["6_final.odb", "6_final.gds"]},
+    "signoff": {"stage": "signoff", "files": ["6_final.odb"]}
+  },
+  "firstUse": {
+    "ANTENNA_BUFFER_PORTS": "cts_build",
+    "CAP_MARGIN": "resize",
+    "CELL_PAD_IN_SITES_DETAIL_PLACEMENT": "detail_place",
+    "CELL_PAD_IN_SITES_GLOBAL_PLACEMENT": "global_place_skip_io",
+    "CORE_AREA": "floorplan_init",
+    "CORE_ASPECT_RATIO": "floorplan_init",
+    "CORE_MARGIN": "floorplan_init",
+    "CORE_UTILIZATION": "floorplan_init",
+    "CTS_DEFER_HOLD_REPAIR": "cts_build",
+    "CTS_REPAIR_MAX_BUFFER_PERCENT": "cts_build",
+    "DIE_AREA": "floorplan_init",
+    "ELECTRICAL_UPSIZE": "global_route",
+    "FASTROUTE_TCL": "floorplan_init",
+    "FOOTPRINT_TCL": "floorplan_init",
+    "GLOBAL_ROUTE_USE_CUGR": "global_route",
+    "GPL_TIMING_DRIVEN": "global_place",
+    "GRT_DESIGN_REPAIR_MAX_CAP_PCT": "global_route",
+    "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": "global_route",
+    "HOLD_SLACK_MARGIN": "cts_build",
+    "IO_CONSTRAINTS": "floorplan_init",
+    "IO_PIN_GROUPS": "global_place_skip_io",
+    "IO_PIN_MIN_DISTANCE_TRACKS": "io_placement",
+    "LAYER_PARASITICS_FILE": "synthesis",
+    "MACRO_PLACEMENTS": "macro_place",
+    "MACRO_PLACEMENT_TCL": "macro_place",
+    "MACRO_WRAPPERS": "macro_place",
+    "MAKE_TRACKS": "floorplan_init",
+    "PDN_TCL": "pdn",
+    "PLACE_DENSITY": "global_place_skip_io",
+    "PLATFORM_TCL": "synthesis",
+    "POST_CTS_TCL": "cts_build",
+    "POST_DENSITY_FILL_TCL": "density_fill",
+    "POST_DETAIL_PLACE_TCL": "detail_place",
+    "POST_DETAIL_ROUTE_TCL": "detail_route",
+    "POST_FILLCELL_TCL": "fillcell",
+    "POST_FINAL_REPORT_TCL": "final_report",
+    "POST_FLOORPLAN_TCL": "floorplan_init",
+    "POST_GLOBAL_PLACE_SKIP_IO_TCL": "global_place_skip_io",
+    "POST_GLOBAL_PLACE_TCL": "global_place",
+    "POST_GLOBAL_ROUTE_TCL": "global_route",
+    "POST_IO_PLACEMENT_TCL": "io_placement",
+    "POST_MACRO_PLACE_TCL": "macro_place",
+    "POST_PDN_TCL": "pdn",
+    "POST_RESIZE_TCL": "resize",
+    "POST_SYNTH_TCL": "synthesis",
+    "POST_TAPCELL_TCL": "tapcell",
+    "PRE_CTS_TCL": "cts_build",
+    "PRE_DENSITY_FILL_TCL": "density_fill",
+    "PRE_DETAIL_PLACE_TCL": "detail_place",
+    "PRE_DETAIL_ROUTE_TCL": "detail_route",
+    "PRE_FILLCELL_TCL": "fillcell",
+    "PRE_FINAL_REPORT_TCL": "final_report",
+    "PRE_FLOORPLAN_TCL": "floorplan_init",
+    "PRE_GLOBAL_PLACE_SKIP_IO_TCL": "global_place_skip_io",
+    "PRE_GLOBAL_PLACE_TCL": "global_place",
+    "PRE_GLOBAL_ROUTE_TCL": "global_route",
+    "PRE_IO_PLACEMENT_TCL": "io_placement",
+    "PRE_MACRO_PLACE_TCL": "macro_place",
+    "PRE_PDN_TCL": "pdn",
+    "PRE_RESIZE_TCL": "resize",
+    "PRE_SYNTH_TCL": "synthesis",
+    "PRE_TAPCELL_TCL": "tapcell",
+    "ROUTING_LAYER_ADJUSTMENT": "global_route",
+    "SETUP_SLACK_MARGIN": "floorplan_init",
+    "SET_RC_TCL": "synthesis",
+    "SYNTH_CANONICALIZE_TCL": "canonicalize",
+    "SYNTH_HIERARCHICAL": "yosys",
+    "SYNTH_MEMORY_MAX_BITS": "yosys",
+    "TAPCELL_TCL": "tapcell"
+  },
+  "corners": [
+    "typical"
+  ],
+  "implementation": {
+    "SYNTH_HIERARCHICAL": {
+      "stage": "synthesis",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "SYNTH_MEMORY_MAX_BITS": {
+      "stage": "synthesis",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16777216
+    },
+    "ANTENNA_BUFFER_PORTS": {
+      "stage": "cts",
+      "type": "port-list"
+    },
+    "ELECTRICAL_UPSIZE": {
+      "stage": "route",
+      "type": "driver-list"
+    },
+    "GRT_DESIGN_REPAIR_MAX_CAP_PCT": {
+      "stage": "route",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99
+    },
+    "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": {
+      "stage": "route",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99
+    },
+    "CAP_MARGIN": {
+      "stage": "placement",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 25
+    },
+    "CORE_UTILIZATION": {
+      "stage": "floorplan",
+      "type": "number",
+      "minimum": 10,
+      "maximum": 80
+    },
+    "CORE_ASPECT_RATIO": {
+      "stage": "floorplan",
+      "type": "number",
+      "minimum": 0.25,
+      "maximum": 4
+    },
+    "CORE_MARGIN": {
+      "stage": "floorplan",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "MACRO_PLACEMENTS": {
+      "stage": "floorplan",
+      "type": "macro-placement-list",
+      "description": "Exact OpenDB hard macro names, lower-left coordinates in microns, and orientations. An empty list clears the constraint.",
+      "example": [{"instance": "u_sram", "x_um": 50, "y_um": 80, "orientation": "MX"}]
+    },
+    "IO_PIN_GROUPS": {
+      "stage": "placement",
+      "type": "io-pin-group-list",
+      "description": "Groups of exact top-level signal pin names. start_um and end_um are absolute X coordinates on top/bottom or Y coordinates on left/right. An empty list clears the constraint.",
+      "example": [{"pins": ["data[0]", "data[1]"], "edge": "bottom", "start_um": 10, "end_um": 25}]
+    },
+    "PLACE_DENSITY": {
+      "stage": "placement",
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 0.95
+    },
+    "GPL_TIMING_DRIVEN": {
+      "stage": "placement",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "CELL_PAD_IN_SITES_GLOBAL_PLACEMENT": {
+      "stage": "placement",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "CELL_PAD_IN_SITES_DETAIL_PLACEMENT": {
+      "stage": "placement",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "IO_PIN_MIN_DISTANCE_TRACKS": {
+      "stage": "placement",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20
+    },
+    "HOLD_SLACK_MARGIN": {
+      "stage": "cts",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "CTS_REPAIR_MAX_BUFFER_PERCENT": {
+      "stage": "cts",
+      "type": "number",
+      "minimum": 20,
+      "maximum": 80
+    },
+    "CTS_DEFER_HOLD_REPAIR": {
+      "stage": "cts",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "ROUTING_LAYER_ADJUSTMENT": {
+      "stage": "route",
+      "type": "number",
+      "minimum": 0.15,
+      "maximum": 0.75
+    },
+    "GLOBAL_ROUTE_USE_CUGR": {
+      "stage": "route",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "SETUP_SLACK_MARGIN": {
+      "stage": "floorplan",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "DIE_AREA": {
+      "stage": "floorplan",
+      "type": "rectangle",
+      "check": "geometry"
+    },
+    "CORE_AREA": {
+      "stage": "floorplan",
+      "type": "rectangle",
+      "check": "geometry"
+    }
+  }
+}

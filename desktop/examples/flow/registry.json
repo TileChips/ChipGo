@@ -1,0 +1,306 @@
+{
+  "schema": 1,
+  "technologies": {
+    "demo": {
+      "pdk": "demo",
+      "library": "sample",
+      "corners": [
+        "typical"
+      ],
+      "files": {}
+    }
+  },
+  "adapters": {
+    "synthesis": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {},
+      "outputs": {
+        "netlist": "verilog",
+        "constraints": "sdc"
+      }
+    },
+    "floorplan": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "netlist": "verilog"
+      },
+      "outputs": {
+        "design": "fixture-db"
+      }
+    },
+    "placement": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "design": "fixture-db"
+      },
+      "outputs": {
+        "design": "fixture-db"
+      }
+    },
+    "alternate-placement": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "design": "fixture-db"
+      },
+      "outputs": {
+        "design": "fixture-db"
+      }
+    },
+    "cts": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "design": "fixture-db"
+      },
+      "outputs": {
+        "design": "fixture-db"
+      }
+    },
+    "route": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "design": "fixture-db"
+      },
+      "outputs": {
+        "routed": "fixture-db"
+      }
+    },
+    "extract": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "routed": "fixture-db"
+      },
+      "outputs": {
+        "parasitics": "spef"
+      }
+    },
+    "sta": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "netlist": "verilog",
+        "constraints": "sdc",
+        "parasitics": "spef"
+      },
+      "outputs": {
+        "timing": "json"
+      }
+    },
+    "signoff": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "routed": "fixture-db",
+        "timing": "json"
+      },
+      "outputs": {
+        "layout": "gds"
+      }
+    },
+    "checker": {
+      "version": "fixture-1",
+      "script": "adapter.py",
+      "preflight": [
+        "{python}",
+        "{script}",
+        "--version"
+      ],
+      "command": [
+        "{python}",
+        "{script}"
+      ],
+      "inputs": {
+        "layout": "gds",
+        "netlist": "verilog",
+        "constraints": "sdc",
+        "parasitics": "spef"
+      },
+      "outputs": {}
+    }
+  },
+  "profiles": {
+    "script-demo": {
+      "technology": "demo",
+      "testOnly": true,
+      "stages": {
+        "synthesis": [
+          "synthesis"
+        ],
+        "floorplan": [
+          "floorplan"
+        ],
+        "placement": [
+          "placement"
+        ],
+        "cts": [
+          "cts"
+        ],
+        "route": [
+          "route"
+        ],
+        "extracted_sta": [
+          "extract",
+          "sta"
+        ],
+        "signoff": [
+          "signoff"
+        ]
+      },
+      "verifier": "checker"
+    },
+    "script-alternate": {
+      "technology": "demo",
+      "testOnly": true,
+      "stages": {
+        "synthesis": [
+          "synthesis"
+        ],
+        "floorplan": [
+          "floorplan"
+        ],
+        "placement": [
+          "alternate-placement"
+        ],
+        "cts": [
+          "cts"
+        ],
+        "route": [
+          "route"
+        ],
+        "extracted_sta": [
+          "extract",
+          "sta"
+        ],
+        "signoff": [
+          "signoff"
+        ]
+      },
+      "verifier": "checker"
+    },
+    "script-ssh-demo": {
+      "technology": "demo",
+      "testOnly": true,
+      "stages": {
+        "synthesis": [
+          "synthesis"
+        ],
+        "floorplan": [
+          "floorplan"
+        ],
+        "placement": [
+          "placement"
+        ],
+        "cts": [
+          "cts"
+        ],
+        "route": [
+          "route"
+        ],
+        "extracted_sta": [
+          "extract",
+          "sta"
+        ],
+        "signoff": [
+          "signoff"
+        ]
+      },
+      "verifier": "checker",
+      "runtime": "ssh",
+      "sshTarget": "lab"
+    }
+  },
+  "sshTargets": {
+    "lab": {
+      "host": "chipgo-eda",
+      "root": "/var/tmp/chipgo-eda",
+      "python": "python3"
+    }
+  }
+}

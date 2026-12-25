@@ -1,0 +1,161 @@
+name: Native setup packages and qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the built installer artifacts
+        type: boolean
+        default: true
+      qualify:
+        description: Collect results from the native clean-install stations
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-26.04
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+      channel: ${{ steps.matrix.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: 'desktop/.nvmrc'
+      - id: matrix
+        working-directory: desktop
+        run: |
+          matrix=$(node scripts/setup-qualification.mjs matrix)
+          printf 'value=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
+          node -p "'channel=' + require('./harness/release-series.json').channel" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    env:
+      TARGET: ${{ matrix.target }}
+      PACKER: ${{ matrix.packer }}
+      MANIFEST_TARGET: ${{ matrix.manifestTarget }}
+      INSTALLER: ${{ matrix.installer }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: 'desktop/.nvmrc'
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: npx --yes npm@11.17.0 ci
+      - run: >-
+          python -m pip download --require-hashes --no-deps --only-binary=:all:
+          -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: node --test tests/toolchain-setup.test.js tests/release.test.js
+      - run: node scripts/check-machine-paths.mjs
+      - name: Sign and notarize the public Mac candidate
+        id: signed_mac
+        if: >-
+          matrix.target == 'macos-arm64' && inputs.qualify && needs.plan.outputs.channel == 'public' &&
+          github.repository == 'TileChips/ChipGo' && github.ref == 'refs/heads/main'
+        env:
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+          CSC_NAME: ${{ secrets.CSC_NAME }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: npm run dist:macos:release
+      - name: Build from the signed manifest
+        run: |
+          set -eu
+          mkdir -p .runtime/setup-artifact
+          manifest=".runtime/setup-artifact/toolchain-${MANIFEST_TARGET}.json"
+          cp "../toolchain/manifests/toolchain-${MANIFEST_TARGET}.json" "$manifest"
+          if [ "$TARGET" = macos-arm64 ]; then
+            app=".runtime/release/mac-arm64/ChipGO.app"
+            if [ "${{ inputs.qualify }}" = true ] && [ "${{ needs.plan.outputs.channel }}" = public ]; then
+              test "${{ steps.signed_mac.outcome }}" = success
+              node scripts/verify-package.mjs "$app" --public
+            else
+              npm run "$PACKER"
+              node scripts/verify-package.mjs "$app" --test-package
+            fi
+          else
+            node "scripts/$PACKER" --mode online --manifest "$manifest"
+          fi
+          result=$(find .runtime -type f -name "$INSTALLER" -print -quit)
+          test -n "$result"
+          cp "$result" ".runtime/setup-artifact/$INSTALLER"
+          if [ "$TARGET" = macos-arm64 ]; then shasum -a 256 "$result"; else sha256sum "$result"; fi
+      - uses: actions/upload-artifact@v4
+        if: inputs.upload || inputs.qualify
+        with:
+          name: chipgo-setup-${{ matrix.target }}-online
+          path: desktop/.runtime/setup-artifact/
+          if-no-files-found: error
+
+  qualify:
+    if: inputs.qualify
+    needs: [plan, build]
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    runs-on: [self-hosted, setup-qualification, "${{ matrix.target }}"]
+    environment: setup-${{ matrix.target }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: 'desktop/.nvmrc'
+      - uses: actions/download-artifact@v4
+        with:
+          name: chipgo-setup-${{ matrix.target }}-online
+          path: desktop/.runtime/setup-candidate
+      - name: Validate the installed application and record native evidence
+        working-directory: desktop
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          EVIDENCE: ${{ vars.CHIPGO_SETUP_QUALIFICATION_EVIDENCE }}
+        run: |
+          test -n "$EVIDENCE"
+          node scripts/setup-qualification.mjs record --target "$TARGET" --directory .runtime/setup-candidate --evidence "$EVIDENCE" --output .runtime/qualification.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-qualified-${{ matrix.target }}
+          path: desktop/.runtime/qualification.json
+          if-no-files-found: error
+
+  qualification-receipt:
+    needs: qualify
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: 'desktop/.nvmrc'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: setup-qualified-*
+          path: desktop/.runtime/setup-receipts
+      - name: Assemble the exact source commit's qualification inventory
+        working-directory: desktop
+        run: node scripts/setup-qualification.mjs combine --directory .runtime/setup-receipts --output .runtime/setup-qualification.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-qualification
+          path: desktop/.runtime/setup-qualification.json
+          if-no-files-found: error

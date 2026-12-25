@@ -1,0 +1,178 @@
+// Real Host and native settings: compact rows, secondary dialogs, scoped saves.
+const {test, expect, _electron: electron} = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
+const desktop = path.resolve(__dirname, '..');
+const root = path.resolve(desktop, '..');
+
+test('general settings share native control styling and open separate configuration dialogs', async () => {
+  test.setTimeout(240000);
+  const data = fs.mkdtempSync(path.join(desktop, '.runtime/dsh-settings-'));
+  const conversationDir = path.join(data, 'conversation-files');
+  fs.mkdirSync(conversationDir);
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
+  const screenshot = async name => {
+    const png = await app.evaluate(async ({BrowserWindow}) => {
+      await new Promise(resolve => setTimeout(resolve, 150));
+      return (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64');
+    });
+    fs.writeFileSync(path.join(data, name), Buffer.from(png, 'base64'));
+  };
+  try {
+    const page = await app.firstWindow({timeout: 180000});
+    const pageErrors = [];
+    page.on('pageerror', error => pageErrors.push(error.message));
+    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 120000});
+    await require('./helpers/dismiss-onboarding.cjs')(page);
+    // Exercise the renderer's staged storage workflow without relocating the live
+    // test Host. The migration itself is covered by data-dir.test.js.
+    const storageTarget = path.join(data, 'relocated-data');
+    await app.evaluate(({ipcMain}, {data, storageTarget}) => {
+      globalThis.storageSaveCalls = [];
+      globalThis.rejectStorageSave = false;
+      ipcMain.removeHandler('eda-desktop:storage-info');
+      ipcMain.handle('eda-desktop:storage-info', () => ({ok: true, dataDir: data, canRelocate: true}));
+      ipcMain.removeHandler('eda-desktop:storage-choose');
+      ipcMain.handle('eda-desktop:storage-choose', () => ({paths: [storageTarget]}));
+      ipcMain.removeHandler('eda-desktop:storage-set');
+      ipcMain.handle('eda-desktop:storage-set', (_event, {dir}) => {
+        globalThis.storageSaveCalls.push(dir);
+        return globalThis.rejectStorageSave ? {ok: false, message: 'Storage unavailable'} : {ok: true, dir, restartRequired: true};
+      });
+    }, {data, storageTarget});
+    await expect(page.locator('[data-eda-tab=settings]')).toHaveCount(0);
+    await page.locator('[data-eda-settings-launcher]').click();
+    const general = page.locator('[role="dialog"][data-shortcut-modal="settings"]');
+    await general.getByRole('button', {name: '通用设置', exact: true}).click();
+    const settings = page.locator('[data-eda-settings]');
+    const detail = page.locator('[role="dialog"].eda-setting-dialog');
+    const editor = page.locator('[data-eda-settings-editor]');
+    const open = async name => {
+      await settings.locator(`[data-eda-settings-open="${name}"]`).click();
+      await expect(editor).toHaveAttribute('data-eda-settings-editor', name);
+      await expect(detail).toBeVisible();
+    };
+    const close = async name => {
+      await page.keyboard.press('Escape');
+      await expect(detail).toHaveCount(0);
+      await expect(general).toBeVisible();
+      await expect(settings.locator(`[data-eda-settings-open="${name}"]`)).toBeFocused();
+    };
+    await expect(settings.locator('input, details, [data-eda-storage-dir], [data-eda-settings-action="save"], h3')).toHaveCount(0);
+    expect(await settings.locator('button[data-eda-settings-open]').evaluateAll(buttons =>
+      buttons.map(button => button.dataset.edaSettingsOpen))).toEqual(['directory', 'storage', 'runtime', 'external']);
+    await expect(settings.locator('[data-eda-settings-open="directory"]')).toHaveText('设置目录');
+    await expect(settings.locator('[data-eda-settings-open="storage"]')).toHaveText('设置目录');
+    await expect(settings).not.toContainText(/EDA 设置|API Key|当前连接/);
+
+    // Compare the actual launcher fill/size/corners to a native General selector.
+    const appearance = el => {
+      const s = getComputedStyle(el);
+      return {fill: s.backgroundColor, radius: s.borderRadius, height: s.height, fontSize: s.fontSize, lineHeight: s.lineHeight};
+    };
+    const nativeAppearance = await general.getByRole('button', {name: '中文', exact: true}).evaluate(appearance);
+    for (const button of await settings.locator('button').all()) expect(await button.evaluate(appearance)).toEqual(nativeAppearance);
+    await open('external');
+    await close('external');
+
+    // Closing a draft discards it; saving the directory does not touch runtime/model settings.
+    const storedBefore = fs.existsSync(path.join(data, 'settings.json')) ? JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8')) : {};
+    await open('directory');
+    await expect(editor.locator('input')).toBeFocused();
+    await editor.locator('input').fill(conversationDir);
+    await close('directory');
+    await open('directory');
+    await expect(editor.locator('input')).toHaveValue('');
+    await editor.locator('input').fill(conversationDir);
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('status')).toContainText('已保存');
+    let saved = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
+    expect(saved.defaultWorkspace).toBe(conversationDir);
+    expect(saved.workspace).toBe(storedBefore.workspace);
+    expect(saved.endpoint).toBe('https://api.deepseek.com/chat/completions');
+    await close('directory');
+
+    await open('storage');
+    await expect(editor.locator('input')).toHaveValue(data);
+    await expect(detail.locator('[data-eda-settings-action="save"]')).toBeVisible();
+    await expect(detail.locator('[data-eda-settings-action="storage-relaunch"]')).toHaveCount(0);
+    await editor.locator('[data-eda-settings-action="choose-directory"]').click();
+    await expect(editor.locator('input')).toHaveValue(storageTarget);
+    expect(await app.evaluate(() => globalThis.storageSaveCalls)).toEqual([]);
+    await close('storage');
+    await open('storage');
+    await expect(editor.locator('input')).toHaveValue(data);
+    await editor.locator('input').fill('relative/path');
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('alert')).toContainText('绝对路径');
+    expect(await app.evaluate(() => globalThis.storageSaveCalls)).toEqual([]);
+    await editor.locator('[data-eda-settings-action="choose-directory"]').click();
+    await app.evaluate(() => { globalThis.rejectStorageSave = true; });
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('alert')).toContainText('Storage unavailable');
+    await close('storage');
+    await open('storage');
+    await expect(editor.locator('input')).toHaveValue(data);
+    await editor.locator('input').fill(storageTarget);
+    await app.evaluate(() => { globalThis.rejectStorageSave = false; });
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('status')).toContainText('重启应用');
+    await expect(detail.locator('[data-eda-settings-action="storage-relaunch"]')).toBeVisible();
+    expect(await app.evaluate(() => globalThis.storageSaveCalls)).toEqual([storageTarget, storageTarget]);
+    await close('storage');
+
+    await open('runtime');
+    await editor.locator('[data-eda-setting="distro"]').fill('Ubuntu-22.04');
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('status')).toContainText('已保存');
+    await editor.locator('[data-eda-setting="distro"]').fill('bad distro name');
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('alert')).toContainText('WSL 发行版');
+    saved = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
+    expect(saved.distro).toBe('Ubuntu-22.04');
+    expect(saved.defaultWorkspace).toBe(conversationDir);
+    await close('runtime');
+
+    for (const language of ['zh', 'en']) {
+      if (language === 'en') {
+        await general.getByRole('button', {name: '中文', exact: true}).click();
+        await page.getByRole('menuitem', {name: 'English', exact: true}).click();
+        await expect(settings).toContainText('Default conversation directory');
+      }
+      for (const [width, zoom] of [[1440, 1], [1000, 1.25]]) {
+        await app.evaluate(({BrowserWindow}, {width, zoom}) => {
+          const window = BrowserWindow.getAllWindows()[0];
+          window.setSize(width, 900);
+          window.webContents.setZoomFactor(zoom);
+        }, {width, zoom});
+        await settings.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
+        await expect.poll(() => settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        await screenshot(`list-${language}-${width}-${zoom}.png`);
+        for (const name of ['directory', 'storage', 'runtime']) {
+          await open(name);
+          await expect.poll(() => detail.evaluate(el => {
+            const r = el.getBoundingClientRect();
+            return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
+          })).toBe(true);
+          for (const field of await editor.locator('input').all()) expect((await field.boundingBox()).width).toBeGreaterThan(200);
+          if (name === 'directory') await expect(editor.locator('input')).toHaveValue(conversationDir);
+          if (name === 'runtime') await expect(editor.locator('[data-eda-setting="distro"]')).toHaveValue('Ubuntu-22.04');
+          if (name === 'storage') await expect(editor.locator('input')).toHaveValue(storageTarget);
+          if (language === 'en') await expect(editor).not.toContainText(/[\u3400-\u9fff]/);
+          await screenshot(`${name}-${language}-${width}-${zoom}.png`);
+          await close(name);
+        }
+      }
+    }
+    await general.getByRole('button', {name: 'Models', exact: true}).click();
+    await expect(general).toContainText('Add model provider');
+    await general.getByRole('button', {name: 'General', exact: true}).click();
+    await expect(settings.locator('input')).toHaveCount(0);
+    expect(pageErrors).toEqual([]);
+    console.log('Settings screenshots:', data);
+  } finally {
+    await app.close();
+  }
+});

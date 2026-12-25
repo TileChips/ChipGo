@@ -1,0 +1,30 @@
+{
+  "type": "object",
+  "required": ["id", "scope", "tag", "attempt", "metrics", "evidence", "accepted"],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "scope": {
+      "type": "object"
+    },
+    "tag": {
+      "type": "string"
+    },
+    "attempt": {
+      "type": "integer"
+    },
+    "metrics": {
+      "type": "object"
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "accepted": {
+      "type": "boolean"
+    }
+  }
+}

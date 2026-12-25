@@ -1,0 +1,24 @@
+# Editor defaults for the EDA-Agent desktop checkout.
+# Line endings mirror .gitattributes; stored text is UTF-8 without BOM.
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 2
+
+# Python modules under desktop/eda and desktop/harness follow PEP 8.
+[*.py]
+indent_size = 4
+
+# PowerShell launchers are kept CRLF by .gitattributes (*.ps1 text eol=crlf).
+[*.ps1]
+indent_size = 4
+end_of_line = crlf
+
+# Markdown relies on trailing spaces for hard line breaks.
+[*.md]
+trim_trailing_whitespace = false

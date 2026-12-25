@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+volume_root=${3%/}
+application="$volume_root/Applications/ChipGO.app"
+mode=$(/bin/cat "$application/Contents/Resources/eda-setup/mode.txt")
+owner=$(/usr/bin/stat -f %Su /dev/console)
+case "$owner" in ''|root|loginwindow) exit 1 ;; esac
+uid=$(/usr/bin/id -u "$owner")
+
+case "$mode" in
+  online)
+    set -- ;;
+  offline)
+    case "$1" in /*.pkg) ;; *) exit 1 ;; esac
+    directory=$(/usr/bin/dirname "$1")
+    set -- --args "--chipgo-setup-volumes=$directory"
+    ;;
+  *) exit 1 ;;
+esac
+
+# Launch under the console user's GUI session, with that user's data directory.
+/bin/launchctl asuser "$uid" /usr/bin/sudo -H -u "$owner" /usr/bin/open -a "$application" "$@"

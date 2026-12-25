@@ -1,0 +1,980 @@
+/* ChipGO unified workbench + overlay layer (injected after every other sheet).
+ *
+ * Earlier layers built the glass material ladder (chipgo-ui.css: --cmx-*,
+ * glass-refine.css: --cmr-*). Several surfaces were added later and still
+ * painted the pre-glass "sunken box + 1px border" look, and every popup used
+ * its own header, close button, footer, scrim and width. This layer only
+ * maps those stragglers onto the existing ladder:
+ *
+ *   popup   -> one sheet: overlay glass, lit rim, pop depth, island radius;
+ *              header band + hairline, 32px quiet close, footer hairline,
+ *              one tinted, lightly blurred scrim for native and official modals
+ *   well    -> recessed data: tables, plots, paths, deltas
+ *   control -> raised rows: gates, options, memory entries
+ *   callout -> tinted note with a tone rail: warnings, errors, restart notes
+ *
+ * Geometry pinned by UI tests is untouched: 36px workbench controls, menu
+ * radius/padding parity, opaque report reading surface, task dialog footer
+ * inside the viewport with a scrolling body. Classic appearance is unchanged.
+ */
+
+/* ----- 1. tokens ---------------------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cmu-pad-x: clamp(16px, 2.2vw, 22px);
+  --cmu-pop-surface: var(--cmx-sheen), var(--cm-overlay);
+  --cmu-pop-shadow: var(--cmx-inner), var(--cmx-depth-pop);
+  --cmu-pop-head: linear-gradient(180deg, var(--cmr-glow-soft), transparent);
+  --cmu-scrim: hsl(var(--cm-hue) 34% 14% / .26);
+  --cmu-scrim-blur: blur(4px) saturate(1.04);
+  --cmu-tone: var(--cm-info);
+}
+body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) {
+  --cmu-scrim: hsl(var(--cm-hue) 40% 3% / .5);
+}
+body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance="classic"]) {
+  --cmu-scrim: hsl(var(--cm-hue) 30% 10% / .45);
+  --cmu-scrim-blur: none;
+}
+@media (prefers-reduced-transparency: reduce) {
+  body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
+    --cmu-scrim: hsl(var(--cm-hue) 30% 10% / .45) !important;
+    --cmu-scrim-blur: none !important;
+  }
+}
+
+/* ----- 2. popup sheet: every modal shares one material --------------------- */
+/* Official <Modal> (and the Harness settings sheet) render
+   [role=presentation] > div[role=dialog][aria-modal]; the task launcher and
+   report viewer are native <dialog>s. Full-viewport aria-modal layers that are
+   not sheets (image lightbox, account platform overlay) have no presentation
+   parent and are left alone. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([role="presentation"] > [role="dialog"][aria-modal="true"], dialog.eda-task-dialog, dialog.eda-modal) {
+  border-color: transparent;
+  background: var(--cmu-pop-surface);
+  backdrop-filter: var(--cm-material);
+  box-shadow: var(--cmu-pop-shadow);
+  color: var(--cm-ink);
+}
+/* Report text keeps an opaque reading surface (pinned by chipgo-api.spec). */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal {
+  background: var(--cmx-sheen), var(--cm-solid);
+}
+
+/* One scrim for every modal: palette-tinted, lightly blurred. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(dialog.eda-task-dialog, dialog.eda-modal)::backdrop {
+  background: var(--cmu-scrim);
+  backdrop-filter: var(--cmu-scrim-blur);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > :is([class$="_mask"], [class*="_mask "]) {
+  backdrop-filter: var(--cmu-scrim-blur) !important;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > :is([class$="_mask"], [class*="_mask "])::after {
+  background: var(--cmu-scrim);
+}
+
+/* Width scale: confirm 460, form 600 (settings), detail 680, task 720,
+   reading 820/920. The official default (380px) wrapped bilingual export and
+   delete copy too early. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:has([data-eda-export-dialog]) {
+  width: min(460px, 100%);
+}
+
+/* Entry motion: the same short rise for official and native popups. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) {
+  animation: eda-overlay-enter 180ms cubic-bezier(.2, .8, .2, 1);
+}
+
+/* The native settings shell owns navigation, focus and section content. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
+  background: var(--cmu-scrim);
+  backdrop-filter: var(--cmu-scrim-blur);
+}
+
+@scope (body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-shortcut-modal="settings"]) {
+  :scope {
+    --dsh-scrollbar-thumb: var(--cm-scroll);
+    --dsh-scrollbar-thumb-hover: var(--eda-border-strong);
+    --settings-header-height: 56px;
+    display: grid;
+    grid-template: var(--settings-header-height) minmax(0, 1fr) / clamp(156px, 24%, 184px) minmax(0, 1fr);
+  }
+  .cm-liquid-reading-backing {
+    background: var(--cm-solid);
+    --cm-reading-inset: 5px;
+  }
+  .VOzbGW_content {
+    display: contents;
+  }
+  .VOzbGW_header {
+    grid-area: 1 / 1 / 2 / -1;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    padding: 0 14px 0 var(--cmu-pad-x);
+    border-block-end: 1px solid var(--cmx-edge);
+    background: var(--cmu-pop-head);
+  }
+  .VOzbGW_nav {
+    grid-area: 2 / 1;
+    width: auto;
+    min-height: 0;
+    gap: 0;
+    padding: 12px;
+    border-inline-end: 1px solid var(--cmx-edge);
+    background: color-mix(in srgb, var(--cm-companion) 15%, var(--cmx-island));
+  }
+  .VOzbGW_navTitle {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: var(--cmu-pad-x);
+    display: flex;
+    align-items: center;
+    height: var(--settings-header-height);
+    padding: 0;
+    color: var(--cmx-title);
+    font-size: var(--eda-type-16);
+    font-weight: 600;
+  }
+  .VOzbGW_navCell {
+    flex: none;
+    height: auto;
+    min-height: max(32px, var(--cm-row-min));
+    padding: calc(var(--cm-row-padding) - 1px) 9px;
+    color: var(--eda-text-2);
+    font-size: var(--eda-type-13);
+    transition: background-color var(--eda-transition), color var(--eda-transition);
+  }
+  .VOzbGW_navCell .VOzbGW_navLabel {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .VOzbGW_navCell[aria-current="true"] {
+    background: var(--cmx-sheen), var(--cmx-control-hover);
+    box-shadow: var(--cmx-inner);
+    color: var(--cmx-title);
+    font-weight: 600;
+  }
+  .VOzbGW_navCell[aria-current="true"] > svg {
+    color: var(--eda-accent-text);
+  }
+  :scope .VOzbGW_nav .VOzbGW_navCell:focus-visible {
+    outline-offset: -2px;
+  }
+  .VOzbGW_options {
+    grid-area: 2 / 2;
+    min-width: 0;
+    padding: 16px var(--cmu-pad-x) 24px;
+    overscroll-behavior: contain;
+  }
+  .VOzbGW_header .VOzbGW_close {
+    flex: none;
+    width: 32px;
+    height: 32px;
+    color: var(--eda-text-2);
+  }
+  .VOzbGW_header .VOzbGW_actions button,
+  .VOzbGW_options :is(button[class$="_selector"], .eda-setting-launch) {
+    border-radius: var(--cm-radius-control);
+    background: var(--cmx-control);
+    color: var(--cmx-title);
+  }
+  .VOzbGW_header .VOzbGW_actions button:hover:not(:disabled),
+  .VOzbGW_options :is(button[class$="_selector"], .eda-setting-launch):hover:not(:disabled) {
+    background: var(--cmx-control-hover);
+  }
+  .VOzbGW_options ._8HJdBW_cubeRow {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .VOzbGW_options ._8HJdBW_themeCube {
+    padding: 9px 6px;
+    text-align: center;
+    border-color: var(--cmx-edge);
+    background: var(--cmx-control);
+  }
+  :scope .VOzbGW_options :is(._8HJdBW_themeCube, .eda-theme-preset)[aria-pressed="true"] {
+    border-color: var(--eda-accent-line);
+    background: var(--cmx-sheen), var(--cmx-control-hover);
+    box-shadow: var(--cmx-inner);
+  }
+  .VOzbGW_options :is(._8HJdBW_themeCube, .eda-theme-preset)[aria-pressed="true"] svg {
+    color: var(--eda-accent-text);
+  }
+  .VOzbGW_options :is(._8HJdBW_title, .eda-appearance-settings h3, .zGbnIq_title) {
+    color: var(--cmx-title);
+    font-weight: 600;
+  }
+  .VOzbGW_options .zGbnIq_rowCard {
+    border: 1px solid var(--cmx-edge);
+    border-radius: var(--cm-radius-card);
+    corner-shape: superellipse(1.25);
+    background: var(--cmx-panel);
+  }
+  .VOzbGW_options :is(.zGbnIq_secondaryButton, .zGbnIq_addButton) {
+    background: var(--cmx-control);
+  }
+  .VOzbGW_options .zGbnIq_primaryButton {
+    background: var(--cm-action-fill);
+    color: var(--eda-palette-white);
+    font-weight: 600;
+  }
+  .VOzbGW_options .zGbnIq_primaryButton:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--cm-action-fill) 90%, var(--eda-text));
+  }
+  .VOzbGW_options .zGbnIq_input {
+    border-color: var(--cmx-edge-strong);
+    background: var(--cmx-well);
+  }
+  .VOzbGW_options .zGbnIq_input::placeholder {
+    color: var(--eda-text-3);
+  }
+  .VOzbGW_options .zGbnIq_input:focus {
+    border-color: var(--eda-accent);
+    box-shadow: var(--cmx-ring);
+  }
+  .VOzbGW_options .rtSEdW_card {
+    border: 1px solid var(--cmx-edge);
+    border-radius: var(--cm-radius-card);
+    corner-shape: superellipse(1.25);
+    background: var(--cmx-panel);
+  }
+  .VOzbGW_options .rtSEdW_cardActive {
+    background: var(--cmx-sheen), var(--cmx-control);
+    border-color: var(--eda-accent-line);
+  }
+  .VOzbGW_options .rtSEdW_cardMain {
+    border-start-start-radius: var(--cm-radius-card);
+    border-start-end-radius: var(--cm-radius-card);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .VOzbGW_navCell { transition: none; }
+  }
+}
+
+.rtSEdW_cards {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+}
+.rtSEdW_card .rtSEdW_cardIdentity {
+  flex-wrap: wrap;
+}
+.rtSEdW_card .rtSEdW_cardName {
+  font-size: var(--eda-type-14);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rtSEdW_card:is([data-agent-preset-id="standard"], [data-agent-preset-id^="chipgo-"]) .rtSEdW_cardId {
+  display: none;
+}
+.rtSEdW_card .rtSEdW_cardDesc {
+  margin-block: 0;
+  display: block;
+}
+.rtSEdW_card .rtSEdW_iconButton::after {
+  inset-inline: auto 0;
+  transform: none;
+}
+
+/* ----- 3. popup header band ----------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]):has(> :is([class$="_content"], [class*="_content "])) {
+  gap: 0;
+  padding-bottom: 18px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_header"], [class*="_header "]),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-dialog-head,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-modal-head {
+  align-items: center;
+  gap: 10px;
+  min-height: 62px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 14px 14px var(--cmu-pad-x);
+  border-bottom: 1px solid var(--cmx-edge);
+  background: var(--cmu-pop-head);
+}
+/* Titles: one size, weight and icon treatment. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_header"], [class*="_header "]) > h2,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-dialog-head h2,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-modal-head strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--cmx-title);
+  font-size: var(--eda-type-16);
+  line-height: 24px;
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-modal-head strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([role="presentation"] > [role="dialog"][aria-modal="true"] :is([class$="_header"], [class*="_header "]) > h2, .eda-task-dialog .eda-dialog-head h2, dialog.eda-modal .eda-modal-head, .eda-file-sidebar-head) > svg,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"] :is([class$="_header"], [class*="_header "]) > h2 .eda-heading-label > svg {
+  flex: none;
+  color: var(--cm-accent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"] :is([class$="_header"], [class*="_header "]) > h2 .eda-heading-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Close / sheet controls: 32px quiet squircles that light up on hover. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_header"], [class*="_header "]) > :is([class$="_close"], [class*="_close "]),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dialog .eda-dialog-head, dialog.eda-modal .eda-modal-head, .eda-file-sidebar-head) > .eda-icon-button {
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border: 0 !important;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  color: var(--eda-text-2);
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition), color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_header"], [class*="_header "]) > :is([class$="_close"], [class*="_close "]):hover:not(:disabled),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dialog .eda-dialog-head, dialog.eda-modal .eda-modal-head, .eda-file-sidebar-head) > .eda-icon-button:is(:hover, [aria-pressed="true"]):not(:disabled) {
+  color: var(--cmx-title);
+  background: var(--cmx-sheen), var(--cmx-control-hover) !important;
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1) !important;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_header"], [class*="_header "]) > :is([class$="_close"], [class*="_close "]):active:not(:disabled),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dialog .eda-dialog-head, dialog.eda-modal .eda-modal-head, .eda-file-sidebar-head) > .eda-icon-button:active:not(:disabled) {
+  box-shadow: var(--cmx-inner-well) !important;
+}
+
+/* ----- 4. popup body + footer --------------------------------------------- */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_description"], [class*="_description "]) {
+  padding: 14px var(--cmu-pad-x) 0;
+  color: var(--eda-text-2);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > :is([class$="_content"], [class*="_content "]) > :is([class$="_body"], [class*="_body "]) {
+  margin-top: 16px;
+  padding-inline: var(--cmu-pad-x);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-dialog-foot,
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-file-sidebar-report-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 14px var(--cmu-pad-x) 0;
+  border-top: 1px solid var(--cmx-edge);
+  background: transparent;
+}
+
+/* Task launcher: the sheet owns no padding so header/footer bands run edge
+   to edge; the body keeps its own scroll (pinned: overflow-y auto). */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-task-dialog {
+  padding: 0;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog > form {
+  max-height: calc(100dvh - 48px);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-launch-body {
+  padding: 16px 12px 6px var(--cmu-pad-x);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-dialog-foot {
+  margin-top: 0;
+  padding-bottom: 18px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-launch-label {
+  color: var(--cmx-title);
+  font-size: var(--eda-type-13);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-launch-label span {
+  color: var(--eda-text-3);
+  font-weight: 500;
+}
+
+/* Report viewer: reading pane in a recessed well, footer band like others. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-modal-body {
+  padding: 16px var(--cmu-pad-x) 18px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-modal-body pre {
+  padding: 12px 14px;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: var(--cmr-well);
+  box-shadow: var(--cmr-well-edge);
+  color: var(--eda-text);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal .eda-file-sidebar-report-actions {
+  margin-top: 0;
+  padding-bottom: 16px;
+}
+
+/* Official footer buttons speak the workbench control language. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] :is(.Mbwy4a_footerActions, .Mbwy4a_headerActions) button[class*="_outline"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button:is([class*="_outline"], [class*="_ghost"], [class*="_toolbar"]):not(.eda-btn) {
+  border: 0;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  color: var(--cmx-title);
+  font-weight: 600;
+  transition: background-color var(--eda-transition), box-shadow var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] :is(.Mbwy4a_footerActions, .Mbwy4a_headerActions) button[class*="_outline"]:hover:not(:disabled),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button:is([class*="_outline"], [class*="_ghost"], [class*="_toolbar"]):not(.eda-btn):hover:not(:disabled) {
+  background: var(--cmx-sheen), var(--cmx-control-hover);
+  box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-1);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] .Mbwy4a_footerActions button[class*="_primary"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button[class*="_primary"]:not(.eda-session-delete-confirm) {
+  border: 0;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cm-action-fill) 90%, var(--eda-palette-white)), var(--cm-action-fill));
+  color: var(--cm-wb-action-ink, var(--eda-palette-white));
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .35), inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 70%, var(--eda-palette-black) 12%), 0 4px 12px -4px color-mix(in srgb, var(--cm-accent) 60%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] .Mbwy4a_footerActions button[class*="_primary"]:hover:not(:disabled),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button[class*="_primary"]:not(.eda-session-delete-confirm):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--cm-action-fill), var(--eda-palette-black) 8%);
+  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .4), inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 70%, var(--eda-palette-black) 12%), 0 8px 18px -6px color-mix(in srgb, var(--cm-accent) 70%, transparent);
+}
+
+/* The host's question composer stays docked and keeps its own scroll and focus. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] {
+  .Mbwy4a_card {
+    padding-block-end: 0;
+    border-radius: var(--cm-radius-island);
+    corner-shape: superellipse(1.25);
+    color: var(--eda-text);
+    background: var(--cmu-pop-surface);
+    box-shadow: var(--cmu-pop-shadow);
+  }
+  .Mbwy4a_header {
+    align-items: center;
+    gap: 8px;
+    padding: 12px var(--cmu-pad-x);
+    border-bottom: 1px solid var(--cmx-edge);
+  }
+  .Mbwy4a_cardMinimized .Mbwy4a_header { border-bottom-color: transparent; }
+  .Mbwy4a_headerActions { flex-wrap: wrap; justify-content: flex-end; }
+  .Mbwy4a_title {
+    color: var(--cmx-title);
+    font: 600 var(--eda-type-16)/var(--eda-leading-16) var(--eda-font-sans);
+    overflow-wrap: anywhere;
+  }
+  .Mbwy4a_eyebrow {
+    margin-block-end: 2px;
+    color: var(--eda-text-2);
+    font: var(--eda-weight-label) var(--eda-type-12)/var(--eda-leading-12) var(--eda-font-sans);
+  }
+  .Mbwy4a_iconButton {
+    flex: none;
+    border-radius: var(--cm-radius-control);
+    corner-shape: superellipse(1.25);
+  }
+  .Mbwy4a_header .Mbwy4a_iconButton { width: 32px; height: 32px; }
+  .Mbwy4a_options {
+    margin: 0;
+    gap: 6px;
+    padding: 10px var(--cmu-pad-x);
+  }
+  .Mbwy4a_detail { margin: 10px var(--cmu-pad-x) 0; }
+  :is(.Mbwy4a_option, .Mbwy4a_customRow, .Mbwy4a_customBlock) {
+    border-radius: var(--cm-radius-control);
+    corner-shape: superellipse(1.25);
+  }
+  .Mbwy4a_option {
+    background: var(--cmx-sheen), var(--cmx-control);
+    border-color: var(--cmx-edge);
+    overflow-wrap: anywhere;
+  }
+  .Mbwy4a_option:hover:not(:disabled) { background: var(--cmx-sheen), var(--cmx-control-hover); }
+  .Mbwy4a_option[aria-checked="true"] {
+    background: var(--eda-accent-soft);
+    border-color: var(--eda-accent-line);
+  }
+  .Mbwy4a_option[aria-checked="true"] .Mbwy4a_optionLabel { font-weight: 600; }
+  :is(.Mbwy4a_number, .Mbwy4a_badge) { border-radius: var(--cm-radius-badge); }
+  .Mbwy4a_number { background: var(--cmr-well); font-variant-numeric: tabular-nums; }
+  .Mbwy4a_badge { color: var(--eda-accent-text); background: var(--eda-accent-soft-strong); }
+  .Mbwy4a_option[aria-checked="true"] .Mbwy4a_number {
+    color: var(--eda-accent-text);
+    background: var(--eda-accent-soft-strong);
+  }
+  .Mbwy4a_checkboxChecked { color: var(--cm-wb-action-ink, var(--eda-palette-white)); }
+  .Mbwy4a_checkboxChecked::before { border-color: var(--cm-accent); background: var(--cm-accent); }
+  .Mbwy4a_customBlock { margin-inline: var(--cmu-pad-x); }
+  .Mbwy4a_footer {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin: 0;
+    padding: 10px var(--cmu-pad-x);
+    border-top: 1px solid var(--cmx-edge);
+  }
+  .Mbwy4a_footerActions { margin-inline-start: auto; gap: 8px; }
+  .Mbwy4a_progress { font-variant-numeric: tabular-nums; }
+  button:focus-visible { outline: var(--eda-focus); outline-offset: -2px; }
+}
+
+/* Destructive confirm: same glass build, danger tone. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-session-delete-confirm {
+  border: 0 !important;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: linear-gradient(172deg, rgb(var(--eda-rgb-white) / .22), transparent 60%), var(--eda-bad) !important;
+  color: var(--eda-palette-white) !important;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .3), inset 0 0 0 1px color-mix(in srgb, var(--eda-bad) 70%, var(--eda-palette-black) 14%), 0 4px 12px -4px color-mix(in srgb, var(--eda-bad) 60%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-session-delete-confirm:hover:not(:disabled) {
+  background: linear-gradient(172deg, rgb(var(--eda-rgb-white) / .28), transparent 60%), color-mix(in srgb, var(--eda-bad) 88%, var(--eda-palette-black)) !important;
+}
+
+/* ----- 5. popup content: callouts, wells, options ------------------------- */
+/* Callout: tinted note with a short tone rail (same idiom as issue rows). */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-alert, .eda-session-delete-error) {
+  position: relative;
+  margin: 0;
+  padding: 9px 12px 9px 16px;
+  border: 0;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: linear-gradient(95deg, color-mix(in srgb, var(--cmu-tone) 12%, transparent), color-mix(in srgb, var(--cmu-tone) 4%, transparent));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cmu-tone) 22%, transparent);
+  font-size: var(--eda-type-13);
+  line-height: 1.55;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-alert, .eda-session-delete-error)::before {
+  content: "";
+  position: absolute;
+  left: 6px;
+  top: 9px;
+  bottom: 9px;
+  width: 3px;
+  border-radius: var(--eda-radius-sm);
+  background: var(--cmu-tone);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-alert, .eda-session-delete-error) { --cmu-tone: var(--eda-bad); color: var(--eda-bad-text); }
+
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-session-delete-line {
+  color: var(--cmx-title);
+  font-size: var(--eda-type-14);
+  line-height: 1.6;
+}
+
+/* Wells for raw paths and directory choices. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-trajectory-path, .eda-directory-choice) {
+  border-color: transparent;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: var(--cmr-well);
+  box-shadow: var(--cmr-well-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-trajectory-path, .eda-directory-choice code) {
+  font-family: var(--cmx-code);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-option {
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-option strong {
+  color: var(--cmx-title);
+  font-size: var(--eda-type-14);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-meta { font-family: var(--eda-font-sans); font-variant-numeric: tabular-nums; }
+
+/* Task launcher: picked input files are chips, not boxes. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-input-files li {
+  border: 0;
+  border-radius: var(--cm-radius-badge);
+  corner-shape: superellipse(1.25);
+  background: var(--cmr-chip);
+  box-shadow: inset 0 0 0 1px var(--cmx-edge);
+  font-family: var(--cmx-code);
+}
+
+/* Menus: same sheet as popups; hover/selected rows reuse ledger tones. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-menu {
+  border-radius: var(--cm-radius-menu);
+  border-color: transparent;
+  background: var(--cmu-pop-surface);
+  box-shadow: var(--cmu-pop-shadow);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-option:hover:not([aria-selected="true"]):not(:disabled) {
+  background: var(--cmr-row-hover);
+  color: var(--cmx-title);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-select-check { color: var(--cm-accent); }
+
+/* File side sheet: header band identical to popups. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-file-sidebar-head {
+  min-height: 52px;
+  box-sizing: border-box;
+  padding: 10px 10px 10px 16px;
+  border-bottom-color: var(--cmx-edge);
+  background: var(--cmu-pop-head);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-file-sidebar-head strong {
+  color: var(--cmx-title);
+  font-size: var(--eda-type-14);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-file-sidebar-report-actions { border-top-color: var(--cmx-edge); }
+
+/* Scrollbars inside every popup match the workbench. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([role="presentation"] > [role="dialog"][aria-modal="true"], .eda-context-select-menu) ::-webkit-scrollbar { width: 10px; height: 10px; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([role="presentation"] > [role="dialog"][aria-modal="true"], .eda-context-select-menu) ::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: var(--cm-scroll);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([role="presentation"] > [role="dialog"][aria-modal="true"], .eda-context-select-menu) ::-webkit-scrollbar-track { background: transparent; }
+
+/* ----- 6. workbench stragglers: pre-glass boxes onto the ladder ----------- */
+/* The badge conveys the outcome on a neutral row. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-gate {
+  border-color: transparent;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: var(--cmx-sheen), var(--cmx-control);
+  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05);
+}
+
+/* Delta strip: instrument readouts in a recessed well. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-delta {
+  --cmu-tone: transparent;
+  position: relative;
+  border-color: transparent;
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cmu-tone) 8%, transparent), transparent 70%), var(--cmr-well);
+  box-shadow: var(--cmr-well-edge);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-delta.is-ok { --cmu-tone: var(--eda-ok); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-delta.is-bad { --cmu-tone: var(--eda-bad); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-delta strong {
+  font-family: var(--eda-font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-delta span { color: var(--eda-text-3); }
+
+/* Empty states everywhere: one dashed, recessed placeholder with muted copy. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-empty, .eda-log-empty) {
+  box-sizing: border-box;
+  border: 1px dashed var(--cmx-edge-strong);
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: color-mix(in srgb, var(--cmr-well) 70%, transparent);
+  color: var(--eda-text-3);
+}
+/* The execution timeline's "no records" line (directly under its header) is the
+   same empty state; the "showing most recent" note after the chart is not. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench header + .eda-execution-empty {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 56px;
+  margin: 8px 0 0;
+  padding: 12px 16px;
+  border: 1px dashed var(--cmx-edge-strong);
+  border-radius: var(--cm-radius-control);
+  corner-shape: superellipse(1.25);
+  background: color-mix(in srgb, var(--cmr-well) 70%, transparent);
+  color: var(--eda-text-2);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-empty {
+  justify-content: center;
+  padding: 12px 16px;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-empty strong {
+  color: var(--eda-text-2);
+  font-weight: 600;
+}
+
+/* Activity log: ledger row rhythm and monospace timestamps. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-activity-item {
+  border-top-color: var(--cmx-edge);
+  border-radius: var(--eda-radius-sm);
+  transition: background-color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-activity-item:hover { background: var(--cmr-row-hover); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-activity-time {
+  font-family: var(--eda-font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The pipeline progress badge reports a running step: semantic blue. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-pipeline-progress {
+  border-color: transparent;
+  color: var(--cm-info);
+  background: color-mix(in srgb, var(--cm-info) 10%, var(--cmx-control));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cm-info) 26%, transparent);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-pipeline-progress-time { font-family: var(--eda-font-sans); font-variant-numeric: tabular-nums; }
+
+/* Workbench labels share a capsule silhouette. Interactive chips keep a larger target. */
+body[data-eda-appearance] :is(.eda-workbench[data-eda-workbench],.eda-execution-call) :is(
+  .eda-status-badge.is-pill, .eda-pill, .eda-meta-pill, .eda-badge, .eda-tag, .eda-wb-chip,
+  .eda-wb-tab-count, .eda-file-kind, .eda-artifact-kind, .eda-layout-source,
+  .eda-current-clock:has(.eda-execution-time), .eda-current-substep small,
+  .eda-pipeline-progress, .eda-execution-stage-tag, .eda-execution-value,
+  .eda-execution-inspection-head > span:not([class]), .eda-opt-chips code,
+  .eda-cat-chip, .eda-execution-inspection .eda-execution-text-button, .eda-layout-focus-chip
+) {
+  box-sizing: border-box;
+  border-radius: var(--cm-radius-pill);
+  corner-shape: round;
+  box-shadow: none;
+  min-height: 20px;
+  height: auto;
+  max-width: 100%;
+  padding: 1px 8px;
+  font-size: var(--eda-type-12);
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  vertical-align: middle;
+}
+body[data-eda-appearance] .eda-workbench[data-eda-workbench] :is(.eda-file-list > .eda-file-row, .eda-spec-form > .eda-card-head) .eda-pill {
+  padding-block: 0;
+}
+body[data-eda-appearance] .eda-workbench[data-eda-workbench] :is(
+  button.eda-cat-chip, button.eda-pill, .eda-execution-inspection .eda-execution-text-button
+) {
+  min-height: 28px;
+  padding-inline: 10px;
+}
+
+/* Paths keep the two endpoint names together and give slack its own column. */
+.eda-location-body { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px 20px; }
+.eda-location-chart { flex: 1 1 18rem; min-width: 0; display: grid; gap: 12px; }
+.eda-workbench [data-eda-path-layout] .eda-layout-frame { height: clamp(12rem, 27vh, 19rem); }
+.eda-location-records { flex: 1.65 1 30rem; min-width: 0; }
+.eda-location-toolbar, .eda-location-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.eda-location-toolbar { margin-block: 0 8px; }
+.eda-location-toolbar h3 { margin: 0; font-size: var(--eda-type-14); }
+.eda-workbench [data-eda-physical-locations] [data-eda-scroll="paths"] {
+  max-height: min(54vh, 34rem);
+  padding-inline: 10px;
+  border: 1px solid var(--eda-border-soft);
+  border-radius: var(--eda-radius);
+  background: var(--eda-surface);
+}
+.eda-workbench [data-eda-physical-locations] .eda-path-group {
+  margin: 0;
+  padding: 10px 0 6px;
+  border-bottom: 1px solid var(--eda-border);
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-12);
+  overflow-wrap: anywhere;
+}
+.eda-workbench .eda-location-row { padding: 12px 4px; }
+.eda-location-endpoints {
+  display: grid;
+  flex: 1 1 16rem;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
+  gap: 4px 10px;
+  min-width: 0;
+  margin: 0;
+}
+.eda-location-endpoints dt, .eda-location-slack > span { font-size: var(--eda-type-12); color: var(--eda-text-2); }
+.eda-location-endpoints dd { margin: 0; font: 500 var(--eda-type-13)/1.5 var(--eda-font-sans); overflow-wrap: anywhere; }
+.eda-location-slack { display: grid; gap: 2px; margin-inline-start: auto; text-align: end; font-variant-numeric: tabular-nums; }
+.eda-location-slack strong { font-size: var(--eda-type-16); }
+.eda-location-slack .is-bad { color: var(--eda-bad-text); }
+.eda-workbench [data-eda-physical-locations] .eda-location-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: 8px 12px;
+  margin-block: 10px;
+}
+.eda-location-row .eda-row { flex-wrap: wrap; }
+.eda-location-row .eda-row > button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+
+/* Notes, rules, location rows and code all share the panel edge tokens. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-note { border-top-color: var(--cmx-edge); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-location-row { border-bottom-color: var(--cmx-edge); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-code, .eda-defs dd.is-mono) { font-family: var(--cmx-code); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-defs dd { font-variant-numeric: tabular-nums; }
+
+/* Raw tool payloads in the execution feed: the same recessed code well. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-raw pre {
+  border-color: transparent;
+  border-radius: var(--cm-radius-badge);
+  background: var(--cmr-well);
+  box-shadow: var(--cmr-well-edge);
+  font-family: var(--cmx-code);
+}
+
+/* A dropdown inside a form field reads as a field (recessed well), not as a
+   raised toolbar button next to its text-input siblings. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-field .eda-context-select-trigger {
+  background: var(--cmx-well) !important;
+  box-shadow: var(--cmx-inner-well) !important;
+  color: var(--eda-text);
+  font-weight: 400;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-field .eda-context-select-trigger:hover:not(:disabled) {
+  box-shadow: var(--cmx-inner-well), inset 0 0 0 1px var(--cmx-edge-strong) !important;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-field .eda-context-select-trigger:is([aria-expanded="true"], :focus-visible) {
+  background: var(--cmx-control-hover) !important;
+  box-shadow: inset 0 0 0 1px var(--cm-accent), var(--cmx-ring) !important;
+}
+
+/* Decision memory entries. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-memory-entry.eda-detail-trigger .eda-memory-entry-copy strong { color: var(--cmx-title); }
+
+/* ----- 7. optimisation (PPA) page --------------------------------------- */
+/* Knob diffs and run tags: chips and mono readouts. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-opt-chips code {
+  border-radius: var(--cm-radius-badge);
+  corner-shape: superellipse(1.25);
+  background: var(--cmr-chip);
+  box-shadow: inset 0 0 0 1px var(--cmx-edge);
+  font-family: var(--cmx-code);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-opt-commands code {
+  font-family: var(--cmx-code);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-opt-link {
+  border-radius: var(--eda-radius-sm);
+  corner-shape: superellipse(1.25);
+  transition: background-color var(--eda-transition), color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-opt-link:is(:hover, :focus-visible):not(:disabled) { background: var(--cmr-row-hover); }
+
+/* Pareto plot: an instrument screen with the engineering grid. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-opt-plot .eda-chart-svg {
+  background: var(--cmr-well);
+  box-shadow: var(--cmr-well-edge);
+}
+
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-opt-drawer h3 { color: var(--cmx-title); font-weight: 600; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-opt-file-row, .eda-opt-commands > li) {
+  border-radius: var(--eda-radius-sm);
+  transition: background-color var(--eda-transition);
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-opt-file-row, .eda-opt-commands > li):hover { background: var(--cmr-row-hover); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-report-scroll mark[data-eda-opt-source-field] {
+  border-radius: var(--eda-radius-sm);
+  background: color-mix(in srgb, var(--cm-accent) 20%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--cm-accent) 20%, transparent);
+}
+
+/* ----- 8. accessibility fallbacks ----------------------------------------- */
+body[data-eda-appearance][data-eda-reduce-transparency] [role="presentation"] > :is([class$="_mask"], [class*="_mask "]) { backdrop-filter: none !important; }
+@media (prefers-reduced-transparency: reduce) {
+  body[data-eda-appearance] [role="presentation"] > :is([class$="_mask"], [class*="_mask "]) { backdrop-filter: none !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body[data-eda-appearance] [role="presentation"] > [role="dialog"][aria-modal="true"] { animation: none !important; }
+  body[data-eda-appearance] :is([role="presentation"] > [role="dialog"] :is([class$="_close"], [class*="_close "]), .eda-dialog-head .eda-icon-button, .eda-modal-head .eda-icon-button, .eda-file-sidebar-head .eda-icon-button, .eda-activity-item, .eda-opt-link, .eda-opt-file-row, .eda-opt-commands > li) { transition: none !important; }
+}
+
+/* The foreground and fill always travel together, including opaque mode. */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(
+  [data-plugin-panel], [data-testid="task-manager-page"], [data-shortcut-modal="settings"]
+) button:is([class*="_primary"], [class$="_addPrimary"], [class$="_addMore"], [class$="_emptyAction"]):not([aria-pressed], .eda-session-delete-confirm) {
+  background: var(--cm-action-fill);
+  color: var(--eda-palette-white);
+  font-weight: 600;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(
+  [data-plugin-panel], [data-testid="task-manager-page"], [data-shortcut-modal="settings"]
+) button:is([class*="_primary"], [class$="_addPrimary"], [class$="_addMore"], [class$="_emptyAction"]):hover:not(:disabled, [aria-pressed]) {
+  background: color-mix(in srgb,var(--cm-action-fill),var(--eda-palette-black) 9%);
+}
+body .eda-workbench .eda-danger-action {
+  --eda-command-fill: #b72c32;
+  background: var(--eda-command-fill);
+  color: var(--eda-palette-white);
+}
+body .eda-workbench .eda-danger-action:hover:not(:disabled) { --eda-command-fill: #9f202b; }
+body[data-eda-appearance] :is([data-cm-configure-model], [data-cm-plugin-link], [data-cm-defer-model]) {
+  display: block;
+  margin: 6px 0;
+  padding: 4px 0;
+  background: transparent;
+  border: 0;
+  color: var(--eda-accent-text);
+  font: 600 var(--eda-type-14)/1.5 var(--eda-font-sans);
+  text-align: start;
+  cursor: pointer;
+}
+:is([data-cm-configure-model], [data-cm-plugin-link], [data-cm-defer-model]):hover { text-decoration: underline; }
+body [data-testid="task-manager-page"] [data-cm-schedule-create][hidden] { display: none; }
+body[data-eda-appearance] :is([data-plugin-panel], [data-testid="task-manager-page"]) {
+  font-family: var(--eda-font-sans);
+  color: var(--eda-text);
+  box-sizing: border-box;
+}
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([data-plugin-panel], [data-testid="task-manager-page"]) {
+  margin: var(--cm-space-frame) var(--cm-space-frame) var(--cm-space-frame) 0;
+  height: calc(100% - 2 * var(--cm-space-frame));
+  width: auto;
+  min-width: 0;
+  flex: 1;
+  border-radius: var(--cm-radius-island);
+  border: 1px solid var(--cm-line);
+  background: var(--cmx-island);
+  box-shadow: var(--cm-frame-shadow);
+  corner-shape: superellipse(1.25);
+}
+body[data-eda-appearance] :is([data-plugin-panel], [data-testid="task-manager-page"]) h1 {
+  font: 600 var(--eda-type-page)/var(--eda-leading-page) var(--eda-font-sans);
+  letter-spacing: normal;
+}
+body[data-eda-appearance] [data-plugin-panel] :is(h2,h3) {
+  font-size: var(--eda-type-16);
+  font-weight: 600;
+}
+body[data-eda-appearance] [data-plugin-config] :is(input:not([type=checkbox],[type=radio]),select,textarea) {
+  border-radius: var(--cm-radius-control);
+  font-size: var(--eda-type-14);
+  max-width: 100%;
+}
+body[data-eda-appearance] [data-plugin-config] label { min-inline-size: max-content; }
+@media (max-width: 850px) {
+  body[data-eda-appearance] [data-plugin-config] :has(> label + span) { flex-wrap: wrap; row-gap: 4px; }
+  body[data-eda-appearance] [data-plugin-config] label { min-inline-size: 0; flex-shrink: 0; max-width: 100%; }
+  body[data-eda-appearance] [data-plugin-panel] [class$="_description"] { white-space: normal; overflow-wrap: anywhere; }
+}
+body[data-eda-appearance] :is([data-plugin-panel], [data-testid="task-manager-page"], [data-shortcut-modal="settings"], .eda-task-dialog, .eda-workbench) {
+  caret-color: var(--eda-accent-text);
+  scrollbar-color: var(--cm-scroll, var(--eda-border-strong)) transparent;
+}
+body[data-eda-appearance] :is([data-plugin-panel], [data-testid="task-manager-page"], [data-shortcut-modal="settings"], .eda-task-dialog, .eda-workbench) ::selection {
+  background: color-mix(in srgb,var(--eda-accent) 22%,transparent);
+  color: var(--eda-text);
+}
+body[data-eda-appearance] :is([data-plugin-panel], [data-testid="task-manager-page"],.eda-launch-advanced) :focus-visible {
+  outline: var(--eda-focus);
+  outline-offset: 2px;
+}
+
+body[data-eda-appearance] .eda-workbench [data-eda-confirmed-spec] :is(input,textarea)[readonly] {
+  background: var(--cm-solid, var(--eda-surface));
+  box-shadow: none;
+  border-color: var(--eda-border-soft);
+  color: var(--eda-text-2);
+  cursor: text;
+}

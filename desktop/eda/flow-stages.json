@@ -1,0 +1,4 @@
+{
+  "schema": 2,
+  "stages": ["synthesis", "floorplan", "placement", "cts", "route", "extracted_sta", "signoff"]
+}

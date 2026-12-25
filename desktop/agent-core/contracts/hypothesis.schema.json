@@ -1,0 +1,53 @@
+{
+  "type": "object",
+  "required": [
+    "snapshot",
+    "author",
+    "cause",
+    "counterevidence",
+    "falsification",
+    "target",
+    "changes",
+    "expected",
+    "guardrails",
+    "evidence"
+  ],
+  "properties": {
+    "snapshot": {
+      "type": "string"
+    },
+    "author": {
+      "type": "string"
+    },
+    "cause": {
+      "type": "string"
+    },
+    "counterevidence": {
+      "type": "string"
+    },
+    "falsification": {
+      "type": "string"
+    },
+    "target": {
+      "type": "string"
+    },
+    "changes": {
+      "type": "object"
+    },
+    "expected": {
+      "type": "object"
+    },
+    "guardrails": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

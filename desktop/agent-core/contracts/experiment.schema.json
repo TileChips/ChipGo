@@ -1,0 +1,27 @@
+{
+  "type": "object",
+  "required": ["base", "hypothesis", "changes", "tag", "operationId", "revision", "status"],
+  "properties": {
+    "base": {
+      "type": "string"
+    },
+    "hypothesis": {
+      "type": "string"
+    },
+    "changes": {
+      "type": "object"
+    },
+    "tag": {
+      "type": "string"
+    },
+    "operationId": {
+      "type": "string"
+    },
+    "revision": {
+      "type": "integer"
+    },
+    "status": {
+      "type": "string"
+    }
+  }
+}

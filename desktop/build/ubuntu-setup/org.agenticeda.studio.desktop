@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ChipGO
+Exec=/opt/chipgo/chipgo
+Icon=org.agenticeda.studio
+Terminal=false
+Categories=Development;Electronics;
