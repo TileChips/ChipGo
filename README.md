@@ -59,14 +59,14 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 ### 📦 Install the desktop app
 
-Download the installer for your platform from the [ChipGO v0.1.0 release](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) or run the one-line command below. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
+Run the command for your platform to install the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Use the same command for future updates. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
 #### Ubuntu 26.04 LTS Desktop x64
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
 - **Manual installation** · [Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58b
 #### macOS on Apple Silicon
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
 - **Manual installation** · [Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
@@ -88,7 +88,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58b
 #### Windows 11 x64
 
 ```powershell
-irm https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.ps1 | iex
+irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
 - **Manual installation** · [Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.

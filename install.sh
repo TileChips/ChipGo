@@ -10,8 +10,8 @@ download_installer() (
   runtime=$(mktemp -d "$directory/.bootstrap.XXXXXX")
   trap 'rm -rf -- "$runtime"' EXIT
   echo 'Preparing the ChipGO installer...' >&2
-  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/20bc4908c9dbb89917575149ee98def3df18f6b4/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
-  digest=d06fc52d3f84f75c49c33ba15504d1c68e3d28376dfe0438a112bc0560122d7c
+  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/ebc00183a5b61739e81109eb3892ba7ade6c0f7d/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
+  digest=371a8e0039646f20d84e93a9b6f0871045b014bc95fb2561af722b9186e4472c
   if [[ "$(uname -s)" == Darwin ]]; then
     (cd "$runtime" && printf '%s  download.mjs\n' "$digest" | shasum -a 256 -c - >&2)
   else
@@ -32,9 +32,9 @@ download_installer() (
       *) return 1 ;;
     esac
     echo 'Downloading the temporary Node.js runtime...' >&2
-    local meter=-sS
-    if [[ -t 2 ]]; then meter=--progress-bar; fi
-    curl -fL "$meter" --retry 2 "https://nodejs.org/dist/v22.23.2/$archive" -o "$runtime/$archive"
+    local options=-fsSL
+    if [[ -t 2 ]]; then options=-fL; fi
+    curl "$options" --retry 2 "https://nodejs.org/dist/v22.23.2/$archive" -o "$runtime/$archive"
     if [[ "$target" == macos-arm64 ]]; then
       (cd "$runtime" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c - >&2)
     else

@@ -247,17 +247,18 @@ test('release policy rejects a private marker or incorrect default repository in
   assert.throws(()=>verifyDistribution(root,true),/repository/);
 });
 
-test('both READMEs use the public ChipGO bootstrap and installer names', async () => {
+test('both READMEs use main for the one-line installers and link to the latest stable release', async () => {
   const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../harness/setup-release-contract.mjs');
   const {version,build} = require('../package.json');
   const {publicRelease} = require('../harness/repositories.json');
   assert.equal(build.productName,'ChipGO');
   assert.equal(publicRelease,'TileChips/ChipGO');
-  const raw = `https://raw.githubusercontent.com/${publicRelease}/b861671f29db11c58ba60322e52b7190e8912b4f`;
+  const raw = `https://raw.githubusercontent.com/${publicRelease}/main`;
   for (const file of ['README.md','README.zh.md']) {
     const text = fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
+    assert.ok(text.includes(`https://github.com/${publicRelease}/releases/latest`),file);
     assert.equal(text.split(`curl -fsSL ${raw}/install.sh | bash`).length - 1,2,file);
-    assert.ok(text.includes(`irm ${raw}/install.ps1 | iex`),file);
+    assert.equal(text.split(`irm ${raw}/install.ps1 | iex`).length - 1,1,file);
     for (const target of NATIVE_SETUP_TARGETS) {
       const name = setupInstallerName(version,target,'online',NATIVE_SETUP_SCHEMA);
       assert.ok(text.includes(`https://github.com/${publicRelease}/releases/download/v${version}/${name}`),file);
@@ -273,7 +274,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const helperCommit = '20bc4908c9dbb89917575149ee98def3df18f6b4';
+  const helperCommit = 'ebc00183a5b61739e81109eb3892ba7ade6c0f7d';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
@@ -321,12 +322,22 @@ test('download progress uses stderr, stays bounded in logs and completes only af
     for (const byte of data) controller.enqueue(Uint8Array.of(byte));
     controller.close();
   }});
+  let compact = '';
+  await saveInstaller(body(),root,asset,{isTTY:true,columns:28,hasColors:()=>true,write:line=>{compact+=line;}});
+  if (!process.env.NO_COLOR) {
+    assert.match(compact,/\x1b\[36m/);
+    assert.match(compact,/\x1b\[32m█{15}\x1b/);
+  }
+  assert.doesNotMatch(compact,/MiB|#/);
+  fs.unlinkSync(path.join(root,asset.name));
   for (const isTTY of [true,false]) {
     let text = '';
     const output = {isTTY,columns:60,write:line=>{text+=line;}};
     await saveInstaller(body(),root,asset,output);
-    assert.match(text,/\[-+\] +0%/);
-    assert.match(text,/\[#+\] 100% .* MiB\n/);
+    assert.doesNotMatch(text,/[#\x1b]/);
+    assert.match(text,/ChipGO ░{26} +0%/);
+    assert.match(text,/ChipGO █{26} 100% .* MiB\n/);
+    if (!isTTY) assert.match(text,/ChipGO █{6}▌░{19} +25%/);
     assert.ok(text.indexOf('________') > text.indexOf('100%'));
     assert.equal(text.match(/________    _/g).length,1);
     assert.equal(text.includes('\r'),isTTY);

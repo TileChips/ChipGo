@@ -60,14 +60,14 @@
 
 ### 📦 安装桌面应用
 
-从 [ChipGO v0.1.0 发行页](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) 下载对应的安装包，或运行下方的一行安装命令。首次启动需联网配置 EDA 工具链。开发者也可以[从源码启动](#从源码启动桌面应用)。
+下方命令会安装[最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。以后升级时，重新运行同一条命令即可。首次启动需联网配置 EDA 工具链。开发者也可以[从源码启动](#从源码启动桌面应用)。
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
 #### Ubuntu 26.04 LTS Desktop x64
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
 - **手动安装**　[下载 DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb)，校验后在下载目录运行 `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb`，从应用程序菜单打开应用。
@@ -78,7 +78,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58b
 #### macOS（Apple Silicon）
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
 - **手动安装**　[下载 DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg)，校验后打开，将 ChipGO 拖入「应用程序」，再从那里启动。
@@ -89,7 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58b
 #### Windows 11 x64
 
 ```powershell
-irm https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.ps1 | iex
+irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
 - **手动安装**　[下载 EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe)，校验后运行安装程序，从「开始」菜单打开应用。
