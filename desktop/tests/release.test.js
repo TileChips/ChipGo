@@ -310,3 +310,57 @@ test('the public v0.1.0 inventory key is scoped to this version and matches the 
   const assets = pickReleaseAssets([{name, browser_download_url:url}], '0.1.0', 3);
   assert.equal(assets.macos[0].url, url.replace('/ChipGo/', '/ChipGO/'));
 });
+
+test('download progress uses stderr, stays bounded in logs and completes only after verification', async t => {
+  const {saveInstaller} = await import('../scripts/download-stable.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-progress-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const data = Buffer.from('abcd');
+  const asset = {name:'test.dmg',size:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')};
+  const body = () => new ReadableStream({start(controller) {
+    for (const byte of data) controller.enqueue(Uint8Array.of(byte));
+    controller.close();
+  }});
+  for (const isTTY of [true,false]) {
+    let text = '';
+    const output = {isTTY,columns:60,write:line=>{text+=line;}};
+    await saveInstaller(body(),root,asset,output);
+    assert.match(text,/\[-+\] +0%/);
+    assert.match(text,/\[#+\] 100% .* MiB\n/);
+    assert.ok(text.indexOf('________') > text.indexOf('100%'));
+    assert.equal(text.match(/________    _/g).length,1);
+    assert.equal(text.includes('\r'),isTTY);
+    if (!isTTY) assert.deepEqual(text.match(/\d+%/g),['0%','25%','50%','75%','100%']);
+    assert.deepEqual(fs.readFileSync(path.join(root,asset.name)),data);
+    fs.unlinkSync(path.join(root,asset.name));
+    for (const patch of [{sha256:'0'.repeat(64)},{size:3},{size:5}]) {
+      text = '';
+      await assert.rejects(saveInstaller(body(),root,{...asset,...patch},output),/signed/);
+      assert.doesNotMatch(text,/100%|________/);
+      assert.ok(text.endsWith('\n'));
+      assert.ok(!fs.existsSync(path.join(root,asset.name)));
+    }
+  }
+});
+
+test('an API rate limit falls back to the release asset without accepting an unsigned manifest', t => {
+  const {spawnSync} = require('node:child_process');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-release-fallback-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const helper = path.resolve(__dirname,'../scripts/download-stable.mjs');
+  for (const status of [403,429]) {
+    const preload = `globalThis.fetch = async url => {
+      if (String(url) === 'https://api.github.com/repos/TileChips/ChipGO/releases/latest') return new Response('',{status:${status}});
+      if (String(url) === 'https://github.com/TileChips/ChipGO/releases/latest/download/setup-release-integrity.json')
+        return Response.json({version:'0.1.0',schemaVersion:3,channel:'public',assets:[]});
+      throw Error('Unexpected download');
+    };`;
+    const result = spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(preload),
+      helper,'macos-arm64',root],{encoding:'utf8'});
+    assert.equal(result.status,1);
+    assert.equal(result.stdout,'');
+    assert.match(result.stderr,new RegExp('HTTP '+status));
+    assert.match(result.stderr,/Invalid signed setup release manifest/);
+    assert.deepEqual(fs.readdirSync(root),[]);
+  }
+});

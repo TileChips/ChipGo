@@ -66,7 +66,7 @@ export function receiptFromNotes(body) {
   return JSON.parse(Buffer.from(entry[1],'base64').toString('utf8'));
 }
 
-async function legacyReceipt(root) {
+async function downloadReceipt(root) {
   const manifestBody = await fetchAsset(new URL('setup-release-integrity.json',root),AbortSignal.timeout(15000));
   const chunks = [];
   let bytes = 0;
@@ -78,30 +78,89 @@ async function legacyReceipt(root) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-async function main(target,directory) {
+async function latestInstaller(target) {
   const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`,{signal:AbortSignal.timeout(10000)});
-  if (!response.ok) throw Error(`No public stable release is available (HTTP ${response.status})`);
+  if (response.status === 403 || response.status === 429) {
+    await response.body?.cancel();
+    console.error(`GitHub API returned HTTP ${response.status}. Checking the signed release manifest directly...`);
+    const manifest = await downloadReceipt(`https://github.com/${repository}/releases/latest/download/`);
+    const version = manifest?.version;
+    if (typeof version !== 'string') throw Error('Missing version in the release manifest');
+    const asset = stableInstaller(manifest,version,target);
+    return {version,asset};
+  }
+  if (!response.ok) throw Error(`Could not check the latest ChipGO release (HTTP ${response.status})`);
   const release = await response.json();
   if (release.draft || release.prerelease || !/^v\d+\.\d+\.\d+$/.test(release.tag_name)) throw Error('No public stable release is available');
   const root = `https://github.com/${repository}/releases/download/${release.tag_name}/`;
-  const manifest = receiptFromNotes(release.body) ?? await legacyReceipt(root);
-  const asset = stableInstaller(manifest,release.tag_name.slice(1),target);
-  const body = await fetchAsset(new URL(asset.name,root),AbortSignal.timeout(20 * 60 * 1000));
+  const manifest = receiptFromNotes(release.body) ?? await downloadReceipt(root);
+  const version = release.tag_name.slice(1);
+  return {version,asset:stableInstaller(manifest,version,target)};
+}
+
+const logo = String.raw`
+   ________    _       __________
+  / ____/ /_  (_)___  / ____/ __ \
+ / /   / __ \/ / __ \/ / __/ / / /
+/ /___/ / / / / /_/ / /_/ / /_/ /
+\____/_/ /_/_/ .___/\____/\____/
+            /_/
+`;
+
+// Bash and PowerShell capture stdout as the verified filename. Keep all UI on stderr.
+function downloadProgress(total, output) {
+  const interactive = output.isTTY;
+  const mib = bytes => (bytes / 2 ** 20).toFixed(1);
+  let lastTime = -Infinity, lastPercent = -1, previousWidth = 0;
+  return (bytes, verified = false) => {
+    const now = performance.now();
+    const percent = verified ? 100 : Math.min(99, Math.floor(100 * bytes / total));
+    if (!verified && (interactive ? now - lastTime < 120 :
+      Math.floor(percent / 25) === Math.floor(lastPercent / 25))) return;
+    lastTime = now;
+    lastPercent = percent;
+    const width = output.columns || 80;
+    const count = Math.min(24, Math.max(8, width - 40));
+    const filled = Math.floor(count * percent / 100);
+    const bar = '[' + '#'.repeat(filled) + '-'.repeat(count - filled) + ']';
+    const size = width >= 48 ? `  ${mib(bytes)} / ${mib(total)} MiB` : '';
+    const line = `ChipGO ${bar} ${String(percent).padStart(3)}%${size}`;
+    output.write((interactive ? '\r' + line.padEnd(previousWidth) : line) + (interactive && !verified ? '' : '\n'));
+    previousWidth = line.length;
+  };
+}
+
+export async function saveInstaller(body, directory, asset, output = process.stderr) {
   const hash = createHash('sha256');
   const destination = path.join(directory,asset.name);
+  const progress = downloadProgress(asset.size, output);
   let bytes = 0;
+  progress(0);
   try {
     await pipeline(Readable.fromWeb(body),new Transform({transform(chunk,_encoding,callback) {
       bytes += chunk.length;
       if (bytes > asset.size) return callback(Error('Installer exceeds the signed size'));
       hash.update(chunk);
+      progress(bytes);
       callback(null,chunk);
     }}),createWriteStream(destination,{flags:'wx',mode:0o600}));
     if (bytes !== asset.size || hash.digest('hex') !== asset.sha256) throw Error('Installer does not match the signed release');
   } catch (error) {
+    if (output.isTTY) output.write('\n');
     if (error.code !== 'EEXIST') await fs.rm(destination,{force:true});
     throw error;
   }
+  progress(bytes, true);
+  output.write(logo + '\n');
+}
+
+async function main(target,directory) {
+  console.error('Checking the latest ChipGO release...');
+  const {version,asset} = await latestInstaller(target);
+  console.error(`Downloading ${asset.name}...`);
+  const root = `https://github.com/${repository}/releases/download/v${version}/`;
+  const body = await fetchAsset(new URL(asset.name,root),AbortSignal.timeout(20 * 60 * 1000));
+  await saveInstaller(body,directory,asset);
   console.log(asset.name);
 }
 
@@ -135,6 +194,7 @@ async function privateInstaller(target,directory) {
       await fs.rm(destination,{force:true});
       throw error;
     }
+    console.error(logo);
     console.log(asset.name);
   } finally {
     if (downloadedReceipt) await fs.rm(path.join(directory,receipt),{force:true});
