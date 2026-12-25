@@ -2,6 +2,23 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 
+test('NSIS header and sidebar match the current ChipGO vector masters', async () => {
+  const {installerArtwork} = await import('../scripts/installer-artwork.mjs');
+  const artwork = await installerArtwork();
+  for (const [name, width, height] of [['installerHeader.bmp', 150, 57], ['installerSidebar.bmp', 164, 314]]) {
+    const file = fs.readFileSync(path.join(__dirname, '..', 'build', name));
+    assert.equal(file.toString('ascii', 0, 2), 'BM');
+    assert.equal(file.readUInt32LE(18), width);
+    assert.equal(file.readUInt32LE(22), height);
+    assert.equal(file.readUInt16LE(28), 24);
+    // The checked-in bitmaps are generated on Windows. Other SVG renderers
+    // may differ slightly at antialiased edges.
+    if (process.platform === 'win32') {
+      assert.ok(file.equals(artwork[name]), name + ' is stale. Run npm run build:icons on Windows.');
+    }
+  }
+});
+
 test('engine staging includes the SRAM LVS runtime files', async (t) => {
   const stageEngine = require('../scripts/stage-eda-engine.cjs');
   const projectDir = path.resolve(__dirname, '..');

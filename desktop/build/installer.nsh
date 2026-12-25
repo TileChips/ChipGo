@@ -11,12 +11,9 @@
 ; Remove the old installation in place only after the user commits to installing.
 ; Opening or cancelling the directory wizard must leave the old installation intact.
 
-; Accept only a registered directory with a matching executable/uninstaller pair.
-!macro READ_REGISTERED_INSTALL_DIR OUT
-  ReadRegStr ${OUT} SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
-  ${If} ${OUT} == ""
-    ReadRegStr ${OUT} SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation
-  ${EndIf}
+; Both keys may survive an older install. Validate each before trusting its path.
+!macro READ_CHIPGO_KEY OUT KEY
+  ReadRegStr ${OUT} SHELL_CONTEXT "${KEY}" InstallLocation
   ${If} ${OUT} != ""
     ${If} ${FileExists} "${OUT}\${APP_EXECUTABLE_FILENAME}"
     ${AndIf} ${FileExists} "${OUT}\${UNINSTALL_FILENAME}"
@@ -27,12 +24,52 @@
   ${EndIf}
 !macroend
 
+!macro READ_REGISTERED_INSTALL_DIR OUT
+  !insertmacro READ_CHIPGO_KEY ${OUT} "${INSTALL_REGISTRY_KEY}"
+  ${If} ${OUT} == ""
+    !insertmacro READ_CHIPGO_KEY ${OUT} "${UNINSTALL_REGISTRY_KEY}"
+  ${EndIf}
+!macroend
+
 !ifndef BUILD_UNINSTALLER
   ; Only the fresh-install default changes. The assisted installer still uses
   ; the same executable, product name, registry keys and registered paths.
   !undef APP_FILENAME
   !define APP_FILENAME "ChipGO"
   !include "installer-theme.nsh"
+
+  ; electron-builder pre-fills INSTDIR from InstallLocation even if the old
+  ; program is gone. Keep the parent directory, never the obsolete leaf.
+  ; A /D override or the user's later edits must remain untouched.
+  !macro ChipGOSelectDefault
+    !insertmacro READ_REGISTERED_INSTALL_DIR $R2
+    !insertmacro GetDParameter $R3
+    ${If} $R3 == ""
+      ${If} $R2 != ""
+        StrCpy $INSTDIR $R2
+      ${Else}
+        ReadRegStr $R3 SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation
+        ${If} $R3 != ""
+          ${GetParent} "$R3" $R3
+          ${If} $R3 != ""
+            StrCpy $INSTDIR "$R3\${APP_FILENAME}"
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+    ${EndIf}
+  !macroend
+
+  !macro customInit
+    ${If} ${Silent}
+      !insertmacro ChipGOSelectDefault
+      ; An elevated silent install would otherwise re-read the stale HKLM
+      ; location in the install section. Keep elevation for non-admins.
+      ${If} $installMode == "all"
+      ${AndIf} ${UAC_IsAdmin}
+        StrCpy $hasPerMachineInstallation "0"
+      ${EndIf}
+    ${EndIf}
+  !macroend
 
   !ifdef allowToChangeInstallationDirectory
     ; Use the standard localized directory page for fresh installs. The template's
@@ -46,7 +83,7 @@
       !define MUI_PAGE_CUSTOMFUNCTION_SHOW ChipGOProgressShow
 
       Function ChipGODirectoryPre
-        !insertmacro READ_REGISTERED_INSTALL_DIR $R2
+        !insertmacro ChipGOSelectDefault
         ${If} $R2 != ""
           StrCpy $INSTDIR $R2
           Abort

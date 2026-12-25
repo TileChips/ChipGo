@@ -3,6 +3,7 @@
 import fs from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import sharp from 'sharp';
+import {installerArtwork} from './installer-artwork.mjs';
 
 const assets = new URL('../assets/', import.meta.url);
 const masters = new URL('../../docs/brand/chipgo/', import.meta.url);
@@ -42,4 +43,7 @@ frames.forEach((frame, i) => {
   offset += frame.length;
 });
 await fs.writeFile(new URL('icon.ico', assets), Buffer.concat([directory, ...frames]));
-console.log('Built SVG, PNG and multi-resolution ICO from docs/brand/chipgo');
+for (const [name, bmp] of Object.entries(await installerArtwork())) {
+  await fs.writeFile(new URL('../build/' + name, import.meta.url), bmp);
+}
+console.log('Built SVG, PNG, multi-resolution ICO and NSIS artwork from docs/brand/chipgo');
