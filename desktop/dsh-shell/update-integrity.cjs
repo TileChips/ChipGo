@@ -4,7 +4,7 @@ const releaseSeries = require('../harness/release-series.json');
 // The initial distribution signs its download inventory separately from the EDA payloads.
 function installerPublicKey(version, channel) {
   if (version === '0.1.0' && channel === 'public') return `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAdzjE34ViBWEwvraRJnAGzN2dD+xCck7dneKpGIRJPNg=
+MCowBQYDK2VwAyEA04bEWhoHSW3vEDMUoF2SNLbz4MyoEnB0bdQn1JYWD10=
 -----END PUBLIC KEY-----`;
   return require('./setup/toolchain-manifest.cjs').readStableSetupPublicKey();
 }

@@ -15,7 +15,7 @@ MCowBQYDK2VwAyEAyxz8hth6Y/u8dIXOeqvnCrAivsODlXyMhoUTXz81+GE=
 -----END PUBLIC KEY-----`;
 // Only the first public installer inventory uses this key. Toolchain trust is independent.
 const firstReleaseKey = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAdzjE34ViBWEwvraRJnAGzN2dD+xCck7dneKpGIRJPNg=
+MCowBQYDK2VwAyEA04bEWhoHSW3vEDMUoF2SNLbz4MyoEnB0bdQn1JYWD10=
 -----END PUBLIC KEY-----`;
 const downloadHosts = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'];
 
