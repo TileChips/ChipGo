@@ -123,6 +123,7 @@ test('general settings share native control styling and open separate configurat
     expect(await app.evaluate(() => globalThis.storageSaveCalls)).toEqual([storageTarget, storageTarget]);
     await close('storage');
 
+    const legacyDistro = saved.distro;
     await open('runtime');
     const engine=editor.locator('#eda-setting-docker');
     await expect(engine).toHaveValue('Docker · linux/amd64');
@@ -130,7 +131,7 @@ test('general settings share native control styling and open separate configurat
     await expect(editor.locator('[data-eda-setting="distro"]')).toHaveCount(0);
     await expect(editor.locator('[data-eda-setting="workspace"]')).toBeVisible();
     saved = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
-    expect(saved.distro).toBe(storedBefore.distro);
+    expect(saved.distro).toBe(legacyDistro);
     expect(saved.defaultWorkspace).toBe(conversationDir);
     await close('runtime');
 
