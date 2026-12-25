@@ -253,7 +253,7 @@ test('both READMEs use the public ChipGO bootstrap and installer names', async (
   const {publicRelease} = require('../harness/repositories.json');
   assert.equal(build.productName,'ChipGO');
   assert.equal(publicRelease,'TileChips/ChipGO');
-  const raw = `https://raw.githubusercontent.com/${publicRelease}/refs/tags/v${version}`;
+  const raw = `https://raw.githubusercontent.com/${publicRelease}/b861671f29db11c58ba60322e52b7190e8912b4f`;
   for (const file of ['README.md','README.zh.md']) {
     const text = fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
     assert.equal(text.split(`curl -fsSL ${raw}/install.sh | bash`).length - 1,2,file);

@@ -66,7 +66,7 @@ Download the installer for your platform from the [ChipGO v0.1.0 release](https:
 #### Ubuntu 26.04 LTS Desktop x64
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.sh | bash
 ```
 
 - **Manual installation** · [Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
@@ -77,7 +77,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/i
 #### macOS on Apple Silicon
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.sh | bash
 ```
 
 - **Manual installation** · [Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
@@ -88,7 +88,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/i
 #### Windows 11 x64
 
 ```powershell
-irm https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/TileChips/ChipGO/b861671f29db11c58ba60322e52b7190e8912b4f/install.ps1 | iex
 ```
 
 - **Manual installation** · [Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
@@ -98,7 +98,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/install.
 
 The macOS app is ad hoc signed and has no Apple notarization. The Windows and Ubuntu installers have no platform signatures. Your system may display a publisher warning or block launch. Before installing manually, verify the file against [SHA256SUMS.txt](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/SHA256SUMS.txt).
 
-- **Installer** · The command fetches the latest stable release and a temporary Node.js runtime if needed. It verifies the release manifest signature, package size, and SHA-256. macOS also checks the app signature. [Manual verification](docs/en/RELEASING.md#verify-downloads)
+- **Installer** · The command downloads the latest stable release and shows the percentage and transferred size. The bar reaches 100% after the script verifies the manifest signature, package size, and SHA-256. The ChipGO banner then appears and installation begins. macOS also checks the app signature. [Manual verification](docs/en/RELEASING.md#verify-downloads)
 - **Toolchain** · The app verifies the toolchain manifest and pulls images by digest. After setup, run **Workbench → Configuration → Runtime environment check**. [Local EDA setup](docs/en/EDA_ENVIRONMENT.md)
 - **Updates** · Finish active runs and back up projects, sessions, and reports before selecting **Update now**. Repeat the environment check after upgrading. [Manual upgrades](docs/en/RELEASING.md#upgrade-and-qualification) · [Data locations](docs/en/AGENT_API.md)
 
