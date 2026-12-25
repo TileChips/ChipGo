@@ -15,12 +15,15 @@ MCowBQYDK2VwAyEAyxz8hth6Y/u8dIXOeqvnCrAivsODlXyMhoUTXz81+GE=
 -----END PUBLIC KEY-----`;
 // Only the first public installer inventory uses this key. Toolchain trust is independent.
 const firstReleaseKey = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEA04bEWhoHSW3vEDMUoF2SNLbz4MyoEnB0bdQn1JYWD10=
+MCowBQYDK2VwAyEAXB0VU6ZmOvOOanU0lYwUra3iPZvxSVln+oTCeZWb6sQ=
+-----END PUBLIC KEY-----`;
+const firstPrivateKey = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAu4kbfc51hkCSvTuwUfRcjc+EPyqx5uTE7pBaZiVibEA=
 -----END PUBLIC KEY-----`;
 const downloadHosts = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'];
 
 export function stableInstaller(manifest, version, target, publicKey, channel = 'public') {
-  publicKey ??= channel === 'public' && version === '0.1.0' ? firstReleaseKey : key;
+  publicKey ??= version === '0.1.0' ? (channel === 'public' ? firstReleaseKey : firstPrivateKey) : key;
   const suffix = {'windows-x64':'windows-x64-online.exe', 'linux-x64':'linux-x64-online.deb',
     'macos-arm64':'macOS-arm64.dmg'}[target];
   if (!suffix || !/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid installer target or version');
@@ -255,7 +258,7 @@ async function privateInstaller(target,directory) {
       if ((await fs.stat(file)).size>1024*1024) throw Error('Release manifest exceeds 1 MiB');
       manifest=JSON.parse(await fs.readFile(file,'utf8'));
     }
-    const asset=stableInstaller(manifest,tag.slice(1),target,key,'private');
+    const asset=stableInstaller(manifest,tag.slice(1),target,undefined,'private');
     const destination=path.join(directory,asset.name);
     if (await fs.stat(destination).then(()=>true,error=>{if(error.code==='ENOENT')return false;throw error;})) throw Error('Installer destination already exists');
     try {
