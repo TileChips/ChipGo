@@ -65,6 +65,13 @@ jobs:
           -r parser-requirements.txt --dest .runtime/parser-deps
       - run: node --test tests/toolchain-setup.test.js tests/release.test.js
       - run: node scripts/check-machine-paths.mjs
+      - name: Retry file opens during the macOS signing scan
+        if: matrix.target == 'macos-arm64'
+        run: |
+          # @electron/osx-sign scans unpacked dependencies concurrently. Queue
+          # opens on EMFILE even when the runner caps the descriptor limit.
+          echo "require('graceful-fs').gracefulify(require('node:fs'))" > .runtime/mac-sign-fs.cjs
+          echo "MAC_SIGN_PRELOAD=$PWD/.runtime/mac-sign-fs.cjs" >> "$GITHUB_ENV"
       - name: Sign and notarize the public Mac candidate
         id: signed_mac
         if: >-
@@ -77,7 +84,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-        run: npm run dist:macos:release
+        run: NODE_OPTIONS="--require=$MAC_SIGN_PRELOAD" npm run dist:macos:release
       - name: Build from the signed manifest
         run: |
           set -eu
@@ -92,7 +99,7 @@ jobs:
               test "${{ steps.signed_mac.outcome }}" = success
               node scripts/verify-package.mjs "$app" --public
             else
-              npm run "$PACKER"
+              NODE_OPTIONS="--require=$MAC_SIGN_PRELOAD" npm run "$PACKER"
               node scripts/verify-package.mjs "$app" --test-package
             fi
           else
