@@ -384,7 +384,13 @@ export async function writePreflight({workspace, sessionDir, distro = 'Ubuntu', 
   return {record, file: relative, writeError};
 }
 
-export function adapterMemory(requiredMiB) {
+export function adapterMemory(requiredMiB, {flow,session,signal,probe,args,env=process.env} = {}) {
+  // Only native adapters consume the desktop host's memory budget. On
+  // Docker Desktop the Linux kernel reports a separate, often smaller pool.
+  if (flow?.runtime === 'linux' && env.CHIPGO_DOCKER_CONTROLLER) {
+    const minimum = Number.isInteger(requiredMiB) && requiredMiB > 0 ? Math.max(512,requiredMiB) : requiredMiB;
+    return probe(session,{...args,minimum_memory_mib:minimum},signal);
+  }
   const availableMiB = Math.floor(os.freemem() / 1048576);
   return {admission:{ready:availableMiB>=requiredMiB,availableMiB,requiredMiB,status:'host-memory'}};
 }

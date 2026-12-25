@@ -399,7 +399,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
   }, (args, {exec, session}) => {
     const flow=sessionFlow(session);
     if(flow?.runtime==='ssh')return sshResources(flow.sshTarget,args.minimum_memory_mib??16384);
-    if (flow.adapters) return adapterMemory(args.minimum_memory_mib ?? 16384);
+    if (flow.adapters) return adapterMemory(args.minimum_memory_mib ?? 16384,{flow,session,args,probe:probeResources,signal:exec.signal});
     return runtimeProbe(session,args,exec.signal);
   });
   register({
@@ -1477,7 +1477,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     // fixture path keeps lifecycle tests deterministic without weakening the
     // real admission gate.
     if(flow.runtime==='ssh')admission=await sshResources(flow.sshTarget,minimumMemory);
-    else if(scripted)admission=adapterMemory(minimumMemory);
+    else if(scripted)admission=await adapterMemory(minimumMemory,{flow,session,probe:probeResources,signal:exec.signal});
     else if (!ctx || (typeof ctx.get !== 'function' && !ctx.workspaceRegistry)) {
       admission = {admission: {ready: true, status: 'probe-unavailable-in-fixture', requiredMiB: minimumMemory}, skipped: true};
     } else {
@@ -2139,7 +2139,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     try {
       const minimum = active.run.begin.harness?.resource_admission?.requiredMiB ?? 16384;
       const resources = flow.runtime==='ssh' ? await sshResources(flow.sshTarget,minimum) :
-        flow.adapters ? adapterMemory(minimum) : await probeResources(session,{minimum_memory_mib:minimum},exec.signal);
+        flow.adapters ? await adapterMemory(minimum,{flow,session,probe:probeResources,signal:exec.signal}) : await probeResources(session,{minimum_memory_mib:minimum},exec.signal);
       if (resources?.admission?.ready !== true) return {started:false,blocked:true,failure_category:'resource_admission',admission:resources};
       const task = session.task();
       const budget = attemptBudget(task,session.taskDir,[...ownedTags(session)].map(tag=>engineRunDir(store.workspace,tag)));
@@ -2367,7 +2367,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
         const budget=attemptBudget(task,session.taskDir,jobs);
         if(!budget.remaining)return {resumed:false,blocked:true,failure_category:'budget_exhausted',budget};
         const requiredMiB=prior.begin.harness?.resource_admission?.requiredMiB??8192;
-        const admission=prior.begin.flowProfile?.runtime==='ssh'?await sshResources(prior.begin.flowProfile.sshTarget,requiredMiB):scripted?adapterMemory(requiredMiB):await probeResources(session,{minimum_memory_mib:requiredMiB},exec.signal);
+        const admission=prior.begin.flowProfile?.runtime==='ssh'?await sshResources(prior.begin.flowProfile.sshTarget,requiredMiB):scripted?await adapterMemory(requiredMiB,{flow:prior.begin.flowProfile,session,probe:probeResources,signal:exec.signal}):await probeResources(session,{minimum_memory_mib:requiredMiB},exec.signal);
         if(admission.admission?.ready!==true)return {resumed:false,blocked:true,failure_category:'resource_admission',admission};
         const tag='dsh-'+Date.now()+'-'+crypto.randomBytes(3).toString('hex');
         const source=path.join(job,'admitted-input');

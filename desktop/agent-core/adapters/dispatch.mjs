@@ -85,7 +85,7 @@ export async function fork({core, exec, s, h, p, checkpointStage}, probeResource
   const resources = branch.remote
     ? await sshResources(flow.sshTarget, minimum)
     : flow.adapters
-      ? adapterMemory(minimum)
+      ? await adapterMemory(minimum, {flow, session, probe: probeResources, signal: exec.signal})
       : await probeResources(session, {minimum_memory_mib: minimum}, exec.signal);
   if (!resources?.admission?.ready) throw Error('Resource admission failed');
   await confirmPhysicalRerun(ctx, exec, session, task, {

@@ -70,3 +70,17 @@ test('controller and tool pulls require an exact image identity and amd64 platfo
   assert.equal(pulls,1);
   await assert.rejects(requireImage(async()=>({stdout:lock.id+' linux/arm64'}),ref,lock.id),/identity mismatch/);
 });
+
+test('Linux adapters use Docker capacity for admission and recovery, native adapters retain host checks',async()=>{
+  const {adapterMemory}=await import('../dsh-shell/eda/preflight.mjs');
+  const session={id:'fixture'};
+  const calls=[];
+  const options={flow:{runtime:'linux'},session,env:{CHIPGO_DOCKER_CONTROLLER:lock.id},
+    probe:async (actual,args)=>{assert.equal(actual,session);calls.push(args);return {admission:{ready:false}};}};
+  assert.equal((await adapterMemory(128,options)).admission.ready,false);
+  await adapterMemory(2048,{...options,args:{container:'example'}});
+  assert.deepEqual(calls,[{minimum_memory_mib:512},{container:'example',minimum_memory_mib:2048}]);
+  assert.equal(adapterMemory(128,{...options,flow:{runtime:'native'}}).admission.status,'host-memory');
+  assert.equal(adapterMemory(128,{...options,env:{}}).admission.status,'host-memory');
+  assert.equal(calls.length,2);
+});
