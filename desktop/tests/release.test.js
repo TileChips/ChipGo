@@ -274,7 +274,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const helperCommit = 'ebc00183a5b61739e81109eb3892ba7ade6c0f7d';
+  const helperCommit = 'b4e1a513bd6f870c34e336062d7cba75b9005591';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
@@ -338,8 +338,8 @@ test('download progress uses stderr, stays bounded in logs and completes only af
     assert.match(text,/ChipGO ░{26} +0%/);
     assert.match(text,/ChipGO █{26} 100% .* MiB\n/);
     if (!isTTY) assert.match(text,/ChipGO █{6}▌░{19} +25%/);
-    assert.ok(text.indexOf('________') > text.indexOf('100%'));
-    assert.equal(text.match(/________    _/g).length,1);
+    assert.doesNotMatch(text,/installed|________/);
+    assert.match(text,/100% .* MiB\n$/);
     assert.equal(text.includes('\r'),isTTY);
     if (!isTTY) assert.deepEqual(text.match(/\d+%/g),['0%','25%','50%','75%','100%']);
     assert.deepEqual(fs.readFileSync(path.join(root,asset.name)),data);
@@ -347,11 +347,49 @@ test('download progress uses stderr, stays bounded in logs and completes only af
     for (const patch of [{sha256:'0'.repeat(64)},{size:3},{size:5}]) {
       text = '';
       await assert.rejects(saveInstaller(body(),root,{...asset,...patch},output),/signed/);
-      assert.doesNotMatch(text,/100%|________/);
+      assert.doesNotMatch(text,/100%|installed|________/);
       assert.ok(text.endsWith('\n'));
       assert.ok(!fs.existsSync(path.join(root,asset.name)));
     }
   }
+});
+
+test('installation banner matches terminal colors and width, with plain output in logs', async () => {
+  const {installationBanner} = await import('../scripts/download-stable.mjs');
+  const {stripVTControlCharacters:strip} = require('node:util');
+  const render = (columns,depth,env={}) => installationBanner({isTTY:true,columns,getColorDepth:()=>depth},env);
+  const full = render(80,24);
+  assert.match(full,/\x1b\[38;2;53;212;239m██\x1b\[39m/);
+  assert.ok(new Set(full.match(/\x1b\[38;2;[\d;]+m/g)).size > 50);
+  assert.match(render(80,8),/\x1b\[38;5;/);
+  assert.match(render(80,4),/\x1b\[96m/);
+  assert.equal(strip(full),render(80,24,{NO_COLOR:'1'}));
+  assert.equal(strip(full),render(80,1));
+  for (const width of [24,40,59,60,75,76,80]) {
+    const text = strip(render(width,24));
+    assert.ok(text.split('\n').every(line => line.length < width));
+    assert.equal(text.includes('▄██████████▄'),width >= 76);
+    assert.equal(text.includes('██'),width >= 60);
+    assert.equal(text.match(/ChipGO installed/g).length,1);
+  }
+  assert.equal(installationBanner({isTTY:false}), 'ChipGO installed successfully.\n');
+  assert.equal(render(80,24,{TERM:'dumb'}), 'ChipGO installed successfully.\n');
+});
+
+test('only successful installation steps invoke the standalone banner', () => {
+  const read = name => fs.readFileSync(path.resolve(__dirname,'../..',name),'utf8').replaceAll('\r\n','\n');
+  const sh = read('install.sh');
+  assert.equal(sh.match(/--installed/g).length,2);
+  assert.ok(sh.includes('open "$app"\n  "$node_bin" "$runtime/download.mjs" --installed'));
+  assert.ok(sh.includes('sudo apt install -y "$directory/$package"\n"$node_bin" "$runtime/download.mjs" --installed'));
+  const ps = read('install.ps1');
+  assert.equal(ps.match(/--installed/g).length,1);
+  assert.match(ps,/if \(\$setup.ExitCode -ne 0\) \{ throw [^\n]+\n    & \$nodePath \$helper --installed/);
+  const {spawnSync} = require('node:child_process');
+  const result = spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/download-stable.mjs'),'--installed'],{encoding:'utf8'});
+  assert.equal(result.status,0);
+  assert.equal(result.stdout,'');
+  assert.equal(result.stderr,'ChipGO installed successfully.\n');
 });
 
 test('an API rate limit falls back to the release asset without accepting an unsigned manifest', t => {

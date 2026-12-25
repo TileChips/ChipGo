@@ -12,9 +12,9 @@ $helper = Join-Path $directory.FullName 'download-stable.mjs'
 $package = $null
 try {
     Write-Host 'Preparing the ChipGO installer...'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/ebc00183a5b61739e81109eb3892ba7ade6c0f7d/desktop/scripts/download-stable.mjs' -OutFile $helper
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne '371a8e0039646f20d84e93a9b6f0871045b014bc95fb2561af722b9186e4472c') { throw 'Installer helper checksum mismatch.' }
-    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/b4e1a513bd6f870c34e336062d7cba75b9005591/desktop/scripts/download-stable.mjs' -OutFile $helper
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne 'f8ea9c681b94feadd13df302f66666372f400a63196d3299edb7b897f9bb70d2') { throw 'Installer helper checksum mismatch.' }
+    $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($node) {
         & $node.Source -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'
         if ($LASTEXITCODE -ne 0) { $node = $null }
@@ -44,6 +44,7 @@ try {
         Write-Progress -Activity 'Installing ChipGO' -Completed
     }
     if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
+    & $nodePath $helper --installed
     Write-Host 'Open ChipGO from the Start menu to set up the EDA tools and PDKs.'
 } finally {
     Remove-Item -LiteralPath $directory.FullName -Recurse -Force

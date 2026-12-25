@@ -1,17 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-download_installer() (
-  # Command substitution may clear errexit inherited from the caller.
-  set -euo pipefail
-  local target=$1 directory=$2
-  # The EXIT trap runs after local variables leave scope on early failure.
-  local archive digest node_bin
+# Keep the verified helper and its runtime until the installer finishes.
+runtime=
+download_installer() {
+  local target=$1 directory=$2 archive digest
   runtime=$(mktemp -d "$directory/.bootstrap.XXXXXX")
-  trap 'rm -rf -- "$runtime"' EXIT
   echo 'Preparing the ChipGO installer...' >&2
-  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/ebc00183a5b61739e81109eb3892ba7ade6c0f7d/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
-  digest=371a8e0039646f20d84e93a9b6f0871045b014bc95fb2561af722b9186e4472c
+  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/b4e1a513bd6f870c34e336062d7cba75b9005591/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
+  digest=f8ea9c681b94feadd13df302f66666372f400a63196d3299edb7b897f9bb70d2
   if [[ "$(uname -s)" == Darwin ]]; then
     (cd "$runtime" && printf '%s  download.mjs\n' "$digest" | shasum -a 256 -c - >&2)
   else
@@ -43,8 +40,8 @@ download_installer() (
     tar -xf "$runtime/$archive" -C "$runtime" --strip-components 1
     node_bin="$runtime/bin/node"
   fi
-  "$node_bin" "$runtime/download.mjs" "$target" "$directory"
-)
+  name=$("$node_bin" "$runtime/download.mjs" "$target" "$directory")
+}
 
 install_macos() (
   [[ $(uname -m) == arm64 ]] || { echo 'This DMG requires Apple Silicon.' >&2; exit 1; }
@@ -60,6 +57,7 @@ install_macos() (
   staging=
   lock=
   cleanup() {
+    if [[ -n "$runtime" ]]; then rm -rf -- "$runtime"; fi
     if [[ -n "$staging" ]]; then
       if [[ -d "$staging/previous.app" && ! -e "$app" ]]; then
         mv "$staging/previous.app" "$app" || return 1
@@ -77,7 +75,7 @@ install_macos() (
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
 
-  name=$(download_installer macos-arm64 "$scratch")
+  download_installer macos-arm64 "$scratch"
   [[ "$name" =~ ^ChipGO-([0-9]+\.[0-9]+\.[0-9]+)-macOS-arm64\.dmg$ ]]
   version=${BASH_REMATCH[1]}
   echo "Verified $name (signed manifest and SHA-256)."
@@ -120,6 +118,7 @@ install_macos() (
   echo 'Setting up the EDA environment...'
   "$resources/host-runtime/node" "$resources/macos-eda/install.cjs"
   open "$app"
+  "$node_bin" "$runtime/download.mjs" --installed
 )
 
 if [[ $(uname -s) == Darwin ]]; then
@@ -144,11 +143,17 @@ fi
 
 directory=$(mktemp -d)
 package=
-trap 'if [[ -n "$package" ]]; then rm -f -- "$directory/$package"; fi; rmdir -- "$directory"' EXIT
-name=$(download_installer linux-x64 "$directory")
+cleanup_linux() {
+  if [[ -n "$runtime" ]]; then rm -rf -- "$runtime"; fi
+  if [[ -n "$package" ]]; then rm -f -- "$directory/$package"; fi
+  rmdir -- "$directory"
+}
+trap cleanup_linux EXIT
+download_installer linux-x64 "$directory"
 [[ "$name" =~ ^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-linux-x64-online\.deb$ ]]
 package=$name
 printf 'Verified %s (signed manifest and SHA-256).\n' "$package"
 echo 'Installing ChipGO with APT...'
 sudo apt install -y "$directory/$package"
+"$node_bin" "$runtime/download.mjs" --installed
 echo 'Open ChipGO from the application menu to set up the EDA tools and PDKs.'
