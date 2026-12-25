@@ -17,9 +17,9 @@ export async function verifyRegistry(directory) {
       const layer=await registry.bootstrapLayer(c,fetch,AbortSignal.timeout(30*60*1000));
       const hash=createHash('sha256');
       for await (const bytes of registry.payloadBytes(layer,c)) hash.update(bytes);
-      if (hash.digest('hex')!==c.sha256) throw Error('Published bootstrap digest mismatch: '+c.name);
+      if (hash.digest('hex')!==c.sha256) throw Error('Published bootstrap digest mismatch: '+security.localAssetName(c.name));
       seen.add(c.sha256);
-      console.log('Verified anonymous OCI pull: '+c.name);
+      console.log('Verified anonymous OCI pull: '+security.localAssetName(c.name));
     }
   }
   const bearer=await registry.pullToken(fetch,AbortSignal.timeout(30000));

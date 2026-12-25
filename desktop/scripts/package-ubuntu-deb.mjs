@@ -32,7 +32,7 @@ export async function packageUbuntuDeb({work, appDir, output, mode, appVersion, 
       mode:volumeDir ? 'offline' : 'online',volumeDir});
     await fs.mkdir(embedded,{mode:0o755});
     for (const part of components.flatMap(component => component.parts)) {
-      const packaged = path.join(embedded,part.name);
+      const packaged = path.join(embedded,security.localAssetName(part.name));
       await fs.link(path.join(cacheDir,part.sha256),packaged);
       await fs.chmod(packaged,0o644);
     }

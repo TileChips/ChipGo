@@ -21,7 +21,7 @@ test('bootstrap unpacks a signed-size payload across tar record boundaries',asyn
 
 test('a pulled image with another identity is rejected before assigning the simulator alias',async () => {
   const id='sha256:'+'a'.repeat(64);
-  const lock={image_id:id,simulation_image_id:'sha256:'+'b'.repeat(64),simulation_image:'chipmind/sim:v1'};
+  const lock={image_id:id,simulation_image_id:'sha256:'+'b'.repeat(64),simulation_image:'chipgo/sim:v1'};
   const calls=[];
   await assert.rejects(pullImages(async args=>{
     calls.push(args);

@@ -16,7 +16,7 @@ function environmentCommand(argv, distro = 'Ubuntu', platform = process.platform
     if(cap!==undefined&&!/^[1-8]$/.test(cap))throw Error('EDA_BUILD_JOBS must be 1–8');
     const variables = [];
     if (cap !== undefined) variables.push('EDA_BUILD_JOBS='+cap,'OMP_NUM_THREADS='+cap);
-    if (/^ChipGO-EDA-[0-9]/.test(distro)) variables.push('CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipmind/klayout');
+    if (/^ChipGO-EDA-[0-9]/.test(distro)) variables.push('CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout');
     const command=variables.length?['env',...variables,...argv]:argv;
     return {executable: 'wsl.exe', args: ['-d', distro, '--exec', ...command]};
   }
@@ -28,7 +28,7 @@ function environmentCommand(argv, distro = 'Ubuntu', platform = process.platform
     }
     return {executable:'/usr/bin/env', args:[
       `LIMA_HOME=${home}`,limactl,'shell','--tty=false','--workdir=/','--start',instance,'--',
-      'env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipmind/klayout',...argv,
+      'env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout',...argv,
     ]};
   }
   return {executable: argv[0], args: argv.slice(1)};

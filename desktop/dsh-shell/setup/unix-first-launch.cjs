@@ -148,7 +148,7 @@ async function runUnixSetup({appVersion, toolchainVersion = appVersion, resource
   const root = runtimeDirectory(userData,appVersion);
   const cacheDir = path.join(root,'downloads');
   const args = {manifest,publicKey,appVersion:toolchainVersion,target,cacheDir,mode,volumeDir,onProgress};
-  const withManuals=payload.components.some(component=>component.name===manuals.asset);
+  const withManuals=payload.components.some(manuals.isManual);
   const fromRegistry = platform==='linux' && mode==='online';
   const names = withManuals ? [...COMPONENTS[platform],manuals.asset] : COMPONENTS[platform];
   const staged = await stageToolchain(manifest,{...args,fromRegistry,

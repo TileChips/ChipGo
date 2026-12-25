@@ -27,9 +27,13 @@ async function checkedCatalog(file, lockFile) {
 // Its signed catalog digest binds the installer to a specific pair of images.
 export async function verifyInstallerToolchain(manifest, options, lockFile = engineLock) {
   const {components} = integrity.verifySetupToolchain(manifest,{...options,requireManuals:true});
-  const entry = components.find(component=>component.name === manuals.asset);
+  const entry = components.find(manuals.isManual);
   const raw = await checkedCatalog(catalog,lockFile);
-  if (entry.size !== raw.length || entry.sha256 !== createHash('sha256').update(raw).digest('hex'))
+  // Verify the exact bytes signed for the original catalog, including spelling.
+  const signed = entry.name === integrity.legacyManualAsset
+    ? Buffer.from(raw.toString('utf8').replaceAll('ChipGO','ChipMind').replaceAll('0.30.12-chipgo.1','0.30.12-chipmind.1'))
+    : raw;
+  if (entry.size !== signed.length || entry.sha256 !== createHash('sha256').update(signed).digest('hex'))
     throw Error('Signed installer manifest does not match the toolchain catalog');
 }
 

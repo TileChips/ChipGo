@@ -509,13 +509,13 @@ test('a repeated project scope and verified local benchmark origin survive propo
   const project=path.join(mainWorkspace,'origin-fixture');
   fs.mkdirSync(project,{recursive:true});
   const origin={source:'D:\\benchmark\\original',revision:'sha256:original'};
-  fs.writeFileSync(path.join(project,'chipmind-evaluation-input.json'),JSON.stringify({...origin,
+  fs.writeFileSync(path.join(project,'chipgo-evaluation-input.json'),JSON.stringify({...origin,
     top:'top',verification_policy:'physical-signoff'}));
   fs.writeFileSync(path.join(project,'top.v'),'module top(input clk); endmodule\n');
   const exec=fakeExec('session-origin',project);
   const initial=await call(mainTools,'task_source',{project_path:'.'},exec);
   await call(mainTools,'project_prepare',{intent:'backend',preflight:{
-    top:'top',clock:'clk',period:20,sources:['top.v'],support:{'chipmind-evaluation-input.json':'chipmind-evaluation-input.json'},
+    top:'top',clock:'clk',period:20,sources:['top.v'],support:{'chipgo-evaluation-input.json':'chipgo-evaluation-input.json'},
     workload:{tb:'module tb; reg clk=0; top dut(clk); endmodule',description:'Clock-only fixture'},
   }},exec);
   const definition={period:20,pdk:'nangate45',execution:{mode:'physical-only'},

@@ -93,7 +93,7 @@ in_guest dockerd --validate --config-file=/etc/docker/daemon.json
 in_guest docker --version
 in_guest python3 --version
 
-klayout_dir=/usr/local/lib/chipmind/klayout
+klayout_dir=/usr/local/lib/chipgo/klayout
 python3 "$scripts/extract-pinned-klayout.py" "$klayout" "$root$klayout_dir"
 bash "$scripts/stage-klayout-compat.sh" "$compat" "$root$klayout_dir/compat"
 klayout_env=("LD_LIBRARY_PATH=$klayout_dir:$klayout_dir/compat/usr/lib/x86_64-linux-gnu" "KLAYOUT_PYTHONHOME=$klayout_dir/compat/usr" "RUBYLIB=$klayout_dir/compat/usr/lib/ruby/3.2.0:$klayout_dir/compat/usr/lib/x86_64-linux-gnu/ruby/3.2.0:$klayout_dir/compat/usr/lib/ruby/vendor_ruby" QT_QPA_PLATFORM=offscreen)

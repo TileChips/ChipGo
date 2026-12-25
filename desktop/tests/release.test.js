@@ -291,7 +291,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const helperCommit = 'ede25c632e72da3fcd8717f4ba2a281b144583ea';
+  const helperCommit = 'eb3708ef7b9ce4db050e063deb7be77751958af6';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
@@ -318,10 +318,14 @@ test('the public v0.1.0 inventory key is scoped to this version and matches the 
   const first = installerPublicKey('0.1.0', 'public');
   assert.equal(crypto.createPublicKey(first).asymmetricKeyType, 'ed25519');
   assert.notEqual(first.trim(), stable.toString().trim());
-  assert.deepEqual(installerPublicKey('0.1.0', 'private'), stable);
+  const privateKey = installerPublicKey('0.1.0','private');
+  assert.notEqual(privateKey,first);
+  assert.equal(crypto.createPublicKey(privateKey).asymmetricKeyType,'ed25519');
+  assert.deepEqual(installerPublicKey('0.1.1','private'),stable);
   assert.deepEqual(installerPublicKey('0.1.1', 'public'), stable);
   const bootstrap = fs.readFileSync(path.join(__dirname, '../scripts/download-stable.mjs'), 'utf8');
   assert.ok(bootstrap.includes(first));
+  assert.ok(bootstrap.includes(privateKey));
   const {pickReleaseAssets} = await import('../dsh-shell/eda-client/src/update-core.mjs');
   const name = 'ChipGO-0.1.0-macOS-arm64.dmg';
   const url = 'https://github.com/TileChips/ChipGo/releases/download/v0.1.0/' + name;

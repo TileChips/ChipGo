@@ -38,9 +38,9 @@ ChipGO v0.1.0 的三个桌面平台共用按摘要锁定的 ORFS 实现与仿真
 源码开发使用 Node.js 24.24.0 与 Python 3.11+。在可运行 Linux amd64 容器的 EDA 执行环境中，从仓库根目录运行以下命令。Windows 可在配置好的 WSL2 中执行，Ubuntu 可使用本机 Docker，macOS 可通过 Linux 虚拟机或支持 Linux amd64 容器的 Docker 环境执行。安装包使用上一节的托管流程。
 
 ```bash
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipmind/orfs-simulation:v2
+docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
+docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
 python3 desktop/eda/doctor.py --managed-setup
 ```
 

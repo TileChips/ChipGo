@@ -24,7 +24,7 @@ test('installer manifests must sign the catalog for the staged simulator', async
     await verifyInstallerToolchain(manifest,{appVersion,target,publicKey});
     await assert.rejects(verifyInstallerToolchain(manifest,{appVersion,target,publicKey},lock), /locked toolchain images/);
     const stale = manifestPayload(manifest);
-    const catalog = stale.components.find(entry=>entry.name==='chipmind-manuals.json');
+    const catalog = stale.components.find(require('../dsh-shell/manual-library.cjs').isManual);
     catalog.sha256 = catalog.parts[0].sha256 = sha256('previous catalog');
     const keys = generateKeyPairSync('ed25519');
     const signature = sign(null,Buffer.from(JSON.stringify(stale)),keys.privateKey).toString('base64');
@@ -205,9 +205,9 @@ for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.1
     }
     if (withManuals) {
       const bytes = 'signed offline reference';
-      const part = file('chipmind-manuals.json.part001', bytes);
+      const part = file('chipgo-manuals.json.part001', bytes);
       await fs.writeFile(path.join(directory, part.name), bytes);
-      components.push({...file('chipmind-manuals.json', bytes), parts:[part]});
+      components.push({...file('chipgo-manuals.json', bytes), parts:[part]});
     }
     const payload = manifestPayload({schemaVersion:1, appVersion:version, target, components});
     const incomplete = {...payload,components:payload.components.slice(1)};
@@ -241,11 +241,11 @@ for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.1
   const assets = await release.verifySetupRelease(directory, policy);
   assert.equal(assets.length, withManuals ? 12 : scoped ? 11 : 26);
   if (withManuals) {
-    const manualPart = path.join(directory, 'chipmind-manuals.json.part001');
+    const manualPart = path.join(directory, 'chipgo-manuals.json.part001');
     const original = await fs.readFile(manualPart);
     await fs.appendFile(manualPart, 'changed');
     await assert.rejects(release.verifySetupRelease(directory, policy),
-      /Offline volume differs from signed manifest: chipmind-manuals.json.part001/);
+      /Offline volume differs from signed manifest: chipgo-manuals.json.part001/);
     await fs.writeFile(manualPart, original);
   }
   const uploaded = assets.map(row => ({...row, state:'uploaded'}));
@@ -284,7 +284,7 @@ test('Windows runtime import resumes configured distributions without replacing 
   await fs.writeFile(imageArchive, 'test images');
   const installDir = path.join(options.volumeDir, 'guest');
   await fs.mkdir(installDir);
-  const lock = {image_id:'sha256:'+'a'.repeat(64),simulation_image_id:'sha256:'+'b'.repeat(64),simulation_image:'chipmind/sim:fixture'};
+  const lock = {image_id:'sha256:'+'a'.repeat(64),simulation_image_id:'sha256:'+'b'.repeat(64),simulation_image:'chipgo/sim:fixture'};
   const settings = {version:'1.8.0', rootfs, imageArchive, installDir, engineDir:'C:/Example ChipGO/engine',lock};
   const commands = [];
   let installed = false;
@@ -319,7 +319,9 @@ test('Windows runtime import resumes configured distributions without replacing 
   assert.deepEqual(commands.filter(args => args.includes('load')).map(args => args.at(-1)),
     ['/mnt/c/Example ChipGO/volumes/orfs-images.tar']);
   assert.equal(commands.some(args => args[0] === '--unregister'),false);
-  assert.ok(commands.some(args => args.includes('CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipmind/klayout')));
+  assert.ok(commands.some(args => args[3]==='sh' && args.at(-1).includes('mv -T chipmind/klayout chipgo/klayout')));
+  assert.ok(commands.some(args => args.includes('tag') && args.at(-1)===lock.simulation_image));
+  assert.ok(commands.some(args => args.includes('CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout')));
   installed = false;
   await fs.writeFile(path.join(installDir,'ext4.vhdx'),'previous disk');
   await assert.rejects(provisionWindowsRuntime(settings, run),/import location is already in use/);
@@ -469,7 +471,7 @@ test('Ubuntu setup loads verified images through only the managed rootless socke
   const components = [{...file(name,bytes),parts:[part]}];
   const payload = manifestPayload({schemaVersion:1,appVersion:'1.8.0',target:'linux-x64',components});
   const manifest = {...payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
-  const lock = {image_id:'sha256:'+'a'.repeat(64),simulation_image:'chipmind/sim:fixture',simulation_image_id:'sha256:'+'b'.repeat(64)};
+  const lock = {image_id:'sha256:'+'a'.repeat(64),simulation_image:'chipgo/sim:fixture',simulation_image_id:'sha256:'+'b'.repeat(64)};
   const args = {...options, manifest, publicKey, version:'1.8.0', mode:'offline', lock, socket, docker:'/example/bin/docker'};
   const calls = [];
   const run = async (program,argv,settings) => {
@@ -485,7 +487,7 @@ test('Ubuntu setup loads verified images through only the managed rootless socke
   };
   const report = await loadUbuntuToolchain(args,run);
   assert.deepEqual(calls.map(argv => argv.slice(0,2)),[
-    ['info','--format'],['image','load'],['image','inspect'],['image','inspect'],
+    ['info','--format'],['image','load'],['tag',lock.simulation_image_id],['image','inspect'],['image','inspect'],
   ]);
   assert.equal(report.imageId,lock.image_id);
   assert.equal(report.simulationImageId,lock.simulation_image_id);
@@ -528,7 +530,7 @@ test('Unix offline first launch binds an engine after the platform probe', {skip
     const id = 'sha256:'+'d'.repeat(64);
     const simId = 'sha256:'+'e'.repeat(64);
     await fs.writeFile(path.join(engine,'orfs-lock.json'),JSON.stringify({
-      image_id:id,simulation_image:'chipmind/orfs:simulation',simulation_image_id:simId,
+      image_id:id,simulation_image:'chipgo/orfs:simulation',simulation_image_id:simId,
     }));
     const contents = platform === 'darwin' ? {'lima-runtime.tar':archive,'lima-guest.qcow2':'guest','orfs-images.tar':'images'}
       : {'ubuntu-runtime.tar':archive,'ubuntu-system-debs.tar':'packages','orfs-images.tar':'images'};
@@ -581,7 +583,7 @@ test('Unix offline first launch binds an engine after the platform probe', {skip
         }
         if (args.includes('inspect')) {
           if (!loaded) throw new Error('No such image');
-          return {stdout:(args.includes('chipmind/orfs:simulation') ? simId : id)+' linux/amd64'};
+          return {stdout:(args.includes('chipgo/orfs:simulation') ? simId : id)+' linux/amd64'};
         }
         if (args.includes('--managed-setup')) {
           return {stdout:JSON.stringify({passed:true,image_id:id,simulation_image_id:simId,native_lvs:'KLayout 0.30.12'})};
@@ -610,7 +612,7 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
   const root = options.volumeDir;
   const {publicKey,privateKey} = generateKeyPairSync('ed25519');
   const components = [];
-  for (const name of ['ubuntu-runtime.tar','ubuntu-system-debs.tar','orfs-images.tar','chipmind-manuals.json']) {
+  for (const name of ['ubuntu-runtime.tar','ubuntu-system-debs.tar','orfs-images.tar','chipgo-manuals.json']) {
     const part = file('linux-x64-'+name+'.part001',name);
     await fs.writeFile(path.join(root,part.name),name);
     components.push({...file(name,name),parts:[part]});
@@ -652,4 +654,38 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
       assert.equal(asset,component.name);
     }
   });
+});
+
+test('signed legacy manuals stage, report and install under ChipGO without changing the cache or user files',async t=>{
+  const manuals = require('../dsh-shell/manual-library.cjs');
+  const {legacyManualAsset,isManual,readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const manifest = require('../../toolchain/manifests/toolchain-linux-x64.json');
+  const catalog = manifest.components.find(isManual);
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'chipgo-upgrade-'));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const current = await fs.readFile(path.join(__dirname,'../../toolchain',manuals.asset),'utf8');
+  const original = current.replaceAll('ChipGO','ChipMind').replaceAll('0.30.12-chipgo.1','0.30.12-chipmind.1');
+  assert.equal(sha256(original),catalog.sha256);
+  const version = '0.1.0';
+  const bundle = manuals.installedBundle(root,version);
+  const previous = path.join(path.dirname(bundle),legacyManualAsset);
+  await fs.mkdir(path.dirname(bundle),{recursive:true});
+  await fs.writeFile(previous,original);
+  for (const name of [catalog.parts[0].name,manuals.asset+'.part001']) {
+    await fs.writeFile(path.join(root,name),original);
+    const events=[];
+    const [staged] = await stageToolchain(manifest,{appVersion:manifest.appVersion,target:manifest.target,
+      publicKey:readStableSetupPublicKey(),mode:'offline',volumeDir:root,cacheDir:path.join(root,'cache-'+name),
+      componentNames:[manuals.asset],onProgress:e=>events.push(e)});
+    assert.equal(staged.name,manuals.asset);
+    assert.doesNotMatch(JSON.stringify(events),/chipmind/i);
+    await manuals.installBundle(staged.path,root,version);
+    assert.equal(await fs.readFile(bundle,'utf8'),current);
+    assert.equal(await fs.readFile(staged.path,'utf8'),original);
+    await fs.unlink(path.join(root,name));
+    if (name===catalog.parts[0].name) {
+      await assert.rejects(fs.stat(previous),{code:'ENOENT'});
+      await fs.writeFile(previous,'unrelated content');
+    } else assert.equal(await fs.readFile(previous,'utf8'),'unrelated content');
+  }
 });

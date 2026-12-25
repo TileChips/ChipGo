@@ -202,7 +202,7 @@ export function adapterProjection(profile, attempt, readReceipt, statFile, readT
       if (view.path !== expected) continue;
       const file = statFile(attempt + '/' + expected);
       if (file)
-        latest = {...file, stage, adapter: step.adapter, format: view.format, sha256: view.sha256};
+        latest = {...file, stage, adapter: step.adapter, format: 'chipgo-v1', sha256: view.sha256};
     }
     // An explicit empty report supersedes earlier violations of the same kind.
     Object.assign(observations, stageObservations);

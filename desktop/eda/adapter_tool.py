@@ -263,7 +263,7 @@ def layout_view(layout, directory, work, artifact):
     target = folder / 'summary.json.gz'
     target.write_bytes(content)
     return dict(
-        format=layout['format'],
+        format='chipgo-v1',
         path=target.relative_to(work).as_posix(),
         sha256=digest,
         source=source.relative_to(work).as_posix(),

@@ -7,6 +7,11 @@ from common import HERE, RUNTIME, read, sha, PINS
 def bundle():
     configured=os.environ.get('CHIPGO_KLAYOUT_ROOT')
     root=Path(configured).expanduser() if configured else RUNTIME/'toolchain'/'klayout'
+    # Pre-upgrade managed guests may still have the original signed bundle.
+    if configured == '/usr/local/lib/chipgo/klayout' and not root.exists():
+        previous = Path('/usr/local/lib/chipmind/klayout')
+        if previous.is_dir():
+            root = previous
     digest=PINS.get('lvsBundleSha256')
     if not digest:
         return root.resolve(), HERE/'lvs/klayout-lock.json'

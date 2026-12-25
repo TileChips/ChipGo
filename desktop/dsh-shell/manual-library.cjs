@@ -4,16 +4,16 @@ const {createHash, randomUUID} = require('node:crypto');
 const {runtimeDirectory} = require('./setup/managed-runtime.cjs');
 const {readFileWithin} = require('../harness/file-bytes.cjs');
 
-const asset = 'chipmind-manuals.json';
+const {manualAsset:asset,legacyManualAsset,isManual} = require('./setup/toolchain-manifest.cjs');
 const maxImport = 2 * 1024 * 1024;
 const installedBundle = (userData, version) => path.join(runtimeDirectory(userData,version),asset);
 const both = value => ({zh:value,en:value});
 const local = (field,locale) => field[locale === 'en' ? 'en' : 'zh'];
 
-// Signed manuals are immutable. Adapt only the built-in display copy after
-// decoding, leaving the source catalog, URLs and imported user files intact.
+// Only the verified built-in bundle is migrated. Imported documents and the
+// digest-addressed download cache must retain their original bytes.
 function manualCopy(text) {
-  return text.replace(/\bChipMind(?: Agent)?\b/g, 'ChipGO');
+  return text.replace(/\bChipMind(?: Agent)?\b/g, 'ChipGO').replaceAll('0.30.12-chipmind.1','0.30.12-chipgo.1');
 }
 
 function decodeBundle(bytes) {
@@ -30,7 +30,7 @@ function decodeBundle(bytes) {
       throw Error('Invalid toolchain manual');
     ids.add(doc.id);
     for (const lang of ['zh','en']) doc.title[lang] = manualCopy(doc.title[lang]);
-    if (typeof doc.version === 'string') doc.version = manualCopy(doc.version).replace('0.30.12-chipmind.1', '0.30.12 (build 1)');
+    if (typeof doc.version === 'string') doc.version = manualCopy(doc.version).replace('0.30.12-chipgo.1', '0.30.12 (build 1)');
     for (const section of doc.sections) {
       if (!key(section.id) || sections.has(section.id) || !pair(section.title) || !pair(section.text)) throw Error('Invalid manual section');
       sections.add(section.id);
@@ -44,7 +44,7 @@ function decodeBundle(bytes) {
 }
 
 async function installBundle(file,userData,version) {
-  const bytes = await fs.readFile(file);
+  const bytes = manualCopy(await fs.readFile(file,'utf8'));
   decodeBundle(bytes);
   const dest = installedBundle(userData,version);
   await fs.mkdir(path.dirname(dest),{recursive:true});
@@ -52,6 +52,14 @@ async function installBundle(file,userData,version) {
   try {
     await fs.writeFile(tmp,bytes,{flag:'wx',mode:0o600});
     await fs.rename(tmp,dest);
+    // Only retire a previous built-in file if it matches the installed catalog.
+    const previous = path.join(path.dirname(dest),legacyManualAsset);
+    const old = await fs.readFile(previous,'utf8').catch(error=>{
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (old && manualCopy(old) === bytes) await fs.unlink(previous).catch(error=>{
+      if (error.code !== 'ENOENT') throw error;
+    });
   } finally { await fs.rm(tmp,{force:true}); }
 }
 
@@ -187,4 +195,4 @@ function createLibrary({bundle,userDir}) {
   }
   return {search,read,add,original};
 }
-module.exports={asset,installedBundle,installBundle,decodeBundle,createLibrary,maxImport};
+module.exports={asset,isManual,installedBundle,installBundle,decodeBundle,createLibrary,maxImport};

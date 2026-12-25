@@ -14,14 +14,14 @@
    netex.set_include_floating_subcircuits (m_include_floating_subcircuits);
 -  netex.extract_nets (dss (), m_layout_index, m_conn, *mp_netlist, m_net_clusters);
 +  {
-+    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind connection extraction");
++    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipGO connection extraction");
 +    netex.extract_nets (dss (), m_layout_index, m_conn, *mp_netlist, m_net_clusters);
 +  }
  
    //  treat soft connections
 -  do_soft_connections ();
 +  {
-+    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind soft connection merge");
++    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipGO soft connection merge");
 +    do_soft_connections ();
 +  }
  
@@ -33,7 +33,7 @@
  #endif
 -  do_join_nets ();
 +  {
-+    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind implicit explicit merge");
++    tl::SelfTimer timer (tl::verbosity () >= 21, "ChipGO implicit explicit merge");
 +    do_join_nets ();
 +  }
  
@@ -54,7 +54,7 @@
  
  void Netlist::simplify ()
  {
-+  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind netlist simplification");
++  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipGO netlist simplification");
    make_top_level_pins ();
    purge ();
  
@@ -72,7 +72,7 @@
  
  bool LayoutVsSchematic::compare_netlists (db::NetlistComparer *compare)
  {
-+  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind circuit comparison");
++  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipGO circuit comparison");
    if (! netlist ()) {
      throw tl::Exception (tl::to_string (tr ("The netlist has not been extracted yet")));
    }
@@ -80,7 +80,7 @@
  
  void LayoutVsSchematic::save (const std::string &path, bool short_format)
  {
-+  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipMind LVS database write");
++  tl::SelfTimer timer (tl::verbosity () >= 21, "ChipGO LVS database write");
    tl::OutputStream stream (path);
    db::LayoutVsSchematicStandardWriter writer (stream, short_format);
    set_filename (path);

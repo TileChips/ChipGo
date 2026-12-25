@@ -12,8 +12,8 @@ $helper = Join-Path $directory.FullName 'download-stable.mjs'
 $package = $null
 try {
     Write-Host 'Preparing the ChipGO installer...'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/ede25c632e72da3fcd8717f4ba2a281b144583ea/desktop/scripts/download-stable.mjs' -OutFile $helper
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne '0d9012e6f324c22b77ae1911f3d3031b728b5804b4abd9a6390107e438ee497d') { throw 'Installer helper checksum mismatch.' }
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/eb3708ef7b9ce4db050e063deb7be77751958af6/desktop/scripts/download-stable.mjs' -OutFile $helper
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne '5985f095e9ffd67003f62c13c32173f76041dbb05a324825d4c359057b48978f') { throw 'Installer helper checksum mismatch.' }
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($node) {
         & $node.Source -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'

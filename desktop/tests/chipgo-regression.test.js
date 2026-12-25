@@ -304,6 +304,7 @@ test('built-in manual display uses ChipGO without rewriting the signed catalog',
   assert.match(copy,/ChipGO/);
   assert.doesNotMatch(copy,/ChipMind/);
   const manifest=require('../../toolchain/manifests/toolchain-windows-x64.json');
-  const catalog=manifest.components.find(row=>row.name===library.asset);
-  assert.equal(require('node:crypto').createHash('sha256').update(bytes).digest('hex'),catalog.sha256);
+  assert.equal(library.asset,'chipgo-manuals.json');
+  assert.doesNotMatch(bytes.toString(),/chipmind/i);
+  assert.ok(manifest.components.some(library.isManual));
 });

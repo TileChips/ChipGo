@@ -82,6 +82,16 @@ async function provisionWindowsRuntime({version, rootfs, imageArchive, installDi
       .then(result => requireExit(result,'WSL import'));
   }
   const prefix = ['-d',distro,'--exec'];
+  // The signed WSL rootfs predates the rename. Move only its built-in KLayout
+  // directory inside the managed guest, also on retry after an interrupted import.
+  const upgrade = `cd /usr/local/lib
+if [ -d chipmind/klayout ] && [ ! -L chipmind ] && [ ! -L chipmind/klayout ] &&
+   [ ! -L chipgo ] && [ ! -e chipgo/klayout ] && [ ! -L chipgo/klayout ]; then
+  mkdir -p chipgo
+  mv -T chipmind/klayout chipgo/klayout
+  rmdir chipmind 2>/dev/null || :
+fi`;
+  requireExit(await wsl([...prefix,'sh','-ec',upgrade]),'ChipGO KLayout setup');
   const guestPath = async file => {
     const mapped = await wsl([...prefix,'wslpath','-a','-u',file.replaceAll('\\','/')]);
     requireExit(mapped,'WSL path mapping');
@@ -101,6 +111,7 @@ async function provisionWindowsRuntime({version, rootfs, imageArchive, installDi
     started({step:'load-images',distro});
     if (imageArchive) {
       requireExit(await docker(['image','load','--quiet','--input',await guestPath(imageArchive)]),'Managed WSL image load');
+      requireExit(await docker(['tag',lock.simulation_image_id,lock.simulation_image]),'Managed simulator tag');
     } else {
       await require('./registry.cjs').pullImages(async args => {
         const result = await docker(args);

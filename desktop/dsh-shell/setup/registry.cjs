@@ -4,7 +4,7 @@ const {pipeline} = require('node:stream/promises');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const repository = 'ericyexuanzhe/chipmind-toolchain';
+const repository = 'ericyexuanzhe/chipgo-toolchain';
 const registry = 'docker.io/' + repository;
 const registryOrigin = 'https://registry-1.docker.io';
 const api = registryOrigin + '/v2/' + repository;

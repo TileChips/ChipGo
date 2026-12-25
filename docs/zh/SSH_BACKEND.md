@@ -10,7 +10,7 @@
 2. 打开**设计工作台 → 配置 → 运行环境自检**。将 **ORFS 执行位置**改为 **SSH 服务器**，填写别名和远端工作目录，例如 `eda-cloud` 和 `/srv/eda/chipgo`。点击**测试连接**，通过后点**保存**。
 3. 确认新的后端任务。任务确认会显示执行位置，随后冻结目标。切回**本机**同样对之后确认的任务生效。需要迁移已确认任务时，重新确认任务版本的流程配置。
 
-此入口复用内置 ORFS 的工艺与工具锁。服务器需提供 Python 3.10+、固定的 ORFS 和 Icarus 仿真 Docker 镜像，以及独立 LVS 使用的固定 KLayout 组件。KLayout 默认可放在 `/usr/local/lib/chipmind/klayout` 或远端工作目录的 `desktop/eda/.runtime/toolchain/klayout` 下，也可在非交互 SSH 环境中设置 `CHIPGO_KLAYOUT_ROOT`。连接测试检查这些依赖。服务器安装的是其他版本或站点原生工具链时，可通过下方的脚本适配器注册。
+此入口复用内置 ORFS 的工艺与工具锁。服务器需提供 Python 3.10+、固定的 ORFS 和 Icarus 仿真 Docker 镜像，以及独立 LVS 使用的固定 KLayout 组件。KLayout 默认可放在 `/usr/local/lib/chipgo/klayout` 或远端工作目录的 `desktop/eda/.runtime/toolchain/klayout` 下，也可在非交互 SSH 环境中设置 `CHIPGO_KLAYOUT_ROOT`。连接测试检查这些依赖。服务器安装的是其他版本或站点原生工具链时，可通过下方的脚本适配器注册。
 
 内置 ORFS 云端作业会按进程可用 CPU、Linux cgroup v2 配额和可用内存自动计算并行预算。OpenROAD 和独立 KLayout DRC 均使用此次调用的容器 CPU 预算。全局布局等算法可自行选用物理核。对于 GDSII 不超过 512 KiB 且版图宽、高均不超过 128 µm 的 Nangate45 设计，独立 DRC 最多用 4 线程，以降低小任务的线程调度开销。当 CPU 和内存足以同时执行两组时，超过 512 KiB 的 Nangate45 GDSII 使用两个批次，达到 16 MiB 后按依赖拆成 17 组。CONTACT.3 单独运行，天线组保留全芯片连通性。16 vCPU 最多同时运行 8 组，内存预算会进一步限制并发数。合并前后校验冻结 GDS 和源规则哈希、129 类规则及每组的违例几何。任何一组失败都会终止本轮 DRC。如果报告合并失败，远端本轮验收目录中的 `drc-parts-*` 会保留各组的报告、脚本及输入哈希回执。`drc-groups.json` 记录每组的脚本和报告哈希、耗时及违例数。阶段回执记录分配的 CPU 数，DRC 回执记录线程数和实际执行的规则组数。每个运行独立计算预算。共享服务器可在远端工作目录的 `resource-policy.json` 设置单作业上限，例如 `{"maxCpus":16,"reservedMemoryMiB":4096}`。两个字段均可省略，默认预留内存为总量的 20%，至少 1024 MiB。
 

@@ -16,7 +16,7 @@ async function installWindows({manifest, publicKey, version, toolchainVersion = 
     system:['wsl-runtime.msi'],
     user:['wsl-rootfs.tar','orfs-images.tar'],
   };
-  if (phase!=='system' && manifest.components.some(component=>component.name===manuals.asset))
+  if (phase!=='system' && manifest.components.some(manuals.isManual))
     componentNames[phase]=[...componentNames[phase],manuals.asset];
   const staged = await stageToolchain(manifest, {
     publicKey, appVersion:toolchainVersion, target:'windows-x64', cacheDir, mode, volumeDir, onProgress,

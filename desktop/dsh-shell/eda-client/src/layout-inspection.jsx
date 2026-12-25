@@ -35,7 +35,7 @@ export function useLayoutInspection(run, workspace, visible) {
   const selected = choice?.dir === dir && stageViews.find(item=>item.stage===choice.stage);
   const registered=run?.engineering?.layoutProvider==='adapter';
   const stageView = selected || ((registered || (!run?.artifacts?.odb?.path && !run?.engineering?.layoutCheckpoint)) && stageViews.at(-1));
-  const direct=['chipgo-v1','chipmind-v1'].includes(stageView?.format);
+  const direct=stageView?.format==='chipgo-v1';
   const latestLabel = registered ? lz('最新视图','Latest view') : run?.artifacts?.odb?.path ? lz('最终版图','Final layout') : lz('最新检查点','Latest checkpoint');
   const congestionStamp = (!stageView || stageView.stage==='route') && stageViews.find(view=>view.stage==='route')?.congestionStamp;
   const key = JSON.stringify([workspace,run?.id,dir,stageView?.stage,stageView?.stamp,stageView?.sha256,stageView?.remoteStamp,stageView?.odb?.stamp,run?.artifacts?.odb?.sha256,run?.engineering?.layoutCheckpoint?.stamp,congestionStamp]);

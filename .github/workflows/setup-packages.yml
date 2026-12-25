@@ -85,6 +85,8 @@ jobs:
           manifest=".runtime/setup-artifact/toolchain-${MANIFEST_TARGET}.json"
           cp "../toolchain/manifests/toolchain-${MANIFEST_TARGET}.json" "$manifest"
           if [ "$TARGET" = macos-arm64 ]; then
+            # electron-builder signs thousands of unpacked runtime files on macOS.
+            ulimit -Sn 65536
             app=".runtime/release/mac-arm64/ChipGO.app"
             if [ "${{ inputs.qualify }}" = true ] && [ "${{ needs.plan.outputs.channel }}" = public ]; then
               test "${{ steps.signed_mac.outcome }}" = success

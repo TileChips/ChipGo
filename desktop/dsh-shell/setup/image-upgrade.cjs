@@ -15,10 +15,10 @@ async function removeReplacedImage(docker,id) {
   const tags = image.RepoTags ?? [];
   const digests = image.RepoDigests ?? [];
   const repository = ref => ref.split('@')[0].replace(/^docker\.io\//,'');
-  const own = ref => repository(ref)===registry.slice('docker.io/'.length);
+  const own = ref => [registry.slice('docker.io/'.length),'ericyexuanzhe/chipmind-toolchain'].includes(repository(ref));
   if (image.Id!==id || !(tags.length || digests.length) || tags.length>1 ||
-      tags.some(tag=>!/^(?:docker\.io\/)?chipmind\/orfs-simulation:(?:nangate45-v1|v\d+)$/.test(tag)) ||
-      digests.some(ref=>!/@sha256:[a-f0-9]{64}$/.test(ref) || (!own(ref) && repository(ref)!=='chipmind/orfs-simulation'))) {
+      tags.some(tag=>!/^(?:docker\.io\/)?(?:chipgo|chipmind)\/orfs-simulation:(?:nangate45-v1|v\d+)$/.test(tag)) ||
+      digests.some(ref=>!/@sha256:[a-f0-9]{64}$/.test(ref) || (!own(ref) && !['chipgo/orfs-simulation','chipmind/orfs-simulation'].includes(repository(ref))))) {
     throw Error('Image has unrecognized references');
   }
   if (await docker(['container','ls','--all','--quiet','--filter','ancestor='+id])) {

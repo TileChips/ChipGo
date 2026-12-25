@@ -13,7 +13,7 @@ sudo bash deploy.sh --version 0.1.0 --ssh-user "$USER"
 
 | 用途 | 镜像 |
 | --- | --- |
-| ORFS 实现与工艺库 | `docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d` |
-| 仿真 | `docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19` |
+| ORFS 实现与工艺库 | `docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d` |
+| 仿真 | `docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19` |
 
 [SSH 配置](../../docs/zh/SSH_BACKEND.md)

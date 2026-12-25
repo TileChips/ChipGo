@@ -84,9 +84,10 @@ def environment(root, profile):
     scratch = root/'tmp'
     scratch.mkdir(exist_ok=True)
     env['TMPDIR'] = str(scratch)
-    installed = Path('/usr/local/lib/chipmind/klayout')
-    if installed.is_dir():
-        env.setdefault('CHIPGO_KLAYOUT_ROOT', str(installed))
+    for installed in (Path('/usr/local/lib/chipgo/klayout'), Path('/usr/local/lib/chipmind/klayout')):
+        if installed.is_dir():
+            env.setdefault('CHIPGO_KLAYOUT_ROOT', str(installed))
+            break
     return env
 
 

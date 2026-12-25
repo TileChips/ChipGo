@@ -4,14 +4,14 @@ set -Eeuo pipefail
 
 # BEGIN generated toolchain
 version=0.1.0
-registry=docker.io/ericyexuanzhe/chipmind-toolchain
+registry=docker.io/ericyexuanzhe/chipgo-toolchain
 runtime_sha=e8cf453d53d4d6c5cab910a0d8189ad0b578fd67ba853e902bf43bee20e48ef3
 architecture=linux/amd64
 orfs_id=sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-simulation=chipmind/orfs-simulation:v2
+simulation=chipgo/orfs-simulation:v2
 simulation_id=sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-orfs_ref=docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-simulation_ref=docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+orfs_ref=docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
+simulation_ref=docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
 environment=/OpenROAD-flow-scripts/env.sh
 openroad=/OpenROAD-flow-scripts/tools/install/OpenROAD/bin/openroad
 yosys=/OpenROAD-flow-scripts/tools/install/yosys/bin/yosys
@@ -22,7 +22,7 @@ drc=/OpenROAD-flow-scripts/flow/platforms/nangate45/drc/FreePDK45.lydrc
 drc_sha=4e35cad6786f21c6e233fb606bea59bb44e1a12713008cf7367d65a1a3de2147
 # END generated toolchain
 release=$version
-install_root=/usr/local/lib/chipmind
+install_root=/usr/local/lib/chipgo
 docker_shim=/usr/local/bin/docker
 
 usage() {

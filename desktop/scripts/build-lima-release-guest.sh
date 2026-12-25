@@ -78,8 +78,8 @@ mknod -m 666 "$root/dev/zero" c 1 5
 mknod -m 666 "$root/dev/random" c 1 8
 mknod -m 666 "$root/dev/urandom" c 1 9
 
-install -d "$root/usr/local/lib/chipmind"
-cp -a -- "$scratch/klayout" "$root/usr/local/lib/chipmind/"
+install -d "$root/usr/local/lib/chipgo"
+cp -a -- "$scratch/klayout" "$root/usr/local/lib/chipgo/"
 cp -- "$scripts/prepare-lima-guest.sh" "$root/tmp/chipgo-guest-prepare.sh"
 printf 'chipgo-eda\n' > "$root/etc/hostname"
 if [[ -e "$root/etc/resolv.conf" || -L "$root/etc/resolv.conf" ]]; then
@@ -97,7 +97,7 @@ rm -- "$root/tmp/chipgo-guest-prepare.sh" "$root/etc/resolv.conf"
 if [[ -e "$scratch/original-resolv" || -L "$scratch/original-resolv" ]]; then
     mv -- "$scratch/original-resolv" "$root/etc/resolv.conf"
 fi
-cp -- "$root/usr/share/doc/chipmind-eda/guest-packages.tsv" "$staging/"
+cp -- "$root/usr/share/doc/chipgo-eda/guest-packages.tsv" "$staging/"
 fstrim --verbose "$root"
 BASH
 

@@ -2,6 +2,17 @@ const {verify} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
 
+// The signed 1.10.15 catalog and its transport names are immutable. Resolve
+// aliases only after verification, never when serializing the signed payload.
+const manualAsset = 'chipgo-manuals.json';
+const legacyManualAsset = 'chipmind-manuals.json';
+const isManual = component => [manualAsset,legacyManualAsset].includes(component.name);
+function localAssetName(name) {
+  if (name === legacyManualAsset) return manualAsset;
+  const volume = name.match(/^((?:[a-z]+-(?:x64|arm64)-)?)(.+)(\.part\d{3})$/);
+  return volume?.[2] === legacyManualAsset ? volume[1] + manualAsset + volume[3] : name;
+}
+
 const MAC_COMPONENTS = Object.freeze(['lima-runtime.tar','lima-guest.qcow2','orfs-images.tar']);
 const SETUP_COMPONENTS = Object.freeze({
   'windows-x64':Object.freeze(['wsl-runtime.msi','wsl-rootfs.tar','orfs-images.tar']),
@@ -80,19 +91,21 @@ function verifyToolchainManifest(manifest, {publicKey, appVersion, target}) {
   assert(typeof manifest.signature === 'string' && /^[A-Za-z0-9+/]{86}==$/.test(manifest.signature) &&
     verify(null, Buffer.from(JSON.stringify(payload)), publicKey, Buffer.from(manifest.signature, 'base64')),
     'Toolchain manifest signature verification failed');
+  assert(payload.components.filter(isManual).length <= 1, 'Duplicate toolchain manual catalog');
   return payload;
 }
 
 function verifySetupToolchain(manifest, options) {
   const payload = verifyToolchainManifest(manifest, options);
-  if (options.requireManuals && !payload.components.some(component=>component.name==='chipmind-manuals.json'))
-    throw Error('Missing toolchain manuals: chipmind-manuals.json');
+  if (options.requireManuals && !payload.components.some(isManual))
+    throw Error('Missing toolchain manuals: chipgo-manuals.json');
   for (const name of SETUP_COMPONENTS[payload.target]) {
     assert(payload.components.some(component => component.name === name),
       'Missing '+payload.target+' setup component: '+name);
   }
+  assert(payload.components.filter(isManual).length <= 1, 'Duplicate toolchain manual catalog');
   return payload;
 }
 
-module.exports = {TARGETS, SETUP_COMPONENTS, MAX_ASSET_BYTES, isAppVersion, readSetupPublicKey, readStableSetupPublicKey,
+module.exports = {manualAsset, legacyManualAsset, isManual, localAssetName, TARGETS, SETUP_COMPONENTS, MAX_ASSET_BYTES, isAppVersion, readSetupPublicKey, readStableSetupPublicKey,
   manifestPayload, verifyToolchainManifest, verifySetupToolchain};

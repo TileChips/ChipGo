@@ -81,7 +81,7 @@ async function setupRuntime(userData, version, root) {
   const guest = (args, options) => lima(['shell','--tty=false','--workdir=/',instance,'--',...args], options);
   const verify = engine => {
     progress({stage:'verify'});
-    const report = JSON.parse(guest(['env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipmind/klayout','python3',path.join(engine,'desktop/eda/doctor.py'),'--managed-setup']));
+    const report = JSON.parse(guest(['env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout','python3',path.join(engine,'desktop/eda/doctor.py'),'--managed-setup']));
     markRuntimeReady({userData,version,report});
     console.log(JSON.stringify(report,null,2));
     console.log('Local EDA is ready. Open or restart ChipGO.');

@@ -36,6 +36,7 @@ async function loadUbuntuToolchain({manifest, publicKey, version, cacheDir, mode
     const [archive] = await stageToolchain(manifest,{publicKey,appVersion:version,target:'linux-x64',
       cacheDir,mode,volumeDir,onProgress,componentNames:[ORFS_ARCHIVE]});
     await cli(['image','load','--quiet','--input',archive.path]);
+    await cli(['tag',lock.simulation_image_id,lock.simulation_image]);
   }
   const inspect = async image => {
     const {stdout} = await cli(['image','inspect',image,'--format','{{.Id}} {{.Os}}/{{.Architecture}}']);

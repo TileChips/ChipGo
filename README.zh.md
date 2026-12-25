@@ -146,12 +146,12 @@ sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 
 #### 手动拉取 ORFS 和仿真镜像
 
-ORFS 镜像包含物理实现工具、Nangate45 工艺库和 FreePDK45 规则。仿真镜像另含 Icarus Verilog 13.0 和 Verilator 5.040。[Docker Hub 镜像列表](https://hub.docker.com/r/ericyexuanzhe/chipmind-toolchain)
+ORFS 镜像包含物理实现工具、Nangate45 工艺库和 FreePDK45 规则。仿真镜像另含 Icarus Verilog 13.0 和 Verilator 5.040。[Docker Hub 镜像列表](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
 
 ```bash
-docker pull docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipmind/orfs-simulation:v2
+docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
+docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
 ```
 
 [服务器部署](toolchain/cloud/README.md) · [SSH 配置与产物回传](docs/zh/SSH_BACKEND.md)

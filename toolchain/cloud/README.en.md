@@ -13,7 +13,7 @@ The script pulls both execution images by digest and verifies the SHA-256 of the
 
 | Purpose | Image |
 | --- | --- |
-| ORFS implementation and process libraries | `docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d` |
-| Simulation | `docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19` |
+| ORFS implementation and process libraries | `docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d` |
+| Simulation | `docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19` |
 
 [SSH configuration](../../docs/en/SSH_BACKEND.md)

@@ -4,7 +4,7 @@
 design_source = source($input)
 # Derived extraction layer only; the input GDS file is never rewritten.
 tap_layout = design_source.layout
-raise "CHIPMIND_LVS_RESERVED_LAYER: extraction layer already present" if tap_layout.find_layer(10001, 0)
+raise "CHIPGO_LVS_RESERVED_LAYER: extraction layer already present" if tap_layout.find_layer(10001, 0)
 tap_index = tap_layout.layer(10001, 0)
 tap_cell = tap_layout.cell("TAPCELL_X1")
 if tap_cell
@@ -12,7 +12,7 @@ if tap_cell
 end
 # Local well labels preserve physical islands instead of globally shorting wells.
 [[3, 10002, "NWELL"], [2, 10003, "PWELL"]].each do |well_number, marker_number, net_name|
-  raise "CHIPMIND_LVS_RESERVED_LAYER: well label layer already present" if tap_layout.find_layer(marker_number, 0)
+  raise "CHIPGO_LVS_RESERVED_LAYER: well label layer already present" if tap_layout.find_layer(marker_number, 0)
   marker = tap_layout.layer(marker_number, 0)
   well_index = tap_layout.layer(well_number, 0)
   tap_layout.each_cell do |cell|

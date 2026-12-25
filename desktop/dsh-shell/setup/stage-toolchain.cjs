@@ -4,7 +4,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {Readable, Transform} = require('node:stream');
 const {pipeline} = require('node:stream/promises');
-const {verifyToolchainManifest} = require('./toolchain-manifest.cjs');
+const {verifyToolchainManifest,localAssetName} = require('./toolchain-manifest.cjs');
 const {publicRelease: RELEASE_REPO, toolchainTesting} = require('../../harness/repositories.json');
 
 const registry = require('./registry.cjs');
@@ -46,7 +46,7 @@ async function download(component, appVersion, fetchImpl, signal) {
     }
     if (response.status !== 200 || !response.body) {
       await response.body?.cancel();
-      throw new Error(`Toolchain download failed for ${component.name} (HTTP ${response.status})`);
+      throw new Error(`Toolchain download failed for ${localAssetName(component.name)} (HTTP ${response.status})`);
     }
     return Readable.fromWeb(response.body);
   }
@@ -60,7 +60,7 @@ async function writeVerified(source, destination, expected, temporaryDirectory, 
   const check = new Transform({
     transform(bytes, _encoding, callback) {
       size += bytes.length;
-      if (size > expected.size) return callback(new Error('Toolchain asset exceeds signed size: ' + expected.name));
+      if (size > expected.size) return callback(new Error('Toolchain asset exceeds signed size: ' + localAssetName(expected.name)));
       hash.update(bytes);
       onBytes?.(size);
       callback(null, bytes);
@@ -69,7 +69,7 @@ async function writeVerified(source, destination, expected, temporaryDirectory, 
   try {
     await pipeline(source, check, createWriteStream(temp, {flags:'wx', mode:0o600}), {signal});
     if (size !== expected.size || hash.digest('hex') !== expected.sha256) {
-      throw new Error('Toolchain asset failed SHA-256 verification: ' + expected.name);
+      throw new Error('Toolchain asset failed SHA-256 verification: ' + localAssetName(expected.name));
     }
     await fs.rename(temp, destination);
   } finally {
@@ -87,7 +87,8 @@ async function stageToolchain(manifest, {
   publicKey, appVersion, target, cacheDir, mode, volumeDir,
   fetchImpl = globalThis.fetch, signal, onProgress = () => {}, componentNames, fromRegistry = false,
 }) {
-  const {components} = verifyToolchainManifest(manifest, {publicKey, appVersion, target});
+  const verified = verifyToolchainManifest(manifest, {publicKey, appVersion, target});
+  const components = verified.components.map(component => ({...component, name:localAssetName(component.name)}));
   if (!['offline', 'online'].includes(mode) || (mode === 'offline' && !volumeDir)) {
     throw new Error('Toolchain setup mode or offline directory is missing');
   }
@@ -128,10 +129,15 @@ async function stageToolchain(manifest, {
           if (!await matches(cached, part)) {
             let source;
             if (mode === 'offline') {
-              const local = path.join(volumeDir, part.name);
-              const stat = await fileStat(local);
-              if (!stat) throw new Error('Missing offline volume: ' + part.name);
-              if (stat.size !== part.size) throw new Error('Offline volume has the wrong size: ' + part.name);
+              const name = localAssetName(part.name);
+              let local = path.join(volumeDir, name);
+              let stat = await fileStat(local);
+              if (!stat && name !== part.name) {
+                local = path.join(volumeDir,part.name);
+                stat = await fileStat(local);
+              }
+              if (!stat) throw new Error('Missing offline volume: ' + localAssetName(part.name));
+              if (stat.size !== part.size) throw new Error('Offline volume has the wrong size: ' + localAssetName(part.name));
               source = createReadStream(local);
             } else {
               source = await download(part, appVersion, fetchImpl, signal);
@@ -142,7 +148,7 @@ async function stageToolchain(manifest, {
           verifiedBytes += part.size;
           reportBytes(component.name, verifiedBytes);
           parts.push(cached);
-          onProgress({component:component.name, volume:part.name, state:'verified'});
+          onProgress({component:component.name, volume:localAssetName(part.name), state:'verified'});
         }
         if (parts.length > 1) {
           await writeVerified(Readable.from(volumes(parts)), destination, component, temporaryDirectory, signal);

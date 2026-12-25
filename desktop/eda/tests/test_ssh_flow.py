@@ -551,7 +551,7 @@ Path('view.json').write_text(json.dumps(dict(version=1,units=1000,die=[0,0,5000,
 """),
             'reports': [dict(file='paths.json',format='timing-paths-v1'),
                         dict(file='markers.json',format='markers-v1')],
-            'layout': dict(file='view.json',format='chipmind-v1'),
+            'layout': dict(file='view.json',format='chipgo-v1'),
         }
         self.prepare()
         result = self.flow.run_stage(self.engine, 'synthesis')

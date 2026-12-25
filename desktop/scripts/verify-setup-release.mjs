@@ -138,7 +138,7 @@ export async function setupReleaseInventory(directory, {version, sourceCommit, p
       for (const part of component.parts) {
         const sharedVolume = qualification.schemaVersion === 2 && (
           (component.name === 'orfs-images.tar' && /^orfs-images\.tar\.part\d{3}$/.test(part.name)) ||
-          (component.name === 'chipmind-manuals.json' && /^chipmind-manuals\.json\.part\d{3}$/.test(part.name)));
+          (toolchain.isManual(component) && part.name.startsWith(component.name) && /^\.part\d{3}$/.test(part.name.slice(component.name.length))));
         const volume = (sharedVolume && entries.get(part.name.toLowerCase())) || await add(part.name);
         if (volume.sha256 !== part.sha256 || volume.size !== part.size) {
           throw new Error('Offline volume differs from signed manifest: ' + part.name);

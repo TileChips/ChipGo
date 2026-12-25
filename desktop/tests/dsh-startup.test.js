@@ -99,7 +99,7 @@ test('environment commands select WSL only on Windows and preserve argv on Mac/L
   assert.deepEqual(environmentCommand(argv,'Ubuntu','darwin',lima),{
     executable:'/usr/bin/env',args:['LIMA_HOME=/example/data with spaces','/example/bin/limactl',
       'shell','--tty=false','--workdir=/','--start','chipgo-1-8-0','--',
-      'env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipmind/klayout',...argv],
+      'env','CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout',...argv],
   });
   assert.throws(()=>environmentCommand(argv,'Ubuntu','darwin',{...lima,CHIPGO_LIMA_INSTANCE:'other-instance'}));
 });

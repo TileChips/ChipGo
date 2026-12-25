@@ -3,7 +3,7 @@
 set -euo pipefail
 export LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive SYSTEMD_OFFLINE=1
 . /etc/os-release
-[[ "$ID" == ubuntu && "$VERSION_ID" == 26.04 && -x /usr/local/lib/chipmind/klayout/klayout ]]
+[[ "$ID" == ubuntu && "$VERSION_ID" == 26.04 && -x /usr/local/lib/chipgo/klayout/klayout ]]
 
 case "$(dpkg --print-architecture)" in
     amd64) native_repo=https://archive.ubuntu.com/ubuntu ;;
@@ -67,18 +67,18 @@ dockerd --validate --config-file=/etc/docker/daemon.json
 # The Lima template configures socket ownership before it starts Docker.
 systemctl --root=/ disable docker.service docker.socket
 if [[ "$native" == amd64 ]]; then
-    klayout_dir=/usr/local/lib/chipmind/klayout
+    klayout_dir=/usr/local/lib/chipgo/klayout
     env "LD_LIBRARY_PATH=$klayout_dir:$klayout_dir/compat/usr/lib/x86_64-linux-gnu" QT_QPA_PLATFORM=offscreen "$klayout_dir/klayout" -b -v
 else
     command -v qemu-x86_64-static >/dev/null
     test -x /lib64/ld-linux-x86-64.so.2
 fi
 
-install -d /usr/share/doc/chipmind-eda
+install -d /usr/share/doc/chipgo-eda
 {
     printf 'package\tversion\tsource_package\tsource_version\n'
     dpkg-query -W -f '${binary:Package}\t${Version}\t${source:Package}\t${source:Version}\n' | LC_ALL=C sort
-} > /usr/share/doc/chipmind-eda/guest-packages.tsv
+} > /usr/share/doc/chipgo-eda/guest-packages.tsv
 apt-get clean
 find /var/lib/apt/lists -maxdepth 1 -type f -delete
 cloud-init clean --logs --seed --machine-id

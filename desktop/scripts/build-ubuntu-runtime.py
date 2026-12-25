@@ -14,7 +14,7 @@ DOCKER_PROGRAMS = (
     'containerd-shim-runc-v2', 'runc',
 )
 ROOTLESS_SHA256 = '8eb00d61b5e78ffc0dcd628f056389b5859cc61d6fe3ce17b4a3a4b08143c8a5'
-KLAYOUT_PREFIX = './usr/local/lib/chipmind/klayout/'
+KLAYOUT_PREFIX = './usr/local/lib/chipgo/klayout/'
 KLAYOUT_LOCK = Path(__file__).resolve().parents[1] / 'eda/lvs/klayout-lock.json'
 
 

@@ -145,12 +145,12 @@ Reconnect over SSH. Verify the host key and test the OpenSSH alias from your des
 
 #### Pull the ORFS and simulation images manually
 
-The ORFS image includes the physical implementation tools, Nangate45 library, and FreePDK45 rules. The simulation image also includes Icarus Verilog 13.0 and Verilator 5.040. [Images on Docker Hub](https://hub.docker.com/r/ericyexuanzhe/chipmind-toolchain)
+The ORFS image includes the physical implementation tools, Nangate45 library, and FreePDK45 rules. The simulation image also includes Icarus Verilog 13.0 and Verilator 5.040. [Images on Docker Hub](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
 
 ```bash
-docker pull docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipmind/orfs-simulation:v2
+docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
+docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
 ```
 
 [Server deployment](toolchain/cloud/README.en.md) · [SSH setup and artifact transfer](docs/en/SSH_BACKEND.md)

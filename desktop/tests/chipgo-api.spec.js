@@ -1012,7 +1012,7 @@ test('task contract and budget work through the source Host API',async()=>{
   fs.mkdirSync(project);
   fs.writeFileSync(path.join(project,'chip.v'),'module chip(input clk, output q); assign q=clk; endmodule\n');
   const origin={source:'D:\\benchmark\\clock-mirror',revision:'sha256:fixture'};
-  fs.writeFileSync(path.join(project,'chipmind-evaluation-input.json'),JSON.stringify(origin));
+  fs.writeFileSync(path.join(project,'chipgo-evaluation-input.json'),JSON.stringify(origin));
   const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
@@ -1061,7 +1061,7 @@ test('task contract and budget work through the source Host API',async()=>{
     const backendCheck=await start('project_prepare',{intent:'backend'});
     expect(JSON.stringify(await poll(backendCheck.poll,'failed'))).toContain('PROJECT_PREFLIGHT_REQUIRED');
     const adapted=await call('project_prepare',{intent:'backend',preflight:{
-      top:'chip',clock:'clk',period:10,sources:['chip.v'],support:{'chipmind-evaluation-input.json':'chipmind-evaluation-input.json'},
+      top:'chip',clock:'clk',period:10,sources:['chip.v'],support:{'chipgo-evaluation-input.json':'chipgo-evaluation-input.json'},
       workload:{description:'Check the clock passthrough across eight cycles',tb:[
         '`timescale 1ns/1ps','module tb;', '`include "capture.svh"',
         'reg clk=0; wire q; chip dut(clk,q); always #(`PERIOD_NS/2.0) clk=~clk;',

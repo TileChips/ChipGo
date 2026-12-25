@@ -38,9 +38,9 @@ After installing the desktop app, open it online and follow the prompts for its 
 Source development uses Node.js 24.24.0 and Python 3.11+. From the repository root, run these commands in an EDA environment that supports Linux amd64 containers. Use configured WSL2 on Windows, local Docker on Ubuntu, or a Linux VM or Docker environment with Linux amd64 support on macOS. Packaged apps use the managed setup above.
 
 ```bash
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipmind-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipmind-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipmind/orfs-simulation:v2
+docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
+docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
 python3 desktop/eda/doctor.py --managed-setup
 ```
 

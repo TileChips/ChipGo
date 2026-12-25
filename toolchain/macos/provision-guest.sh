@@ -35,8 +35,15 @@ apt-get "${apt_options[@]}" install -y --no-install-recommends docker.io docker-
     libqt5printsupport5t64:amd64 libqt5xml5t64:amd64 libqt5network5t64:amd64 \
     libqt5svg5:amd64 libqt5multimedia5:amd64 libqt5multimediawidgets5:amd64 libcrypt1:amd64
 
-install -d /usr/local/lib/chipmind
-tar --no-same-owner -xf "$runtime" -C /usr/local/lib/chipmind ./klayout
+install -d /usr/local/lib/chipgo
+# Reuse the dedicated guest's verified tools when upgrading the original VM.
+if [[ -d /usr/local/lib/chipmind/klayout && ! -L /usr/local/lib/chipmind &&
+      ! -L /usr/local/lib/chipmind/klayout && ! -e /usr/local/lib/chipgo/klayout &&
+      ! -L /usr/local/lib/chipgo/klayout ]]; then
+    mv -T /usr/local/lib/chipmind/klayout /usr/local/lib/chipgo/klayout
+    rmdir /usr/local/lib/chipmind 2>/dev/null || :
+fi
+tar --no-same-owner -xf "$runtime" -C /usr/local/lib/chipgo ./klayout
 install -d /etc/docker /etc/systemd/system/docker.socket.d
 printf '%s\n' '{"features":{"containerd-snapshotter":true}}' > /etc/docker/daemon.json
 printf '[Socket]\nSocketUser=%s\n' "$guest_user" > /etc/systemd/system/docker.socket.d/chipgo.conf

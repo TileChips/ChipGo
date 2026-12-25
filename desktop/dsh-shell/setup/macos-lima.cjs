@@ -74,6 +74,7 @@ async function provisionMacRuntime({arch, engineDir, guestImage, guestSha256, im
   if (!await imagesReady()) {
     onStage('images');
     await docker(['image','load','--quiet','--input',path.posix.join(TOOLCHAIN_MOUNT,path.posix.basename(imageArchive))]);
+    await docker(['tag',lock.simulation_image_id,lock.simulation_image]);
     if (!await imagesReady()) throw new Error('Loaded Lima images differ from the bundled lock');
   }
   const doctor = path.posix.join(engineDir,'desktop','eda','doctor.py');

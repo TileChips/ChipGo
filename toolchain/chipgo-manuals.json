@@ -18,8 +18,8 @@
             "en": "Design intake and variables"
           },
           "text": {
-            "zh": "先核对 DESIGN_NAME、PLATFORM、VERILOG_FILES 与 SDC_FILE，再核对 CLOCK_PERIOD 的来源和单位。RTL 清单需要含顶层的依赖，仿真 testbench 不应进入综合清单。ChipMind 中先使用 project_prepare、task_source，确认提案中的工艺、时钟、SDC 策略，再用 eda_config_check 检查工作副本的 orfs.json。",
-            "en": "Check DESIGN_NAME, PLATFORM, VERILOG_FILES and SDC_FILE, then trace the source and units of CLOCK_PERIOD. Include RTL dependencies and keep simulation testbenches out of synthesis. In ChipMind use project_prepare and task_source, confirm the PDK, clock and SDC policy, and validate the working orfs.json with eda_config_check."
+            "zh": "先核对 DESIGN_NAME、PLATFORM、VERILOG_FILES 与 SDC_FILE，再核对 CLOCK_PERIOD 的来源和单位。RTL 清单需要含顶层的依赖，仿真 testbench 不应进入综合清单。ChipGO 中先使用 project_prepare、task_source，确认提案中的工艺、时钟、SDC 策略，再用 eda_config_check 检查工作副本的 orfs.json。",
+            "en": "Check DESIGN_NAME, PLATFORM, VERILOG_FILES and SDC_FILE, then trace the source and units of CLOCK_PERIOD. Include RTL dependencies and keep simulation testbenches out of synthesis. In ChipGO use project_prepare and task_source, confirm the PDK, clock and SDC policy, and validate the working orfs.json with eda_config_check."
           }
         },
         {
@@ -29,8 +29,8 @@
             "en": "Stages, commands and artifacts"
           },
           "text": {
-            "zh": "原生流程在 flow 目录读取设计配置，例如 make DESIGN_CONFIG=./designs/<platform>/<design>/config.mk synth。依次检查综合网表、floorplan 边界、placement 合法性、CTS 时钟树、route 连通性及最终 GDS。ChipMind 从 eda_begin 的阶段回执推进；在同一 attempt 的 reports、logs 和 results 中追踪输入与结果。",
-            "en": "A native flow invocation from flow/ is make DESIGN_CONFIG=./designs/<platform>/<design>/config.mk synth. Check the synthesized netlist, floorplan boundary, placement legality, CTS tree, routing connectivity and final GDS in order. In ChipMind follow the eda_begin stage receipts and trace inputs and outputs in reports, logs and results for the same attempt."
+            "zh": "原生流程在 flow 目录读取设计配置，例如 make DESIGN_CONFIG=./designs/<platform>/<design>/config.mk synth。依次检查综合网表、floorplan 边界、placement 合法性、CTS 时钟树、route 连通性及最终 GDS。ChipGO 从 eda_begin 的阶段回执推进；在同一 attempt 的 reports、logs 和 results 中追踪输入与结果。",
+            "en": "A native flow invocation from flow/ is make DESIGN_CONFIG=./designs/<platform>/<design>/config.mk synth. Check the synthesized netlist, floorplan boundary, placement legality, CTS tree, routing connectivity and final GDS in order. In ChipGO follow the eda_begin stage receipts and trace inputs and outputs in reports, logs and results for the same attempt."
           }
         },
         {
@@ -417,8 +417,8 @@
             "en": "VCD/SAIF annotation and power"
           },
           "text": {
-            "zh": "对已载入的设计设置正确的 DUT scope，再导入活动文件。ChipMind 的门级功耗流程读取最后的 ODB、SDC、SPEF 和已裁剪的门级 VCD。确认 annotation 中 VCD 命中数和未标注引脚，核对工作场景及采样窗口，再报告内部、开关、漏电和总功耗（W）。\n\nread_vcd -scope tb/dut window.vcd\nreport_activity_annotation\nreport_power -digits 9",
-            "en": "Set the DUT scope for the loaded design before importing activity. ChipMind's gate-level power flow reads the final ODB, SDC, SPEF and windowed gate-level VCD. Check VCD matches and unannotated pins, workload and capture window before reporting internal, switching, leakage and total power in watts.\n\nread_vcd -scope tb/dut window.vcd\nreport_activity_annotation\nreport_power -digits 9"
+            "zh": "对已载入的设计设置正确的 DUT scope，再导入活动文件。ChipGO 的门级功耗流程读取最后的 ODB、SDC、SPEF 和已裁剪的门级 VCD。确认 annotation 中 VCD 命中数和未标注引脚，核对工作场景及采样窗口，再报告内部、开关、漏电和总功耗（W）。\n\nread_vcd -scope tb/dut window.vcd\nreport_activity_annotation\nreport_power -digits 9",
+            "en": "Set the DUT scope for the loaded design before importing activity. ChipGO's gate-level power flow reads the final ODB, SDC, SPEF and windowed gate-level VCD. Check VCD matches and unannotated pins, workload and capture window before reporting internal, switching, leakage and total power in watts.\n\nread_vcd -scope tb/dut window.vcd\nreport_activity_annotation\nreport_power -digits 9"
           }
         },
         {
@@ -428,8 +428,8 @@
             "en": "Troubleshoot coverage and comparability"
           },
           "text": {
-            "zh": "工具的 read_saif 可读取 SAIF，先用 help read_saif 核对当前版本的参数，再确认 ChipMind 所选流程是否接收此格式。VCD 匹配为零时依次检查 tb 顶层、实例名、网表层次、timescale 与采样窗口。比较两份结果前需匹配库角、约束、寄生、工作负载和窗口。",
-            "en": "Use help read_saif to inspect SAIF support in the current tool, and verify that the selected ChipMind flow accepts that input. For zero VCD matches check testbench top, instance name, netlist hierarchy, timescale and window. Match corner, constraints, parasitics, workload and capture window before comparing results."
+            "zh": "工具的 read_saif 可读取 SAIF，先用 help read_saif 核对当前版本的参数，再确认 ChipGO 所选流程是否接收此格式。VCD 匹配为零时依次检查 tb 顶层、实例名、网表层次、timescale 与采样窗口。比较两份结果前需匹配库角、约束、寄生、工作负载和窗口。",
+            "en": "Use help read_saif to inspect SAIF support in the current tool, and verify that the selected ChipGO flow accepts that input. For zero VCD matches check testbench top, instance name, netlist hierarchy, timescale and window. Match corner, constraints, parasitics, workload and capture window before comparing results."
           }
         },
         {
@@ -517,8 +517,8 @@
             "en": "Capture DUT activity"
           },
           "text": {
-            "zh": "测试台中使用 $dumpfile 和 $dumpvars，核对 $timescale 和 $scope，确认激励发生在测量窗口内。针对门级网表需一起编译工艺单元模型和宏仿真模型。ChipMind 使用 tests/power/tb.sv 和 workload.json 指定的 DUT 层级。\n\ninitial begin\n  $dumpfile(\"power.vcd\");\n  $dumpvars(0, tb.dut);\nend",
-            "en": "Use $dumpfile and $dumpvars in the testbench. Verify the VCD timescale, scope and stimulus during the measurement window. Compile the cell and macro simulation models with the gate netlist. ChipMind uses tests/power/tb.sv and the DUT scope set in workload.json.\n\ninitial begin\n  $dumpfile(\"power.vcd\");\n  $dumpvars(0, tb.dut);\nend"
+            "zh": "测试台中使用 $dumpfile 和 $dumpvars，核对 $timescale 和 $scope，确认激励发生在测量窗口内。针对门级网表需一起编译工艺单元模型和宏仿真模型。ChipGO 使用 tests/power/tb.sv 和 workload.json 指定的 DUT 层级。\n\ninitial begin\n  $dumpfile(\"power.vcd\");\n  $dumpvars(0, tb.dut);\nend",
+            "en": "Use $dumpfile and $dumpvars in the testbench. Verify the VCD timescale, scope and stimulus during the measurement window. Compile the cell and macro simulation models with the gate netlist. ChipGO uses tests/power/tb.sv and the DUT scope set in workload.json.\n\ninitial begin\n  $dumpfile(\"power.vcd\");\n  $dumpvars(0, tb.dut);\nend"
           }
         },
         {
@@ -573,8 +573,8 @@
             "en": "Build a C++ simulation driver"
           },
           "text": {
-            "zh": "用 --timing 运行含延时的 HDL 测试台。对 C++ 驱动的仿真，用 --cc 生成 C++ 模型，--exe 加入驱动，--top-module 指定顶层。驱动负责时钟边沿、复位顺序、eval() 和结束条件。ChipMind 的 C++ 验证入口读取工程声明的源文件与驱动。\n\nverilator --cc top.v --top-module top --exe sim_main.cpp\nmake -C obj_dir -f Vtop.mk Vtop\n./obj_dir/Vtop",
-            "en": "Use --timing for timed HDL testbenches. For C++ simulations, use --cc for the C++ model, --exe for the driver and --top-module for the DUT. The driver advances the clock, sequences reset, calls eval() and terminates the test. ChipMind's C++ verification path uses the project's declared sources and driver.\n\nverilator --cc top.v --top-module top --exe sim_main.cpp\nmake -C obj_dir -f Vtop.mk Vtop\n./obj_dir/Vtop"
+            "zh": "用 --timing 运行含延时的 HDL 测试台。对 C++ 驱动的仿真，用 --cc 生成 C++ 模型，--exe 加入驱动，--top-module 指定顶层。驱动负责时钟边沿、复位顺序、eval() 和结束条件。ChipGO 的 C++ 验证入口读取工程声明的源文件与驱动。\n\nverilator --cc top.v --top-module top --exe sim_main.cpp\nmake -C obj_dir -f Vtop.mk Vtop\n./obj_dir/Vtop",
+            "en": "Use --timing for timed HDL testbenches. For C++ simulations, use --cc for the C++ model, --exe for the driver and --top-module for the DUT. The driver advances the clock, sequences reset, calls eval() and terminates the test. ChipGO's C++ verification path uses the project's declared sources and driver.\n\nverilator --cc top.v --top-module top --exe sim_main.cpp\nmake -C obj_dir -f Vtop.mk Vtop\n./obj_dir/Vtop"
           }
         },
         {
@@ -619,7 +619,7 @@
         "zh": "KLayout 版图、DRC 与 LVS",
         "en": "KLayout layout, DRC and LVS"
       },
-      "version": "0.30.12 · ChipMind LVS 0.30.12-chipmind.1",
+      "version": "0.30.12 · ChipGO LVS 0.30.12-chipgo.1",
       "source": "https://www.klayout.de/doc/manual/index.html",
       "sections": [
         {
