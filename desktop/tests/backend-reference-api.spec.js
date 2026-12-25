@@ -20,7 +20,9 @@ function intake(files=[]) {
 }
 
 for(const simulator of ['iverilog','verilator']) test(`unlisted reference authoring and qualification through the native Host API (${simulator})`,async()=>{
-  test.setTimeout(720000);
+  // On Apple Silicon the Linux amd64 tools run under translation. Keep
+  // the per-stage deadlines and allow the entire multi-stage test to finish.
+  test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 720000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'reference-api-'));
   const fixture=await require('./fixtures/reference-adder.cjs').build(path.join(data,'fixture'));
   const project=path.join(data,'project');fs.mkdirSync(project);
@@ -110,7 +112,9 @@ for(const simulator of ['iverilog','verilator']) test(`unlisted reference author
 });
 
 for(const fails of [false,true]) test(`simple RTL simulation gates physical synthesis (fails=${fails})`,async()=>{
-  test.setTimeout(720000);
+  // On Apple Silicon the Linux amd64 tools run under translation. Keep
+  // the per-stage deadlines and allow the entire multi-stage test to finish.
+  test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 720000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'reference-api-'));
   const fixture=await require('./fixtures/reference-adder.cjs').build(path.join(data,'fixture'));
   const project=path.join(data,'project');fs.mkdirSync(project);

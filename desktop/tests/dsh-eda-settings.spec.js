@@ -124,14 +124,13 @@ test('general settings share native control styling and open separate configurat
     await close('storage');
 
     await open('runtime');
-    await editor.locator('[data-eda-setting="distro"]').fill('Ubuntu-22.04');
-    await detail.locator('[data-eda-settings-action="save"]').click();
-    await expect(editor.getByRole('status')).toContainText('已保存');
-    await editor.locator('[data-eda-setting="distro"]').fill('bad distro name');
-    await detail.locator('[data-eda-settings-action="save"]').click();
-    await expect(editor.getByRole('alert')).toContainText('WSL 发行版');
+    const engine=editor.locator('#eda-setting-docker');
+    await expect(engine).toHaveValue('Docker · linux/amd64');
+    await expect(engine).not.toBeEditable();
+    await expect(editor.locator('[data-eda-setting="distro"]')).toHaveCount(0);
+    await expect(editor.locator('[data-eda-setting="workspace"]')).toBeVisible();
     saved = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
-    expect(saved.distro).toBe('Ubuntu-22.04');
+    expect(saved.distro).toBe(storedBefore.distro);
     expect(saved.defaultWorkspace).toBe(conversationDir);
     await close('runtime');
 
@@ -158,7 +157,7 @@ test('general settings share native control styling and open separate configurat
           })).toBe(true);
           for (const field of await editor.locator('input').all()) expect((await field.boundingBox()).width).toBeGreaterThan(200);
           if (name === 'directory') await expect(editor.locator('input')).toHaveValue(conversationDir);
-          if (name === 'runtime') await expect(editor.locator('[data-eda-setting="distro"]')).toHaveValue('Ubuntu-22.04');
+          if (name === 'runtime') await expect(engine).toHaveValue('Docker · linux/amd64');
           if (name === 'storage') await expect(editor.locator('input')).toHaveValue(storageTarget);
           if (language === 'en') await expect(editor).not.toContainText(/[\u3400-\u9fff]/);
           await screenshot(`${name}-${language}-${width}-${zoom}.png`);

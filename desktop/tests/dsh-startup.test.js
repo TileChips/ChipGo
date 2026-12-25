@@ -94,18 +94,24 @@ test('native diagnostic commands preserve argv without starting a guest', () => 
   for(const platform of ['win32','darwin','linux']) assert.deepEqual(environmentCommand(argv,'Ubuntu',platform,{}),{executable:'python3',args:argv.slice(1)});
 });
 
-test('preview rejects linked attempts outside the run, and supports native Python', t => {
+test('preview confines attempts and maps real host paths into Docker', t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-preview-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const run=path.join(root,'desktop/eda/.runtime/runs/test');
   fs.mkdirSync(path.join(run,'attempt-01'),{recursive:true});
-  const command=previewCommand(root,run,'attempt-01','Ubuntu','darwin');
-  assert.equal(command.executable,'python3');
-  assert.equal(command.args[1],fs.realpathSync(run));
+  const env={CHIPGO_DOCKER_CLI:path.join(root,'docker'),CHIPGO_DOCKER_CONTROLLER:'sha256:'+'a'.repeat(64)};
+  const command=previewCommand(root,run,'attempt-01',null,process.platform,env);
+  assert.equal(command.executable,env.CHIPGO_DOCKER_CLI);
+  const real=fs.realpathSync(run);
+  const expected=process.platform==='win32'
+    ? '/run/desktop/mnt/host/'+real[0].toLowerCase()+real.slice(2).split(path.sep).join('/')
+    : real;
+  assert.equal(command.args.at(-4),'python3');
+  assert.equal(command.args.at(-2),expected);
   fs.mkdirSync(path.join(root,'outside'));
   fs.symlinkSync(path.join(root,'outside'),path.join(run,'attempt-02'),process.platform==='win32'?'junction':'dir');
-  assert.throws(()=>previewCommand(root,run,'attempt-02','Ubuntu','darwin'),/escapes/);
-  assert.throws(()=>previewCommand(root,root,'attempt-01','Ubuntu','darwin'));
+  assert.throws(()=>previewCommand(root,run,'attempt-02',null,process.platform,env),/escapes/);
+  assert.throws(()=>previewCommand(root,root,'attempt-01',null,process.platform,env));
 });
 
 test('environment probe parses its framed JSON despite WSL warnings and fails closed without it', async () => {

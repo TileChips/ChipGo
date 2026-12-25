@@ -40,7 +40,8 @@ try {
     method: values.method,
     headers,
     body,
-    signal: AbortSignal.timeout(30000),
+    // Docker service, image inspection and deep probes have separate deadlines.
+    signal: AbortSignal.timeout(values.path === '/v1/ui/environment-check' ? 120000 : 30000),
   });
   const output = await response.text();
   process.stdout.write(output + '\n');
