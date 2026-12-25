@@ -110,7 +110,9 @@ const logo = String.raw`
 // Bash and PowerShell capture stdout as the verified filename. Keep all UI on stderr.
 function downloadProgress(total, output) {
   const interactive = output.isTTY;
+  const color = interactive && output.hasColors?.() && !process.env.NO_COLOR;
   const mib = bytes => (bytes / 2 ** 20).toFixed(1);
+  const totalMiB = mib(total);
   let lastTime = -Infinity, lastPercent = -1, previousWidth = 0;
   return (bytes, verified = false) => {
     const now = performance.now();
@@ -120,13 +122,20 @@ function downloadProgress(total, output) {
     lastTime = now;
     lastPercent = percent;
     const width = output.columns || 80;
-    const count = Math.min(24, Math.max(8, width - 40));
-    const filled = Math.floor(count * percent / 100);
-    const bar = '[' + '#'.repeat(filled) + '-'.repeat(count - filled) + ']';
-    const size = width >= 48 ? `  ${mib(bytes)} / ${mib(total)} MiB` : '';
-    const line = `ChipGO ${bar} ${String(percent).padStart(3)}%${size}`;
-    output.write((interactive ? '\r' + line.padEnd(previousWidth) : line) + (interactive && !verified ? '' : '\n'));
-    previousWidth = line.length;
+    const size = width >= 48 ? `  ${mib(bytes).padStart(totalMiB.length)} / ${totalMiB} MiB` : '';
+    const label = ` ${String(percent).padStart(3)}%${size}`;
+    const count = Math.max(0, Math.min(26, width - label.length - 8));
+    // Fill in eighths of a cell and reserve the last step for verification.
+    const steps = count * 8;
+    const units = verified ? steps : Math.max(0, Math.min(steps - 1, Math.floor(steps * bytes / total)));
+    const fill = '█'.repeat(Math.floor(units / 8)) + ['', '▏', '▎', '▍', '▌', '▋', '▊', '▉'][units % 8];
+    const track = '░'.repeat(count - fill.length);
+    const bar = color ? `\x1b[${verified ? 32 : 36}m${fill}\x1b[90m${track}\x1b[39m` : fill + track;
+    const line = `ChipGO ${bar}${label}`;
+    const visibleWidth = 7 + count + label.length;
+    const padding = ' '.repeat(Math.max(0, Math.min(width - 1, previousWidth) - visibleWidth));
+    output.write((interactive ? '\r' + line + padding : line) + (interactive && !verified ? '' : '\n'));
+    previousWidth = visibleWidth;
   };
 }
 
