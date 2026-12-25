@@ -9,8 +9,9 @@ download_installer() (
   local archive digest node_bin
   runtime=$(mktemp -d "$directory/.bootstrap.XXXXXX")
   trap 'rm -rf -- "$runtime"' EXIT
-  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
-  digest=36c2923828b0ea5b0fcf334cd12667e0a6f54e746efe9253d6b328e48bd32126
+  echo 'Preparing the ChipGO installer...' >&2
+  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/20bc4908c9dbb89917575149ee98def3df18f6b4/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
+  digest=d06fc52d3f84f75c49c33ba15504d1c68e3d28376dfe0438a112bc0560122d7c
   if [[ "$(uname -s)" == Darwin ]]; then
     (cd "$runtime" && printf '%s  download.mjs\n' "$digest" | shasum -a 256 -c - >&2)
   else
@@ -30,7 +31,10 @@ download_installer() (
         ;;
       *) return 1 ;;
     esac
-    curl -fsSL --retry 2 "https://nodejs.org/dist/v22.23.2/$archive" -o "$runtime/$archive"
+    echo 'Downloading the temporary Node.js runtime...' >&2
+    local meter=-sS
+    if [[ -t 2 ]]; then meter=--progress-bar; fi
+    curl -fL "$meter" --retry 2 "https://nodejs.org/dist/v22.23.2/$archive" -o "$runtime/$archive"
     if [[ "$target" == macos-arm64 ]]; then
       (cd "$runtime" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c - >&2)
     else
@@ -77,6 +81,7 @@ install_macos() (
   [[ "$name" =~ ^ChipGO-([0-9]+\.[0-9]+\.[0-9]+)-macOS-arm64\.dmg$ ]]
   version=${BASH_REMATCH[1]}
   echo "Verified $name (signed manifest and SHA-256)."
+  echo 'Checking the macOS app signature...'
   mkdir "$volume"
   hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$scratch/$name" -quiet
   source_app="$volume/ChipGO.app"
@@ -105,12 +110,14 @@ install_macos() (
       if pgrep -x 'ChipGO' >/dev/null; then echo 'Quit ChipGO before replacing the app.' >&2; exit 1; fi
     fi
     staging=$(mktemp -d "$parent/.chipgo-install.XXXXXX")
+    echo 'Installing ChipGO...'
     ditto "$source_app" "$staging/candidate.app"
     codesign --verify --deep --strict "$staging/candidate.app"
     if [[ -d "$app" ]]; then mv "$app" "$staging/previous.app"; fi
     mv "$staging/candidate.app" "$app"
   fi
   resources="$app/Contents/Resources"
+  echo 'Setting up the EDA environment...'
   "$resources/host-runtime/node" "$resources/macos-eda/install.cjs"
   open "$app"
 )
@@ -142,5 +149,6 @@ name=$(download_installer linux-x64 "$directory")
 [[ "$name" =~ ^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-linux-x64-online\.deb$ ]]
 package=$name
 printf 'Verified %s (signed manifest and SHA-256).\n' "$package"
+echo 'Installing ChipGO with APT...'
 sudo apt install -y "$directory/$package"
 echo 'Open ChipGO from the application menu to set up the EDA tools and PDKs.'

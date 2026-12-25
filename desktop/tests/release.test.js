@@ -273,10 +273,10 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const desktopVersion=require('../package.json').version;
+  const helperCommit = '20bc4908c9dbb89917575149ee98def3df18f6b4';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
-    assert.ok(read(name).includes('/refs/tags/v'+desktopVersion+'/desktop/scripts/download-stable.mjs'));
+    assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
   }
   const manifest=JSON.parse(read('toolchain/manifests/toolchain-linux-x64.json'));
   const deploy=read('toolchain/cloud/deploy.sh');

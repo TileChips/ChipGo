@@ -11,8 +11,9 @@ $directory = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('ChipGO-' 
 $helper = Join-Path $directory.FullName 'download-stable.mjs'
 $package = $null
 try {
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/refs/tags/v0.1.0/desktop/scripts/download-stable.mjs' -OutFile $helper
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne '36c2923828b0ea5b0fcf334cd12667e0a6f54e746efe9253d6b328e48bd32126') { throw 'Installer helper checksum mismatch.' }
+    Write-Host 'Preparing the ChipGO installer...'
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/20bc4908c9dbb89917575149ee98def3df18f6b4/desktop/scripts/download-stable.mjs' -OutFile $helper
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne 'd06fc52d3f84f75c49c33ba15504d1c68e3d28376dfe0438a112bc0560122d7c') { throw 'Installer helper checksum mismatch.' }
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue
     if ($node) {
         & $node.Source -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'
@@ -21,6 +22,7 @@ try {
     if ($node) {
         $nodePath = $node.Source
     } else {
+        Write-Host 'Downloading the temporary Node.js runtime...'
         $archive = Join-Path $directory.FullName 'node.zip'
         Invoke-WebRequest -UseBasicParsing -Uri 'https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip' -OutFile $archive
         if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97') {
@@ -35,7 +37,12 @@ try {
     }
     $package = Join-Path $directory.FullName $name
     Write-Host "Verified $name (signed manifest and SHA-256)."
-    $setup = Start-Process -FilePath $package -ArgumentList '/S' -Wait -PassThru
+    Write-Progress -Activity 'Installing ChipGO' -Status 'Running the Windows installer' -PercentComplete -1
+    try {
+        $setup = Start-Process -FilePath $package -ArgumentList '/S' -Wait -PassThru
+    } finally {
+        Write-Progress -Activity 'Installing ChipGO' -Completed
+    }
     if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
     Write-Host 'Open ChipGO from the Start menu to set up the EDA tools and PDKs.'
 } finally {
