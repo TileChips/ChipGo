@@ -165,7 +165,19 @@ function desktopSurfaces(patch) {
   });
 }
 
-function feedback(source) {
+function settingsNavigation(source) {
+  // Keep the account connection service available, but omit its pairing UI.
+  // This slot is unrelated to the workbench's SSH execution target.
+  source = replaceOne(
+    source,
+    'ctx.slots.entries("settings.section").map((e) => ({ id:',
+    'ctx.slots.entries("settings.section").filter((e) => e.options.id !== "remote-connection").map((e) => ({ id:',
+  );
+  source = replaceOne(
+    source,
+    'onSelect(row.id);',
+    'if (row.id === "feedback") window.dispatchEvent(new Event("chipgo-open-feedback")); else onSelect(row.id);',
+  );
   const anchor = 'function navIcon(id) {';
   const adapted = `${anchor}
 			if (id === "feedback") return (0, react_jsx_runtime.jsx)("svg", {
@@ -264,7 +276,7 @@ export function adaptHarness(desktop, {check, refresh}) {
     });
   }
   patch('settings-account', account);
-  patch('settings-general', feedback);
+  patch('settings-general', settingsNavigation);
   patch('plugin-manager', (source) => source);
   desktopSurfaces(patch);
   if (refresh)

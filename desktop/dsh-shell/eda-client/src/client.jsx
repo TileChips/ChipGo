@@ -5,7 +5,6 @@
 // composer-dock contributions are not registered.
 import themeCss from './theme.css';
 import React from 'react';
-import {LoadedComponents} from './loaded-components.jsx';
 import css from './client.css';
 import workbenchCss from './workbench.css';
 import readabilityCss from './readability.css';
@@ -37,7 +36,7 @@ import {ConversationHeaderActions} from './surface-header-actions.jsx';
 import {ConversationFileSidebar, createConversationFileSidebar} from './conversation-file-sidebar.jsx';
 import {createUpdateNotice} from './update.jsx';
 import {createModelSetup} from './model-setup.jsx';
-import {createSettingsFeedback, SettingsLauncher} from './settings-feedback.jsx';
+import {FeedbackLink, openFeedback, SettingsLauncher} from './settings-feedback.jsx';
 import {SettingsPanel} from './panels.jsx';
 import {installPresentation,openSourceFromChat,openTaskFromSurface,openTutorialTab} from './presentation.js';
 import {createPicoTutorial, PicoTutorial} from './pico-tutorial.jsx';
@@ -129,9 +128,12 @@ export function apply(ctx) {
     window.addEventListener('chipgo-request-project-delete',open);
     return ()=>window.removeEventListener('chipgo-request-project-delete',open);
   },'chipgo: workspace delete confirmation');
+  ctx.effect(() => {
+    window.addEventListener('chipgo-open-feedback', openFeedback);
+    return () => window.removeEventListener('chipgo-open-feedback', openFeedback);
+  }, 'chipgo: feedback action');
   const updateNotice = createUpdateNotice({t});
   const modelSetup = hasDesktopBridge() ? createModelSetup(ctx) : null;
-  const feedback = createSettingsFeedback();
 
   ctx.effect(() => ctx.locale.register(NS, {zh, en}), 'eda-client: dictionaries');
   // The built-in Workspace delete dialog uses the same registry command after confirmation.
@@ -252,13 +254,7 @@ export function apply(ctx) {
   ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'feedback', order: 1000, locale: NS,
     label: () => lz('意见反馈', 'Feedback'),
-  }, feedback.Section)), 'chipgo: feedback settings');
-
-  ctx.inject(['remote.pluginInventory'], scope => scope.slots.inject('settings.section', () => scope.slots.register({
-    name:'settings.section', id:'plugins', order:60, locale:NS,
-    label:()=>lz('已加载组件','Loaded components'),
-    inject:()=>({inventory:scope.remote.pluginInventory}),
-  }, LoadedComponents)));
+  }, FeedbackLink)), 'chipgo: feedback link');
 
   // Add the EDA runtime/storage controls to the native General settings section.
   ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
@@ -340,7 +336,7 @@ export function apply(ctx) {
   },({node,raw,interactive})=>interactive?<button type="button" className="eda-reader-chat-reference"
     title={lz('在文件侧栏打开','Open in file sidebar')} onClick={()=>openReference(navigation.getSnapshot().sessionId,node.data)}>{raw}</button>:raw)),
   'chipgo: source link renderer');
-  ctx.effect(()=>installPresentation(ctx,{openWorkbench,navigation,loadData:loadWorkbenchData,modelSetup,conversationSidebar,sessionDelete,feedback,picoTutorial}),'chipgo: presentation API');
+  ctx.effect(()=>installPresentation(ctx,{openWorkbench,navigation,loadData:loadWorkbenchData,modelSetup,conversationSidebar,sessionDelete,picoTutorial}),'chipgo: presentation API');
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: WORKBENCH_ID,

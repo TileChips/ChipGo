@@ -1558,21 +1558,6 @@
 }
 
 /* ----- settings ----------------------------------------------------------- */
-.eda-feedback-settings { display: grid; gap: 12px; min-width: 0; }
-.eda-feedback-settings h2 { margin: 0; font-size: var(--eda-type-16); font-weight: 600; color: var(--eda-text); }
-.eda-feedback-settings p { margin: 0 0 8px; color: var(--eda-text-2); font-size: var(--eda-type-13); }
-.eda-feedback-settings label { color: var(--eda-text); font-size: var(--eda-type-13); font-weight: 600; }
-.eda-feedback-settings .eda-textarea {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 120px;
-  resize: vertical;
-  font-family: var(--eda-font-sans);
-}
-.eda-feedback-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-.eda-feedback-actions button { display: inline-flex; align-items: center; gap: 7px; }
-.eda-feedback-actions [role="status"] { color: var(--eda-ok-text); }
-.eda-feedback-actions [role="alert"] { color: var(--eda-bad-text); }
 /* Match the host General setting cells through public tokens and controls.
  * Only layout is owned here; no upstream generated class names are referenced. */
 .eda-general-settings,

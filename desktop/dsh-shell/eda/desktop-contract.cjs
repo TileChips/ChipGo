@@ -15,7 +15,6 @@ const descriptions = {
   'resolve-spec-sources':'Validate and expand RTL paths, glob patterns and file lists',
   'project-file-tree':'Enumerate project directories or read a file in the project reader',
   'settings-open':'Open a settings section or a general settings editor',
-  'feedback-action':'Set the feedback draft or copy it for manual sharing',
   'model-setup':'Read, open or dismiss the native Models settings section',
   'pico-tutorial':'Inspect, skip or operate the one-time example walkthrough',
   'loading-preview':'Show or dismiss the themed startup surface for visual inspection',
@@ -52,7 +51,7 @@ const descriptions = {
 };
 descriptions['conversation-action']='Select Chat/Trajectory/Workbench, inspect the tool list for a trajectory call, open the model selector or task launcher, or scroll the visible conversation';
 const methods=Object.keys(descriptions);
-const presentationMethods=['view-state','navigate','set-locale','workbench-action','dismiss-dialog','update-state','update-action','appearance-state','set-appearance','settings-state','settings-open','feedback-action','model-setup'];
+const presentationMethods=['view-state','navigate','set-locale','workbench-action','dismiss-dialog','update-state','update-action','appearance-state','set-appearance','settings-state','settings-open','model-setup'];
 const tabs=['overview','issues','flow','ppa','spec','history'];
 const str={type:'string',minLength:1,maxLength:4096};
 const object=properties=>({type:'object',properties,additionalProperties:false});
@@ -94,7 +93,6 @@ schemas['workbench-action'].properties.action.enum.push('manual-search','manual-
 schemas['workbench-action'].properties.manualId=str;
 schemas['workbench-action'].properties.manualSection=str;
 schemas['workbench-action'].properties.manualQuery={type:'string',maxLength:256};
-schemas['feedback-action']=required({action:{enum:['draft','copy']},text:{type:'string',maxLength:4000}},['action']);
 schemas['model-setup']=required({action:{enum:['state','open','dismiss']}});
 schemas['pico-tutorial']=required({action:{enum:['state','skip','project','templates','template','models','answer','workbench','flow','results','finish']}});
 schemas['delete-dialog']=required({action:{enum:['open','confirm']},kind:{enum:['session','project']},id:str});
@@ -264,7 +262,6 @@ function validate(method,value){
   if(method==='conversation-action' && value.action==='file-changes' && value.seq===undefined)throw Error('Missing change sequence');
   if(method==='conversation-action' && value.action==='tool-list' && !value.callId)throw Error('Missing tool call ID');
   if(method==='conversation-action' && value.action==='apply-prompt-template' && !value.template)throw Error('Missing prompt template ID');
-  if(method==='feedback-action' && value.action==='draft' && typeof value.text!=='string')throw Error('Missing feedback text');
   if(method==='right-sidebar' && value.action==='open-change' && (value.seq===undefined||value.index===undefined))throw Error('Missing change coordinates');
   if(method==='right-sidebar' && value.action==='open-file' && !value.path)throw Error('A project file path is required');
   if(method==='settings-open' && value?.editor && value.section!=='general')throw Error('Editors belong to General settings');

@@ -75,9 +75,12 @@ test('First-run model setup opens the native Models settings section', async () 
       fs.writeFileSync(path.join(data,`settings-sidebar-${locale}.png`),Buffer.from(sidebarShot.data,'base64'));
       await api.native('settings-open',{section:'account'});
       await expect(setup.getByRole('button',{name:locale==='zh'?'登录':'Sign in',exact:true})).toBeVisible();
-      await api.native('settings-open',{section:'feedback'});
-      const feedback=setup.locator('[data-eda-feedback-settings]');
-      const navIcon=setup.getByRole('button',{name:locale==='zh'?'意见反馈':'Feedback',exact:true}).locator('svg[data-eda-feedback-icon]');
+      const sections=(await api.native('settings-state')).value.sections;
+      expect(sections).not.toContain('remote-connection');
+      expect(sections).not.toContain('plugins');
+      await expect(setup.getByRole('button',{name:/^(远程连接|Remote connections?|已加载组件|Loaded components)$/i})).toHaveCount(0);
+      const feedback=setup.getByRole('button',{name:locale==='zh'?'意见反馈':'Feedback',exact:true});
+      const navIcon=feedback.locator('svg[data-eda-feedback-icon]');
       await expect(navIcon).toBeVisible();
       expect(await navIcon.evaluate(icon=>{
         const box=icon.getBoundingClientRect();
@@ -85,16 +88,15 @@ test('First-run model setup opens the native Models settings section', async () 
         return Math.abs(box.width-other.width)<1 && Math.abs(box.height-other.height)<1 && Math.abs(box.left-other.left)<1;
       })).toBe(true);
       await expect(launcher).toHaveAttribute('aria-expanded','true');
-      await expect(feedback.getByRole('heading',{name:locale==='zh'?'意见反馈':'Feedback'})).toBeVisible();
-      await expect(feedback.getByRole('link')).toHaveCount(0);
-      const draft = locale==='zh'?'建议为流程日志增加筛选。':'Add a filter to the flow log.';
-      await api.native('feedback-action',{action:'draft',text:draft});
-      await expect(feedback.getByRole('textbox')).toHaveValue(draft);
-      expect((await api.native('feedback-action',{action:'copy'})).value).toEqual({copied:true});
-      await expect(feedback.getByRole('status')).toHaveText(locale==='zh'?'已复制':'Copied');
-      expect(await feedback.evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
-      const feedbackShot=await api.native('capture');
-      fs.writeFileSync(path.join(data,`feedback-${locale}.png`),Buffer.from(feedbackShot.data,'base64'));
+      await page.evaluate(()=>{
+        window.testFeedbackLinks=[];
+        window.open=(...args)=>{window.testFeedbackLinks.push(args);return null;};
+      });
+      await feedback.click();
+      await expect(setup.getByRole('button',{name:locale==='zh'?'登录':'Sign in',exact:true})).toBeVisible();
+      await api.native('settings-open',{section:'feedback'});
+      const target=['https://github.com/TileChips/ChipGO/issues','_blank','noopener,noreferrer'];
+      expect(await page.evaluate(()=>window.testFeedbackLinks)).toEqual([target,target]);
       await api.native('dismiss-dialog');
       await expect(setup).toHaveCount(0);
     }

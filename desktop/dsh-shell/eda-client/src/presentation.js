@@ -1,4 +1,5 @@
 // Public application presentation operations. Business writes still use Host RPC.
+import {openFeedback} from './settings-feedback.jsx';
 import {closeTopModal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {closeWorkbenchDetail} from './details.jsx';
 import {closeWorkbenchSelect, selectSnapshot} from './workbench-select.jsx';
@@ -49,7 +50,7 @@ export async function openTutorialTab(navigation, sessionId, tab) {
   await settleView();
 }
 
-export function installPresentation(ctx,{openWorkbench,navigation,loadData,modelSetup,conversationSidebar,sessionDelete,feedback,picoTutorial}){
+export function installPresentation(ctx,{openWorkbench,navigation,loadData,modelSetup,conversationSidebar,sessionDelete,picoTutorial}){
   let navigationSequence=0;
   const bridge=window.__EDA_DESKTOP__;
   if(!bridge?.registerPresentation)return ()=>{};
@@ -258,14 +259,19 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     }
     if(method==='set-appearance'){const result=await setAppearance(args);await settleView();return result;}
     if(method==='settings-state'){
-      const sections=ctx.slots.entries('settings.section').map(entry=>entry.options.id).filter(Boolean);
+      const sections=ctx.slots.entries('settings.section').map(entry=>entry.options.id)
+        .filter(id=>id && id!=='remote-connection');
       const dialog=document.querySelector('[data-shortcut-modal="settings"]');
       const selected=dialog?.querySelector('nav button[aria-current=true]');
       return {open:!!dialog,sections,activeLabel:selected?.textContent.trim()??null};
     }
     if(method==='settings-open'){
       if(args.section){
-        if(!ctx.slots.entries('settings.section').some(entry=>entry.options.id===args.section))
+        if(args.section==='feedback'){
+          openFeedback();
+          return {opened:true,section:'feedback',external:true};
+        }
+        if(args.section==='remote-connection'||!ctx.slots.entries('settings.section').some(entry=>entry.options.id===args.section))
           throw Error('Settings section is unavailable');
         const entry=ctx.slots.entriesOfSlot('sidebar.settings')[0];
         const shell=entry&&ctx.slots.hostFace().storeOf(entry);
@@ -287,15 +293,6 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       if(!document.querySelector('[data-shortcut-modal="settings"]'))
         registry.invoke('settings.open', {source:'menu',region:'page',modal:null,target:null});
       await settleView();return {opened:true};
-    }
-    if(method==='feedback-action'){
-      if(!document.querySelector('[data-eda-feedback-settings]'))throw Error('Open the Feedback settings section first');
-      if(args.action==='draft'){
-        feedback.setDraft(args.text);
-        await settleView();return {updated:true};
-      }
-      const copied=await feedback.copy();
-      await settleView();return {copied};
     }
     if(method==='model-setup'){
       if(!modelSetup)throw Error('Model setup is unavailable');

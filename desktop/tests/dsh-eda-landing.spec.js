@@ -54,9 +54,9 @@ test('production boot lands on the EDA workbench with EDA branding', async ({}, 
     for (const entry of manifest.icons) expect(iconLinks).toContain(new URL(entry.src, manifestUrl).href);
 
     await api.native('dismiss-dialog');
-    for (const [locale, width, description, workDetails, standard] of [
-      ['zh', 1050, '创建、查看、更新和删除定时提醒。', '工作步骤展示', '标准'],
-      ['en', 1390, 'Create, list, update, and delete scheduled reminders.', 'Work details', 'Standard'],
+    for (const [locale, width, workDetails, standard] of [
+      ['zh', 1050, '工作步骤展示', '标准'],
+      ['en', 1390, 'Work details', 'Standard'],
     ]) {
       await api.native('set-window', {width, height:840});
       await api.native('set-locale', {locale});
@@ -70,27 +70,14 @@ test('production boot lands on the EDA workbench with EDA branding', async ({}, 
       const workDetailsRow = settings.getByText(workDetails, {exact:true}).locator('xpath=../..');
       await expect(workDetailsRow.getByRole('button', {name:standard, exact:true})).toBeVisible();
       await workDetailsRow.screenshot({path:testInfo.outputPath(`${locale}-work-details.png`)});
-      let screenshot = await api.native('capture');
+      const screenshot = await api.native('capture');
       fs.writeFileSync(testInfo.outputPath(`${locale}-general.png`), Buffer.from(screenshot.data, 'base64'));
 
-      await api.native('settings-open', {section:'plugins'});
-      const inventory = settings.locator('[data-eda-components]');
-      const search = inventory.getByRole('searchbox');
-      const rows = inventory.locator('li');
-      await expect(inventory.getByText(description, {exact:true})).toBeVisible();
-      const initialCount = await rows.count();
-      expect(initialCount).toBeGreaterThan(1);
-      await search.fill('@deepseek-ai/dsh-tool-schedule');
-      await expect(rows).toHaveCount(1);
-      await expect(rows).toContainText(description);
-      await search.fill('no-such-component-in-test');
-      await expect(rows).toHaveCount(0);
-      await search.clear();
-      await expect(rows).toHaveCount(initialCount);
-      await expect(inventory.getByRole('button', {name: locale==='zh'?'管理插件':'Manage plugins'})).toBeVisible();
-      await expect(settings).not.toContainText(/DeepSeek Harness/);
-      screenshot = await api.native('capture');
-      fs.writeFileSync(testInfo.outputPath(`${locale}-plugins.png`), Buffer.from(screenshot.data, 'base64'));
+      for (const section of ['plugins','remote-connection']) {
+        await expect(api.native('settings-open',{section})).rejects.toThrow('Settings section is unavailable');
+      }
+      await expect(settings.locator('[data-eda-components]')).toHaveCount(0);
+      await expect(settings.getByText(versionLabel,{exact:false})).toBeVisible();
       await api.native('dismiss-dialog');
     }
     const change = await api.request('/v1/ui/call', {endpoint:'settings/update', args:{ns:'ui-chat', patch:{transcriptView:'detailed'}}});
