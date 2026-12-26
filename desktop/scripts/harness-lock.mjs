@@ -6,6 +6,17 @@ const harness = /^@deepseek-ai\/dsh(?:-[^/]+)?$/;
 const cordis = /^@deepseek-ai\/cordis(?:-[^/]+)?$/;
 const managed = (name) => harness.test(name) || cordis.test(name);
 
+export function clientOverrides(directory) {
+  const clients = new Map();
+  for (const folder of fs.readdirSync(path.join(directory, 'dsh-shell'))) {
+    if (!folder.endsWith('-client')) continue;
+    const file = `dsh-shell/${folder}/package.json`;
+    const local = JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
+    if (local.name.startsWith('@deepseek-ai/')) clients.set(file, local);
+  }
+  return clients;
+}
+
 // DSH and its Cordis plugins share the same services. Check the checkout and
 // the unpacked runtime against one dependency graph, including peer ranges.
 export function verifyHarnessTree(directory, manifest, lock, {production = false} = {}) {

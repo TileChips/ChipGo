@@ -29,6 +29,7 @@ const suites = [
   'decision-evidence',
   'dsh-profile',
   'harness-compat',
+  'harness-report',
   'harness-adapters',
   'default-workspace',
   'startup-overlay',

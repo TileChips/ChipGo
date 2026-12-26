@@ -12,6 +12,7 @@
     "toolchain:check": "node --env-file-if-exists=.env.source scripts/check-toolchain.mjs",
     "toolchain:sync": "node scripts/sync-toolchain.mjs",
     "harness:check": "node scripts/harness-version.mjs",
+    "harness:report": "node scripts/harness-report.mjs",
     "harness:pin": "node scripts/harness-version.mjs --pin",
     "harness:review": "node scripts/build-eda-client.mjs --refresh-adapters",
     "start": "npm run build:eda-client && node --env-file-if-exists=.env.source node_modules/electron/cli.js .",

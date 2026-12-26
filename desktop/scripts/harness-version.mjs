@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
-import {verifyHarnessTree} from './harness-lock.mjs';
+import {clientOverrides, verifyHarnessTree} from './harness-lock.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => JSON.parse(fs.readFileSync(path.join(desktop, file), 'utf8'));
@@ -25,11 +25,7 @@ for (const group of ['dependencies', 'devDependencies']) {
   }
 }
 const changes = new Map([['package.json', manifest]]);
-for (const folder of fs.readdirSync(path.join(desktop, 'dsh-shell'))) {
-  if (!folder.endsWith('-client')) continue;
-  const file = `dsh-shell/${folder}/package.json`;
-  const local = read(file);
-  if (!local.name.startsWith('@deepseek-ai/')) continue;
+for (const [file, local] of clientOverrides(desktop)) {
   if (local.version !== version) throw Error('Stale client pin: ' + file);
   packages.set(local.name, version);
   local.version = target;
