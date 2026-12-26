@@ -54,18 +54,20 @@ label and missing-definition negatives. Original input hashes must not change.
 `connectivity_error` and `reference_error` are deterministic failures, not
 transient process faults eligible for an unchanged retry.
 
-To test the full SRAM fallback, supply the real Coral 512×128 macro GDS and CDL
-as `coral_itcm_fastbbox.gds` and `coral_itcm_fastbbox.cdl` in one directory.
+For the SRAM checks, choose a current Chip-Agent-Bench design with a Nangate45
+OpenRAM catalog and at least two complete sets of GDS and CDL views. Use
+the design's `macros/nangate45` directory directly, outside this checkout.
 
 ```sh
-CHIPGO_LVS_INTEGRATION=1 CHIPGO_LVS_SRAM_VIEWS=/path/to/coral-views \
-  python3 desktop/eda/tests/test_lvs_connectivity.py -k real_sram_wrapper
+CHIPGO_LVS_INTEGRATION=1 CHIPGO_LVS_SRAM_VIEWS="$DESIGN/macros/nangate45" \
+  python3 desktop/eda/tests/test_lvs_connectivity.py -k real_sram
 ```
 
-The fixture connects wrapper-level metal and labels to the macro's existing
-pin conductors. The positive case requires all 286 wrapper ports and 415,929
-SRAM transistors to match. The modified macro geometry must be rejected before
-comparison runs.
+The fixture connects metal and labels to the macros' actual pin conductors.
+It checks top-level ports and transistor counts against the supplied views.
+Both the single- and dual-macro wrappers must match. Changing macro geometry
+must stop verification before comparison. Swapping two input connections
+must identify both mismatched ports.
 
 ## 中文说明
 
@@ -77,6 +79,8 @@ comparison runs.
 必须通过，七类真实故障必须失败。芯片仍须通过全部独立验收；研究规则 LVS
 通过不等于晶圆厂制造签核。
 
-真实 SRAM 的复验使用上方的 `real_sram_wrapper` 测试。夹具将顶层金属和标签接到
-Coral 512×128 宏的实际引脚导体，要求顶层 286 个端口和宏内 415,929 个晶体管
-全部匹配。宏的几何被修改时，应在进入晶体管级比较前拒绝验收。
+在 Chip-Agent-Bench 默认分支的最新版本中，选取有 Nangate45 OpenRAM 目录清单、
+至少两套完整 GDS 和 CDL 的工程。将上方命令中的 `DESIGN` 设为源码仓库外
+该工程的根目录。测试夹具将顶层金属和标签接到实际引脚导体，根据宏库文件核对
+顶层引脚和晶体管数量。单宏和双宏的正确接线都须匹配，修改宏几何应在比较前
+被拒绝，互换两根输入信号应准确指出两个错误端口。

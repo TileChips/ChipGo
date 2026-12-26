@@ -1,4 +1,5 @@
 """Real transistor/geometry regression, plus deterministic failure classification."""
+from functools import cache
 import json
 import os
 from pathlib import Path
@@ -140,17 +141,67 @@ class MatcherEnvironmentTests(unittest.TestCase):
             self.assertIn(b'Transistor types', bad.stderr)
 
 
+def sram_reference(cdl, master):
+    """Count MOS cards through the original OpenRAM hierarchy independently of KLayout."""
+    circuits = {}
+    text = re.sub(r'\n[ \t]*\+[ \t]*', ' ', cdl.read_text(encoding='utf-8')).upper()
+    for line in text.splitlines():
+        fields = line.split()
+        if not fields or fields[0].startswith('*'):
+            continue
+        if fields[0] == '.SUBCKT':
+            name = fields[1]
+            if name in circuits:
+                raise ValueError(f'Duplicate CDL circuit {name}')
+            devices = []
+            circuits[name] = fields[2:], devices
+        elif fields[0].startswith('M'):
+            devices.append(None)
+        elif fields[0].startswith('X'):
+            devices.append(fields[-1])
+        elif fields[0] != '.ENDS':
+            raise ValueError(f'Unsupported OpenRAM CDL statement {fields[0]}')
+
+    @cache
+    def count(name):
+        return sum(count(cell) if cell else 1 for cell in circuits[name][1])
+
+    return circuits[master.upper()][0], count(master.upper())
+
+
 @unittest.skipUnless(os.environ.get('CHIPGO_LVS_INTEGRATION')=='1',
                      'Set CHIPGO_LVS_INTEGRATION=1 with pinned Docker and native KLayout')
 class LvsPhysicalTests(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get('CHIPGO_LVS_OPENTPU_VIEWS'),
-                         'Set CHIPGO_LVS_OPENTPU_VIEWS to OpenTPU support/macros')
+    def sram_views(self, *, pair):
+        root = Path(os.environ['CHIPGO_LVS_SRAM_VIEWS']).resolve(strict=True)
+        catalog = json.loads((root/'catalog.json').read_text(encoding='utf-8'))
+        self.assertEqual(catalog['pdk'], 'nangate45')
+        masters = catalog['masters']
+        names = sorted((name for name, spec in masters.items() if spec['model'] == 'OpenRAM-FreePDK45'),
+                       key=lambda name: (masters[name]['depth'] * masters[name]['width'], name))
+        self.assertGreaterEqual(len(names), 2 if pair else 1)
+        views, expected = [], {}
+        for name in (names[:2] if pair else names[-1:]):
+            self.assertRegex(name, r'^[a-zA-Z_][a-zA-Z0-9_]*$')
+            spec = masters[name]
+            self.assertEqual(spec['cell'], name)
+            gds, cdl = root/(name+'.gds'), root/(name+'.cdl')
+            for file in (gds, cdl):
+                self.assertEqual(sha(file), spec['files'][file.suffix[1:]])
+            ports, transistors = sram_reference(cdl, name)
+            self.assertEqual(len(ports), sum(abs(width) for width in spec['pins'].values()) + 2)
+            self.assertEqual(set(ports[-2:]), {'VDD', 'VSS'})
+            self.assertGreater(transistors, 0)
+            views.append((name, gds, cdl))
+            expected[name] = ports, transistors
+        return views, expected
+
+    @unittest.skipUnless(os.environ.get('CHIPGO_LVS_SRAM_VIEWS'),
+                         'Set CHIPGO_LVS_SRAM_VIEWS to a Nangate45 OpenRAM catalog directory')
     def test_two_real_srams_reject_swapped_top_connections(self):
         from klayout_runtime import command
 
-        root = Path(os.environ['CHIPGO_LVS_OPENTPU_VIEWS']).resolve(strict=True)
-        names = ('otpu_sram_64x40_physical', 'otpu_sram_64x64_physical')
-        views = [(name, root/name/(name+'.gds'), root/name/(name+'.cdl')) for name in names]
+        views, expected = self.sram_views(pair=True)
         argv = command()
         with tempfile.TemporaryDirectory(prefix='chipgo-multi-sram-') as tmp:
             work = Path(tmp)
@@ -171,21 +222,24 @@ class LvsPhysicalTests(unittest.TestCase):
                 result = json.loads(receipt.read_text())
                 self.assertEqual(result['passed'], case == 'wrapper', result)
                 self.assertEqual(result['top_matched'], case == 'wrapper', result)
-                self.assertEqual(result['top_pins'], 348)
+                self.assertEqual(result['top_pins'], sum(len(ports) for ports, _ in expected.values()))
                 self.assertEqual(json.loads((out/'topology.json').read_text())['masters'], evidence['sram_masters'])
-                self.assertEqual([evidence['sram_masters'][name]['sram_topology']['transistors']
-                                  for name in names], [38496, 60416])
+                for name, (ports, transistors) in expected.items():
+                    topology = evidence['sram_masters'][name]['sram_topology']
+                    self.assertEqual(topology['pins'], len(ports))
+                    self.assertEqual(topology['transistors'], transistors)
                 if case == 'swapped':
-                    self.assertEqual(result['unmatched_ports'], ['M0_DIN0[0]', 'M0_DIN0[1]'])
+                    swapped = expected[views[0][0]][0][:2]
+                    self.assertEqual(result['unmatched_ports'], ['M0_'+port for port in swapped])
 
     @unittest.skipUnless(os.environ.get('CHIPGO_LVS_SRAM_VIEWS'),
-                         'Set CHIPGO_LVS_SRAM_VIEWS to the Coral 512x128 SRAM GDS and CDL directory')
+                         'Set CHIPGO_LVS_SRAM_VIEWS to a Nangate45 OpenRAM catalog directory')
     def test_real_sram_wrapper_requires_full_chip_match(self):
         from klayout_runtime import command
 
-        views = Path(os.environ['CHIPGO_LVS_SRAM_VIEWS']).resolve(strict=True)
-        master = 'coral_itcm_fastbbox'
-        macro_gds, macro_cdl = views/(master+'.gds'), views/(master+'.cdl')
+        views, expected = self.sram_views(pair=False)
+        master, macro_gds, macro_cdl = views[0]
+        ports, transistors = expected[master]
         argv = command()
         deck = HERE/'platforms/nangate45/FreePDK45.lvs'
         with tempfile.TemporaryDirectory(prefix='chipgo-sram-lvs-') as tmp:
@@ -216,8 +270,9 @@ class LvsPhysicalTests(unittest.TestCase):
                         result = json.loads(receipt.read_text())
                         self.assertTrue(result['passed'], result)
                         self.assertTrue(result['top_matched'], result)
-                        self.assertEqual(result['top_pins'], 286)
-                        self.assertEqual(evidence['sram_topology']['transistors'], 415929)
+                        self.assertEqual(result['top_pins'], len(ports))
+                        self.assertEqual(evidence['sram_topology']['pins'], len(ports))
+                        self.assertEqual(evidence['sram_topology']['transistors'], transistors)
                         self.assertEqual(json.loads((out/'topology.json').read_text()), evidence['sram_topology'])
             self.assertEqual(digests, {path: sha(path) for path in source_files})
 

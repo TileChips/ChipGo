@@ -42,7 +42,10 @@ jobs:
       - run: npm run build:eda-client && node scripts/build-eda-client.mjs --check
       - run: python -m compileall -q eda
       - run: npm run test:chipgo-api
-      - run: npx playwright test tests/workbench-session-deletion.spec.js tests/update-popup.spec.js
+      - name: Check the desktop window, chat home and templates
+        run: >-
+          npx playwright test tests/window-caption.spec.js tests/dsh-eda-landing.spec.js
+          tests/prompt-templates.spec.js tests/workbench-session-deletion.spec.js tests/update-popup.spec.js
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
@@ -62,7 +65,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: sudo apt-get update && sudo apt-get install -y iverilog
+      - run: sudo apt-get update && sudo apt-get install -y iverilog xvfb xauth openbox fonts-noto-cjk
       - uses: actions/setup-node@v4
         with:
           node-version-file: 'desktop/.nvmrc'
@@ -75,3 +78,11 @@ jobs:
       - run: |
           python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
       - run: npm run test:integration
+      - name: Check the desktop window, chat home and templates
+        run: |
+          node node_modules/electron/install.js
+          npm run build:eda-client
+          xvfb-run -a -s '-screen 0 1920x1080x24' bash -e -c '
+            openbox --sm-disable &
+            npx playwright test tests/window-caption.spec.js tests/dsh-eda-landing.spec.js tests/prompt-templates.spec.js
+          '

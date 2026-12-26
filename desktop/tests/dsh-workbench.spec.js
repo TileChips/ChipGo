@@ -140,8 +140,11 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
     await page.locator('[data-eda-tab="overview"]').click();
     await expect(page.locator('#eda-page-overview')).toBeVisible();
     await expect(page.locator('[data-eda-decision]')).toBeVisible();
-    await expect(page.locator('[data-eda-workbench-scope]')).toBeVisible();
-    await expect(page.locator('.eda-context-select:not(.eda-wb-page-select)')).toHaveCount(2);
+    const navigation = page.locator('[data-eda-workbench-scope]');
+    await expect(navigation).toBeVisible();
+    await expect(navigation.locator('[data-eda-select]')).toHaveCount(2);
+    await expect(navigation.locator('[data-eda-select="page"]')).toBeHidden();
+    await expect(navigation.locator('[data-eda-select="run"]')).toBeVisible();
     // Empty projects show onboarding instead of six unknown metric tiles.
     // Populated metrics are exercised by beta-workbench.spec.js.
     await expect(page.locator('[data-eda-metrics]')).toHaveCount(0);

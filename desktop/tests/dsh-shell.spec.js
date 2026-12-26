@@ -35,7 +35,7 @@ test('DSH shell boots the official UI with the EDA workspace and plugins',async(
     expect(contract.methods).not.toContain('open-classic');
     const {tools}=await api.request('/v1/tools');
     expect(tools.map(tool=>tool.name)).toContain('eda_host');
-    await page.screenshot({path:testInfo.outputPath('source-workbench.png')});
+    await page.screenshot({path:testInfo.outputPath('source-home.png')});
     expect(errors).toEqual([]);
   }finally{api?.close();await app.close();}
 });
