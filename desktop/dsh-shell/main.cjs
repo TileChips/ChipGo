@@ -1101,6 +1101,7 @@ app.whenReady().then(async () => {
   session.defaultSession.setPermissionCheckHandler((wc, permission, origin, details) =>
     canUseWorkbenchPermission(wc, win, host?.url, permission, origin, details.isMainFrame));
   handle('eda-desktop:bootstrap', () => ({
+    bridgeApi: 1,
     productName:'ChipGO',
     mode: 'dsh',
     version: appVersion(),

@@ -112,6 +112,7 @@ if (document.readyState === 'loading') {
 }
 
 const bridge = {
+  bridgeApi: 1,
   protocolVersion: 1,
   registerPresentation: handler => {
     if(typeof handler!=='function')throw Error('A presentation handler is required');

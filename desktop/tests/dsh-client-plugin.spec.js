@@ -28,6 +28,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     await expect(page.locator('.eda-hero-brand .eda-brand-name')).toHaveAttribute('alt','ChipGO');
     expect(await page.locator('.eda-hero-brand .eda-brand-name').getAttribute('src')).toBe(await page.locator('.eda-brand-name').first().getAttribute('src'));
     const diagnostics = await page.evaluate(() => globalThis.__EDA_DSH_CLIENT__);
+    await expect.poll(() => page.evaluate(() => globalThis.__EDA_DSH_CLIENT__?.bridge?.bridgeApi)).toBe(1);
     const plugin = require('../dsh-shell/eda-client/package.json');
     expect(diagnostics).toMatchObject({active:true, package:plugin.name, version:plugin.version});
     expect(diagnostics.slots).toEqual(expect.arrayContaining(['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'shell.overlay']));
@@ -60,6 +61,42 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     }
     expect((await native('settings')).ok).toBe(true);
     expect(errors).toEqual([]);
+
+    // Load the same Host with Chromium's normal web APIs and no Electron preload.
+    const browserReady = app.waitForEvent('window');
+    await app.evaluate(({BrowserWindow}, url) => {
+      const browser = new BrowserWindow({show:false, width:1440, height:900,
+        webPreferences:{sandbox:true, contextIsolation:true, nodeIntegration:false, backgroundThrottling:false}});
+      return browser.loadURL(url);
+    }, page.url());
+    const browser = await browserReady;
+    expect(await browser.evaluate(() => window.__EDA_DESKTOP__)).toBeUndefined();
+    await expect(browser.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:30000});
+    await browser.locator('[data-eda-tab=spec]').click();
+    await expect(browser.locator('[data-eda-spec-action="choose-directory"], [data-eda-spec-action="choose-sources"]')).toHaveCount(0);
+    await browser.locator('[data-eda-tab=history]').click();
+    await expect(browser.locator('[data-eda-run-sources]')).toBeVisible();
+    await expect(browser.locator('[data-eda-environment-action="run"]')).toBeDisabled();
+    await browser.locator('[data-eda-settings-launcher]').click();
+    const general = browser.locator('[data-shortcut-modal="settings"]');
+    await general.getByRole('button', {name:/^(通用设置|General)$/}).click();
+    await expect(general).toBeVisible();
+    await expect(browser.locator('[data-eda-settings], [data-eda-update-install], [data-cm-first-model]')).toHaveCount(0);
+    // A new preload and an incompatible Host must not register native actions
+    // during the asynchronous version handshake.
+    await browser.addInitScript(() => {
+      window.__nativeCalls = [];
+      window.__EDA_DESKTOP__ = {
+        bridgeApi: 1,
+        getBootstrap: async () => ({bridgeApi: 2}),
+        registerPresentation: () => { window.__nativeCalls.push('presentation'); },
+        onSessionDeleted: () => { window.__nativeCalls.push('session'); },
+        getSettings: async () => { window.__nativeCalls.push('settings'); return {}; },
+      };
+    });
+    await browser.reload();
+    await expect(browser.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:30000});
+    expect(await browser.evaluate(() => window.__nativeCalls)).toEqual([]);
     console.log('Sidebar evidence: '+data);
   } finally { await app.close(); }
 });

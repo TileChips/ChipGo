@@ -39,6 +39,7 @@ import {resultSummary, runLabel, taskPrompt} from './design-model.mjs';
 import {detailedPhysicalChecks, pipelineProgress, overviewProgress, finite, fmt, fmtDate, flowPresentation, gateChecks, issueList, isJsonEvidence, metricUnit, physicalViolationCount, requirementSummary, runDisplayName, statusBadgeLabel, violationCountLabel} from './format.mjs';
 import {KpiGrid, ModeCards, StatusBanner, TaskLauncher} from './mission.jsx';
 import {OverviewMetrics} from './overview-metrics.jsx';
+import {getEnabledPanels, subscribeAppearance} from './appearance.js';
 import {EnvironmentCheckCard} from './environment-check.jsx';
 import {SshEvidence} from './ssh-evidence.jsx';
 import {ManualLibraryCard} from './manual-library.jsx';
@@ -178,11 +179,7 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
     // Archive/deletion state can change through another surface or the local API.
     // Re-read it instead of retaining the startup snapshot for this renderer.
     let bootstrap = await loadBootstrap({refresh: true});
-    if (bootstrap && bootstrap.error && hasDesktopBridge()) {
-      try {
-        bootstrap = await window.__EDA_DESKTOP__.getBootstrap();
-      } catch {}
-    }
+    if (bootstrap?.error && hasDesktopBridge()) bootstrap = await loadBootstrap({refresh:true});
     const bootstrapWorkspace = bootstrap && typeof bootstrap.workspace === 'string' ? bootstrap.workspace : '';
     const catalog = ctx.sessions?.list?.getSnapshot();
     const archivedSnapshot = ctx.workspaces?.list?.getSnapshot()?.archivedSessionIds;
@@ -539,6 +536,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     return cached ? {status:'ready',...cached} : {status:'loading'};
   });
   const initialRuns = useRef(data.runs);
+  const enabledPanels = useSyncExternalStore(subscribeAppearance, getEnabledPanels);
   const execution = useSyncExternalStore(executionFeed.subscribe, executionFeed.getSnapshot);
   const [tick, setTick] = useState(0);
   const [note, setNote] = useState(null);
@@ -1273,7 +1271,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
           <AcceptanceRail run={run}/>
         </Card>
       </div>}
-      {run && <OverviewMetrics run={run} task={task}/>}
+      {run && enabledPanels.includes('metrics') && <OverviewMetrics run={run} task={task}/>}
       {run && <DeliveryPanel run={run} layout={layout} workspace={workspace} onRefresh={refresh} readArtifactFile={data.readArtifactFile}
         inspection={layoutInspection} openLayoutWindow={openLayoutWindow} visible onOpenReport={openReport}
         onLocations={()=>{setTab('issues');void settleView().then(()=>focusWorkbenchCard(document.querySelector('[data-eda-physical-locations]')));}} />}
@@ -1369,7 +1367,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         <ManualLibraryCard active={tab==='history'} actions={manualActions} onOpen={showSidebarFile} onClose={closeSidebarFile}/>
       </div>
       {run && <EngineeringPanel run={run} onOpenReport={openReport} />}
-      <Card title={lz('详细信息','Details')} icon={IconFile} data-eda-run-sources>
+      {enabledPanels.includes('run-details') && <Card title={lz('详细信息','Details')} icon={IconFile} data-eda-run-sources>
         <dl className="eda-defs">
           <div><dt>{lz('EDA 目录', 'EDA directory')}</dt><dd className="is-mono">{workspace || '—'}</dd></div>
           <div><dt>{lz('设计目录', 'Design directory')}</dt><dd className="is-mono">{sessionCwd || lz('未选择', 'not selected')}</dd></div>
@@ -1378,7 +1376,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
           <div><dt>{lz('软件版本', 'App version')}</dt><dd>{bootstrap.version || '—'}</dd></div>
           <div><dt>{lz('数据更新时间', 'Data updated')}</dt><dd>{fmtDate(runs.readModel?.updatedAt)}</dd></div>
         </dl>
-      </Card>
+      </Card>}
     </div>
   );
 

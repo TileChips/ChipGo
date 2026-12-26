@@ -6,6 +6,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Button, Input, Modal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {useViewOption} from './view-options.js';
+import {panelCatalog} from './module-choice.mjs';
 import {ColumnLabel, EvidenceEmpty, RunStatusSurface, StageLedger, SectionHeading, TableRegion} from './surfaces.jsx';
 import {DetailButton} from './details.jsx';
 import {TimingPathDetail} from './timing-details.jsx';
@@ -39,6 +40,7 @@ import {
 import {
   baseName,
   chooseStorageDir,
+  desktopBridge,
   detectEdaWorkspace,
   errorMessage,
   getStorageInfo,
@@ -450,6 +452,7 @@ function specFields() {
 
 /** Spec Studio: write a machine-readable spec into the project for Spec→GDSII. */
 export function SpecStudio({cwd, spec, task, designInputs, onPrepareTask, onRefresh, sessionId, constraints, actions}) {
+  const bridge = desktopBridge();
   const requirement = requirementSummary(task);
   const confirmed = requirement?.confirmed ? requirement : null;
   const definition = task?.task?.requirements?.definition ?? task?.task?.definition;
@@ -723,7 +726,7 @@ export function SpecStudio({cwd, spec, task, designInputs, onPrepareTask, onRefr
       <Card title={tr('wbpanel.spec.workbenchTitle', 'Spec studio')} icon={IconSpec}>
         <div className="eda-empty">
           <strong>{tr('wbpanel.spec.noDirTitle', 'No design directory bound')}</strong>
-          <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-directory" onClick={() => void chooseDirectory()}>{tr('wbpanel.spec.chooseDir', 'Choose design directory')}</button>
+          {bridge?.pickDirectory && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-directory" onClick={() => void chooseDirectory()}>{tr('wbpanel.spec.chooseDir', 'Choose design directory')}</button>}
         </div>
       </Card>
     );
@@ -744,16 +747,16 @@ export function SpecStudio({cwd, spec, task, designInputs, onPrepareTask, onRefr
         <div className="eda-row eda-spec-directory">
           <span className="eda-hint">{tr('wbpanel.spec.designDir', 'Design directory')}</span>
           <span className="eda-path is-truncated" title={directory}>{directory || tr('wbpanel.unknown.notSelected', 'Not selected')}</span>
-          <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-directory" disabled={busy} onClick={() => void chooseDirectory()}>
+          {bridge?.pickDirectory && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-directory" disabled={busy} onClick={() => void chooseDirectory()}>
             <IconFolder size={13} />{tr('wbpanel.action.changeDir', 'Change directory')}
-          </button>
+          </button>}
         </div>
         <div className="eda-grid eda-grid-3">
           {specFields().map(specField)}
         </div>
         <div className="eda-field">
           <div className="eda-row"><label htmlFor="eda-spec-sources">{lz('源文件','Source files')}</label><span className="eda-spacer"/>
-            {!frozen && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-sources" onClick={()=>void chooseSources()} disabled={busy}><IconFolder size={13}/>{lz('选择文件','Choose files')}</button>}
+            {!frozen && bridge?.pickFiles && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-sources" onClick={()=>void chooseSources()} disabled={busy}><IconFolder size={13}/>{lz('选择文件','Choose files')}</button>}
           </div>
           <textarea id="eda-spec-sources" className="eda-textarea eda-mono" rows={3} data-eda-spec-field="sources" value={view.sources} readOnly={frozen}
             onChange={update('sources')} placeholder={'rtl/**/*.sv\nrtl/sources.f'} spellCheck={false}/>
@@ -964,6 +967,24 @@ function DirectorySettingField({id, label, hint, value, onChange, onChoose, disa
   </SettingsRow>;
 }
 
+function PanelChoices({disabledPanels, busy, onChange}) {
+  return <>
+    {panelCatalog.filter(panel => !panel.required).map(({id, zh, en}) => (
+      <SettingsRow key={id} label={lz(zh, en)} inputId={`eda-panel-${id}`}>
+        <input id={`eda-panel-${id}`} type="checkbox" disabled={busy}
+          checked={!disabledPanels.includes(id)}
+          onChange={event => onChange(event.target.checked
+            ? disabledPanels.filter(item => item !== id)
+            : [...disabledPanels, id])} />
+      </SettingsRow>
+    ))}
+    <div className="eda-setting-actions">
+      <Button variant="toolbar" className="eda-setting-launch" disabled={busy || !disabledPanels.length}
+        onClick={() => onChange([])}>{lz('恢复默认', 'Restore defaults')}</Button>
+    </div>
+  </>;
+}
+
 export function SettingsPanel() {
   const [state, setState] = useState({status: 'loading', settings: null});
   const [form, setForm] = useState({workspace: '', defaultWorkspace: ''});
@@ -982,7 +1003,11 @@ export function SettingsPanel() {
   }, [language]);
   const apply = settings => {
     if (!settings) return;
-    setForm(current => ({...current, workspace: settings.workspace || '', defaultWorkspace: settings.defaultWorkspace || '',externalEditor:settings.externalEditor??'VS Code'}));
+    setForm({
+      workspace: settings.workspace || '', defaultWorkspace: settings.defaultWorkspace || '',
+      externalEditor: settings.externalEditor ?? 'VS Code',
+      disabledPanels: settings['chipgo.ui']?.disabledPanels ?? [],
+    });
   };
   useEffect(() => {
     let alive = true;
@@ -1002,9 +1027,12 @@ export function SettingsPanel() {
     setErrors({});
     setNote(null);
     try {
-      const patch = editor === 'directory'
-        ? {defaultWorkspace: form.defaultWorkspace.trim()}
-        : editor==='external'?{externalEditor:form.externalEditor}:{workspace: form.workspace.trim()};
+      const patch = {
+        directory: {defaultWorkspace: form.defaultWorkspace.trim()},
+        external: {externalEditor: form.externalEditor},
+        panels: {'chipgo.ui': {disabledPanels: form.disabledPanels}},
+        runtime: {workspace: form.workspace.trim()},
+      }[editor];
       const result = await saveSettings(patch);
       if (!result || result.ok !== true) {
         setErrors((result && result.errors) || {form: tr('wbpanel.settings.saveFailed', 'Save failed')});
@@ -1013,7 +1041,7 @@ export function SettingsPanel() {
       apply(result.settings);
       setState({status: 'ready', settings: result.settings});
       if (editor === 'runtime') setRestartPending(true);
-      setNote({kind: 'done', text: editor==='external'?lz('已保存','Saved'):editor === 'directory'
+      setNote({kind: 'done', text: editor==='external' || editor==='panels' ? lz('已保存','Saved') : editor === 'directory'
           ? tr('wbpanel.settings.directorySaved', 'Saved. New conversations will use this directory.')
           : tr('wbpanel.settings.runtimeSaved', 'Saved. Restart the service to apply environment changes.')});
     } catch (error) {
@@ -1056,7 +1084,7 @@ export function SettingsPanel() {
   };
   useEffect(() => {
     const show = event => {
-      if (!['directory','storage','runtime','external'].includes(event.detail) || busy || storageBusy || editor) return;
+      if (!['directory','storage','runtime','external','panels'].includes(event.detail) || busy || storageBusy || editor) return;
       openEditor(event.detail);
       event.preventDefault();
     };
@@ -1150,6 +1178,8 @@ export function SettingsPanel() {
   const storageTitle = tr('wbpanel.settings.storageDir', 'Conversation data directory');
   const runtimeTitle = tr('wbpanel.settings.env', 'Execution environment');
   const externalTitle=lz('外部编辑器','External editor');
+  const panelsTitle = lz('工作台面板', 'Workbench panels');
+  const editorTitle = {directory:directoryTitle, storage:storageTitle, runtime:runtimeTitle, external:externalTitle, panels:panelsTitle}[editor];
   return (
     <>
       <div className="eda-general-settings" data-eda-settings>
@@ -1168,8 +1198,12 @@ export function SettingsPanel() {
             {state.settings?.externalEditor==='system'?lz('关联应用','Associated app'):state.settings?.externalEditor??'VS Code'}
           </Button>
         </SettingsRow>
+        {Array.isArray(state.settings?.['chipgo.ui']?.disabledPanels) && <SettingsRow label={panelsTitle}>
+          <Button variant="toolbar" className="eda-setting-launch" data-eda-settings-open="panels" aria-haspopup="dialog"
+            onClick={() => openEditor('panels')}>{tr('wbpanel.settings.configure', 'Configure')}</Button>
+        </SettingsRow>}
       </div>
-      <Modal open={editor !== null} onClose={closeEditor} title={editor === 'directory' ? directoryTitle : editor === 'storage' ? storageTitle : editor==='external'?externalTitle:runtimeTitle}
+      <Modal open={editor !== null} onClose={closeEditor} title={editorTitle}
         closeLabel={tr('wbpanel.settings.close', 'Close')} className="eda-setting-dialog" contentClassName="eda-setting-dialog-content" backdropBlur={false}
         footer={<div className="eda-setting-actions">
           <Button variant="toolbar" className="eda-setting-launch" disabled={busy || storageBusy} onClick={closeEditor}>{tr('wbpanel.settings.close', 'Close')}</Button>
@@ -1179,6 +1213,11 @@ export function SettingsPanel() {
           <Button variant="primary" className="eda-setting-button" data-eda-settings-action="save" disabled={busy || storageBusy || (editor === 'storage' && storageInfo?.canRelocate !== true)} onClick={() => void (editor === 'storage' ? saveStorageDir() : persist())}>{tr('wbpanel.settings.save', 'Save')}</Button>}
         </div>}>
         <div className="eda-settings-form" data-eda-settings-editor={editor}>
+          {editor === 'panels' && <PanelChoices busy={busy} disabledPanels={form.disabledPanels} onChange={disabledPanels => {
+            setForm(current => ({...current, disabledPanels}));
+            setNote(null);
+            setErrors({});
+          }}/>}
           {editor==='external'&&<SettingsRow label={externalTitle} inputId="eda-setting-external">
             <select id="eda-setting-external" className="eda-input" value={form.externalEditor} onChange={update('externalEditor')}>
               {['VS Code','GVim','Emacs','system'].map(name=><option key={name} value={name}>{name==='system'?lz('关联应用','Associated app'):name}</option>)}

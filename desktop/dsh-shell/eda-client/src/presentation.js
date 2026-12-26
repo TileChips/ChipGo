@@ -1,5 +1,6 @@
 // Public application presentation operations. Business writes still use Host RPC.
 import {openFeedback} from './settings-feedback.jsx';
+import {desktopBridge} from './bridge.js';
 import {closeTopModal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {closeWorkbenchDetail} from './details.jsx';
 import {closeWorkbenchSelect, selectSnapshot} from './workbench-select.jsx';
@@ -53,7 +54,7 @@ export async function openTutorialTab(navigation, sessionId, tab) {
 
 export function installPresentation(ctx,{openWorkbench,navigation,loadData,modelSetup,conversationSidebar,sessionDelete,picoTutorial}){
   let navigationSequence=0;
-  const bridge=window.__EDA_DESKTOP__;
+  const bridge=desktopBridge();
   if(!bridge?.registerPresentation)return ()=>{};
   const visitHistory=[];
   let cursor=-1, traveling=false;

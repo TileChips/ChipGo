@@ -11,6 +11,8 @@ try { safeStorage = require('electron').safeStorage; } catch { /* pure-node unit
 
 const {PROFILE_ID, assertProfileRoots, checkProfileLayers, checkPackageNames, rejectPlugin} = require('./runtime/profile-policy.cjs');
 const FILE_EDITORS = ['VS Code','GVim','Emacs','system'];
+const OPTIONAL_PANELS = require('./runtime/panel-catalog.json')
+  .filter(panel => panel.required === false).map(panel => panel.id);
 const DEFAULT_SETTINGS = {
   externalEditor:'VS Code',
   endpoint: 'https://api.deepseek.com/chat/completions',
@@ -577,12 +579,19 @@ function providerPatchRows(prefs) {
   ];
 }
 
+// Older profiles may name retired panels. Only return IDs recognized by this shell.
+function disabledPanels(ui) {
+  const ids = ui?.disabledPanels;
+  return Array.isArray(ids) ? OPTIONAL_PANELS.filter(id => ids.includes(id)) : [];
+}
+
 /** Settings shape safe to send to the renderer: never includes the credential itself. */
 function publicSettings(prefs, workspace) {
   const usesProjectKey = prefs.useProjectKey !== false;
   const hasProjectKey = !!projectKey(workspace);
   const hasStoredKey = typeof prefs.encryptedKey === 'string' && prefs.encryptedKey.length > 0;
   return {
+    'chipgo.ui': {disabledPanels: disabledPanels(prefs['chipgo.ui'])},
     endpoint: String(prefs.endpoint || DEFAULT_SETTINGS.endpoint),
     model: String(prefs.model || DEFAULT_SETTINGS.model),
     thinking: prefs.thinking !== false,
@@ -609,6 +618,16 @@ function validateSettingsInput(incoming) {
   const errors = {};
   const value = {};
   const source = incoming && typeof incoming === 'object' ? incoming : {};
+  if (source['chipgo.ui'] !== undefined) {
+    const ui = source['chipgo.ui'];
+    const ids = disabledPanels(ui);
+    if (!Array.isArray(ui?.disabledPanels) || Array.isArray(ui) || Object.keys(ui).length !== 1 ||
+        !Object.hasOwn(ui, 'disabledPanels') || ids.length !== ui.disabledPanels.length) {
+      errors['chipgo.ui'] = 'Expected a list of distinct optional workbench panels';
+    } else {
+      value['chipgo.ui'] = {disabledPanels: ids};
+    }
+  }
   if(source.externalEditor!==undefined){
     if(FILE_EDITORS.includes(source.externalEditor))value.externalEditor=source.externalEditor;
     else errors.externalEditor='Unknown external editor';
@@ -695,6 +714,15 @@ function saveSettings(userData, currentPrefs, incoming) {
   const current = {...DEFAULT_SETTINGS, ...(currentPrefs || {})};
   const {value, errors} = validateSettingsInput(incoming);
   const next = {...current};
+  if (value['chipgo.ui']) {
+    const previous = current['chipgo.ui'];
+    const ui = previous && typeof previous === 'object' && !Array.isArray(previous) ? {...previous} : {};
+    const ids = value['chipgo.ui'].disabledPanels;
+    if (ids.length) ui.disabledPanels = ids;
+    else delete ui.disabledPanels;
+    if (Object.keys(ui).length) next['chipgo.ui'] = ui;
+    else delete next['chipgo.ui'];
+  }
   for (const key of ['endpoint', 'model', 'contextWindow', 'distro', 'thinking', 'useProjectKey', 'workspace', 'defaultWorkspace', 'appearanceTheme', 'appearanceDensity', 'reduceTransparency', 'appearanceColorScheme','externalEditor']) {
     if (value[key] !== undefined) next[key] = value[key];
   }

@@ -1,7 +1,10 @@
 import {loadSettings, saveSettings} from './bridge.js';
+import {chooseModules, panelCatalog} from './module-choice.mjs';
 import {accentThemes, themes, defaultTheme, densities, defaultDensity} from '../../appearance.cjs';
 
 const listeners = new Set();
+let enabledPanels = chooseModules(panelCatalog, []);
+export const getEnabledPanels = () => enabledPanels;
 let state = {density:defaultDensity, theme: defaultTheme, glassAccent: defaultTheme, surfaceStyle:'glass', reduceTransparency: false, ready: false};
 let queue = Promise.resolve();
 let themeService;
@@ -9,6 +12,7 @@ let bootScheme;
 export const getAppearance = () => state;
 export const subscribeAppearance = listener => {listeners.add(listener); return () => listeners.delete(listener);};
 function adopt(settings) {
+  enabledPanels = chooseModules(panelCatalog, settings?.['chipgo.ui']?.disabledPanels);
   const theme = themes.includes(settings?.appearanceTheme) ? settings.appearanceTheme : defaultTheme;
   const glassAccent = theme !== 'classic' ? theme : accentThemes.includes(settings?.appearanceGlassAccent) ? settings.appearanceGlassAccent : state.glassAccent;
   const density = densities.includes(settings?.appearanceDensity) ? settings.appearanceDensity : defaultDensity;

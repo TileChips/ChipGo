@@ -43,6 +43,9 @@ test('general settings share native control styling and open separate configurat
       });
     }, {data, storageTarget});
     await expect(page.locator('[data-eda-tab=settings]')).toHaveCount(0);
+    await page.locator('[data-eda-tab=history]').click();
+    const runDetails = page.locator('[data-eda-run-sources]');
+    await expect(runDetails).toBeVisible();
     await page.locator('[data-eda-settings-launcher]').click();
     const general = page.locator('[role="dialog"][data-shortcut-modal="settings"]');
     await general.getByRole('button', {name: '通用设置', exact: true}).click();
@@ -62,7 +65,7 @@ test('general settings share native control styling and open separate configurat
     };
     await expect(settings.locator('input, details, [data-eda-storage-dir], [data-eda-settings-action="save"], h3')).toHaveCount(0);
     expect(await settings.locator('button[data-eda-settings-open]').evaluateAll(buttons =>
-      buttons.map(button => button.dataset.edaSettingsOpen))).toEqual(['directory', 'storage', 'runtime', 'external']);
+      buttons.map(button => button.dataset.edaSettingsOpen))).toEqual(['directory', 'storage', 'runtime', 'external', 'panels']);
     await expect(settings.locator('[data-eda-settings-open="directory"]')).toHaveText('设置目录');
     await expect(settings.locator('[data-eda-settings-open="storage"]')).toHaveText('设置目录');
     await expect(settings).not.toContainText(/EDA 设置|API Key|当前连接/);
@@ -93,6 +96,35 @@ test('general settings share native control styling and open separate configurat
     expect(saved.workspace).toBe(storedBefore.workspace);
     expect(saved.endpoint).toBe('https://api.deepseek.com/chat/completions');
     await close('directory');
+
+    // Applying panel preferences immediately updates the mounted workbench.
+    const beforePanels = saved;
+    const readSettings = () => JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
+    await open('panels');
+    const detailsToggle = editor.getByRole('checkbox', {name:'运行详细信息'});
+    await expect(editor.getByRole('checkbox')).toHaveCount(2);
+    await expect(detailsToggle).toBeChecked();
+    await detailsToggle.uncheck();
+    await close('panels');
+    await open('panels');
+    await expect(detailsToggle).toBeChecked();
+    await detailsToggle.uncheck();
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('status')).toContainText('已保存');
+    await expect(runDetails).toHaveCount(0);
+    await expect(page.locator('[data-eda-environment-check]')).toHaveCount(1);
+    await expect(page.locator('[data-eda-tab]')).toHaveCount(6);
+    expect(readSettings()).toEqual({...beforePanels, 'chipgo.ui':{disabledPanels:['run-details']}});
+    await close('panels');
+    await open('panels');
+    await expect(detailsToggle).not.toBeChecked();
+    await editor.getByRole('button', {name:'恢复默认'}).click();
+    await expect(detailsToggle).toBeChecked();
+    await detail.locator('[data-eda-settings-action="save"]').click();
+    await expect(editor.getByRole('status')).toContainText('已保存');
+    await expect(runDetails).toHaveCount(1);
+    expect(readSettings()).toEqual(beforePanels);
+    await close('panels');
 
     await open('storage');
     await expect(editor.locator('input')).toHaveValue(data);
@@ -150,13 +182,14 @@ test('general settings share native control styling and open separate configurat
         await settings.evaluate(el => el.scrollIntoView({block: 'center', behavior: 'instant'}));
         await expect.poll(() => settings.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await screenshot(`list-${language}-${width}-${zoom}.png`);
-        for (const name of ['directory', 'storage', 'runtime']) {
+        for (const name of ['directory', 'storage', 'runtime', 'panels']) {
           await open(name);
           await expect.poll(() => detail.evaluate(el => {
             const r = el.getBoundingClientRect();
             return r.left >= 0 && r.right <= innerWidth + 1 && r.top >= 0 && r.bottom <= innerHeight + 1 && el.scrollWidth <= el.clientWidth + 1;
           })).toBe(true);
-          for (const field of await editor.locator('input').all()) expect((await field.boundingBox()).width).toBeGreaterThan(200);
+          for (const field of await editor.locator('input:not([type=checkbox])').all()) expect((await field.boundingBox()).width).toBeGreaterThan(200);
+          if (name === 'panels') await expect(editor.getByRole('checkbox', {name: language === 'en' ? 'Run details' : '运行详细信息'})).toBeChecked();
           if (name === 'directory') await expect(editor.locator('input')).toHaveValue(conversationDir);
           if (name === 'runtime') await expect(engine).toHaveValue('Docker · linux/amd64');
           if (name === 'storage') await expect(editor.locator('input')).toHaveValue(storageTarget);

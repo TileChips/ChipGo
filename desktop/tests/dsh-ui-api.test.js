@@ -245,7 +245,7 @@ test('native bridge admits only named actions and persists failure and restart o
 
 test('desktop view actions accept only supported editors, layout targets and sections',()=>{
   const {validate}=require('../dsh-shell/eda/desktop-contract.cjs');
-  for(const editor of ['runtime','directory','external','storage'])validate('settings-open',{section:'general',editor});
+  for(const editor of ['runtime','directory','external','storage','panels'])validate('settings-open',{section:'general',editor});
   validate('workbench-action',{action:'select-open',control:'page'});
   validate('capture',{target:'layout'});
   validate('trajectory-action',{target:'page',action:'composer',expanded:false});

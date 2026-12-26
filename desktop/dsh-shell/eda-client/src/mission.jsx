@@ -14,7 +14,7 @@ import {
   requirementSummary,
   statusBanner,
 } from './format.mjs';
-import {baseName, errorMessage, loadSettings, pickDirectory, pickFiles, readSpec} from './bridge.js';
+import {baseName, desktopBridge, errorMessage, loadSettings, pickDirectory, pickFiles, readSpec} from './bridge.js';
 import {DEFAULT_PDK, PDK_PLATFORMS, platformId} from '../../../harness/platforms.mjs';
 import {tr,lz} from './i18n.js';
 import {MetricTile, RunStatusSurface} from './surfaces.jsx';
@@ -216,6 +216,7 @@ function SpecQuickFields({value, onChange, sections}) {
  * Spec→GDSII, and a draft handed to the official conversation input (never auto-sent).
  */
 export function TaskLauncher({sections, initialMode, cwd, sessionId, task, spec, run, onClose, onPrepare}) {
+  const bridge = desktopBridge();
   const ref = useRef(null);
   const [mode, setMode] = useState(initialMode || 'spec');
   const [directory, setDirectory] = useState(cwd || '');
@@ -345,9 +346,9 @@ export function TaskLauncher({sections, initialMode, cwd, sessionId, task, spec,
         <label className="eda-launch-label">{tr('mission.launch.designDir', 'Design directory')}</label>
         <div className="eda-directory-choice">
           <code title={directory}><bdi>{directory || tr('mission.launch.designDirPlaceholder', 'Choose a project folder with spec or RTL')}</bdi></code>
-          <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" disabled={busy || continuing} onClick={() => void chooseDirectory()}>
+          {bridge?.pickDirectory && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" disabled={busy || continuing} onClick={() => void chooseDirectory()}>
             <IconFolder size={14} />{tr('mission.launch.browse', 'Browse')}
-          </button>
+          </button>}
         </div>
         {continuing && (
           <details className="eda-evidence-details">
@@ -358,9 +359,9 @@ export function TaskLauncher({sections, initialMode, cwd, sessionId, task, spec,
             </dl>
           </details>
         )}
-        <div className="eda-launch-files">
+        {bridge?.pickFiles && <div className="eda-launch-files">
           <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" disabled={!directory || busy} onClick={() => void chooseFiles()}>{tr('mission.launch.addFiles', '+ Add input files')}</button>
-        </div>
+        </div>}
         {files.length > 0 && (
           <ul className="eda-input-files">
             {files.map(file => (

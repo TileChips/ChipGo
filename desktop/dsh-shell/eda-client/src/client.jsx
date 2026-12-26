@@ -12,7 +12,7 @@ import {installAppearance} from './appearance.js';
 import {AppearanceSettings} from './appearance.jsx';
 import {EdaBrandMark, EdaBrandName, EdaHeroBrand} from './brand.jsx';
 import {PromptTemplates} from './prompt-templates.jsx';
-import {desktopBridge, errorMessage, hasDesktopBridge, loadBootstrap, loadSettings} from './bridge.js';
+import {BRIDGE_API, desktopBridge, errorMessage, hasDesktopBridge, loadBootstrap, loadSettings} from './bridge.js';
 import {installDefaultWorkspace} from './default-workspace.mjs';
 import {getDeletedSessionIds, getSessionProject, markDeletedSession, setSessionProject} from './eda-session.js';
 import {createMissionActions} from './mission-actions.mjs';
@@ -63,6 +63,7 @@ injectStyles();
 export function publishDiagnostics(extra) {
   globalThis.__EDA_DSH_CLIENT__ = {
     active: true,
+    bridgeApi: BRIDGE_API,
     version: manifest.version,
     package: manifest.name,
     slots: ['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'conversation.header.leading', 'conversation.session.header.actions', 'sidebar.workspaces.session.menu.item', 'sidebar.workspaces.session.row.action', 'shell.overlay'],
@@ -80,12 +81,15 @@ export const name = 'eda-client';
  */
 export const inject = ['slots', 'layout', 'locale', 'remote', 'uiWorkspace', 'workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus', 'conversation', 'theme', 'shortcuts', 'sidebarRight', 'inputTriggers', 'uiConversation'];
 
-export function apply(ctx) {
+export async function apply(ctx) {
+  // Decide which native hooks to register only after the Host confirms the
+  // preload protocol. Browser-only clients still activate without a bridge.
+  if (hasDesktopBridge()) await loadBootstrap();
   const t = ctx.locale.bind(NS);
   ctx.effect(() => installAppearance(ctx), 'chipgo: appearance');
   ctx.effect(() => installLiquidGlass(), 'chipgo: optical material');
   ctx.effect(() => installRightbarLayout(), 'chipgo: right sidebar layout');
-  ctx.effect(() => installDefaultWorkspace(ctx, loadSettings), 'eda-client: default workspace');
+  if (hasDesktopBridge()) ctx.effect(() => installDefaultWorkspace(ctx, loadSettings), 'eda-client: default workspace');
   ctx.effect(() => {
     const showError = event => window.alert(t('wbpanel.settings.defaultWorkspaceFailed') + '\n' + event.detail);
     window.addEventListener('eda-default-workspace-error', showError);
@@ -139,6 +143,7 @@ export function apply(ctx) {
         remote: describeRemote(ctx),
         sessionDelete: sessionDelete.diagnostics,
         bridge: {
+          bridgeApi: bootstrap.bridgeApi,
           mode: bootstrap.mode,
           hostMode: bootstrap.hostMode,
           workspace: bootstrap.workspace,
@@ -231,16 +236,15 @@ export function apply(ctx) {
     label: () => lz('意见反馈', 'Feedback'),
   }, FeedbackLink)), 'chipgo: feedback link');
 
-  // Add the EDA runtime/storage controls to the native General settings section.
-  ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item', id: 'eda-appearance', order: 10.5, locale: NS,
-  }, AppearanceSettings)), 'chipgo: appearance settings');
-  ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
-    name: 'settings.general.item',
-    id: 'eda-workbench',
-    order: 20,
-    locale: NS,
-  }, SettingsPanel)), 'eda-client: settings item');
+  // Both ChipGO settings sections persist changes through the native profile.
+  if (hasDesktopBridge()) {
+    ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+      name: 'settings.general.item', id: 'eda-appearance', order: 10.5, locale: NS,
+    }, AppearanceSettings)), 'chipgo: appearance settings');
+    ctx.effect(() => ctx.slots.inject('settings.general.item', () => ctx.slots.register({
+      name: 'settings.general.item', id: 'eda-workbench', order: 20, locale: NS,
+    }, SettingsPanel)), 'eda-client: settings item');
+  }
   if (modelSetup) {
     ctx.inject(['remote:models'], scope => modelSetup.start(scope.remote.models));
   }

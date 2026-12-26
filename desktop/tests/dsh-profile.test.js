@@ -6,6 +6,96 @@ const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
 const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
 const defaultPrefs={...profile.DEFAULT_SETTINGS};
 
+test('settings can disable optional panels only', async () => {
+  const {chooseModules} = await import('../dsh-shell/eda-client/src/module-choice.mjs');
+  const entries = [{id:'approval',required:true},{id:'metrics',required:false}];
+  assert.deepEqual(chooseModules(entries,['approval','metrics','external']), ['approval']);
+  assert.deepEqual(chooseModules(entries,[]), ['approval','metrics']);
+  assert.deepEqual(chooseModules(entries,'metrics'), ['approval','metrics']);
+});
+
+test('the client accepts the legacy desktop bridge and rejects unsupported API versions', async t => {
+  const {desktopBridge, loadBootstrap, loadSettings} = await import('../dsh-shell/eda-client/src/bridge.js');
+  t.after(() => { delete global.window; });
+  assert.equal(desktopBridge(), undefined);
+  const bridge = {getBootstrap: async () => ({bridgeApi:1}), getSettings: async () => ({ok:true})};
+  global.window = {__EDA_DESKTOP__:bridge};
+  assert.equal(desktopBridge(), bridge);
+  bridge.bridgeApi = 1;
+  assert.equal((await loadBootstrap({refresh:true})).bridgeApi, 1);
+  assert.ok((await loadSettings()).ok);
+  bridge.bridgeApi = 2;
+  assert.equal(desktopBridge(), undefined);
+  assert.ok((await loadBootstrap({refresh:true})).error);
+  await assert.rejects(loadSettings);
+  bridge.bridgeApi = 1;
+  bridge.getBootstrap = async () => ({bridgeApi:2});
+  assert.ok((await loadBootstrap({refresh:true})).error);
+  assert.equal(desktopBridge(), undefined);
+});
+
+test('workbench panel choices survive restart and reset independently of legacy preferences', t => {
+  const dir = tmp('eda-panels-');
+  t.after(() => rm(dir));
+  const file = path.join(dir, 'settings.json');
+  const legacy = {appearanceTheme:'jade', model:'my-model', encryptedKey:'private', distro:'CustomLinux'};
+  fs.writeFileSync(file, JSON.stringify(legacy));
+  const current = profile.loadPrefs(dir);
+  assert.deepEqual(profile.publicSettings(current, '')['chipgo.ui'], {disabledPanels:[]});
+  const ui = {disabledPanels:['metrics','run-details']};
+  assert.deepEqual(profile.saveSettings(dir, current, {'chipgo.ui':ui}).errors, {});
+  const loaded = profile.loadPrefs(dir);
+  assert.deepEqual(loaded, {...current, 'chipgo.ui':ui});
+  assert.deepEqual(profile.publicSettings(loaded, '')['chipgo.ui'], ui);
+  assert.deepEqual(profile.saveSettings(dir, loaded, {'chipgo.ui':{disabledPanels:[]}}).errors, {});
+  assert.deepEqual(profile.loadPrefs(dir), current);
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), current);
+});
+
+test('the workbench reads saved panels on mount and reacts only to successful saves', async t => {
+  const {installAppearance, getEnabledPanels, subscribeAppearance} = await import('../dsh-shell/eda-client/src/appearance.js');
+  const {saveSettings} = await import('../dsh-shell/eda-client/src/bridge.js');
+  const dir = tmp('eda-panel-live-');
+  t.after(() => rm(dir));
+  profile.saveSettings(dir, defaultPrefs, {'chipgo.ui':{disabledPanels:['metrics']}});
+  global.document = {body:{dataset:{}, toggleAttribute(){}, removeAttribute(){}}};
+  global.window = new EventTarget();
+  window.__EDA_DESKTOP__ = {
+    bridgeApi:1,
+    getSettings: () => ({ok:true, settings:profile.publicSettings(profile.loadPrefs(dir), '')}),
+    saveSettings: incoming => {
+      const {prefs, errors} = profile.saveSettings(dir, profile.loadPrefs(dir), incoming);
+      return {ok:!Object.keys(errors).length, settings:profile.publicSettings(prefs, '')};
+    },
+  };
+  const ready = Promise.withResolvers();
+  const unsubscribe = subscribeAppearance(ready.resolve);
+  const dispose = installAppearance({theme:{getTheme:() => ({preference:'system'})}, on:() => () => {}});
+  t.after(() => { unsubscribe(); dispose(); delete global.window; delete global.document; });
+  await ready.promise;
+  assert.deepEqual(getEnabledPanels(), ['run-details']);
+  assert.equal((await saveSettings({'chipgo.ui':{disabledPanels:['approval']}})).ok, false);
+  assert.deepEqual(getEnabledPanels(), ['run-details']);
+  await saveSettings({'chipgo.ui':{disabledPanels:[]}});
+  assert.deepEqual(getEnabledPanels(), ['metrics','run-details']);
+});
+
+test('host refuses invalid panel settings atomically and only exposes approved IDs', t => {
+  const dir = tmp('eda-panel-errors-');
+  t.after(() => rm(dir));
+  const file = path.join(dir, 'settings.json');
+  const current = {'chipgo.ui':{disabledPanels:['metrics','approval','unknown'], key:'private'}};
+  fs.writeFileSync(file, JSON.stringify(current));
+  assert.deepEqual(profile.publicSettings(profile.loadPrefs(dir), '')['chipgo.ui'], {disabledPanels:['metrics']});
+  for (const ui of [null, [], {}, {disabledPanels:'metrics'}, {disabledPanels:[],approved:true},
+    ...['approval','execution','unknown','../../plugin','https://example.com/a.js',null,{},'metrics']
+      .map(id => ({disabledPanels:['metrics',id]}))]) {
+    const result = profile.saveSettings(dir, current, {model:'changed', 'chipgo.ui':ui});
+    assert.ok(result.errors['chipgo.ui'], JSON.stringify(ui));
+    assert.equal(fs.readFileSync(file, 'utf8'), JSON.stringify(current));
+  }
+});
+
 test('managed host discards inherited resolver, home and credential overrides', t => {
   const blocked = ['NODE_OPTIONS','NODE_PATH','ELECTRON_RUN_AS_NODE','DSH_HOME','DSH_BUNDLED_SKILL_DIR',
     'dsh_unknown','Node_Path','DeepSeek_Api_Key','eda_llm_api_key'];

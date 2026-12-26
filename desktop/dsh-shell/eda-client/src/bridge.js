@@ -16,11 +16,16 @@ function text(key) {
   return value === '' || value === key ? (zhMission[key] ?? key) : value;
 }
 
-/** Read the preload bridge, if this page runs inside the EDA desktop shell. */
+// Unversioned preloads predate bridgeApi and implement the original API.
+export const BRIDGE_API = 1;
+const compatible = version => version === undefined || version === BRIDGE_API;
+let incompatibleBridge;
+
+/** Read the preload bridge, if this page runs inside a compatible desktop shell. */
 export function desktopBridge() {
   if (typeof window === 'undefined') return undefined;
   const bridge = window.__EDA_DESKTOP__;
-  return bridge && typeof bridge === 'object' ? bridge : undefined;
+  if (bridge && typeof bridge === 'object' && bridge !== incompatibleBridge && compatible(bridge.bridgeApi)) return bridge;
 }
 
 /** Whether native actions (open/reveal/pick) are available. */
@@ -46,11 +51,21 @@ export function loadBootstrap({refresh = false} = {}) {
   if (!refresh && bootstrapPromise !== undefined) return bootstrapPromise;
   const bridge = desktopBridge();
   const call = bridge && typeof bridge.getBootstrap === 'function' ? bridge.getBootstrap.bind(bridge) : undefined;
+  if (bridge && !call) incompatibleBridge = bridge;
   bootstrapPromise = call
     ? Promise.resolve()
       .then(() => call())
-      .then(value => (value && typeof value === 'object' ? value : {error: text('bridge.invalidData')}))
-      .catch(error => ({error: errorMessage(error)}))
+      .then(value => {
+        if (!value || typeof value !== 'object' || !compatible(value.bridgeApi) || value.error) {
+          incompatibleBridge = bridge;
+          return {error: text('bridge.unavailable')};
+        }
+        return value;
+      })
+      .catch(error => {
+        incompatibleBridge = bridge;
+        return {error: errorMessage(error)};
+      })
     : Promise.resolve({error: text('bridge.unavailable')});
   return bootstrapPromise;
 }

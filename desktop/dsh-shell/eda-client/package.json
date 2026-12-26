@@ -2,6 +2,7 @@
   "name": "@agentic-eda/dsh-client-ui-eda",
   "version": "0.3.0",
   "private": true,
+  "chipgo": {"bridgeApi": 1},
   "description": "ChipGO client plugin: six-page design workbench, artifact inspection, PPA curves and API-controlled product presentation.",
   "type": "module",
   "main": "lib/index.js",

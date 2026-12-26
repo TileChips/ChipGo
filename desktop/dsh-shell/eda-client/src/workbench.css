@@ -1117,6 +1117,12 @@
 
 .eda-settings-form > .eda-setting-row:last-child { border-bottom: none; padding-bottom: 0; }
 
+[data-eda-settings-editor="panels"] .eda-setting-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+[data-eda-settings-editor="panels"] input { width: 16px; height: 16px; }
+[data-eda-settings-editor="panels"] > .eda-setting-actions { margin-top: 12px; }
+
 .eda-general-settings > .eda-setting-row {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;

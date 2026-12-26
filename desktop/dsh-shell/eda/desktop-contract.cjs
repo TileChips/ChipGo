@@ -57,7 +57,7 @@ const str={type:'string',minLength:1,maxLength:4096};
 const object=properties=>({type:'object',properties,additionalProperties:false});
 const schemas={
   'conversation-action':{...object({action:{enum:['view','scroll','open-view-menu','new-task','tool-list','model-menu','open-prompt-templates','apply-prompt-template','draft-state','draft-set','file-changes']},expanded:{type:'boolean'},text:{type:'string',maxLength:1000000},whenDraftExists:{enum:['replace','keep','append']},query:{type:'string',maxLength:500},seq:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER},template:str,callId:str,source:{enum:['recorded','registered']},view:{enum:['chat','trajectory','workbench']},position:{enum:['top','middle','bottom']}}),required:['action']},
-  'appearance-state':object({}), 'settings-state':object({}), 'settings-open':object({editor:{enum:['directory','storage','runtime','external']},section:{type:'string',pattern:'^[a-z][a-z0-9-]{0,63}$'}}),
+  'appearance-state':object({}), 'settings-state':object({}), 'settings-open':object({editor:{enum:['directory','storage','runtime','external','panels']},section:{type:'string',pattern:'^[a-z][a-z0-9-]{0,63}$'}}),
   'reload-ui':object({}), 'clear-cache':object({}),
   'loading-preview':{...object({visible:{type:'boolean'},stage:{enum:Object.keys(require('../startup-stages.cjs').stages)}}),required:['visible']},
   'set-appearance':object({density:{enum:require('../appearance.cjs').densities},theme:{enum:require('../appearance.cjs').themes},reduceTransparency:{type:'boolean'},colorScheme:{enum:['light','dark','system']}}),

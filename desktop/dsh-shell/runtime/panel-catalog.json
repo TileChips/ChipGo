@@ -1,0 +1,4 @@
+[
+  {"id":"metrics", "required":false, "zh":"后端与智能体指标", "en":"Backend and agent metrics"},
+  {"id":"run-details", "required":false, "zh":"运行详细信息", "en":"Run details"}
+]
