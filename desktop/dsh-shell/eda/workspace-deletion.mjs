@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import sessionStore from '../session-store.cjs';
+import {sessionIdsOf} from './harness-events.mjs';
 import {purgeSessionEvidence} from './purge-evidence.mjs';
 import {cancelRun, HEARTBEAT_STALE_MS, pidAlive, readRun} from './runs.mjs';
 import {atomicJsonWrite, readJson, sessionKey} from './state.mjs';
@@ -42,7 +43,9 @@ export function installWorkspaceDeletion(ctx, store, dshHome) {
     }
   }
 
-  ctx.on('workspace/session-stop', ({sessionId})=>stopSession(sessionId));
+  ctx.on('workspace/session-stop', async payload => {
+    for (const sessionId of sessionIdsOf(payload)) await stopSession(sessionId);
+  });
   const remove = async workspaceId => {
     const workspace = registry.get(workspaceId);
     if (!workspace) return false;

@@ -2,6 +2,30 @@
 
 ChipGO 的 EDA 工具、执行状态、审批、故障恢复和工作台由项目维护。升级时只在独立源码副本和测试配置中操作，保留原源码、锁文件、Node、依赖和源码版会话的回退点。禁止启动、写入或借用正式版配置。旧版会话在新版首次写入前做好备份，不能假设旧版能读新版会话。
 
+## 上游监测和原版能力检查
+
+在 `desktop/` 运行 `npm run --silent harness:report`，查看锁定版本、直接依赖、上游适配文件和独立客户端覆盖。`adapters` 按清单中的 SHA-256 将文件分为原始、已适配、未知和缺失四组。普通构建会改写依赖，已适配状态属于预期结果。未知或缺失文件返回非零退出码。
+
+`Desktop Harness compatibility` 工作流每天 UTC 02:17 查找高于当前锁定版本的最新正式版和预发布版。也可以手动指定一个已发布的精确版本复测。工作流仅有仓库读取权限，安装时禁用生命周期脚本。结果保留在作业摘要中，不会自动刷新摘要、更新仓库或发布。新增或变更的字段均需人工复核，版本列表、依赖解析或检查失败时先查看作业日志。
+
+在两份隔离副本中按下文准备基线与候选依赖。两份都必须停在客户端构建之前。基线目录中执行以下命令，`CANDIDATE` 指向候选副本的 `desktop/` 绝对路径。
+
+```sh
+npm run harness:check
+npm run --silent harness:report -- --compare "$CANDIDATE"
+node scripts/harness-version.mjs --check-install "$CANDIDATE"
+```
+
+`changed` 包含上游文件、客户端注入声明及 CLI、Cordis 关键元数据的差异。`versions` 列出变化的包，`missing` 列出缺少的必需输入。依赖冲突会出现在 `validationError` 中并使命令失败，仍保留可用的文件差异。报告只读取数据。即使差异为空，仍需运行行为测试。
+
+在已审阅的副本中运行 `npm run --silent harness:probe`。该命令在临时 Home 中分别检查实际工具守卫、模型请求隔离和工作区停止重试。`cleanTree` 仅反映清单中监测的上游适配文件，不能替代整包核验。必须是原始安装且三项能力全部通过，命令才返回 0。`0.4.0-alpha.1` 的原始安装中 `promptIsolation` 失败，保留提示组装适配。适配后 `cleanTree` 为 false，此时用 `node --test tests/harness-compat.test.js` 验证实际行为。未知文件必须先审阅，禁止据此跳过权限检查。
+
+## 桌面端的隔离和恢复
+
+安装版从应用资源中选择私有 Node 和 DSH，启动前检查 Node 的平台、架构与 SHA-256，核对 CLI、timer、官方 Bundle 的版本和入口路径。源码版沿用 npm 指定的 Node，直接启动时使用当前 Shell 选定的 Node。两者都不会自动改用全局 dsh。启动环境会清除外部 Node 注入选项和 DSH 配置覆盖，保留遥测退出设置。
+
+桌面 Profile 保留普通设置。检测到外部插件行、额外插件包或异常部署路径时停止加载。用户可以取消启动，或选择备份并重置插件配置。备份保存在当前实例数据目录下的 `plugin-backup-*` 中，按原路径保存配置和已隔离的插件。该目录可能包含私有设置，不能直接上传。重置不迁移会话、工程和凭据。若实例根目录或 Profile 上级目录本身是符号链接，程序会拒绝沿链接操作，需先恢复独立目录。
+
 ## 版本与安装
 
 在 desktop/ 下执行。用 .nvmrc 选择 Node，并核对候选版本要求、package.json 的 engines、Cordis、原生依赖及 Electron 内置 Node。下例使用当前版本，后续替换为目标精确版本。
