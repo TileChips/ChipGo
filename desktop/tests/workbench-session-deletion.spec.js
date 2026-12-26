@@ -65,9 +65,9 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     const navigate = () => api.native('navigate', {panel:'workbench', tab:'overview', sessionId:retained.sessionId});
     const projected = async () => (await api.native('view-state')).value.workbench.sessions
       .map(item => sessionKey(item.id));
+    await navigate();
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(removed.sessionId));
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
-    await navigate();
 
     const control = page.locator('[data-eda-select="run"]');
     const menu = control.getByRole('listbox');
@@ -108,8 +108,8 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     await api.native('reload-ui');
     await reloaded;
     await require('./helpers/surfaces.cjs').home(page);
-    await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
     await navigate();
+    await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
     await assertDeleted();
     const checkpoint = path.join(profile.directory,'dsh-home/chipgo-update-drafts.json');
     const text = 'Retained draft after desktop update';
@@ -122,6 +122,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     app = null;
     await open();
     await expect.poll(() => fs.existsSync(checkpoint)).toBe(false);
+    await navigate();
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
     await api.native('navigate', {panel:'chat', sessionId:retained.sessionId});
     expect((await api.native('conversation-action', {action:'draft-state'})).value.text).toBe(text);

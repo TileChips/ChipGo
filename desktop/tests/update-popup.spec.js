@@ -94,6 +94,7 @@ test('the next public version exposes signed updates for all three platforms thr
     expect(update.release.assets.macos[0]).toMatchObject({kind:'dmg',url:assets[2].browser_download_url});
     await native('model-setup',{action:'dismiss'});
     await native('dismiss-dialog');
+    await native('navigate',{panel:'workbench'});
     for(const [locale,width,label] of [['zh',1440,'Ubuntu 安装包'],['en',840,'Ubuntu installer']]){
       await native('set-locale',{locale});
       await native('set-appearance',{theme:'glacier',colorScheme:locale==='zh'?'light':'dark'});
