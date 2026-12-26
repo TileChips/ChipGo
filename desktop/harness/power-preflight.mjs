@@ -7,6 +7,7 @@ import {DEFAULT_PDK,PDK_PLATFORMS} from './platforms.mjs';
 import {isBuiltinOrfs} from './flow-profiles.mjs';
 import {resolveDesignPaths} from './design-paths.mjs';
 import {admitPowerWorkload,workloadPath,workloadScope} from './power-workload.mjs';
+import runtimeFiles from './runtime-files.cjs';
 
 const capture = scope => `task automatic capture;
   $timeformat(-9,3,"",0);
@@ -106,12 +107,12 @@ export function preparePowerProject(source, staging, plan) {
   put('chipgo-input.json',JSON.stringify({design:{config:'orfs.json'},verification_policy:'physical-signoff'},null,2),'ChipGO input');
   const hashes = paths => Object.fromEntries(paths.map(name=>[name,origins[name].sha256]));
   const provenance='support/provenance.json';
-  const helpers={'tests/power/run.py':'./workload-runner.py',
-    'tests/power/workload_sim.py':'../eda/workload_sim.py',
-    'tests/power/window.py':'../eda/power_window.py','tests/power/clock_activity.py':'../eda/power_activity.py'};
-  for(const [name,resource] of Object.entries(helpers)){
-    if(!origins[name])put(name,fs.readFileSync(new URL(resource,import.meta.url)),'ChipGO RTL waveform runner');
-  }
+  const helper = (name, resource) => {
+    const target = 'tests/power/' + name;
+    if (!origins[target]) put(target, fs.readFileSync(new URL(resource, import.meta.url)), 'ChipGO RTL waveform runner');
+  };
+  helper('run.py', './workload-runner.py');
+  for (const [name, file] of Object.entries(runtimeFiles.powerHelpers)) helper(name, '../eda/' + file);
   if(!origins['tests/power/README.md'])put('tests/power/README.md',
     workload.description+'\n\nRun: `python tests/power/run.py`\n', 'workload instructions');
   if(!origins['README.md'])put('README.md','# '+top+'\n\n'+
@@ -127,9 +128,12 @@ export function preparePowerProject(source, staging, plan) {
     sdc_sha256:hashes(['constraints/pnr.sdc','constraints/signoff.sdc']),provenance,
     functional_inputs:[]
   },null,2),'local evaluation inputs');
-  const {files}=resolveDesignPaths(staging,path.join(staging,'orfs.json'),config);
-  admitPowerWorkload(staging,null,files,(from,name)=>files.set(name,from));
-  if(needsPowerPreflight(staging))throw Error('Prepared project metadata or file references disagree with orfs.json');
+  // Project confinement resolves real paths. Use the same root for prepared
+  // inputs when the temporary directory is an alias (e.g. /var on macOS).
+  const prepared = fs.realpathSync(staging);
+  const {files}=resolveDesignPaths(prepared,path.join(prepared,'orfs.json'),config);
+  admitPowerWorkload(prepared,null,files,(from,name)=>files.set(name,from));
+  if(needsPowerPreflight(prepared))throw Error('Prepared project metadata or file references disagree with orfs.json');
   put('preflight.json',JSON.stringify({files:origins},null,2),'preflight inventory');
   return {copiedFrom, captureHash:origins['tests/power/capture.svh'].sha256};
 }

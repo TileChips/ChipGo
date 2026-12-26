@@ -5,4 +5,10 @@ function included(name) {
   return !legacy.has(name) && name !== 'skills.js' && !name.startsWith('compat/') &&
     (!name.startsWith(src) || shared.has(name.slice(src.length)));
 }
-module.exports = {included};
+// The standalone Node Host reads these files outside ASAR before the engine starts.
+const powerHelpers = Object.freeze({
+  'workload_sim.py': 'workload_sim.py',
+  'window.py': 'power_window.py',
+  'clock_activity.py': 'power_activity.py',
+});
+module.exports = {included, powerHelpers};
