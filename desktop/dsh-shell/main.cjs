@@ -96,6 +96,8 @@ if (ownsInstance && !process.env.EDA_STUDIO_TEST_DATA) {
   }
 }
 const userData = app.getPath('userData');
+let componentSet = null;
+let checkingComponents = false;
 if (!app.isPackaged) app.setPath('sessionData', userData);
 const updateDraftsFile = path.join(userData, 'dsh-home', 'chipgo-update-drafts.json');
 const updateDraftsLimit = 8 * 1024 * 1024;
@@ -748,6 +750,7 @@ async function startHost({recoverApi = true} = {}) {
   env.CHIPGO_MANUAL_BUNDLE = manualPaths.bundle;
   env.CHIPGO_USER_MANUALS = manualPaths.userDir;
   env.EDA_STUDIO_VERSION = appVersion();
+  if (checkingComponents) env.CHIPGO_COMPONENT_TRIAL = componentSet.id;
   // Node's versioned bytecode cache avoids recompiling the Host dependency graph
   // on every launch. Node invalidates entries when source or V8 changes.
   env.CHIPGO_TOOLCHAIN_REGISTRY = process.env.CHIPGO_TOOLCHAIN_REGISTRY || path.join(userData,'eda-environment','toolchains.json');
@@ -765,7 +768,7 @@ async function startHost({recoverApi = true} = {}) {
     onExit: info => {
       if (quitting) return;
       log(`host exited unexpectedly code=${info.code} signal=${info.signal}`);
-      void handleHostFailure(info);
+      if (!checkingComponents) void handleHostFailure(info);
     },
   });
   const starting = host;
@@ -1015,6 +1018,7 @@ async function createWindow(url) {
   win.removeMenu();
   // The official frontend owns document.title for its own branding; this desktop
   // is the EDA product, so keep the native window title stable.
+  win.webContents.on('before-input-event', event => {if (checkingComponents) event.preventDefault();});
   win.on('page-title-updated', event => {
     event.preventDefault();
     win.setTitle(windowTitle);
@@ -1036,7 +1040,7 @@ async function createWindow(url) {
     const contents = win.webContents;
     if (!isHostUrl(contents.getURL(), host?.url)) return;
     void injectBootOverlay().then(async () => {
-      if (!contents.isDestroyed() && !await restoreUpdateDrafts(contents)) await waitForUiReadyAndReveal();
+      if (!checkingComponents && !contents.isDestroyed() && !await restoreUpdateDrafts(contents)) await waitForUiReadyAndReveal();
     });
   });
   // Inserted CSS is scoped to the current document. Re-arm it after every Host
@@ -1076,6 +1080,48 @@ ipcMain.on('eda:boot-appearance', (event) => {
   event.returnValue = event.sender === win?.webContents && event.senderFrame === event.sender.mainFrame &&
     (url === startupUrl || isHostUrl(url, host?.url)) ? {...bootAppearance(), fullScreen:win.isFullScreen(), locale:uiLanguage() === 'zh' ? 'zh-CN' : 'en', sessionIds:sessionStore.startupSessionIds(hostInfo?.paths?.dshHome || path.join(userData,'dsh-home'))} : {};
 });
+async function qualifyDesktop() {
+  const current=host;
+  const pid=current?.proc?.pid;
+  const selected=await checkHostConnection(apiDiscoveryFile(),{pid});
+  if (!selected || !pid) throw Error('TRIAL_HOST_IDENTITY');
+  const deadline=Date.now()+60000;
+  while(true) {
+    if (quitting || !win || win.isDestroyed() || host!==current || current.proc?.pid!==pid)
+      throw Error('TRIAL_INTERRUPTED');
+    let timer;
+    const ready=await Promise.race([
+      win.webContents.executeJavaScript(
+        'Boolean(window.__EDA_DSH_CLIENT__?.active && window.__EDA_DSH_CLIENT__?.bridge?.bridgeApi===1)'),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('TRIAL_BRIDGE')),Math.max(1,deadline-Date.now()));}),
+    ]).finally(()=>clearTimeout(timer));
+    if (ready) break;
+    if (Date.now()>deadline) throw Error('TRIAL_BRIDGE');
+    await new Promise(resolve=>setTimeout(resolve,150));
+  }
+  const {probeTrial}=require('./runtime/desktop-components.cjs');
+  await probeTrial(async (route,payload)=>{
+    const options=payload ? {method:'POST',body:JSON.stringify(payload),headers:{
+      'Content-Type':'application/json','Idempotency-Key':crypto.randomUUID(),
+    }} : {};
+    if (route==='/v1/ui/environment-check') {
+      options.headers['X-EDA-Operator-Token']=fs.readFileSync(path.join(path.dirname(selected.file),'operator-token'),'utf8').trim();
+    }
+    const response=await fetchLocalApi(selected,route,{...options,timeoutMs:15000});
+    return {status:response.status,body:await response.json()};
+  },pid,componentSet.expectedSessions);
+  if (quitting || !win || win.isDestroyed() || current.proc?.pid!==pid || current!==host)
+    throw Error('TRIAL_INTERRUPTED');
+  componentSet.commit();
+  await current.openTrial(componentSet.id);
+  checkingComponents=false;
+  log('Component trial healthy '+componentSet.id);
+  // Refresh capability menus and the session list after lifting the write guard.
+  win.webContents.reload();
+}
+
+app.on('will-quit',()=>componentSet?.close());
+
 app.whenReady().then(async () => {
   if (!ownsInstance) return;
   try {
@@ -1092,7 +1138,13 @@ app.whenReady().then(async () => {
   nativeTheme.on('updated',updateCaptionColors);
   await pruneStaleAuthCookies();
   // Native file access is restricted to this window's current Host main frame.
-  const handle = (channel, handler) => {
+  const trialReads = new Set(['bootstrap','settings','workspace','workbench-health','read-workbench-summary','storage-info','appearance']);
+  const handle = (channel, action) => {
+    const handler = (...args) => {
+      if (checkingComponents && !trialReads.has(channel.replace('eda-desktop:','')))
+        throw Error('COMPONENT_TRIAL');
+      return action(...args);
+    };
     nativeHandlers.set(channel, handler);
     ipcMain.handle(channel, async (event, ...args) => {
       assertDesktopSender(event, win, host?.url);
@@ -1278,13 +1330,13 @@ app.whenReady().then(async () => {
   handle('eda-desktop:settings', () => {
     const prefs = profile.loadPrefs(userData);
     const {workspace, binding} = runtimeSelection(prefs);
-    return {ok: true, settings: {...profile.publicSettings(prefs, workspace), defaultConversationDirectory, workspaceBinding: binding}};
+    return {ok: true, settings: {...profile.publicSettings(prefs, workspace), componentSet:componentSet?.status(), defaultConversationDirectory, workspaceBinding: binding}};
   });
   handle('eda-desktop:save-settings', (_event, incoming = {}) => {
     const current = profile.loadPrefs(userData);
     const result = profile.saveSettings(userData, current, incoming);
     const {workspace, binding} = runtimeSelection(result.prefs);
-    const settings = {...profile.publicSettings(result.prefs, workspace), defaultConversationDirectory, workspaceBinding: binding};
+    const settings = {...profile.publicSettings(result.prefs, workspace), componentSet:componentSet?.status(), defaultConversationDirectory, workspaceBinding: binding};
     if (Object.keys(result.errors).length === 0) {
       if (incoming.appearanceColorScheme !== undefined) updateCaptionColors();
       log(`settings saved provider=${settings.providerMode} model=${settings.model} workspace=${workspace || '<none>'}`);
@@ -1907,6 +1959,7 @@ app.whenReady().then(async () => {
     return {ok:true,currentVersion:appVersion(),release,integrityError,newer:release?isNewerVersion(release.version,appVersion()):false};
   });
   let installingUpdate = false;
+  let updateFreeze;
   handle('eda-desktop:install-update', async (_event, asset = {}) => {
     if (quitting || installingUpdate) return {ok:false,code:'update-in-progress',message:uiText('更新已经在进行中','An update is already in progress')};
     installingUpdate = true;
@@ -1921,6 +1974,20 @@ app.whenReady().then(async () => {
         return {ok:false,code:'update-draft-save-failed',message:uiText(
           '无法保存未发送的对话草稿。请保留草稿后重试。','Could not save unsent conversation drafts. Save your drafts and retry.')};
       }
+      if (componentSet) {
+        const busy={ok:false,code:'update-busy',message:uiText('请先结束运行中的任务，再安装更新。','Finish active tasks before installing this update.')};
+        const current=host;
+        const pid=current?.proc?.pid;
+        if (!pid) return busy;
+        updateFreeze={current,id:crypto.randomUUID()};
+        await current.componentControl('component-freeze','component-frozen',updateFreeze.id);
+        const selected=await checkHostConnection(apiDiscoveryFile(),{pid});
+        if (!selected || current!==host) return busy;
+        const health=await fetchLocalApi(selected,'/v1/health',{timeoutMs:5000});
+        const result=await health.json();
+        if (!health.ok || result.hostPid!==pid || !result.componentTrial || result.activeOperations!==0 ||
+            !require('./runtime/desktop-components.cjs').canSwitch(userData,pid)) return busy;
+      }
       log(`update downloaded name=${downloaded.name} bytes=${fs.statSync(downloaded.file).size}`);
       if (process.platform === 'win32') result = await launchWindowsUpdate(downloaded.file);
       else if (process.platform === 'darwin') {
@@ -1930,6 +1997,12 @@ app.whenReady().then(async () => {
       }
       return result;
     } finally {
+      if (updateFreeze && !result?.ok) {
+        const {current,id}=updateFreeze;
+        await current.componentControl('component-resume','component-resumed',id)
+          .catch(error=>log('Update resume failed: '+error.message));
+        updateFreeze=undefined;
+      }
       installingUpdate = false;
       if (downloaded?.ok && (process.platform === 'linux' || !result?.ok)) {
         await fsp.rm(downloaded.directory,{recursive:true,force:true}).catch(() => {});
@@ -1937,6 +2010,17 @@ app.whenReady().then(async () => {
     }
   });
   try {
+    if (app.isPackaged) {
+      const {verifyBundledSet} = require('./runtime/compatibility.cjs');
+      const approved = verifyBundledSet(process.resourcesPath, {
+        target:process.platform+'-'+process.arch,channel:privateCollaborators?'preview':'stable',
+      });
+      componentSet = require('./runtime/desktop-components.cjs').openDesktopSet(userData, approved, {
+        apiOnly,rollback:process.argv.includes('--rollback-components'),
+      });
+      checkingComponents = componentSet.trial;
+      log('Verified desktop component set '+approved.id+' trial='+checkingComponents);
+    }
     let firstLaunch = false;
     if (app.isPackaged || (!process.env.EDA_STUDIO_TEST_DATA && process.env.EDA_WORKSPACE)) {
       const {setupDocker} = require('./setup/docker-runtime.cjs');
@@ -1968,8 +2052,25 @@ app.whenReady().then(async () => {
     await startupProgress('interface');
     if (!quitting && win && !win.isDestroyed()) {
       await win.loadURL(url);
+      if (checkingComponents) await qualifyDesktop();
     }
   } catch (error) {
+    if (checkingComponents) {
+      const committed=!componentSet.trial;
+      try {
+        const current=host;
+        const child=current?.proc;
+        await current?.stop();
+        if (child && child.exitCode===null && !child.signalCode) throw Error('ACTIVATION_BUSY');
+        componentSet.fail('TRIAL_FAILED');
+      } catch (recovery) {log('Component recovery deferred: '+recovery.message);}
+      host=null;
+      checkingComponents=false;
+      const guidance=committed
+        ? uiText('组件验证已通过，请重启当前版本。','Component verification passed. Restart this version.')
+        : uiText('组件试启失败，请重新安装上次可用的版本。','Component trial failed. Reinstall the last healthy version.');
+      error=new Error(guidance+' '+error.message);
+    }
     log('startup failed: ' + (error.stack || error));
     if (apiOnly) { app.exit(1); return; }
     const logTail = uiText('日志：', 'Log: ') + logFile;

@@ -85,13 +85,17 @@ function directory(root, relative, create) {
   return current;
 }
 
-function hashFile(file) {
+function hashFile(file, remaining = Infinity) {
   const hash = createHash('sha256');
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
   try {
     const buf = Buffer.allocUnsafe(128 * 1024);
-    let size;
-    while ((size = fs.readSync(fd, buf)) > 0) hash.update(buf.subarray(0, size));
+    while (remaining > 0) {
+      const size = fs.readSync(fd, buf, 0, Math.min(buf.length, remaining));
+      if (!size) break;
+      hash.update(buf.subarray(0, size));
+      remaining -= size;
+    }
     return hash.digest('hex');
   } finally {
     fs.closeSync(fd);
@@ -209,16 +213,45 @@ function restore(root, snapshot, archive) {
   }
 }
 
+// DSH finalizes an API-created conversation when it is opened for the first
+// time. Permit that single metadata frame only after verifying the old prefix.
+function appendedEndSeed(file, backup, digest) {
+  const original = inspect(backup)?.size;
+  const extra = inspect(file)?.size - original;
+  if (!(extra > 0 && extra <= 4096) || hashFile(file, original) !== digest) return false;
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const bytes = Buffer.alloc(extra);
+    if (fs.readSync(fd, bytes, 0, extra, original) !== extra) return false;
+    const decoded = require('node:zlib').zstdDecompressSync(bytes, {maxOutputLength: 4096});
+    const row = JSON.parse(decoded.toString('utf8'));
+    return (
+      row.type === 'session/end-seed' &&
+      Number.isSafeInteger(row.seq) &&
+      row.seq >= 0 &&
+      Number.isSafeInteger(row.time) &&
+      row.time >= 0 &&
+      JSON.stringify(row.data) === '{}' &&
+      Object.keys(row).length === 4
+    );
+  } catch {
+    return false;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 // The trial may re-open a session, but must not rewrite task definitions,
 // drop an operation or re-execute a recorded design event.
-function verifyTaskHistory(root, entries) {
+function verifyTaskHistory(root, entries, backup) {
   const current = scan(root, [runtime + '/dsh', 'dsh-home/sessions']).entries;
   for (const [file, hash] of entries) {
     if (
       hash !== null &&
       file.startsWith('dsh-home/sessions/') &&
       file.endsWith('/session.v4.jsonl.zstd') &&
-      current.get(file) !== hash
+      current.get(file) !== hash &&
+      (!current.has(file) || !appendedEndSeed(path.join(root, file), path.join(backup, file), hash))
     )
       throw Error('TRIAL_HISTORY');
     if (

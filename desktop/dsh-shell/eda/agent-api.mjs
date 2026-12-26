@@ -1,3 +1,4 @@
+import {inTrial} from '../runtime/trial-gate.cjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -367,6 +368,10 @@ export async function startAgentApi({
       )
         throw apiError(400, 'INVALID_PAGE', 'Use offset >= 0 and limit 1..200');
       const route = parts.slice(1).join('/');
+      if (inTrial() && !(
+        (req.method==='GET' && ['health','sessions','tools'].includes(route)) ||
+        (req.method==='POST' && route==='ui/environment-check' && !url.search)
+      )) throw apiError(503,'COMPONENT_TRIAL','Desktop update checks are in progress');
       if(req.method==='POST'&&route==='maintenance/session-evidence'){
         if(!sameSecret(req.headers['x-eda-operator-token'],operatorToken))throw apiError(403,'OPERATOR_REQUIRED','Separate operator credential required');
         if(!adapter.purgeEvidence)throw apiError(503,'MAINTENANCE_UNAVAILABLE','Evidence maintenance unavailable');
@@ -483,7 +488,7 @@ export async function startAgentApi({
           },
         });
       if (req.method === 'GET' && route === 'health')
-        return send(200, {apiVersion: 1, hostPid: process.pid, activeOperations: active.size});
+        return send(200, {apiVersion: 1, hostPid: process.pid, activeOperations: active.size, ...(inTrial()?{componentTrial:true,approvalGuard:adapter.trialApprovalDenied?.()===true}:{})});
       if (req.method === 'GET' && route === 'tools') return send(200, {tools: adapter.tools()});
       if (req.method === 'GET' && route === 'projects')
         return send(200, {projects: await adapter.projects()});

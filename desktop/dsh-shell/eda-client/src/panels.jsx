@@ -985,6 +985,29 @@ function PanelChoices({disabledPanels, busy, onChange}) {
   </>;
 }
 
+function InstalledComponents({info}) {
+  if (!info?.versions) return null;
+  const names = {
+    shell: lz('桌面端', 'Desktop'), runtime: 'DSH', host: 'Host',
+    client: lz('工作台', 'Workbench'), core: 'ChipGO Core', engine: 'EDA Engine',
+  };
+  const updates = info.changed.map(id => names[id]).join(lz('、', ', '));
+  const status = info.rolledBack ? lz('已恢复上次可用的组合', 'Restored the last healthy set')
+    : info.restart ? lz('需要重启', 'Restart required')
+    : updates ? lz('本次已更新 ', 'Updated on this launch · ') + updates
+    : lz('随安装包更新', 'Updated with the installer');
+  return <SettingsRow label={lz('组件版本', 'Component versions')} hint={status} data-eda-components>
+    <details>
+      <summary style={{cursor:'pointer'}}>DSH {info.versions.runtime}</summary>
+      <dl style={{display:'grid',gridTemplateColumns:'auto auto',gap:'6px 16px',fontSize:'12px'}}>
+        {Object.entries(names).map(([id,label])=><React.Fragment key={id}>
+          <dt>{label}</dt><dd style={{margin:0,textAlign:'right'}}>{info.versions[id]}</dd>
+        </React.Fragment>)}
+      </dl>
+    </details>
+  </SettingsRow>;
+}
+
 export function SettingsPanel() {
   const [state, setState] = useState({status: 'loading', settings: null});
   const [form, setForm] = useState({workspace: '', defaultWorkspace: ''});
@@ -1190,6 +1213,7 @@ export function SettingsPanel() {
           <Button variant="toolbar" className="eda-setting-launch" data-eda-settings-open="storage" aria-haspopup="dialog" onClick={() => openEditor('storage')}>{tr('wbpanel.settings.editDirectory', 'Set directory')}</Button>
         </SettingsRow>
         {bindingIssue && <p role="status" className="eda-hint" data-eda-settings-binding>{bindingIssue}</p>}
+        <InstalledComponents info={state.settings?.componentSet} />
         <SettingsRow label={runtimeTitle}>
           <Button variant="toolbar" className="eda-setting-launch" data-eda-settings-open="runtime" aria-haspopup="dialog" onClick={() => openEditor('runtime')}>{tr('wbpanel.settings.configure', 'Configure')}</Button>
         </SettingsRow>

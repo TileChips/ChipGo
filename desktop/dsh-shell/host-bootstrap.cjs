@@ -1,5 +1,6 @@
 // Enable before the Host imports its dependency graph. Windows may terminate a
 // child without Node exit hooks, so flush once the Host announces readiness.
+if (process.env.CHIPGO_COMPONENT_TRIAL) require('./runtime/trial-gate.cjs');
 const modules = require('node:module');
 require('./runtime/bindings.cjs').bindRuntime();
 

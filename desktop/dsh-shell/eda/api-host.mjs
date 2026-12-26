@@ -1,3 +1,4 @@
+import {confirmationReason} from './confirmation.mjs';
 import {isAnalyst} from './collaboration.mjs';
 import {executeTool, toolSchemas} from './harness-runtime.mjs';
 import fs from 'node:fs';
@@ -196,6 +197,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
       if(result.executed)for(const id of sessionIds){store.sessions.get(id)?.dispose();store.sessions.delete(id);}
       return result;
     },
+    trialApprovalDenied: () => confirmationReason(store,{name:'project_run',arguments:{}})?.startsWith('COMPONENT_TRIAL:') === true,
     tools: () => toolSchemas(ctx.tools).filter((tool) => toolsInventory.includes(tool.name)),
     toolCatalog(sessionId) {
       const registry=new Map(toolSchemas(ctx.tools).map(tool=>[tool.name,tool]));

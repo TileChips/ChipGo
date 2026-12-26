@@ -772,7 +772,7 @@ function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {
       const allowed = channels.filter(channel => ['FEEDBACK','PRODUCT'].includes(channel));
       mode = allowed.length === channels.length ? (mode || allowed).filter(c => allowed.includes(c)) : [];
     }
-    if (/^(NODE_OPTIONS|NODE_PATH|NODE_COMPILE_CACHE|ELECTRON_RUN_AS_NODE|DSH_.*|EDA_WORKSPACE|EDA_STUDIO_DSH_SHELL|EDA_LLM_API_KEY|DEEPSEEK_API_KEY)$/i.test(name)) delete env[name];
+    if (/^(NODE_OPTIONS|NODE_PATH|NODE_COMPILE_CACHE|ELECTRON_RUN_AS_NODE|DSH_.*|CHIPGO_COMPONENT_TRIAL|EDA_WORKSPACE|EDA_STUDIO_DSH_SHELL|EDA_LLM_API_KEY|DEEPSEEK_API_KEY)$/i.test(name)) delete env[name];
   }
   if (disabled) env.DSH_TELEMETRY_DISABLED = '1';
   if (mode) env.DSH_TELEMETRY_MODE = [...new Set(mode)].join(',') || 'DISABLED';

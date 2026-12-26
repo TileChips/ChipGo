@@ -1,3 +1,4 @@
+import {inTrial} from '../runtime/trial-gate.cjs';
 import {isAnalyst,analystAccess,analystDenial,analystGuidance,leadEnabled,leadGuidance,delegation} from './collaboration.mjs';
 // Task confirmation is independent of filesystem permissions and tool approvals.
 // Before confirmation expose preparation/observation capabilities, not a shell
@@ -43,6 +44,7 @@ export function confirmedTask(task) {
 }
 
 export function confirmationReason(store, exec, state = {}) {
+  if (inTrial()) return 'COMPONENT_TRIAL: Desktop update checks are in progress';
   if (isAnalyst(exec.agent)) return analystDenial(accessFor(store,exec.agent),exec.name);
   if (store.scopedTools?.has(exec.name) && requiresWriteAccess(exec.name,exec.arguments) &&
       (state.readOnly ?? (store.access==='read-only' || planModeActive(exec))))

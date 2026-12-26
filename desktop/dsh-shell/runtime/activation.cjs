@@ -178,8 +178,8 @@ function openActivation(
     writable();
     const next = transition(state, 'healthy');
     approved(state.pending);
-    const {entries} = checked(root, snapshot());
-    checkHistory?.(root, entries);
+    const {entries, dir} = checked(root, snapshot());
+    checkHistory?.(root, entries, dir);
     const updated = {
       ...state,
       ...next,

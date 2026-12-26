@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 
 const suites = [
   'agent-core',
+  'desktop-components',
   'agent-audit',
   'agent-api-discovery',
   'machine-paths',

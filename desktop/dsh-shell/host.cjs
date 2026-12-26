@@ -100,6 +100,31 @@ class DshHost {
     return this.url;
   }
 
+  openTrial(id) {
+    return this.componentControl('component-healthy','component-open',id);
+  }
+
+  async componentControl(type, responseType, id) {
+    const child=this.proc;
+    if (!child?.connected) throw Error('TRIAL_HOST_DISCONNECTED');
+    await new Promise((resolve,reject)=>{
+      const timer=setTimeout(()=>finish(Error('TRIAL_HOST_TIMEOUT')),5000);
+      const ack=message=>{
+        if(message?.type===responseType && message.id===id) finish();
+      };
+      const exit=()=>finish(Error('TRIAL_HOST_DISCONNECTED'));
+      function finish(error) {
+        clearTimeout(timer);
+        child.off('message',ack);
+        child.off('close',exit);
+        if (error) reject(error); else resolve();
+      }
+      child.on('message',ack);
+      child.once('close',exit);
+      child.send({type,id},error=>{if(error)finish(error);});
+    });
+  }
+
   async stop({timeoutMs = 8000} = {}) {
     this.stopping = true;
     const proc = this.proc;
