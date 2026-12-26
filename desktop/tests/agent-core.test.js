@@ -748,3 +748,82 @@ async function runBranch(t, scenario) {
       else process.env[k] = old[k];
   }
 }
+
+test('wire records retain legacy fields and reject invalid types without coercion', async () => {
+  const {checked} = await import('../agent-core/contracts/index.mjs');
+  const records = {
+    snapshot: {id: 's', scope, tag: 't', attempt: 1, metrics: {}, evidence: [], accepted: false},
+    hypothesis: {
+      snapshot: 's',
+      author: 'root',
+      cause: 'density',
+      counterevidence: 'skew',
+      falsification: 'no improvement',
+      target: 'setupNs',
+      changes: {PLACE_DENSITY: 0.55},
+      expected: {minGain: 0.05},
+      guardrails: [{metric: 'holdNs'}],
+      evidence: ['E1'],
+    },
+    experiment: {
+      base: 's',
+      hypothesis: 'h',
+      changes: {},
+      tag: 't',
+      operationId: 'op',
+      revision: 1,
+      status: 'pending',
+    },
+  };
+  const invalid = {
+    snapshot: [{attempt: NaN}, {evidence: Array(1)}, {accepted: 'false'}],
+    hypothesis: [{author: undefined}, {evidence: [{}]}, {guardrails: ['hold']}],
+    experiment: [{revision: '1'}, {revision: 1.2}, {changes: []}],
+  };
+  for (const [kind, record] of Object.entries(records)) {
+    const valid = {...record, extra: {scope, previous: null}};
+    assert.deepEqual(checked(kind, {...valid, optional: undefined}), valid);
+    for (const patch of invalid[kind])
+      assert.throws(() => checked(kind, {...record, ...patch}), {
+        message: new RegExp('^Invalid ' + kind + ' record: '),
+      });
+  }
+});
+
+test('wire records reject lossy JSON even in unconstrained nested fields', async () => {
+  const {checked} = await import('../agent-core/contracts/index.mjs');
+  const valid = {id: 's', scope, tag: 't', attempt: 1, metrics: {}, evidence: [], accepted: false};
+  const cycle = {};
+  cycle.parent = cycle;
+  for (const extra of [
+    {samples: [Infinity]},
+    {samples: Array(1)},
+    {missing: undefined},
+    -0,
+    1n,
+    new Date(),
+    cycle,
+    {[Symbol()]: true},
+    Object.defineProperty({}, 'hidden', {value: 1}),
+    Object.assign([], {note: 'lost'}),
+  ])
+    assert.throws(() => checked('snapshot', {...valid, extra}), /Invalid snapshot record: /);
+});
+
+test('wire validation has a pinned production dependency independent of DSH', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../agent-core/contracts/index.mjs'), 'utf8');
+  assert.doesNotMatch(source, /@deepseek-ai/);
+  assert.match(require('../package.json').dependencies.ajv, /^8\.\d+\.\d+$/);
+});
+
+test('validateRecord reports all schema issues without editing the input', async () => {
+  const {validateRecord} = await import('../agent-core/contracts/index.mjs');
+  const schema = require('../agent-core/contracts/state.schema.json');
+  const valid = {id: 's', scope, tag: 't', attempt: 1, metrics: {}, evidence: [], accepted: false};
+  assert.deepEqual(validateRecord(schema, valid), []);
+  const invalid = Object.freeze({...valid, attempt: '1', accepted: 0});
+  const issues = validateRecord(schema, invalid);
+  assert.ok(issues.some((issue) => issue.startsWith('/attempt ')));
+  assert.ok(issues.some((issue) => issue.startsWith('/accepted ')));
+  assert.deepEqual(validateRecord(schema, {...valid, extra: undefined}), ['invalid JSON value']);
+});
