@@ -99,6 +99,7 @@
       "package.json",
       "builtin-skills/**/*",
       "dsh-shell/**/*",
+      "!**/*.log",
       "!dsh-shell/eda-client/src/!(run-comparison.mjs|update-core.mjs|format.mjs|analysis-basis.mjs|i18n.js|flow-stages.mjs)"
     ],
     "asarUnpack": [

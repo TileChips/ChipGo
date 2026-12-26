@@ -1083,6 +1083,34 @@ test('a bounded shutdown lease tolerates bridge exit but never masks supervisor 
   assert.equal(classifyRun({state:{...state,actionStarted:new Date(now-120001).toISOString()},heartbeat,now,alive}).status,'interrupted');
 });
 
+test('a cancelling supervisor can finish after its bridge exits, but only while healthy', async () => {
+  const {classifyRun}=await import(runsModuleUrl);
+  const now=Date.now(), heartbeat={pid:10,bridgePid:11,at:now}, alive=id=>id===10;
+  const state={status:'cancelling',action:'verify',cancelRequestedAt:new Date(now-250).toISOString()};
+  assert.deepEqual(classifyRun({state,heartbeat,now,alive}),{status:'cancelling',live:true,terminal:false});
+  assert.equal(classifyRun({state,heartbeat,now,alive:()=>false}).status,'interrupted');
+  assert.equal(classifyRun({state,heartbeat:{...heartbeat,at:now-6000},now,staleMs:5000,alive}).status,'interrupted');
+  assert.equal(classifyRun({state:{...state,cancelRequestedAt:new Date(now-120001).toISOString()},heartbeat,now,alive}).status,'interrupted');
+});
+
+test('recovery preserves a terminal receipt published during the process check', async () => {
+  const {recoverRun,runPaths}=await import(runsModuleUrl);
+  const workspace=makeWorkspace('terminal-race');
+  const session={workspace,runDir:id=>path.join(workspace,id)};
+  const id='run-1000-receipt', paths=runPaths(session,id), now=Date.now();
+  fs.mkdirSync(paths.dir,{recursive:true});
+  write(paths.runFile,JSON.stringify({runId:id,tag:'race',createdAt:new Date(now).toISOString()}));
+  write(paths.stateFile,JSON.stringify({status:'running',action:'verify'}));
+  write(paths.heartbeatFile,JSON.stringify({pid:10,at:now}));
+  const receipt={status:'cancelled',action:null,completedAt:new Date(now).toISOString()};
+  const result=recoverRun(session,id,{now,alive:()=>{write(paths.stateFile,JSON.stringify(receipt));return false;},
+    kill:()=>assert.fail('must not kill a process after completion')});
+  assert.equal(result.status,'cancelled');
+  assert.equal(result.terminal,true);
+  assert.deepEqual(JSON.parse(readText(paths.stateFile)),receipt);
+  assert.equal(fs.existsSync(paths.recoveryFile),false);
+});
+
 
 test('a timed-out bridge action terminates its worker and releases the durable request',async()=>{
   const workspace=makeWorkspace('action-timeout');process.env.EDA_WORKSPACE=workspace;

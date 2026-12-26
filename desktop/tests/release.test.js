@@ -178,6 +178,21 @@ test('Mach-O validation distinguishes Windows/Linux, thin targets and universal 
   assert.deepEqual(machoArchitectures(fat.subarray(0,20)),[]);
 });
 
+test('packaging excludes runtime logs without removing native helpers', () => {
+  const config = require('../package.json').build;
+  const {getNodeModuleFileMatcher} = require('app-builder-lib/out/fileMatcher');
+  const {included} = require('../harness/runtime-files.cjs');
+  const root = path.resolve(__dirname, '..');
+  const accept = getNodeModuleFileMatcher(root, root, value => value, config.win,
+    {config, debugLogger: {isEnabled: false}}).createFilter();
+  const helper = 'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows';
+  for (const [suffix, expected] of [['.log', false], ['.exe', true]]) {
+    const name = helper + suffix;
+    assert.equal(accept(path.join(root, name), {isDirectory: () => false}), expected);
+    assert.equal(included(name), expected);
+  }
+});
+
 test('packaged supervisor entries stay in app.asar.unpacked', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   const files = packageJson.build?.files || [];

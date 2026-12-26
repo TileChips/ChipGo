@@ -127,7 +127,11 @@ export function classifyRun({state, heartbeat, now = Date.now(), staleMs = HEART
   const fresh = at > 0 && now - at <= staleMs;
   const pidOk = alive(Number(heartbeat?.pid));
   const bridgeOk = heartbeat?.bridgePid == null || alive(Number(heartbeat.bridgePid));
-  const shutdownAge=now-Date.parse(state?.shutdownStartedAt || (state?.action==='close'?state.actionStarted:'') || '');
+  // Cancellation closes the bridge's stdin before the supervisor receives
+  // its exit event. Keep the same bounded grace period as an explicit close.
+  const shutdownAt = state?.shutdownStartedAt || (status === 'cancelling' && state?.cancelRequestedAt) ||
+    (state?.action === 'close' && state.actionStarted);
+  const shutdownAge = now - Date.parse(shutdownAt || '');
   const draining=Number.isFinite(shutdownAge)&&shutdownAge>=0&&shutdownAge<120000;
   if (fresh && pidOk && (bridgeOk || draining)) return {status: ACTIVE.has(status) ? status : 'live', live: true, terminal: false};
   return {status: 'interrupted', live: false, terminal: false};
@@ -154,8 +158,8 @@ export function recoverRun(session, runId, {now = Date.now(), staleMs = HEARTBEA
   const paths = runPaths(session, runId);
   const run = readJson(paths.runFile, null);
   if (!run) return null;
-  const state = readRecoveryRecord(paths.stateFile);
-  const heartbeat = readRecoveryRecord(paths.heartbeatFile);
+  let state = readRecoveryRecord(paths.stateFile);
+  let heartbeat = readRecoveryRecord(paths.heartbeatFile);
   const age = now - Date.parse(state?.resumeStartedAt || run.createdAt || '');
   // The identity becomes visible before the child can publish its first
   // heartbeat. Read-model scans must not recover/kill that normal startup gap.
@@ -163,10 +167,15 @@ export function recoverRun(session, runId, {now = Date.now(), staleMs = HEARTBEA
     return {runId, status:'starting', live:!!state?.supervisorPid && alive(Number(state.supervisorPid)),
       terminal:false, heartbeatPending:true, run, state, heartbeat, paths};
   }
-  const verdict = classifyRun({state, heartbeat, now, staleMs, alive});
+  let verdict = classifyRun({state, heartbeat, now, staleMs, alive});
   // A delegated report read must never reconcile a run or stop its processes.
-  if (session.observeOnly || verdict.status !== 'interrupted') return {runId, ...verdict, run, state, heartbeat, paths};
-  if (TERMINAL.has(state?.status)) return {runId, ...verdict, run, state, heartbeat, paths};
+  if (session.observeOnly || verdict.live || verdict.terminal) return {runId, ...verdict, run, state, heartbeat, paths};
+  // A process can exit after publishing a final receipt while we probe its
+  // PID. Recheck before replacing that receipt or terminating a worker.
+  heartbeat = readRecoveryRecord(paths.heartbeatFile);
+  state = readRecoveryRecord(paths.stateFile);
+  verdict = classifyRun({state, heartbeat, now, staleMs, alive});
+  if (verdict.live || verdict.terminal) return {runId, ...verdict, run, state, heartbeat, paths};
   const recovered = {
     schema: RUN_SCHEMA, status: 'interrupted', previousStatus: state?.status ?? null,
     terminationCategory:'executor_failure',
