@@ -27,6 +27,22 @@ test('main window integrates the caption with the workspace and native controls'
     const {workspace}=await call('workspace/create',{path:project});
     const {sessionId}=await call('session/create',{workspaceId:workspace.workspaceId});
     await native('navigate',{panel:'chat',sessionId});
+    const menu=page.locator('#chipgo-caption-menu');
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+Digit3');
+    await expect.poll(()=>native('view-state')).toMatchObject({view:'workbench',sessionId});
+    await page.keyboard.press('Control+Shift+Digit1');
+    await expect.poll(()=>native('view-state')).toMatchObject({view:'chat',sessionId});
+    await caption('open',{menu:'view'});
+    await expect(menu).toHaveAttribute('role','menu');
+    await page.keyboard.press('Control+Shift+Digit3');
+    expect(await native('view-state')).toMatchObject({view:'chat',sessionId});
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await page.keyboard.press('Control+Shift+Digit3');
+    await expect.poll(()=>native('view-state')).toMatchObject({view:'workbench',sessionId});
+    await page.keyboard.press('Control+Shift+Digit1');
+    await expect.poll(()=>native('view-state')).toMatchObject({view:'chat',sessionId});
     await caption('run',{command:'trajectory'});
     await expect.poll(()=>native('view-state')).toMatchObject({view:'trajectory',sessionId});
     await expect(bar.locator('[data-command=back]')).toBeEnabled();
@@ -60,7 +76,6 @@ test('main window integrates the caption with the workspace and native controls'
         await expect(page.locator('#chipgo-caption-menu').locator(`[data-command="${command}"]`)).toBeVisible();
       }
       expect(await caption('open',{menu:'view'})).toEqual({open:true});
-      const menu=page.locator('#chipgo-caption-menu');
       await expect(menu).toBeVisible();
       await expect(menu.locator('[data-command=trajectory]')).toBeVisible();
       expect(await menu.evaluate(el=>el.getBoundingClientRect().right<innerWidth)).toBe(true);
@@ -69,6 +84,7 @@ test('main window integrates the caption with the workspace and native controls'
         fs.writeFileSync(info.outputPath(theme+'-menu.png'),Buffer.from(capture.data,'base64'));
       }
       expect(await caption('close')).toEqual({open:false});
+      await expect(menu).toHaveCount(0);
       const geometry=await bar.evaluate(b=>{
         const r=navigator.windowControlsOverlay.getTitlebarAreaRect();
         return {safe:r.right,viewport:innerWidth,mark:b.lastChild.getBoundingClientRect().right,

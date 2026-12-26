@@ -12,6 +12,7 @@
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {useSyncExternalStore} from 'react';
 import {createTwoFilesPatch} from 'diff';
+import {hasOpenOverlay} from './keyboard.js';
 import fileTreeRules from '../../file-tree-rules.cjs';
 import {SurfacePicker} from './surface-picker.jsx';
 import {CurrentProgress, useExecutionClock} from './execution-conversation.jsx';
@@ -560,7 +561,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       if (event.type !== 'keydown' || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const index = Number(event.code?.startsWith('Digit') ? event.code.slice(5) : event.key) - 1;
       if (event.defaultPrevented || event.isComposing || event.repeat || !Number.isInteger(index) || index < 0 || index >= TABS.length || editable(event.target)) return;
-      if (document.querySelector('dialog[open], [aria-modal="true"], [role="listbox"], [role="menu"]')) return;
+      if (hasOpenOverlay()) return;
       if (!document.querySelector('[data-eda-workbench]')?.getClientRects().length) return;
       event.preventDefault();
       setAltHeld(false);

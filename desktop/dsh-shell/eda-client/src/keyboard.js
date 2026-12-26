@@ -10,6 +10,7 @@ const observedControls = `${treeRow}, ${resizeHandle}, ${scrollRegions}, [data-e
 const modal = 'dialog[open], [aria-modal="true"], [data-shortcut-modal], [role="menu"], [role="listbox"]';
 const visible = element => element?.getClientRects().length && !element.closest('[inert], [hidden], [aria-hidden="true"]') && getComputedStyle(element).visibility === 'visible';
 const firstVisible = (root, selector) => [...root.querySelectorAll(selector)].find(visible);
+export const hasOpenOverlay = () => !!firstVisible(document, modal);
 const selectedSurfaceTab = '[data-eda-surface-tab][aria-selected="true"]';
 
 function focus(element) {
@@ -239,16 +240,33 @@ export function installKeyboard(ctx, navigation) {
     ['trajectory', 2, '打开轨迹视图', 'Open Trajectory view'],
     ['workbench', 3, '打开设计工作台', 'Open Design workbench'],
   ];
+  // Our Electron shell uses the web shortcut provider. On Linux it only
+  // allows punctuation for editable defaults, so contribute fixed actions.
+  const fixedViews = ctx.shortcuts.runtime === 'web' && ctx.shortcuts.platform === 'linux';
   for (const [view, digit, zh, en] of definitions) {
     const binding = {code: `Digit${digit}`, modifiers: ['primary', 'shift']};
+    const id = `chipgo.view.${view}`;
+    const label = () => lz(zh, en);
+    const available = () => !hasOpenOverlay() && (view !== 'trajectory' || !!navigation.getSnapshot().sessionId);
+    const run = () => { void navigation.select(view).then(() => requestAnimationFrame(focusSurface), () => {}); };
+    if (fixedViews) {
+      disposers.push(ctx.shortcuts.registerFixed({id, label, group: 'application', keys: [`Ctrl+Shift+${digit}`], bindings: [binding]}));
+      disposers.push(ctx.shortcuts.observeFixedInput(input => {
+        if (input.type !== 'keydown') return;
+        const {gesture, context} = input;
+        if (gesture.code !== binding.code || !gesture.control || !gesture.shift || gesture.alt || gesture.meta ||
+            gesture.composing || gesture.defaultPrevented || context.modal !== null ||
+            !['page', 'editable'].includes(context.region) || !available()) return;
+        input.consume();
+        if (!gesture.repeat) run();
+      }));
+      continue;
+    }
     const profiles = ['desktop:windows', 'desktop:macos', 'desktop:linux', 'web:windows', 'web:macos'];
-    disposers.push(ctx.shortcuts.register({id: `chipgo.view.${view}`, label: () => lz(zh, en), aliases: [en],
+    disposers.push(ctx.shortcuts.register({id, label, aliases: [en],
       defaults: Object.fromEntries(profiles.map(profile => [profile, binding])),
       regions: ['page', 'editable'], modals: [],
-      resolve() {
-        if (firstVisible(document, modal) || view === 'trajectory' && !navigation.getSnapshot().sessionId) return {status: 'pass'};
-        return {status: 'handled', run: () => { void navigation.select(view).then(() => requestAnimationFrame(focusSurface), () => {}); }};
-      },
+      resolve: () => available() ? {status: 'handled', run} : {status: 'pass'},
     }));
   }
   disposers.push(ctx.shortcuts.registerFixed({id: 'chipgo.focus.regions', label: () => lz('切换焦点区域（Shift 反向）', 'Cycle focus regions (Shift reverses)'),

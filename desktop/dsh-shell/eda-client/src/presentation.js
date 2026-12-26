@@ -112,7 +112,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
         const bar=caption();
         if(!bar?.getClientRects().length)throw Error('Window menu is unavailable');
         bar.dispatchEvent(new CustomEvent('chipgo-caption-menu',{detail:args.action==='open'?args.menu:null}));
-        const open=!!document.querySelector('#chipgo-caption-menu:not([hidden])');
+        const open=!!document.getElementById('chipgo-caption-menu');
         return {open};
       }
       const command=args.command;

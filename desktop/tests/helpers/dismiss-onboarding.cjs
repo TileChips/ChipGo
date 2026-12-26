@@ -1,5 +1,16 @@
 // Dismiss upstream first-use dialogs through their visible controls.
-module.exports = async function dismissOnboarding(page) {
+module.exports = async function dismissOnboarding(page, profile) {
+  const {expect} = require('@playwright/test');
+  // The first model check starts after the splash screen disappears. An
+  // empty dialog list before that check settles can race with the next click.
+  await expect(page.locator('#eda-boot-overlay')).toHaveCount(0, {timeout: 30000});
+  const api = await require('./native-api.cjs')(profile);
+  try {
+    await expect.poll(async () => (await api.native('model-setup', {action: 'state'})).value.readiness,
+      {timeout: 30000}).toMatch(/^(configured|unconfigured|unavailable)$/);
+  } finally {
+    api.close();
+  }
   const dialogs = page.locator('[role="dialog"]');
   const masks = page.locator('[role="presentation"] [class*="_mask_"]');
   await dialogs.first().waitFor({state:'visible',timeout:3000}).catch(()=>{});
@@ -19,6 +30,6 @@ module.exports = async function dismissOnboarding(page) {
     // Upstream stacks a second dialog and animates the old mask out.
     await page.waitForTimeout(300);
   }
-  await require('@playwright/test').expect(dialogs).toHaveCount(0);
-  await require('@playwright/test').expect(masks).toHaveCount(0);
+  await expect(dialogs).toHaveCount(0);
+  await expect(masks).toHaveCount(0);
 };

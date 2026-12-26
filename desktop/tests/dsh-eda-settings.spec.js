@@ -25,7 +25,7 @@ test('general settings share native control styling and open separate configurat
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 120000});
-    await require('./helpers/dismiss-onboarding.cjs')(page);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data);
     // Exercise the renderer's staged storage workflow without relocating the live
     // test Host. The migration itself is covered by data-dir.test.js.
     const storageTarget = path.join(data, 'relocated-data');

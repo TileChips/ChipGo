@@ -99,7 +99,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
     await page.waitForTimeout(400);
 
     // Fresh profiles may show the upstream preview notice over the workbench.
-    await require('./helpers/dismiss-onboarding.cjs')(page);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data);
 
     // ---- 1. All six tabs exist and each page panel becomes visible on click. ----
     await expect(page.locator('[data-eda-tab]')).toHaveCount(6);

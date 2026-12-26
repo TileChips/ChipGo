@@ -39,7 +39,6 @@ function installCaptionMenu(bar, invoke) {
   const menu = document.createElement('div');
   menu.id='chipgo-caption-menu';
   menu.setAttribute('role','menu');
-  menu.hidden=true;
   const notice = document.createElement('div');
   notice.className='cm-caption-notice';
   notice.setAttribute('role','status');
@@ -52,9 +51,11 @@ function installCaptionMenu(bar, invoke) {
   function close(restore=false) {
     if(!active)return;
     buttons.get(active).setAttribute('aria-expanded','false');
+    buttons.get(active).removeAttribute('aria-controls');
     if(restore)buttons.get(active).focus();
     active=null;
-    menu.hidden=true;
+    // DSH treats even a hidden [role=menu] as an active shortcut modal.
+    menu.remove();
   }
 
   function execute(command) {
@@ -75,6 +76,7 @@ function installCaptionMenu(bar, invoke) {
     const button=buttons.get(name);
     active=name;
     button.setAttribute('aria-expanded','true');
+    button.setAttribute('aria-controls',menu.id);
     menu.setAttribute('aria-label',localized(menus[name].label));
     menu.replaceChildren();
     menu.style.left=button.getBoundingClientRect().left+'px';
@@ -96,7 +98,7 @@ function installCaptionMenu(bar, invoke) {
       item.onclick=()=>execute(command);
       menu.append(item);
     }
-    menu.hidden=false;
+    document.body.append(menu);
     if(focus)menu.querySelector('button:not(:disabled)')?.focus();
   }
 
@@ -118,7 +120,6 @@ function installCaptionMenu(bar, invoke) {
     const button=document.createElement('button');
     button.type='button';
     button.setAttribute('aria-haspopup','menu');
-    button.setAttribute('aria-controls',menu.id);
     button.setAttribute('aria-expanded','false');
     button.onpointerdown=event=>event.preventDefault();
     button.onclick=()=>active===name?close(true):open(name);
@@ -190,7 +191,7 @@ function installCaptionMenu(bar, invoke) {
     if(records.some(record=>record.attributeName==='lang'))translate();
   }).observe(root,{attributes:true,attributeFilter:['lang','data-chipgo-caption']});
   bar.append(group);
-  document.body.append(menu,notice);
+  document.body.append(notice);
   translate();
 }
 

@@ -23,7 +23,7 @@ test('EDA shell exposes the official agent feature surfaces', async () => {
     const input = page.locator('[aria-label^="描述你想要构建的内容"]');
     await expect(input).toBeVisible({timeout: 120000});
 
-    await require('./helpers/dismiss-onboarding.cjs')(page);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data);
     // 1. Official sidebar pages stay installed: Plugins page and scheduled tasks.
     await expect(page.getByRole('button', {name: '插件', exact: true})).toBeVisible({timeout: 60000});
     await expect(page.getByRole('button', {name: '自动化任务', exact: true})).toBeVisible({timeout: 60000});
