@@ -422,7 +422,8 @@ function waitForResponse(paths, request, {signal, timeoutMs, session, runId} = {
 async function launchSupervisor(session, paths, config) {
   atomicJsonWrite(paths.configFile, config);
   const log = fs.openSync(paths.supervisorLog, 'a');
-  const child = spawn(process.execPath, [SUPERVISOR_SCRIPT, paths.configFile], {
+  const bootstrap = fileURLToPath(new URL('../host-bootstrap.cjs', import.meta.url));
+  const child = spawn(process.execPath, ['--require', bootstrap, SUPERVISOR_SCRIPT, paths.configFile], {
     cwd: session.workspace,
     env: childEnv(),
     detached: true,

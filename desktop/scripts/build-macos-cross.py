@@ -126,7 +126,7 @@ def main():
     pkg = json.loads((source/'package.json').read_text())
     version = pkg['version']
     # Generate the DSH client and preload bundles before cross-packaging.
-    for item in ['dsh-shell/eda-client/lib/client.js', 'dsh-shell/preload.bundle.cjs']:
+    for item in ['dsh-shell/eda-client/lib/client.js', 'dsh-shell/preload.bundle.cjs', '.runtime/chipgo-workbench/package.json']:
         if not (source/item).is_file():
             raise RuntimeError('Build the UI before cross-packaging: '+item)
     cache = Path.home()/'.cache/eda-local-build'
@@ -147,7 +147,10 @@ def main():
         if not args.resume_desktop:
             shutil.copytree(source,desktop,ignore=shutil.ignore_patterns('node_modules','.runtime','.git','evidence','__pycache__'))
             shutil.copytree(source/'.runtime/parser-deps',desktop/'.runtime/parser-deps')
-            run(['npm','ci','--ignore-scripts','--include=optional',f'--os=darwin',f'--cpu={arch}','--no-audit','--no-fund'],desktop,env)
+            shutil.copytree(source/'.runtime/chipgo-workbench',desktop/'.runtime/chipgo-workbench')
+            # Build tools (including esbuild) run on Linux. The independent DSH
+            # install in beforePack selects Darwin native dependencies for arch.
+            run(['npm','ci','--ignore-scripts','--include=optional','--no-audit','--no-fund'],desktop,env)
             electron = cached_electron(desktop, arch)
             extra = [f'--config.electronDist={electron}'] if electron else []
             run(['node','node_modules/electron-builder/cli.js','--mac','dir',f'--{arch}','--publish','never',*extra],desktop,env)

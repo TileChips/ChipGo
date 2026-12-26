@@ -7,6 +7,7 @@ import {report} from './harness-report.mjs';
 export function probe(file, name) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-probe-'));
   const env = {
+    CHIPGO_STOCK_PROBE: '1',
     HOME: home,
     USERPROFILE: home,
     DSH_HOME: path.join(home, 'dsh-home'),

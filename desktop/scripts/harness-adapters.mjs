@@ -5,7 +5,7 @@ import {Script} from 'node:vm';
 import {normalizeClient, replaceOne} from './build-dsh-keyboard.mjs';
 import {brandClientCopy} from './build-client-brand.mjs';
 import hashes from './client-adapters.json' with {type: 'json'};
-import manifest from '../package.json' with {type: 'json'};
+import manifest from '../runtime/dsh/package.json' with {type: 'json'};
 
 function region(source, from, until, replacement) {
   const start = source.indexOf(from);

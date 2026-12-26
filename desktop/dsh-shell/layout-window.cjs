@@ -4,7 +4,7 @@ const {BrowserWindow,ipcMain} = require('electron');
 const PNG_HEADER = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const COMMANDS = new Set(['zoom-in', 'zoom-out', 'zoom-max', 'fit']);
 
-function createLayoutWindow({getParent, appearance, icon, text, resolveEvidence, showWindow}) {
+function createLayoutWindow({getParent, appearance, icon, text, resolveEvidence, showWindow, viewerFile}) {
   let viewer, loaded, chunkSource, revision=0;
   ipcMain.handle('layout-viewer:read-chunk',async(event,sourceRevision,index,offset)=>{
     if (!chunkSource || sourceRevision!==revision || event.sender!==viewer?.webContents || event.senderFrame!==event.sender.mainFrame ||
@@ -75,7 +75,7 @@ function createLayoutWindow({getParent, appearance, icon, text, resolveEvidence,
         loaded = null;
         chunkSource = null;
       });
-      loaded = window.loadFile(path.join(__dirname, 'layout-window.html')).catch(error => {
+      loaded = window.loadFile(viewerFile).catch(error => {
         if (!window.isDestroyed()) window.destroy();
         throw error;
       });

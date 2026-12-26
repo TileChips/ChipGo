@@ -1,7 +1,6 @@
 import {verifyDistribution} from './verify-distribution.mjs';
-import {verifyHarnessTree} from './harness-lock.mjs';
-import desktopLaunch from '../dsh-shell/runtime/launch.cjs';
-import adapterHashes from './client-adapters.json' with {type:'json'};
+import {verifyRuntime, verifyBindings} from './stage-dsh-runtime.mjs';
+import {verifyWorkbench} from './stage-workbench.mjs';
 import {platformFiles} from '../harness/platform-files.mjs';
 import platforms from '../harness/platform-registry.cjs';
 import runtimeFiles from '../harness/runtime-files.cjs';
@@ -22,6 +21,7 @@ const app = path.resolve(process.argv[2] || path.join(desktop, metadata.build.di
 const unpacked = path.join(app, app.endsWith('.app') ? 'Contents/Resources/app.asar.unpacked' : 'resources/app.asar.unpacked');
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const resources = path.dirname(unpacked);
+const dshRoot = path.join(resources, 'dsh-runtime');
 const edaSource = path.join(desktop, 'eda');
 const packagedEngine = path.join(resources, 'eda-engine', 'desktop', 'eda');
 inventory.verifyStagedInventory(packagedEngine);
@@ -78,7 +78,7 @@ if (cross) {
   check(node);
   check(path.join(app,'Contents/MacOS/ChipGO'));
   check(path.join(app,'Contents/Frameworks/Electron Framework.framework/Versions/A/Electron Framework'));
-  const modules = path.join(unpacked,'node_modules');
+  const modules = path.join(dshRoot,'node_modules');
   for (const name of [`node-addon-require-builtin-darwin-${expectedArch}`,`@koromix/koffi-darwin-${expectedArch}`,`@img/sharp-darwin-${expectedArch}`,`@img/sharp-libvips-darwin-${expectedArch}`,`sherpa-onnx-darwin-${expectedArch}`]) {
     const folder = path.join(modules,name);
     const binaries = [];
@@ -98,14 +98,13 @@ if (expectedPlatform === 'win32') {
     if (!fs.statSync(path.join(runtimeDir,'7zip',file)).size) throw Error('Missing 7-Zip notice: '+file);
   }
 }
-verifyHarnessTree(unpacked, metadata, JSON.parse(fs.readFileSync(path.join(desktop,'package-lock.json'))), {production:true});
-desktopLaunch.checkRuntimePackages(unpacked);
-const deepseekModules = path.join(unpacked, 'node_modules', '@deepseek-ai');
-for (const [name, {adapted}] of Object.entries(adapterHashes)) {
-  const text = fs.readFileSync(path.join(deepseekModules,name),'utf8').replaceAll('\r\n','\n');
-  if (createHash('sha256').update(text).digest('hex') !== adapted)
-    throw Error('Packaged Harness adapter differs from reviewed output: '+name);
-}
+if (fs.existsSync(path.join(unpacked, 'node_modules/@deepseek-ai')) ||
+    fs.existsSync(path.join(unpacked, 'node_modules/node-pty')))
+  throw Error('Duplicate Harness installation in Electron shell');
+verifyRuntime(dshRoot, expectedPlatform, expectedArch);
+verifyWorkbench(path.join(resources, 'chipgo-workbench'));
+if (!cross) verifyBindings(dshRoot, unpacked, node);
+const deepseekModules = path.join(dshRoot, 'node_modules', '@deepseek-ai');
 // electron-builder can omit a peer that npm installed only in the checkout.
 const missingPeers = new Set();
 if (fs.existsSync(deepseekModules)) {
@@ -121,7 +120,7 @@ if (fs.existsSync(deepseekModules)) {
     }
     for (const peer of Object.keys(peerManifest.peerDependencies || {})) {
       if (!peer.startsWith('@deepseek-ai/')) continue;
-      if (!fs.existsSync(path.join(unpacked, 'node_modules', peer))) {
+      if (!fs.existsSync(path.join(dshRoot, 'node_modules', peer))) {
         missingPeers.add(`${peer} (peer of ${peerManifest.name})`);
       }
     }
@@ -150,7 +149,7 @@ if (!cross && expectedPlatform === 'darwin') {
     "const child = pty.spawn('/bin/sh',['-c','printf CHIPGO_TERMINAL_OK'],{env:{PATH:'/usr/bin:/bin'}});",
     "child.onData(data=>process.stdout.write(data));",
     "child.onExit(({exitCode})=>{process.exitCode=exitCode;});",
-  ].join(''),path.join(unpacked,'node_modules/node-pty')],{encoding:'utf8',timeout:15000});
+  ].join(''),path.join(dshRoot,'node_modules/node-pty')],{encoding:'utf8',timeout:15000});
   if (output.trim() !== 'CHIPGO_TERMINAL_OK') throw Error('Packaged terminal startup failed');
 }
 let checked = 0;

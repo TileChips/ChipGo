@@ -1,6 +1,7 @@
 // Enable before the Host imports its dependency graph. Windows may terminate a
 // child without Node exit hooks, so flush once the Host announces readiness.
 const modules = require('node:module');
+require('./runtime/bindings.cjs').bindRuntime();
 
 // Windows readers can transiently hold a DSH storage file during replacement.
 // Retrying the same rename preserves atomicity and never repeats a business RPC.

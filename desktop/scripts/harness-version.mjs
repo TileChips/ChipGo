@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
-import {clientOverrides, verifyHarnessTree} from './harness-lock.mjs';
+import {clientOverrides, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const args = process.argv.slice(2);
 // A trusted checkout can validate another installation without executing its scripts.
@@ -10,7 +10,8 @@ const inspect = args[0] === '--check-install' && args.length === 2 && path.isAbs
 const desktop = inspect ? args[1] : fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => JSON.parse(fs.readFileSync(path.join(desktop, file), 'utf8'));
 const manifest = read('package.json');
-const version = manifest.dependencies['@deepseek-ai/dsh'];
+const runtime = read('runtime/dsh/package.json');
+const version = runtime.dependencies['@deepseek-ai/dsh'];
 const pin = args[0] === '--pin';
 const target = pin ? args[1] : version;
 if (semver.valid(target) !== target || !target || args.length !== (pin || inspect ? 2 : 0))
@@ -26,7 +27,13 @@ for (const group of ['dependencies', 'devDependencies']) {
     manifest[group][name] = target;
   }
 }
-const changes = new Map([['package.json', manifest]]);
+for (const [name, pin] of Object.entries(runtime.dependencies)) {
+  if (!/^@deepseek-ai\/dsh(?:-|$)/.test(name)) continue;
+  if (pin !== version || !packages.has(name)) throw Error('Mixed runtime versions: ' + name);
+  runtime.dependencies[name] = target;
+}
+runtime.version = target;
+const changes = new Map([['package.json', manifest], ['runtime/dsh/package.json', runtime]]);
 for (const [file, local] of clientOverrides(desktop)) {
   if (local.version !== version) throw Error('Stale client pin: ' + file);
   packages.set(local.name, version);
@@ -47,11 +54,12 @@ if (pin) {
   console.log(
     'Pinned ' +
       target +
-      '. Resolve the lockfile in a clean checkout and review adapters before refreshing fingerprints.',
+      '. Resolve both lockfiles in a clean checkout and review adapters before refreshing fingerprints.',
   );
 } else {
   const lock = read('package-lock.json');
   const count = verifyHarnessTree(desktop, manifest, lock);
+  const production = verifyRuntimeLock(desktop, manifest, lock);
   for (const [name] of packages) {
     const key = 'node_modules/' + name;
     const installed = read(key + '/package.json');
@@ -62,6 +70,6 @@ if (pin) {
       throw Error('Check the upstream client manifest: ' + name);
   }
   console.log(
-    `Harness ${version}: ${count} locked packages, ${packages.size} direct dependencies and desktop overrides checked`,
+    `Harness ${version}: ${production} runtime, ${count} development packages, ${packages.size} direct dependencies and desktop overrides checked`,
   );
 }

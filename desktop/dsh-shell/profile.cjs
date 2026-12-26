@@ -64,6 +64,10 @@ function pluginRoot(app) {
   return app.isPackaged ? path.join(process.resourcesPath, 'app.asar.unpacked', 'dsh-shell') : __dirname;
 }
 
+function componentRoot(app) {
+  return app.isPackaged ? process.resourcesPath : path.join(runtimeRoot(app), '.runtime');
+}
+
 /** Remove a UTF-8 BOM so JSON.parse never fails on files written by other tools. */
 function stripBom(text) {
   return String(text || '').replace(/^\uFEFF/, '');
@@ -382,9 +386,10 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
     ['ui-agent-preset', '@deepseek-ai/dsh-client-ui-agent-preset', path.join(pluginRoot(app), 'agent-preset-client')],
     ['ui-model-selection', '@deepseek-ai/dsh-client-ui-model-selection', path.join(pluginRoot(app), 'model-selection-client')],
   ];
+  const workbench = path.join(componentRoot(app), 'chipgo-workbench');
   const links = [
     ['@agentic-eda/dsh-plugin-eda', path.join(pluginRoot(app), 'eda')],
-    ['@agentic-eda/dsh-client-ui-eda', path.join(pluginRoot(app), 'eda-client')],
+    ['@agentic-eda/dsh-client-ui-eda', workbench],
     ...clientOverrides.map(([, name, target]) => [name, target]),
   ];
   checkPackageNames(nodeModules, links);
@@ -394,7 +399,16 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
       if (name.startsWith('@agentic-eda/') || fs.existsSync(link)) throw Error('Missing desktop plugin: ' + target);
       continue;
     }
-    if (fs.realpathSync(target) !== path.join(fs.realpathSync(pluginRoot(app)), path.basename(target))) rejectPlugin(target);
+    const parent = target === workbench ? componentRoot(app) : pluginRoot(app);
+    if (fs.realpathSync(target) !== path.join(fs.realpathSync(parent), path.basename(target))) rejectPlugin(target);
+    if (target === workbench) {
+      const pkg = JSON.parse(fs.readFileSync(path.join(target, 'package.json'), 'utf8'));
+      if (pkg.name !== name || pkg.chipgo?.bridgeApi !== 1) throw Error('Incompatible ChipGO workbench');
+      // Only replace the old, shell-owned junction during an in-place upgrade.
+      if (fs.existsSync(link) && fs.lstatSync(link).isSymbolicLink() &&
+          fs.realpathSync(link) === path.join(fs.realpathSync(pluginRoot(app)), 'eda-client'))
+        removeProfileLink(link);
+    }
     if (fs.existsSync(link) && fs.lstatSync(link).isSymbolicLink() &&
         fs.realpathSync(link) !== fs.realpathSync(target)) rejectPlugin(link);
     if (!pluginEntryPresent(name, target)) throw Error('Incomplete desktop plugin: ' + target);
@@ -772,7 +786,7 @@ function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {
 }
 
 module.exports = {
-  PROFILE_ID, DEFAULT_SETTINGS, shellRoot, runtimeRoot, pluginRoot,
+  PROFILE_ID, DEFAULT_SETTINGS, shellRoot, runtimeRoot, pluginRoot, componentRoot,
   loadPrefs, repairStorage, assertProfileRoots, resolveWorkspace, providerKey, ensureProfile, resetPluginConfiguration, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
   isCustomProvider, gatewayBaseUrl, providerPatchRows, removeProfileLink, pluginEntryPresent,
   publicSettings, validateSettingsInput, saveSettings,

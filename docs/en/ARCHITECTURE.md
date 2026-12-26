@@ -20,6 +20,10 @@ Independent verification and workbench
 
 Electron starts a local DeepSeek Harness Host with a separate Node runtime. The Host supplies planning, skills, questions, and trajectories. The EDA plugin scopes files and tools to the conversation. A durable supervisor executes admitted calls. Recovery reads the same run records and rechecks frozen inputs, stage receipts, and checkpoints.
 
+Desktop assembles three components. `host-runtime` provides Node. `dsh-runtime` contains the CLI, Cordis and official plugins installed from a separate production lockfile. `chipgo-workbench` contains the versioned workbench and layout viewer. Electron owns windows, credentials and native actions exposed through the bridge. The Host and CLI share one set of DSH services, independent of any global DSH installation.
+
+Developers can build each component separately. Releases sign a verified combination, and upgrades and rollbacks still apply to the entire desktop installation.
+
 | Platform | Managed execution | Invocation boundary |
 | --- | --- | --- |
 | Windows 11 x64 | Docker Desktop | Runs pinned Linux amd64 containers on the local Docker engine |

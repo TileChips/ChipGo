@@ -54,8 +54,9 @@ async function packagedNode(resources) {
 }
 
 function checkRuntimePackages(root) {
+  if (!fs.lstatSync(root).isDirectory()) throw Error('INVALID_RUNTIME_ROOT');
   const base = fs.realpathSync(root);
-  const dependencies = require('../../package.json').dependencies;
+  const dependencies = require('../../runtime/dsh/package.json').dependencies;
   for (const name of ['dsh', 'cordis-plugin-timer', 'dsh-base', 'dsh-web-app']) {
     const specifier = '@deepseek-ai/' + name;
     const dir = path.join(base, 'node_modules', specifier);
@@ -80,11 +81,20 @@ function checkRuntimePackages(root) {
       for (const file of files) privateFile(dir, path.resolve(dir, file), 'BUNDLE');
     }
   }
+  // The CLI version alone cannot distinguish upstream from a reviewed build.
+  // Keep the expected hashes in the shell rather than trusting the staged tree.
+  const scope = path.join(base, 'node_modules/@deepseek-ai');
+  for (const [relative, {adapted}] of Object.entries(require('../../scripts/client-adapters.json'))) {
+    const file = privateFile(scope, path.join(scope, relative), 'ADAPTER');
+    const text = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+    if (createHash('sha256').update(text).digest('hex') !== adapted)
+      throw Error('Unreviewed Harness adapter: ' + relative);
+  }
 }
 
-function resolveLaunch({root, node, dshHome, profile, patch, bootstrap}) {
+function resolveLaunch({root, shellRoot = root, node, dshHome, profile, patch, bootstrap}) {
   if (
-    ![root, node, dshHome, patch, bootstrap].every(
+    ![root, shellRoot, node, dshHome, patch, bootstrap].every(
       (p) => typeof p === 'string' && path.isAbsolute(p),
     ) ||
     profile !== 'eda-studio' ||
@@ -103,7 +113,7 @@ function resolveLaunch({root, node, dshHome, profile, patch, bootstrap}) {
     dshHome,
     profile,
     patch: privateFile(fs.realpathSync(dshHome), patch, 'PATCH'),
-    bootstrap: privateFile(base, bootstrap, 'BOOTSTRAP'),
+    bootstrap: privateFile(fs.realpathSync(shellRoot), bootstrap, 'BOOTSTRAP'),
   };
 }
 

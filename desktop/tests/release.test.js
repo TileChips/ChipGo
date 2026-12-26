@@ -2,12 +2,47 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 
+test('the managed CLI has its own production lock and ships outside the shell', () => {
+  const pkg = require('../runtime/dsh/package.json');
+  const lock = require('../runtime/dsh/package-lock.json');
+  const shell = require('../package.json');
+  assert.deepEqual(lock.packages[''].dependencies, pkg.dependencies);
+  for (const name of ['@deepseek-ai/dsh', '@deepseek-ai/cordis-plugin-timer', 'node-pty']) {
+    assert.ok(pkg.dependencies[name]);
+    assert.equal(lock.packages['node_modules/' + name].version, pkg.dependencies[name]);
+    assert.equal(shell.dependencies[name], undefined);
+    assert.equal(shell.devDependencies[name], pkg.dependencies[name]);
+  }
+  for (const name of ['electron', 'electron-builder', '@chipgo/core', '@playwright/test'])
+    assert.equal(lock.packages['node_modules/' + name], undefined);
+  assert.ok(shell.build.extraResources.some(r => r.from === '.runtime/pack/dsh-runtime' && r.to === 'dsh-runtime'));
+  assert.ok(shell.build.extraResources.some(r => r.from === '.runtime/chipgo-workbench' && r.to === 'chipgo-workbench'));
+  assert.equal(shell.build.afterPack, './scripts/stage-desktop.cjs');
+  assert.equal(shell.devDependencies.diff, undefined);
+});
+
+test('staged Host shares the CLI service objects and leaves development DSH clean', async () => {
+  const {verifyRuntime, verifyBindings} = await import('../scripts/stage-dsh-runtime.mjs');
+  const {report} = await import('../scripts/harness-report.mjs');
+  const desktop = path.resolve(__dirname, '..');
+  const root = path.join(desktop, '.runtime/dsh-runtime');
+  const {files, adapters} = report(desktop);
+  assert.deepEqual(adapters.source, files);
+  verifyRuntime(root);
+  verifyBindings(root, desktop, process.execPath);
+});
+
+test('the workbench ships a standalone, versioned plugin without development files', async () => {
+  const {verifyWorkbench} = await import('../scripts/stage-workbench.mjs');
+  verifyWorkbench(path.resolve(__dirname, '../.runtime/chipgo-workbench'));
+});
+
 test('Harness verification rejects stale and incompatible runtime dependencies', async t => {
   const {verifyHarnessTree} = await import('../scripts/harness-lock.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-harness-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const harness = '@deepseek-ai/dsh', cordis = '@deepseek-ai/cordis-plugin-group';
-  const pins = require('../package.json').dependencies;
+  const pins = require('../runtime/dsh/package.json').dependencies;
   const manifest = {dependencies:{[harness]:pins[harness], [cordis]:pins[cordis]}};
   const tree = {'':manifest};
   const put = (name,version) => {

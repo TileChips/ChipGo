@@ -210,9 +210,10 @@ test('copied client refreshes on an in-place upgrade, including legacy markers',
     process.resourcesPath = path.join(dir, 'resources');
     const source = path.join(process.resourcesPath, 'app.asar.unpacked/dsh-shell');
     for (const [folder, entry] of [['eda', 'host.mjs'], ['eda-client', 'lib/client.js']]) {
-      const root = path.join(source, folder);
+      const root = folder === 'eda-client' ? path.join(process.resourcesPath,'chipgo-workbench') : path.join(source, folder);
       fs.mkdirSync(path.dirname(path.join(root, entry)), {recursive: true});
-      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify({name: folder}));
+      fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(folder === 'eda-client'
+        ? {name:'@agentic-eda/dsh-client-ui-eda', chipgo:{bridgeApi:1}} : {name: folder}));
       fs.writeFileSync(path.join(root, entry), 'version-one');
     }
     fs.symlinkSync = () => {throw Object.assign(Error('junction unavailable'), {code: 'EPERM'});};
@@ -221,7 +222,7 @@ test('copied client refreshes on an in-place upgrade, including legacy markers',
     const client = path.join(first.nodeModules, '@agentic-eda/dsh-client-ui-eda');
     let retryLinks=0;
     fs.symlinkSync = () => {retryLinks++; throw Error('must retain copy deployment');};
-    fs.writeFileSync(path.join(source, 'eda-client/lib/client.js'), 'version-two');
+    fs.writeFileSync(path.join(process.resourcesPath, 'chipgo-workbench/lib/client.js'), 'version-two');
     profile.ensureProfile({isPackaged: true}, prefs, defaultPrefs);
     assert.equal(fs.readFileSync(path.join(client, 'lib/client.js'), 'utf8'), 'version-two');
     fs.writeFileSync(path.join(client, '.eda-runtime-copy.json'), JSON.stringify({target: path.join(source, 'eda-client')}));

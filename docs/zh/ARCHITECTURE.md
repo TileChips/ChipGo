@@ -20,6 +20,10 @@ DeepSeek Harness 对话与 ChipGO EDA 插件
 
 Electron 启动使用独立 Node 运行时的本机 DeepSeek Harness Host。Host 向会话提供规划、技能、问答及轨迹，EDA 插件按会话隔离项目文件和工具操作。工具调用经准入后交由持久执行器处理。恢复时读取同一份运行记录，继续核对冻结输入、阶段收据与检查点。
 
+桌面版通过三个独立目录装配。`host-runtime` 提供 Node，`dsh-runtime` 提供按独立锁文件安装的 CLI、Cordis 和官方插件，`chipgo-workbench` 提供带版本声明的工作台和版图查看器。Electron 负责窗口、凭据和原生操作，工作台通过原生桥访问这些能力。Host 和 CLI 共享同一套 DSH 服务。系统全局安装的 DSH 不参与桌面启动。
+
+组件可独立构建。发布时按经过验证的版本组合签名，升级与回退仍以整套桌面为单位。上游检查和兼容适配流程见[更新 DeepSeek Harness](HARNESS_UPGRADE.md)。
+
 | 平台 | 托管执行位置 | 调用边界 |
 | --- | --- | --- |
 | Windows 11 x64 | Docker Desktop | 通过本机 Docker 引擎运行按摘要锁定的 Linux amd64 容器 |

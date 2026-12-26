@@ -5,8 +5,25 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 function client(folder) {
+  if (folder.startsWith('node_modules/')) folder = '.runtime/dsh-runtime/' + folder;
   return fs.readFileSync(path.join(__dirname, '..', folder, 'lib/client.js'), 'utf8');
 }
+
+test('the clean tree audit refuses a linked parent of the upstream scope', async t => {
+  const {snapshotTree} = await import('../scripts/verify-clean-tree.mjs');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'clean-harness-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  fs.mkdirSync(path.join(root, 'elsewhere/@deepseek-ai'), {recursive:true});
+  fs.symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'node_modules'), 'junction');
+  assert.throws(() => snapshotTree(root), /UPSTREAM_LINK/);
+});
+
+test('clean build forbids modified, inserted or removed upstream files', async () => {
+  const {verifyTree} = await import('../scripts/verify-clean-tree.mjs');
+  for (const after of [{}, {a:'1', b:'2'}, {a:'2'}])
+    assert.throws(() => verifyTree({a:'1'}, after), /UPSTREAM_WRITE/);
+  assert.doesNotThrow(() => verifyTree({a:'1'}, {a:'1'}));
+});
 
 // Exercise the built providers without mounting React or starting a Host.
 function clientExports(folder, fields) {

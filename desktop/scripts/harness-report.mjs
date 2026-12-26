@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {clientOverrides, managed, verifyHarnessTree} from './harness-lock.mjs';
+import {clientOverrides, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
@@ -12,7 +12,7 @@ export function inventory(pkg, hashes, clients) {
   );
   const files = Object.keys(hashes).sort();
   return {
-    dsh: pkg.dependencies['@deepseek-ai/dsh'],
+    dsh: pkg.dependencies['@deepseek-ai/dsh'] ?? pkg.devDependencies?.['@deepseek-ai/dsh'],
     direct: direct.length,
     files,
     packages: [...new Set(files.map((file) => file.split('/')[0]))].sort(),
@@ -22,11 +22,14 @@ export function inventory(pkg, hashes, clients) {
 
 export function report(root) {
   const pkg = read(root, 'package.json');
-  const locked = verifyHarnessTree(root, pkg, read(root, 'package-lock.json'));
+  const lock = read(root, 'package-lock.json');
+  const locked = verifyHarnessTree(root, pkg, lock);
+  const runtimeLocked = verifyRuntimeLock(root, pkg, lock);
   const clients = Array.from(clientOverrides(root).values(), (item) => item.name);
   return {
     ...inventory(pkg, read(root, 'scripts/client-adapters.json'), clients),
     locked,
+    runtimeLocked,
     adapters: adapterStatus(root),
   };
 }
@@ -104,7 +107,7 @@ export function compareInstallations(root, candidate) {
   const b = snapshot(candidate, baseline);
   const target = b.versions['@deepseek-ai/dsh'];
   const pkg = read(candidate, 'package.json');
-  if (!target || target !== pkg.dependencies['@deepseek-ai/dsh'])
+  if (!target || target !== read(candidate, 'runtime/dsh/package.json').dependencies['@deepseek-ai/dsh'])
     throw Error('Invalid candidate Harness lock');
   const missing = Object.keys(b.fields)
     .filter((key) => b.fields[key] === null)
@@ -119,7 +122,9 @@ export function compareInstallations(root, candidate) {
   };
   // Keep the file diff visible even when npm resolved duplicate Cordis services.
   try {
-    verifyHarnessTree(candidate, pkg, read(candidate, 'package-lock.json'));
+    const lock = read(candidate, 'package-lock.json');
+    verifyHarnessTree(candidate, pkg, lock);
+    verifyRuntimeLock(candidate, pkg, lock);
   } catch (error) {
     if (error.code || error instanceof SyntaxError) throw error;
     result.validationError = error.message;

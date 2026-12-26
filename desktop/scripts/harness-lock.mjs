@@ -6,6 +6,30 @@ const harness = /^@deepseek-ai\/dsh(?:-[^/]+)?$/;
 const cordis = /^@deepseek-ai\/cordis(?:-[^/]+)?$/;
 export const managed = (name) => harness.test(name) || cordis.test(name);
 
+// The CLI owns the production graph. Tests and client builds must use the
+// same DSH/Cordis tarballs, even when a transitive peer has been hoisted.
+export function verifyRuntimeLock(directory, shell, shellLock) {
+  const read = (file) => JSON.parse(fs.readFileSync(path.join(directory, 'runtime/dsh', file), 'utf8'));
+  const runtime = read('package.json');
+  const lock = read('package-lock.json');
+  const version = runtime.dependencies['@deepseek-ai/dsh'];
+  if (runtime.version !== version || lock.packages[''].version !== version)
+    throw Error('Stale runtime version');
+  for (const [name, pin] of Object.entries(runtime.dependencies)) {
+    if (shell.devDependencies?.[name] !== pin || shell.dependencies?.[name] ||
+        lock.packages[''].dependencies[name] !== pin ||
+        lock.packages['node_modules/' + name]?.version !== pin)
+      throw Error('Inconsistent desktop runtime dependency: ' + name);
+  }
+  for (const [location, pkg] of Object.entries(lock.packages)) {
+    if (!managed(location.split('node_modules/').at(-1))) continue;
+    const dev = shellLock.packages[location];
+    if (pkg.integrity !== dev?.integrity || pkg.version !== dev?.version)
+      throw Error('Different Harness package in runtime lock: ' + location);
+  }
+  return verifyHarnessTree(directory, runtime, lock);
+}
+
 export function clientOverrides(directory) {
   const clients = new Map();
   for (const folder of fs.readdirSync(path.join(directory, 'dsh-shell'))) {
@@ -20,7 +44,7 @@ export function clientOverrides(directory) {
 // DSH and its Cordis plugins share the same services. Check the checkout and
 // the unpacked runtime against one dependency graph, including peer ranges.
 export function verifyHarnessTree(directory, manifest, lock, {production = false} = {}) {
-  const target = manifest.dependencies['@deepseek-ai/dsh'];
+  const target = manifest.dependencies?.['@deepseek-ai/dsh'] ?? manifest.devDependencies?.['@deepseek-ai/dsh'];
   const roots = lock.packages[''];
   for (const group of ['dependencies', 'devDependencies']) {
     for (const [name, pin] of Object.entries(manifest[group] ?? {})) {

@@ -63,7 +63,7 @@ test('production boot lands on the EDA workbench with EDA branding', async ({}, 
       const settings = page.locator('[data-shortcut-modal="settings"]');
       await api.native('settings-open', {section:'general'});
       await expect(settings).toBeVisible();
-      const harnessVersion = require('../package.json').dependencies['@deepseek-ai/dsh'];
+      const harnessVersion = require('../runtime/dsh/package.json').dependencies['@deepseek-ai/dsh'];
       const versionLabel = locale === 'zh' ? 'DeepSeek Harness 版本' : 'DeepSeek Harness version';
       await expect(settings.getByText(`${versionLabel} ${harnessVersion}`, {exact:true})).toBeVisible();
       await expect(settings).not.toContainText(/Upload Session Log|上传 Session Log|改进 DeepSeek 模型|improve DeepSeek models/i);

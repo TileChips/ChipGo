@@ -51,7 +51,7 @@ export function brandClientCopy(source,name) {
   return result;
 }
 
-export function adaptClientBrand(desktop,check) {
+export function adaptClientBrand(desktop,check,assetsRoot=desktop) {
   const packages=path.join(desktop,'node_modules/@deepseek-ai');
   const adapt=(file,transform)=>{
     const source=fs.readFileSync(file,'utf8');
@@ -73,6 +73,6 @@ export function adaptClientBrand(desktop,check) {
     manifest.icons=['favicon.svg','favicon-dark.svg'].map(src=>({src,sizes:'any',type:'image/svg+xml'}));
     return JSON.stringify({...manifest,name:productName,short_name:productName},null,2)+'\n';
   });
-  const icon = fs.readFileSync(path.join(desktop,'assets/icon.svg'),'utf8');
+  const icon = fs.readFileSync(path.join(assetsRoot,'assets/icon.svg'),'utf8');
   for (const name of ['favicon.svg','favicon-dark.svg']) adapt(path.join(dist,name),()=>icon);
 }

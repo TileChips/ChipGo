@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+if (!process.env.CHIPGO_STOCK_PROBE) require('../dsh-shell/runtime/bindings.cjs').bindRuntime();
 
 function temporaryWorkspace(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-harness-')));

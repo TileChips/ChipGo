@@ -4,7 +4,7 @@ ChipGO 的 EDA 工具、执行状态、审批、故障恢复和工作台由项�
 
 ## 上游监测和原版能力检查
 
-在 `desktop/` 运行 `npm run --silent harness:report`，查看锁定版本、直接依赖、上游适配文件和独立客户端覆盖。`adapters` 按清单中的 SHA-256 将文件分为原始、已适配、未知和缺失四组。普通构建会改写依赖，已适配状态属于预期结果。未知或缺失文件返回非零退出码。
+在 `desktop/` 运行 `npm run --silent harness:report`，查看锁定版本、开发和生产依赖数量、上游适配文件和独立客户端覆盖。`adapters` 按清单中的 SHA-256 将开发依赖分为原始、已适配、未知和缺失四组。新构建只对独立运行时应用 DSH 适配，开发依赖应保持原始状态。从旧分支切换后，如果开发依赖已经被改写，先在隔离副本中按锁文件重新安装。未知或缺失文件返回非零退出码。
 
 `Desktop Harness compatibility` 工作流每天 UTC 02:17 查找高于当前锁定版本的最新正式版和预发布版。也可以手动指定一个已发布的精确版本复测。工作流仅有仓库读取权限，安装时禁用生命周期脚本。结果保留在作业摘要中，不会自动刷新摘要、更新仓库或发布。新增或变更的字段均需人工复核，版本列表、依赖解析或检查失败时先查看作业日志。
 
@@ -18,11 +18,26 @@ node scripts/harness-version.mjs --check-install "$CANDIDATE"
 
 `changed` 包含上游文件、客户端注入声明及 CLI、Cordis 关键元数据的差异。`versions` 列出变化的包，`missing` 列出缺少的必需输入。依赖冲突会出现在 `validationError` 中并使命令失败，仍保留可用的文件差异。报告只读取数据。即使差异为空，仍需运行行为测试。
 
-在已审阅的副本中运行 `npm run --silent harness:probe`。该命令在临时 Home 中分别检查实际工具守卫、模型请求隔离和工作区停止重试。`cleanTree` 仅反映清单中监测的上游适配文件，不能替代整包核验。必须是原始安装且三项能力全部通过，命令才返回 0。`0.4.0-alpha.1` 的原始安装中 `promptIsolation` 失败，保留提示组装适配。适配后 `cleanTree` 为 false，此时用 `node --test tests/harness-compat.test.js` 验证实际行为。未知文件必须先审阅，禁止据此跳过权限检查。
+在已审阅的副本中运行 `npm run --silent harness:probe`。该命令在临时 Home 中分别检查实际工具守卫、模型请求隔离和工作区停止重试。`cleanTree` 仅反映清单中监测的上游适配文件，不能替代整包核验。必须是原始安装且三项能力全部通过，命令才返回 0。`0.4.0-alpha.1` 的原始安装中 `promptIsolation` 失败，保留提示组装适配。构建后用 `node --test tests/harness-compat.test.js` 验证受管运行时的实际行为。未知文件必须先审阅，禁止据此跳过权限检查。
+
+## 组件构建
+
+以下命令均在 `desktop/` 中执行。源码启动仍使用 `npm start`。首次组装会在临时目录执行独立的 `npm ci --ignore-scripts --omit=dev`，需要网络或已填充的 npm 缓存。开发副本需为两套依赖留出空间。
+
+| 组件 | 版本来源 | 构建与检查 |
+| --- | --- | --- |
+| Node | `.nvmrc` | 打包时写入 `host-runtime`，校验平台、架构与二进制摘要 |
+| DSH CLI 和 Cordis | `runtime/dsh/package.json` 和同目录锁文件 | `npm run stage:dsh`，强制重建用 `npm run stage:dsh -- --rebuild` |
+| 工作台 | `dsh-shell/eda-client/package.json` | `npm run build:workbench` 单独生成插件及版图查看器 |
+| 桌面组合 | `package.json`、预加载桥和受管 Profile | `npm run build:eda-client -- --verify-clean`，构建前后比较开发依赖 `@deepseek-ai` 下所有文件及 SHA-256 |
+
+源码从 `.runtime/dsh-runtime`、`.runtime/chipgo-workbench` 加载，打包后两者分别位于 `resources/dsh-runtime`、`resources/chipgo-workbench`。Host、后台任务和桌面进程通过 `dsh-shell/runtime/bindings.cjs` 将 ChipGO 模块的 DSH 和 Cordis 导入限定在受管运行时。打包时使用独立锁重新生成生产树，验证服务实例一致，防止依赖退回到开发目录。`receipt.json` 记录构建输入摘要及 `adapted` 标记。当前仍需受审阅的兼容适配和五个客户端覆盖。
+
+工作台与 Shell 使用第 1 版原生桥。`chipgo.ui.disabledPanels` 仅允许隐藏 `metrics` 和 `run-details`，在设置里可以恢复默认。无兼容桥时隐藏本地文件选择、安装和凭据操作。面板显示选项不参与工具授权。独立构建用于组合验证，已签名的桌面安装包仍按整套发布和回退，禁止手动替换签名包内的文件。
 
 ## 桌面端的隔离和恢复
 
-安装版从应用资源中选择私有 Node 和 DSH，启动前检查 Node 的平台、架构与 SHA-256，核对 CLI、timer、官方 Bundle 的版本和入口路径。源码版沿用 npm 指定的 Node，直接启动时使用当前 Shell 选定的 Node。两者都不会自动改用全局 dsh。启动环境会清除外部 Node 注入选项和 DSH 配置覆盖，保留遥测退出设置。
+安装版从应用资源中选择私有 Node 和 DSH，启动前检查 Node 的平台、架构与 SHA-256，核对 CLI、timer、官方 Bundle 的版本和入口路径。Shell 按自身清单核对适配文件摘要，拒绝缺少提示词隔离适配的同版本原版 CLI。源码版沿用 npm 指定的 Node，直接启动时使用当前 Shell 选定的 Node。两者都不会自动改用全局 dsh。启动环境会清除外部 Node 注入选项和 DSH 配置覆盖，保留遥测退出设置。
 
 桌面 Profile 保留普通设置。检测到外部插件行、额外插件包或异常部署路径时停止加载。用户可以取消启动，或选择备份并重置插件配置。备份保存在当前实例数据目录下的 `plugin-backup-*` 中，按原路径保存配置和已隔离的插件。该目录可能包含私有设置，不能直接上传。重置不迁移会话、工程和凭据。若实例根目录或 Profile 上级目录本身是符号链接，程序会拒绝沿链接操作，需先恢复独立目录。
 
@@ -34,6 +49,7 @@ node scripts/harness-version.mjs --check-install "$CANDIDATE"
 # 全新副本先按原锁文件安装升级脚本所需的依赖
 npm ci --ignore-scripts
 npm run harness:pin -- 0.4.0-alpha.1
+npm install --prefix runtime/dsh --package-lock-only --ignore-scripts
 npm install --package-lock-only --ignore-scripts
 npm ci --ignore-scripts
 node node_modules/electron/install.js
@@ -42,7 +58,7 @@ npm run harness:check
 
 `harness:pin` 同步直接依赖、本地覆盖包的版本及第三方声明。解析锁文件前先核对目标版的依赖图，移除确实不再使用的上游包，按目标依赖调整 Cordis 的精确版本。若 npm 仍沿用旧的对等依赖，在临时副本里只重建相关包的锁定记录，核对差异后重新执行 `npm ci` 和 `npm ls --all`。不要强制忽略依赖冲突。
 
-`harness:check` 核对实际安装、锁文件、Node 版本要求、Cordis 和 DSH 的依赖范围、五个本地客户端声明。上游客户端声明改变时，逐项核对注入服务、插槽和能力，再同步本地声明。检查新增插件是否改变工具授权、工作目录或已有模式。`verify-package.mjs` 还会核对安装包中的生产依赖、适配文件摘要和 Host 运行文件集合。
+`harness:check` 核对实际开发安装、两份锁、Node 版本要求、Cordis 和 DSH 的依赖范围及五个本地客户端声明。生产锁和开发锁中的同名 DSH、Cordis 包必须具有相同版本和完整性摘要。上游客户端声明改变时，逐项核对注入服务、插槽和能力，再同步本地声明。检查新增插件是否改变工具授权、工作目录或已有模式。`verify-package.mjs` 还会核对安装包中的生产依赖、适配文件摘要、独立工作台及 Host 运行文件集合。
 
 当前版本中，`dsh-hmr` 注入的服务为 `timer`。需锁定提供该名称的 `@deepseek-ai/cordis-plugin-timer`，并通过新建配置和重启测试确认 Host 无待激活插件。仅核对 npm 对等依赖范围无法识别服务名称变更。
 

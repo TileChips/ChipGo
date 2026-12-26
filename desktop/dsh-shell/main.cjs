@@ -12,6 +12,7 @@ const {launchWindowsInstaller} = require('./update-launcher.cjs');
 const runFile = promisify(execFile);
 const {readConnection, fetchLocalApi, postLocalApiJson, checkHostConnection} = require('./api-connection.cjs');
 const {DshHost} = require('./host.cjs');
+require('./runtime/bindings.cjs').bindRuntime();
 const {resolveLaunch, packagedNode, sourceNode, checkRuntimePackages} = require('./runtime/launch.cjs');
 const sourcePath = process.env.PATH;
 const profile = require('./profile.cjs');
@@ -701,7 +702,7 @@ async function startHost({recoverApi = true} = {}) {
   }
   // A fresh installation must still expose Settings so the user can select the
   // checkout. The EDA host plugin stays inactive until a valid workspace is set.
-  const root = profile.runtimeRoot(app);
+  const root = path.join(profile.componentRoot(app), 'dsh-runtime');
   checkRuntimePackages(root);
   const node = app.isPackaged ? await packagedNode(process.resourcesPath) :
     sourceNode({npm_node_execpath:process.env.npm_node_execpath, PATH:sourcePath});
@@ -724,7 +725,7 @@ async function startHost({recoverApi = true} = {}) {
   profile.ensureEdaEnvironment(app, userData, workspace);
   const key = profile.providerKey(prefs, workspace);
   const launch = resolveLaunch({
-    root, node,
+    root, node, shellRoot: profile.runtimeRoot(app),
     dshHome:paths.dshHome,
     profile:profile.PROFILE_ID,
     patch:paths.patch,
@@ -1168,6 +1169,7 @@ app.whenReady().then(async () => {
     return win;
   };
   const showLayoutWindow = require('./layout-window.cjs').createLayoutWindow({
+    viewerFile: path.join(profile.componentRoot(app), 'chipgo-workbench/layout-window.html'),
     showWindow,
     getParent: currentWindow, appearance: bootAppearance, text: uiText,
     resolveEvidence: (path, allowDirectory=false) => workbenchTarget({path},{allowDirectory}).target,

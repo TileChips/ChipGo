@@ -23,8 +23,12 @@ async function stageWindowsExtractor(projectDir) {
 
 module.exports = async context => {
   const arch = {0:'ia32',1:'x64',2:'arm',3:'arm64'}[context.arch];
+  const {stageRuntime} = await import('./stage-dsh-runtime.mjs');
+  const {verifyWorkbench} = await import('./stage-workbench.mjs');
+  verifyWorkbench();
   if (process.env.EDA_CROSS_MACOS === '1' && context.electronPlatformName === 'darwin' && process.platform === 'linux') {
     if (!['x64','arm64'].includes(arch)) throw Error('Unsupported macOS cross-build architecture');
+    stageRuntime({platform:'darwin', arch, packaging:true});
     const version = fs.readFileSync(path.join(__dirname,'../.nvmrc'),'utf8').trim();
     const name = `node-v${version}-darwin-${arch}`;
     const cache = path.join(context.packager.projectDir,'.runtime/node-downloads');
@@ -55,6 +59,7 @@ module.exports = async context => {
   }
   if (process.versions.electron || !require('semver').satisfies(process.versions.node,require('../package.json').engines.node) || context.electronPlatformName !== process.platform || arch !== process.arch)
     throw Error('Host runtime packaging requires the supported native Node 24 runtime on the target architecture');
+  stageRuntime({packaging:true});
   if (process.platform === 'win32') await stageWindowsExtractor(context.packager.projectDir);
   const dest = path.join(context.packager.projectDir, '.runtime/host-runtime');
   fs.mkdirSync(dest, {recursive:true});

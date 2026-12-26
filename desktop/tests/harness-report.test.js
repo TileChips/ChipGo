@@ -23,7 +23,7 @@ test('installed desktop report matches its pinned CLI and contains no machine pa
   const {report} = await import('../scripts/harness-report.mjs');
   const desktop = path.resolve(__dirname, '..');
   const result = report(desktop);
-  assert.equal(result.dsh, require('../package.json').dependencies['@deepseek-ai/dsh']);
+  assert.equal(result.dsh, require('../runtime/dsh/package.json').dependencies['@deepseek-ai/dsh']);
   assert.equal(result.files.length, Object.keys(require('../scripts/client-adapters.json')).length);
   assert.ok(result.overrides.includes('@deepseek-ai/dsh-client-ui-workspace'));
   assert.equal(JSON.stringify(result).includes(desktop), false);
@@ -58,8 +58,11 @@ function installFixture(t, version = '1.0.0') {
     packages['node_modules/' + name] = {version, integrity: 'sha512-test'};
     write('node_modules/' + name + '/package.json', {name, version, dsh: {client: {inject: []}}});
   }
-  write('package.json', manifest);
-  write('package-lock.json', {packages});
+  const shell = {dependencies: {}, devDependencies: manifest.dependencies};
+  write('package.json', shell);
+  write('package-lock.json', {packages: {...packages, '': shell}});
+  write('runtime/dsh/package.json', {...manifest, version});
+  write('runtime/dsh/package-lock.json', {packages: {...packages, '': {...manifest, version}}});
   write('dsh-shell/example-client/package.json', {name: client});
   write('node_modules/' + client + '/lib/client.js', 'client');
   const digest = (data) => require('node:crypto').createHash('sha256').update(data).digest('hex');
@@ -108,6 +111,17 @@ test('comparison classifies changes, missing files and untrusted baselines', asy
     compareInstallations(b.root, a.root).validationError,
     /Unexpected installed Harness dependency/,
   );
+});
+
+test('comparison rejects runtime drift even when the development graph still passes', async (t) => {
+  const {compareInstallations} = await import('../scripts/harness-report.mjs');
+  const a = installFixture(t);
+  const b = installFixture(t);
+  const file = 'runtime/dsh/package-lock.json';
+  const lock = JSON.parse(fs.readFileSync(path.join(b.root, file), 'utf8'));
+  lock.packages['node_modules/@deepseek-ai/dsh'].integrity = 'sha512-different';
+  b.write(file, lock);
+  assert.match(compareInstallations(a.root, b.root).validationError, /Different Harness package/);
 });
 
 test('a dependency conflict preserves the upstream diff and an incomplete baseline blocks it', async (t) => {

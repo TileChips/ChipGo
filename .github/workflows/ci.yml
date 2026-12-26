@@ -39,7 +39,7 @@ jobs:
           python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
       - run: npm run check:source
       - run: npm run test:legacy
-      - run: npm run build:eda-client && node scripts/build-eda-client.mjs --check
+      - run: npm run build:eda-client -- --verify-clean && node scripts/build-eda-client.mjs --check
       - run: python -m compileall -q eda
       - run: npm run test:chipgo-api
       - run: npx playwright test tests/workbench-session-deletion.spec.js tests/update-popup.spec.js

@@ -69,6 +69,7 @@ jobs:
           cd "$RUNNER_TEMP/candidate/desktop"
           npm ci --ignore-scripts --no-audit --no-fund
           npm run harness:pin -- "$CANDIDATE_VERSION"
+          npm install --prefix runtime/dsh --package-lock-only --ignore-scripts --no-audit --no-fund
           npm install --package-lock-only --ignore-scripts --no-audit --no-fund
           npm ci --ignore-scripts --no-audit --no-fund
       - name: Report changes before any build or adapter refresh

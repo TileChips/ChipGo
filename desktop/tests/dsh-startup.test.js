@@ -196,9 +196,29 @@ test('managed host uses only the private CLI and home even with a global DSH fir
   assert.equal(fs.existsSync(sentinel),false);
   const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'external-cli-'));
   t.after(() => fs.rmSync(outside, {recursive:true,force:true}));
+  assert.throws(() => resolveLaunch({...options, shellRoot:outside}), /BOOTSTRAP_OUTSIDE_ROOT/);
   fs.renameSync(path.dirname(bin),path.join(outside,'elsewhere'));
   fs.symlinkSync(path.join(outside,'elsewhere'),path.dirname(bin),'junction');
   assert.throws(() => resolveLaunch(options), /CLI_OUTSIDE_ROOT/);
+});
+
+test('a missing managed service cannot fall back to a development dependency', t => {
+  const {createRequire} = require('node:module');
+  const {bindRuntime} = require('../dsh-shell/runtime/bindings.cjs');
+  const shell = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'service-root-')));
+  t.after(() => fs.rmSync(shell, {recursive:true, force:true}));
+  const pkg = path.join(shell, 'node_modules/@deepseek-ai/cordis');
+  fs.mkdirSync(pkg, {recursive:true});
+  fs.writeFileSync(path.join(pkg, 'index.js'), 'module.exports = "fallback";');
+  const external = createRequire(path.join(shell,'outside.cjs'));
+  const host = createRequire(path.join(shell,'dsh-shell/eda/host.cjs'));
+  const hook = bindRuntime(shell);
+  try {
+    assert.throws(() => host('@deepseek-ai/cordis'), /outside managed runtime/);
+    assert.equal(external('@deepseek-ai/cordis'), 'fallback');
+  } finally {
+    hook.deregister();
+  }
 });
 
 test('installed host requires the private Node and matching runtime metadata', async t => {
@@ -232,13 +252,13 @@ test('private DSH composes the managed profile with ordinary stored preferences'
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'private-config-'));
   t.after(() => fs.rmSync(data, {recursive:true,force:true}));
   const app = {isPackaged:false};
-  const root = profile.runtimeRoot(app);
+  const root = path.join(profile.componentRoot(app), 'dsh-runtime');
   checkRuntimePackages(root);
   const {dshHome, patch, profileDir} = profile.ensureProfile(app, data);
   fs.writeFileSync(path.join(profileDir,'cordis.patch.yml'),
     "- id: locale\n  name: '@deepseek-ai/dsh-client-locale'\n  config:\n    preference: zh-CN\n");
   profile.ensureProfile(app, data);
-  const launch = resolveLaunch({root, node:process.execPath, dshHome, profile:profile.PROFILE_ID, patch,
+  const launch = resolveLaunch({root, shellRoot:profile.runtimeRoot(app), node:process.execPath, dshHome, profile:profile.PROFILE_ID, patch,
     bootstrap:path.join(profile.pluginRoot(app),'host-bootstrap.cjs')});
   const result = spawnSync(launch.executable, ['--require', launch.bootstrap, launch.bin,
     '--profile', launch.profile, '--patch', launch.patch, '--dump-config'], {
@@ -249,6 +269,11 @@ test('private DSH composes the managed profile with ordinary stored preferences'
   assert.match(result.stdout,/@agentic-eda\/dsh-plugin-eda/);
   assert.match(result.stdout,/preference: zh-CN/);
   profile.ensureProfile(app, data);
+});
+
+test('the managed launcher rejects stock DSH without the reviewed prompt isolation adapter', () => {
+  const {checkRuntimePackages} = require('../dsh-shell/runtime/launch.cjs');
+  assert.throws(() => checkRuntimePackages(path.resolve(__dirname,'..')), /Harness adapter/);
 });
 
 test('managed web bundle checks every declared patch inside its own package', t => {
@@ -268,6 +293,12 @@ test('managed web bundle checks every declared patch inside its own package', t 
       fs.mkdirSync(path.dirname(dest),{recursive:true});
       fs.writeFileSync(dest,'');
     }
+  }
+  for (const file of Object.keys(require('../scripts/client-adapters.json'))) {
+    const src = path.resolve(__dirname,'../.runtime/dsh-runtime/node_modules/@deepseek-ai',file);
+    const dest = path.join(scope,file);
+    fs.mkdirSync(path.dirname(dest), {recursive:true});
+    fs.copyFileSync(src, dest);
   }
   checkRuntimePackages(root);
   const web = path.join(scope,'dsh-web-app');

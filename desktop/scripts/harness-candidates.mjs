@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import semver from 'semver';
-import pkg from '../package.json' with {type: 'json'};
+import pkg from '../runtime/dsh/package.json' with {type: 'json'};
 
 export function candidates(current, versions, requested = '') {
   if (

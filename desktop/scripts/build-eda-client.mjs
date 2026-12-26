@@ -19,17 +19,17 @@
 //   node scripts/build-eda-client.mjs --watch   # rebuild on src/ changes
 //   node scripts/build-eda-client.mjs --check   # verify lib/client.js is current
 //
-// The offline build also adapts the installed account menu bundle in place so
-// the original Host settings entry keeps its persistent onboarding namespace.
+// DSH adaptations are applied only to a separate, locked runtime.
 import fs from 'node:fs';
-import {adaptHarness} from './harness-adapters.mjs';
+import {stageRuntime} from './stage-dsh-runtime.mjs';
+import {stageWorkbench, verifyWorkbench} from './stage-workbench.mjs';
+import {snapshotTree, verifyTree} from './verify-clean-tree.mjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import platforms from '../harness/platform-registry.cjs';
 import {compileTrajectoryKeyboard, compileTerminalKeyboard, readPinnedClient, replaceOne} from './build-dsh-keyboard.mjs';
 import {compileChipGOPresets} from './build-dsh-agent-presets.mjs';
-import {adaptClientBrand} from './build-client-brand.mjs';
 import {adaptBuildGlob} from './adapt-build-glob.mjs';
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
@@ -211,32 +211,9 @@ function compileModelSelection() {
   return output(licensed(bundle));
 }
 
-// The native Node Host loads node-pty directly from app.asar.unpacked.
-// Upstream rewrites that path a second time, breaking macOS posix_spawn.
-function adaptPtyHelper(check) {
-  const dir = path.join(desktopDir, 'node_modules/node-pty');
-  const file = path.join(dir,'lib/unixTerminal.js');
-  if (JSON.parse(fs.readFileSync(path.join(dir,'package.json'))).version !== '1.2.0-beta.15') {
-    throw Error('Review the node-pty spawn-helper adapter for the new version');
-  }
-  const original = fs.readFileSync(file,'utf8');
-  let updated = original;
-  for (const archive of ['app.asar','node_modules.asar']) {
-    const before = "helperPath = helperPath.replace('"+archive+"', '"+archive+".unpacked');";
-    const after = "helperPath = helperPath.split(path.sep).map(part => part === '"+archive+"' ? part + '.unpacked' : part).join(path.sep);";
-    if (!updated.includes(after)) updated = replaceOne(updated,before,after);
-  }
-  if (updated === original) return;
-  if (check) throw Error('Run npm run build:eda-client to adapt the terminal helper');
-  writeIfChanged(file,updated);
-}
-
-async function buildOnce({check}) {
-  const started = Date.now();
+function buildOverrides(check) {
   adaptBuildGlob(desktopDir,check);
-  adaptPtyHelper(check);
-  adaptHarness(desktopDir,{check,refresh:args.includes('--refresh-adapters')});
-  adaptClientBrand(desktopDir,check);
+  stageRuntime({check, refresh:args.includes('--refresh-adapters')});
   for (const {file, text} of [compileTrajectoryKeyboard(desktopDir), ...compileTerminalKeyboard(desktopDir), compileChipGOPresets(desktopDir), compileWorkspaceDelete(), compileModelSelection()]) {
     if (check) {
       if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8') !== text) {
@@ -244,6 +221,12 @@ async function buildOnce({check}) {
       }
     } else writeIfChanged(file, text);
   }
+}
+
+async function buildOnce({check}) {
+  const started = Date.now();
+  const workbenchOnly = args.includes('--workbench');
+  if (!workbenchOnly) buildOverrides(check);
   const layoutViewerFile = path.join(packageDir, 'lib/layout-window.js');
   const layoutViewer = await build({
     entryPoints: [path.join(srcDir, 'layout-window.js')], bundle: true, format: 'iife',
@@ -255,12 +238,14 @@ async function buildOnce({check}) {
       throw Error('layout viewer bundle is stale; run npm run build:eda-client');
     }
   } else writeIfChanged(layoutViewerFile, layoutViewerText);
-  const preloadFile = path.join(desktopDir, 'dsh-shell/preload.bundle.cjs');
-  const preload = await build({entryPoints: [path.join(desktopDir, 'dsh-shell/preload.cjs')], bundle: true, platform: 'node', format: 'cjs', external: ['electron'], write: false});
-  const preloadText = preload.outputFiles[0].text;
-  if (check) {
-    if (!fs.existsSync(preloadFile) || fs.readFileSync(preloadFile, 'utf8') !== preloadText) throw Error('preload bundle is stale; run npm run build:eda-client');
-  } else writeIfChanged(preloadFile, preloadText);
+  if (!workbenchOnly) {
+    const preloadFile = path.join(desktopDir, 'dsh-shell/preload.bundle.cjs');
+    const preload = await build({entryPoints: [path.join(desktopDir, 'dsh-shell/preload.cjs')], bundle: true, platform: 'node', format: 'cjs', external: ['electron'], write: false});
+    const preloadText = preload.outputFiles[0].text;
+    if (check) {
+      if (!fs.existsSync(preloadFile) || fs.readFileSync(preloadFile, 'utf8') !== preloadText) throw Error('preload bundle is stale; run npm run build:eda-client');
+    } else writeIfChanged(preloadFile, preloadText);
+  }
   const text = await compile();
   if (check) {
     const current = fs.existsSync(outFile) ? fs.readFileSync(outFile, 'utf8') : '';
@@ -269,10 +254,12 @@ async function buildOnce({check}) {
       process.exitCode = 1;
       return false;
     }
+    verifyWorkbench();
     console.log('[eda-client] lib/client.js is up to date');
     return true;
   }
   const changed = writeIfChanged(outFile, text);
+  stageWorkbench();
   console.log(`[eda-client] ${changed ? 'wrote' : 'unchanged'} lib/client.js (${(text.length / 1024).toFixed(1)} KiB) in ${Date.now() - started} ms`);
   return true;
 }
@@ -298,5 +285,8 @@ const args = process.argv.slice(2);
 if (args.includes('--watch')) {
   await watch();
 } else {
+  // Full-tree hashing belongs to verification, not each interactive startup.
+  const before = args.includes('--check') || args.includes('--verify-clean') ? snapshotTree(desktopDir) : null;
   await buildOnce({check: args.includes('--check')});
+  if (before) verifyTree(before, snapshotTree(desktopDir));
 }
