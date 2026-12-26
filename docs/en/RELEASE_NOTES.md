@@ -9,6 +9,6 @@
 
 ### Installation and verification
 
-Follow the [installation guide](https://github.com/TileChips/ChipGO/blob/main/README.md#installation). **If you already use v0.1.0**, save your work, back up your projects and sessions, quit ChipGO and rerun the installer. The version number is unchanged, so the app won’t prompt for an update.
+Follow the [installation guide](https://github.com/TileChips/ChipGO/blob/main/README.md#installation).
 
 The one-line installer verifies the signed release manifest and the package’s size and SHA-256 digest. The macOS app uses an ad hoc signature and has no Apple notarization. Windows and Ubuntu packages have no platform signature.

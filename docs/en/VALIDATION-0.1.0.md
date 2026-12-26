@@ -20,4 +20,4 @@
 
 Get the installers from the [release page](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0). The one-line installer verifies the Ed25519 signature on the embedded manifest and checks the package size and SHA-256 digest. The macOS app is ad hoc signed and has no Apple notarization. Windows and Ubuntu packages have no platform signature.
 
-Reissuing the same version does not trigger an in-app update. Back up projects, conversations and reports, quit ChipGO, and follow the [installation guide](https://github.com/TileChips/ChipGO/blob/main/README.md#installation) to reinstall. These checks cover the environments and cases listed above.
+These checks cover the environments and cases listed above.

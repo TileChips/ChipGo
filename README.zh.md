@@ -64,8 +64,6 @@
 
 **本机 EDA 运行环境**　macOS、Windows 和 Ubuntu 均通过本机 Docker 运行内置的 EDA 工具。首次联网启动时，ChipGO 自动检测 Docker，按固定摘要下载并校验三个 `linux/amd64` 镜像，分别用于流程控制、ORFS 物理实现和仿真。后续启动复用已校验的镜像。无需手动拉取、打标签或切换经典与 containerd 镜像存储。[查看工具镜像](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
 
-> 如果已安装 v0.1.0，请保存工作，备份项目和会话，退出 ChipGO，再运行一次安装命令。本次构建沿用相同版本号，应用内不会弹出更新提示。
-
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
 #### Ubuntu 26.04 LTS Desktop x64

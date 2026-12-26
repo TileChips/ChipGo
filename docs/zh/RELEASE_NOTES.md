@@ -9,6 +9,6 @@
 
 ### 安装与验证
 
-请参阅[安装指南](https://github.com/TileChips/ChipGO/blob/main/README.zh.md#安装)。**已安装 v0.1.0 的用户**请保存工作，备份项目和会话，退出 ChipGO 后重新运行安装程序。本次构建沿用原版本号，应用内不会弹出更新提示。
+请参阅[安装指南](https://github.com/TileChips/ChipGO/blob/main/README.zh.md#安装)。
 
 一行安装命令会验证发行清单的签名、安装包大小及 SHA-256 摘要。macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。

@@ -63,8 +63,6 @@ Run the command for your platform to install the [latest stable release](https:/
 
 **Local EDA runtime** · On macOS, Windows and Ubuntu, ChipGO runs the built-in EDA tools in local Docker containers. During initial setup, it detects Docker and downloads three `linux/amd64` images for workflow control, ORFS physical implementation and simulation. ChipGO verifies each image against its pinned digest and reuses it on subsequent launches. Both classic and containerd image stores work without manual pulls, tags or storage changes. [View the tool images](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
 
-> Already using v0.1.0? Save your work, back up your projects and sessions, quit ChipGO and run the installation command again. The version number is unchanged, so the app won’t prompt for an update.
-
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
 #### Ubuntu 26.04 LTS Desktop x64

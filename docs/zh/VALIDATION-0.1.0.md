@@ -20,4 +20,4 @@
 
 请从[发行页](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0)获取安装包。安装命令校验发行说明中内嵌的 Ed25519 签名清单，以及安装包的大小和 SHA-256 摘要。macOS 使用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包没有平台签名。
 
-同版本重新发布不会触发应用内更新提示。请先备份项目、会话及报告，退出应用，再按[安装指南](https://github.com/TileChips/ChipGO/blob/main/README.zh.md#安装)重新安装。以上记录仅覆盖列出的环境和用例。
+以上记录仅覆盖列出的环境和用例。
