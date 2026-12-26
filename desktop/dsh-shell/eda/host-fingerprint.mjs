@@ -11,6 +11,10 @@ export function hostFingerprint(root = desktop, profile) {
   const files = [
     'dsh-shell/appearance.cjs',
     'dsh-shell/docker-command.cjs',
+    'dsh-shell/setup/engine-release.cjs',
+    'dsh-shell/setup/run-engine.mjs',
+    'dsh-shell/setup/managed-runtime.cjs',
+    'dsh-shell/setup/engine-version.json',
     'dsh-shell/environment-command.cjs',
     'dsh-shell/manual-library.cjs',
     'dsh-shell/project-files.cjs',

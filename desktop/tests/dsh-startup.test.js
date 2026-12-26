@@ -101,6 +101,7 @@ test('preview confines attempts and maps real host paths into Docker', t => {
   fs.mkdirSync(path.join(run,'attempt-01'),{recursive:true});
   const env={CHIPGO_DOCKER_CLI:path.join(root,'docker'),CHIPGO_DOCKER_CONTROLLER:'sha256:'+'a'.repeat(64)};
   const command=previewCommand(root,run,'attempt-01',null,process.platform,env);
+  assert.throws(()=>previewCommand(root,run,'attempt-01',null,process.platform,env,true,undefined,path.join(root,'new')), /LEGACY_SESSION_READ_ONLY/);
   assert.equal(command.executable,env.CHIPGO_DOCKER_CLI);
   const real=fs.realpathSync(run);
   const expected=process.platform==='win32'

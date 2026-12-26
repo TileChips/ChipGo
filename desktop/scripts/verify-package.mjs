@@ -4,6 +4,7 @@ import {verifyWorkbench} from './stage-workbench.mjs';
 import {platformFiles} from '../harness/platform-files.mjs';
 import platforms from '../harness/platform-registry.cjs';
 import runtimeFiles from '../harness/runtime-files.cjs';
+import releases from '../dsh-shell/setup/engine-release.cjs';
 import inventory from '../harness/engine-inventory.cjs';
 // Run after packaging and before publishing: stale unpacked runtime code must
 // never be shipped alongside a newer source tag or archive integrity table.
@@ -25,6 +26,7 @@ const dshRoot = path.join(resources, 'dsh-runtime');
 const edaSource = path.join(desktop, 'eda');
 const packagedEngine = path.join(resources, 'eda-engine', 'desktop', 'eda');
 inventory.verifyStagedInventory(packagedEngine);
+releases.packagedEngine(resources);
 for (const [id, platform] of Object.entries(platforms)) {
   const rules = {...platform.localRules};
   if (platform.signoffBundle) rules[platform.signoffBundle.file] = platform.signoffBundle.sha256;

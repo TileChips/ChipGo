@@ -5,7 +5,7 @@ import sessionStore from '../session-store.cjs';
 import {sessionIdsOf} from './harness-events.mjs';
 import {purgeSessionEvidence} from './purge-evidence.mjs';
 import {cancelRun, HEARTBEAT_STALE_MS, pidAlive, readRun} from './runs.mjs';
-import {atomicJsonWrite, readJson, sessionKey} from './state.mjs';
+import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';
 
 export function installWorkspaceDeletion(ctx, store, dshHome) {
   if (!dshHome) return;
@@ -19,7 +19,7 @@ export function installWorkspaceDeletion(ctx, store, dshHome) {
     while (agent?.status === 'running' && Date.now() < deadline) await delay(100);
     if (agent?.status === 'running') throw Error('Conversation is still stopping');
     if (agent) await ctx.sessions.flush(agent.session);
-    const dir = path.join(store.workspace, 'desktop/eda/.runtime/dsh', sessionKey(sessionId));
+    const dir = path.join(dshRuntimeRoot(store.workspace),sessionKey(sessionId));
     const runsDir = path.join(dir, 'runs');
     if (fs.existsSync(runsDir)) {
       const session = {workspace:store.workspace, dir, runsDir, runDir:id=>path.join(runsDir,id)};

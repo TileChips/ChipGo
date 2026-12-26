@@ -5,7 +5,8 @@ import path from 'node:path';
 import {appendPluginRecord} from '@deepseek-ai/dsh-session-store';
 import {apiOperationContext} from './api-context.mjs';
 import {apiError, startAgentApi} from './agent-api.mjs';
-import {atomicJsonWrite, readJson, sessionKey} from './state.mjs';
+import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';
+import {legacySessionDiagnostic} from '../setup/managed-runtime.cjs';
 import {createUiApi} from './ui-api.mjs';
 import {purgeSessionEvidence} from './purge-evidence.mjs';
 import {readOperations} from './tool-operations.mjs';
@@ -67,12 +68,18 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
     title: workspace.title,
     sessionIds: [...workspace.sessionIds],
   }));
+  function sessionDirectory(id) {
+    const key = sessionKey(id);
+    const legacy = legacySessionDiagnostic(store.workspace,id,key);
+    if (legacy) throw apiError(409,legacy.code,legacy.message);
+    return path.join(dshRuntimeRoot(store.workspace),key);
+  }
   async function session(id) {
     if (deleted(id)) throw apiError(410, 'SESSION_DELETED', 'This conversation has been deleted');
     const live = ctx.agents.get(id);
     const header = live?.session.header || (await ctx.sessionPersistence.stat(id))?.header;
     if (!header) throw apiError(404, 'SESSION_NOT_FOUND', 'Unknown session');
-    const dir = path.join(store.workspace, 'desktop/eda/.runtime/dsh', sessionKey(id));
+    const dir = sessionDirectory(id);
     const state = readJson(path.join(dir, 'session.json'));
     return {
       id,
@@ -197,7 +204,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
       return [...registry.values()].sort((a,b)=>a.name.localeCompare(b.name,'en'));
     },
     operationStatus(sessionId, callId) {
-      const dir=path.join(store.workspace,'desktop/eda/.runtime/dsh',sessionKey(sessionId));
+      const dir=sessionDirectory(sessionId);
       const receipt=readOperations({dir},{call_id:callId});
       return receipt.id ? receipt : receipt.operations?.[0] ?? null;
     },

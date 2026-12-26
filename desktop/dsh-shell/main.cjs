@@ -429,9 +429,14 @@ function workbenchWorkspace() {
   return hostInfo?.workspace ?? null;
 }
 
+function managedInstance(workspace) {
+  return !!workspace && workspace===require('./setup/engine-release.cjs').instanceWorkspace(fs.realpathSync(userData));
+}
+
 function workbenchEvidenceRoots() {
   const workspace = workbenchWorkspace();
   if (!workspace) return [];
+  if (managedInstance(workspace)) return workbenchEvidence.evidenceRoots([workspace,...hostInfo.historyWorkspaces]);
   const registryFile = workspaceDetect.workspaceRegistryFile(hostInfo.paths.dshHome);
   return workbenchEvidence.evidenceRoots([
     workspace,
@@ -679,7 +684,9 @@ async function startHost({recoverApi = true} = {}) {
   const {workspace, binding, detected} = runtimeSelection(prefs);
   const {managedHistoryWorkspaces} = require('./setup/managed-runtime.cjs');
   const historyWorkspaces = managedHistoryWorkspaces(userData,workspace);
-  if (historyWorkspaces.length) {
+  // The instance workspace retains history across engine switches. Keep
+  // pre-component records in their verified original locations for viewing.
+  if (historyWorkspaces.length && !managedInstance(workspace)) {
     const {restoreManagedHistory} = require('./restore-workbench-session.cjs');
     try {
       await restoreManagedHistory(workspace,historyWorkspaces,path.join(userData,'dsh-home'),
@@ -1938,6 +1945,7 @@ app.whenReady().then(async () => {
       const runtime = await setupDocker({
         resources:app.isPackaged ? process.resourcesPath : null,
         userData, version:appVersion(), sourceWorkspace,
+        engine:app.isPackaged ? require('./setup/engine-release.cjs').packagedEngine(process.resourcesPath) : undefined,
         onStage:stage=>{
           if (stage !== 'docker-check') firstLaunch=true;
           log('Docker setup step='+stage);

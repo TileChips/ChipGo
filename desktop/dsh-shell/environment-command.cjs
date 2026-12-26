@@ -15,6 +15,9 @@ function environmentCommand(argv, _distro, platform = process.platform, env = pr
 }
 
 function previewCommand(workspace, evidenceDir, attempt, distro, platform = process.platform, env = process.env, interactive = false, stage, engineWorkspace = workspace) {
+  // A legacy workspace is evidence only. Never render it with another engine.
+  if (path.relative(workspace, engineWorkspace))
+    throw Error('LEGACY_SESSION_READ_ONLY: only existing layout previews are available for this historical run');
   if (stage !== undefined && (!interactive || !['floorplan','placement','cts','route'].includes(stage)))
     throw Error('Unknown layout checkpoint');
   if (typeof evidenceDir !== 'string' || !evidenceDir || !/^attempt-\d+$/.test(attempt))

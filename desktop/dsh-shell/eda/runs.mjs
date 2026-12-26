@@ -1,4 +1,5 @@
 import inventory from '../../harness/engine-inventory.cjs';
+import {runtimeRoot,selectEngine,runComponents,supervisorScript,verifyExecution,pinDocker,supervisorEnv} from '../setup/run-engine.mjs';
 import {isRenewable} from '../../harness/verification-policy.mjs';
 // Durable EDA run manager (host side).
 //
@@ -40,7 +41,7 @@ import {toolEnvironment, linuxPath} from '../../harness/transport.mjs';
 import {DEFAULT_STAGE_TIMEOUT_SECONDS} from '../../harness/execution-policy.mjs';
 
 export const RUN_SCHEMA = 1;
-export const SUPERVISOR_SCRIPT = fileURLToPath(new URL('./supervisor.mjs', import.meta.url));
+export const SUPERVISOR_SCRIPT = supervisorScript;
 export const TERMINAL = new Set(['completed', 'failed', 'cancelled', 'closed', 'interrupted']);
 const ACTIVE = new Set(['starting', 'idle', 'running', 'cancelling']);
 
@@ -116,7 +117,7 @@ export function runPaths(session, runId) {
 
 export function engineRunDir(workspace, tag) {
   if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(tag || ''))) throw Error('Invalid EDA run tag');
-  return path.join(workspace, 'desktop/eda/.runtime/runs', tag);
+  return path.join(runtimeRoot(workspace),'runs',tag);
 }
 
 /** Liveness/terminal classification for one durable run. Pure and testable. */
@@ -129,7 +130,7 @@ export function classifyRun({state, heartbeat, now = Date.now(), staleMs = HEART
   const bridgeOk = heartbeat?.bridgePid == null || alive(Number(heartbeat.bridgePid));
   // Cancellation closes the bridge's stdin before the supervisor receives
   // its exit event. Keep the same bounded grace period as an explicit close.
-  const shutdownAt = state?.shutdownStartedAt || (status === 'cancelling' && state?.cancelRequestedAt) ||
+  const shutdownAt = (status === 'cancelling' && state?.cancelRequestedAt) || state?.shutdownStartedAt ||
     (state?.action === 'close' && state.actionStarted);
   const shutdownAge = now - Date.parse(shutdownAt || '');
   const draining=Number.isFinite(shutdownAge)&&shutdownAge>=0&&shutdownAge<120000;
@@ -189,6 +190,14 @@ export function recoverRun(session, runId, {now = Date.now(), staleMs = HEARTBEA
     recovered.resumeAvailable=true;
     recovered.closeReason='ssh-detached';
     recovered.note='SSH remote state requires reconciliation';
+  }
+  // Even the final PID probe can race the supervisor's atomic receipt.
+  // Leave changed records for the next scan instead of acting on stale PIDs.
+  const latestHeartbeat = readRecoveryRecord(paths.heartbeatFile);
+  const latestState = readRecoveryRecord(paths.stateFile);
+  if (JSON.stringify(latestHeartbeat)!==JSON.stringify(heartbeat) || JSON.stringify(latestState)!==JSON.stringify(state)) {
+    return {runId,...classifyRun({state:latestState,heartbeat:latestHeartbeat,now,staleMs,alive}),
+      run,state:latestState,heartbeat:latestHeartbeat,paths};
   }
   atomicJsonWrite(paths.stateFile, {...(state || {}), ...recovered});
   const records = readJson(paths.recoveryFile, []) || [];
@@ -312,7 +321,12 @@ export const canResumeRun = recovered => recovered?.state?.resumeAvailable===tru
   recovered.status==='interrupted' && recovered.state.closeReason==='ssh-detached');
 const resumptions = new Map();
 
+function assertWritable(session) {
+  if (session.observeOnly) throw Error('READ_ONLY: cannot drive an observed run');
+}
+
 export async function resumeRun(session,runId,{signal}={}) {
+  assertWritable(session);
   signal?.throwIfAborted();
   const recovered=readRun(session,runId);
   const key=recovered.paths.dir;
@@ -339,6 +353,7 @@ export async function resumeRun(session,runId,{signal}={}) {
       if(!previousBoot && pidAlive(state.supervisorPid))throw Error('Previous supervisor is still releasing resources');
       const config=readJson(paths.configFile);
       if(!config)throw Error('Idle supervisor configuration unavailable');
+      verifyExecution(session.workspace,paths.dir,run,config);
       linkOperation(paths,{runId,tag:run.tag,action:'resume-launch'});
       const remote=state.closeReason==='ssh-detached';
       const resumeSha256=remote?digest(path.join(engineRunDir(session.workspace,run.tag),'ssh-resume.json')):state.resumeSha256;
@@ -421,11 +436,14 @@ function waitForResponse(paths, request, {signal, timeoutMs, session, runId} = {
 /** Spawn the detached supervisor for one durable run and wait for its heartbeat. */
 async function launchSupervisor(session, paths, config) {
   atomicJsonWrite(paths.configFile, config);
+  // Compare the exact JSON the child receives. Optional undefined fields in
+  // the in-memory begin spec have no on-disk representation.
+  verifyExecution(session.workspace,paths.dir,readJson(paths.runFile),readJson(paths.configFile));
   const log = fs.openSync(paths.supervisorLog, 'a');
   const bootstrap = fileURLToPath(new URL('../host-bootstrap.cjs', import.meta.url));
   const child = spawn(process.execPath, ['--require', bootstrap, SUPERVISOR_SCRIPT, paths.configFile], {
     cwd: session.workspace,
-    env: childEnv(),
+    env: supervisorEnv(config,childEnv()),
     detached: true,
     windowsHide: true,
     stdio: ['ignore', log, log],
@@ -448,7 +466,10 @@ async function launchSupervisor(session, paths, config) {
 }
 
 function restoreEngineSnapshot(session, priorId, destination) {
-  const prior=readRun(session,priorId).run;
+  const {run:prior,paths}=readRun(session,priorId);
+  if (!prior.components) throw Object.assign(Error('ENGINE_UNAVAILABLE: a legacy snapshot cannot identify the original release'),
+    {code:'ENGINE_UNAVAILABLE'});
+  verifyExecution(session.workspace,paths.dir,prior,readJson(paths.configFile));
   const root=path.join(runPaths(session,priorId).dir,'engine');
   const manifest=readJson(path.join(root,'snapshot-manifest.json'));
   const expected=prior.begin?.execution_code_sha256;
@@ -464,6 +485,7 @@ function restoreEngineSnapshot(session, priorId, destination) {
     if(digest(target)!==hash)throw Error('Frozen engine file has changed: '+name);
   }
   atomicJsonWrite(path.join(destination,'snapshot-manifest.json'),manifest);
+  return prior;
 }
 
 /**
@@ -471,7 +493,9 @@ function restoreEngineSnapshot(session, priorId, destination) {
  * the detached supervisor, then send the `begin` request and wait for the real
  * engine admission result.
  */
-export async function startRun(session, {tag, begin, projectFolder, designInputDir, frozenEngineRunId=null, stage = {enabled: false}, signal, bridgeCommand = null, idleMs = null, actionTimeoutMs = null, cancelGraceMs = null} = {}) {
+export async function startRun(session, {tag, begin, projectFolder, designInputDir, frozenEngineRunId=null, stage = {enabled: false}, signal, beforeBegin, bridgeCommand = null, idleMs = null, actionTimeoutMs = null, cancelGraceMs = null} = {}) {
+  assertWritable(session);
+  signal?.throwIfAborted();
   if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(tag || ''))) throw Error('Invalid EDA run tag');
   const task=session.task?.();
   if(task && designInputDir){
@@ -500,14 +524,20 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
   const paths = runPaths(session, runId);
   fs.mkdirSync(paths.requestsDir, {recursive: true});
   fs.mkdirSync(paths.responsesDir, {recursive: true});
+  const command = bridgeCommand?.length ? bridgeCommand : envBridgeCommand();
   let engineSnapshot=null;
-  if(begin?.model_supervised && !bridgeCommand && !envBridgeCommand()){
+  let engine, priorDocker;
+  if (!command) {
     engineSnapshot=path.join(paths.dir,'engine');
     fs.mkdirSync(engineSnapshot,{recursive:true});
     if(frozenEngineRunId){
-      restoreEngineSnapshot(session,frozenEngineRunId,engineSnapshot);
+      const prior = restoreEngineSnapshot(session,frozenEngineRunId,engineSnapshot);
+      priorDocker = prior.docker;
+      engine = selectEngine(session.workspace,prior.components);
+      begin = {...begin,execution_code_sha256:prior.begin.execution_code_sha256};
     }else{
-      const engineSource=path.join(session.workspace,'desktop/eda');
+      engine = selectEngine(session.workspace);
+      const engineSource=path.join(engine.root,'desktop/eda');
       for (const name of inventory.engineFiles(engineSource, begin.flowProfile)) {
         const target = path.join(engineSnapshot, name);
         fs.mkdirSync(path.dirname(target), {recursive:true});
@@ -532,8 +562,11 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
       begin={...begin,execution_code_sha256:sha256};
     }
   }
+  engine ??= selectEngine(session.workspace,null,command);
+  const components = runComponents(engine,begin,RUN_SCHEMA);
+  const docker = priorDocker ?? pinDocker({engineSnapshot,components,begin});
   const run = {
-    schema: RUN_SCHEMA, runId, tag, sessionId: session.sessionId, sessionKey: session.key,
+    schema: RUN_SCHEMA, components, docker, runId, tag, sessionId: session.sessionId, sessionKey: session.key,
     workspace: session.workspace, projectFolder, artifactProjectRoot, taskDir: session.taskDir, sessionDir: session.dir,
     designInputDir, begin,engineSnapshot, taskId:task?.id??null, taskVersion:task?.version??null,
     source:actionOrigin(), createdAt: new Date().toISOString(), pluginVersion: PLUGIN_VERSION,
@@ -548,22 +581,49 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
   const effectiveStage = process.env.EDA_STUDIO_SKIP_STAGE === '1' ? {enabled: false, skippedForTest: true} : stage;
   const beginTimeoutMs=begin?.recovery_checkpoint ? Math.max(BEGIN_TIMEOUT_MS(), 30*60*1000) : BEGIN_TIMEOUT_MS();
   const config = {
-    schema: RUN_SCHEMA, runId, runDir: paths.dir, artifactProjectRoot, workspace: session.workspace, distro: session.provider.distro,
+    schema: RUN_SCHEMA, components, docker, runId, runDir: paths.dir, artifactProjectRoot, workspace: session.workspace, distro: session.provider.distro,
     tag, begin,engineSnapshot, stage: effectiveStage, requestsDir: paths.requestsDir, responsesDir: paths.responsesDir,
     stateFile: paths.stateFile, runFile: paths.runFile, heartbeatFile: paths.heartbeatFile,
     controlFile: paths.controlFile, bridgeLog: paths.bridgeLog, supervisorLog: paths.supervisorLog,
     idleMs: Number.isFinite(idleMs) ? idleMs : RUN_IDLE_MS(), heartbeatMs: 2000, beginTimeoutMs,
   };
-  if (bridgeCommand && Array.isArray(bridgeCommand) && bridgeCommand.length) config.bridgeCommand = bridgeCommand;
-  else {
-    const fromEnv = envBridgeCommand();
-    if (fromEnv) config.bridgeCommand = fromEnv;
-  }
+  if (command) config.bridgeCommand = command;
   config.actionTimeoutMs = Number.isFinite(actionTimeoutMs) ? actionTimeoutMs
     : Math.max(4 * 3600 * 1000, (Number(begin?.timeout) || DEFAULT_STAGE_TIMEOUT_SECONDS) * 1000 + 300000);
   const cancelGrace = Number.isFinite(cancelGraceMs) ? cancelGraceMs : CANCEL_GRACE_MS();
   config.cancelGraceMs = cancelGrace;
-  await launchSupervisor(session, paths, config);
+  const supervisor = await launchSupervisor(session, paths, config);
+  // Waiting for a heartbeat yields to other Host work. Keep the final check
+  // synchronous through publication of the request, including on SSH runs.
+  try {
+    assertWritable(session);
+    if (beforeBegin && beforeBegin(runId) !== true) throw Error('DENIED');
+    signal?.throwIfAborted();
+  } catch (cause) {
+    // No request has been published, so there is no engine or remote job to
+    // cancel. Stop only this launch's idle child and wait before taking over
+    // its state file. Never recover a PID from disk for this cleanup.
+    const error = Object.assign(Error(cause?.message ?? String(cause), {cause}), {
+      code: 'EDA_EXECUTION_FAILED',
+    });
+    try {
+      if (supervisor.exitCode === null && supervisor.signalCode === null) {
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(() => reject(Error('No supervisor exit receipt')), 5000);
+          supervisor.once('exit', () => { clearTimeout(timer); resolve(); });
+          supervisor.once('error', failure => { clearTimeout(timer); reject(failure); });
+          supervisor.kill('SIGKILL');
+        });
+      }
+      const at = new Date().toISOString();
+      atomicJsonWrite(paths.stateFile, {...readRecoveryRecord(paths.stateFile), status:'cancelled',
+        action:null, completedAt:at, updatedAt:at, cancelSource:'rule-controller',
+        terminationCategory:'cancelled', lastError:error.message});
+    } catch (cleanup) {
+      appendLog(paths.supervisorLog, 'Failed to stop supervisor before begin: ' + cleanup.message);
+    }
+    throw error;
+  }
   const request = writeRequest(paths, 'begin', begin, run);
   const result = await waitForResponse(paths, request, {signal, timeoutMs: beginTimeoutMs, session, runId});
   session.currentRunId = runId;
@@ -574,6 +634,7 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
 
 /** Send one action to a live durable run and wait for its real response. */
 export async function sendRunRequest(session, runId, action, args = {}, {signal, timeoutMs} = {}) {
+  assertWritable(session);
   signal?.throwIfAborted();
   let recovered = readRun(session, runId);
   if (RESUME_ACTIONS.has(action) && (canResumeRun(recovered) || resumptions.has(recovered.paths.dir)))
@@ -595,6 +656,8 @@ export async function sendRunRequest(session, runId, action, args = {}, {signal,
     if (action==='state') return recovered.state.engineState;
     if (PROGRESS_ACTIONS.has(action)) return runningResponse(runId,recovered.state.actionId);
   }
+  if (recovered.run.components && !['state','read','inspect','next','close','cancel'].includes(action))
+    verifyExecution(session.workspace,paths.dir,recovered.run,readJson(paths.configFile));
   const request = writeRequest(paths, action, args, recovered.run);
   const effectiveTimeout = recovered.run.begin?.model_supervised && PROGRESS_ACTIONS.has(action) ? 20000 :
     timeoutMs ?? Math.max(PROXY_TIMEOUT_MS(), (Number(recovered.run.begin?.timeout) || DEFAULT_STAGE_TIMEOUT_SECONDS) * 1000 + 360000);
@@ -622,6 +685,7 @@ export function currentRun(session) {
 
 /** Best-effort cancellation: control file -> engine cancel -> interrupt fallback. */
 export async function cancelRun(session, runId, {waitMs = 30000,source=actionOrigin()} = {}) {
+  assertWritable(session);
   const recovered = readRun(session, runId);
   if (recovered.terminal && !canResumeRun(recovered)) return summarizeRun(recovered);
   const {run, paths} = recovered;
@@ -642,9 +706,14 @@ export async function cancelRun(session, runId, {waitMs = 30000,source=actionOri
   }
   // The supervisor acknowledged nothing in time; never claim a stop that did not
   // happen. Kill the known process trees and mark the run interrupted instead.
-  const heartbeat = recovered.heartbeat || {};
+  const latest = readRun(session,runId);
+  const heartbeat = latest.heartbeat || {};
+  const cancelAge = Date.now()-Date.parse(latest.state?.cancelRequestedAt || '');
+  if (latest.terminal || (latest.live && latest.status==='cancelling' && cancelAge>=0 && cancelAge<120000 &&
+      !pidAlive(Number(heartbeat.bridgePid)))) return summarizeRun(latest);
   for (const pid of [heartbeat.bridgePid, heartbeat.pid]) if (pid) killTree(Number(pid));
-  const state = readJson(paths.stateFile, {}) || {};
+  const state = readRecoveryRecord(paths.stateFile) || {};
+  if (TERMINAL.has(state.status)) return summarizeRun(readRun(session,runId));
   atomicJsonWrite(paths.stateFile, {...state, status: 'interrupted', previousStatus: state.status ?? null,
     terminationCategory:'executor_failure',cancelSource:source,cancelCategory:cancelCategory(source),
     discoveredAt: new Date().toISOString(), lastError: 'Cancellation timed out. Terminated known processes and marked the run interrupted without claiming acceptance.'});
@@ -653,6 +722,7 @@ export async function cancelRun(session, runId, {waitMs = 30000,source=actionOri
 
 /** Classic-style turn close: write the real summary, then terminal `closed`. */
 export async function closeRun(session, runId, {signal} = {}) {
+  assertWritable(session);
   const recovered = readRun(session, runId);
   if (recovered.terminal) return summarizeRun(recovered);
   if (!recovered.live) return summarizeRun(recovered);

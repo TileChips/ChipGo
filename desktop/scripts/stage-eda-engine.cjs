@@ -11,6 +11,12 @@ module.exports = async ({appOutDir,packager}) => {
     await fs.copyFile(path.join(source,name),destination);
   }
   verifyStagedInventory(target);
+  const {engineIdentity} = require('../dsh-shell/setup/engine-release.cjs');
+  const {version} = require('../dsh-shell/setup/engine-version.json');
+  const resources = packager.getResourcesDir(appOutDir);
+  const identity = engineIdentity(path.join(resources,'eda-engine'));
+  await fs.writeFile(path.join(resources,'eda-setup','engine-release.json'),
+    JSON.stringify({version,...identity})+'\n',{mode:0o644});
   // The marker is part of the signed application. Never patch a signed app.
   const series = require('../harness/release-series.json');
   {

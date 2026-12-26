@@ -12,6 +12,7 @@
 // through control.json and is forwarded to the engine's own desktop-control.json
 // (the engine worker stops containers and descendants before exiting).
 import fs from 'node:fs';
+import {runtimeRoot,verifyExecution} from '../setup/run-engine.mjs';
 import path from 'node:path';
 import readline from 'node:readline';
 import {spawn} from 'node:child_process';
@@ -44,6 +45,8 @@ if (['completed','failed','cancelled','closed','interrupted'].includes(state.sta
   appendLog(cfg.supervisorLog,'refusing to restart a terminal supervisor record: '+state.status);
   process.exit(0);
 }
+verifyExecution(cfg.workspace,path.dirname(configFile),readJson(cfg.runFile),cfg);
+const runtime = runtimeRoot(cfg.workspace);
 if (!Array.isArray(state.actions)) state.actions=[];
 state.supervisorPid = process.pid;
 state.status = 'starting';
@@ -101,10 +104,10 @@ async function bridgeCommand() {
   if (Array.isArray(cfg.bridgeCommand) && cfg.bridgeCommand.length) return cfg.bridgeCommand;
   const windowsScript = cfg.engineSnapshot ? path.join(cfg.engineSnapshot,'harness_bridge.py') :
     path.join(cfg.workspace, 'desktop/eda/harness_bridge.py');
-  // Reuse the pinned execution bundle on the server with the current local transport.
+  // The SSH transport and remote worker must come from the same pinned release.
   if(cfg.begin.flowProfile?.runtime==='ssh' && !cfg.begin.flowProfile.adapters)
     return [process.platform==='win32'?'python':'python3','-X','utf8','-u',
-      path.join(cfg.workspace,'desktop/eda/orfs_ssh_bridge.py'),configFile,cfg.tag,path.dirname(windowsScript)];
+      path.join(cfg.components ? cfg.engineSnapshot : path.join(cfg.workspace,'desktop/eda'),'orfs_ssh_bridge.py'),configFile,cfg.tag,path.dirname(windowsScript)];
   if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))return [process.platform==='win32'?'python':'python3','-X','utf8','-u',windowsScript];
   const linuxScript = await linuxPath(windowsScript, cfg.distro);
   const command = environmentCommand(orfsCommandArgs(cfg.begin.flowProfile,['python3','-u',linuxScript]), cfg.distro, process.platform,
@@ -151,7 +154,7 @@ function startBridge() {
       if(control?.action==='cancel' && !state.terminationCategory)saveState({cancelSource:control.source??'unknown',
         terminationCategory:cancelCategory(control.source)});
       if(cfg.begin.flowProfile?.runtime==='ssh'){
-        const root=path.join(cfg.workspace,'desktop/eda/.runtime/runs',cfg.tag);
+        const root=path.join(runtime,'runs',cfg.tag);
         const remote=readJson(path.join(root,'ssh-status.json'));
         const builtin=!cfg.begin.flowProfile.adapters;
         if(fs.existsSync(path.join(root,'ssh-resume.json')) && remote &&
@@ -186,7 +189,7 @@ async function bridgeRequest(action, args = {}, timeoutOverride = null) {
       const now = Date.now();
       if (renewable) {
         const tag = state.tag || cfg.tag;
-        const job = path.join(cfg.workspace,'desktop/eda/.runtime/runs',tag);
+        const job = path.join(runtime,'runs',tag);
         const attempt = readJson(path.join(job,'status.json'),{})?.attempt;
         const progress = Number.isInteger(attempt) ? readJson(path.join(job,
           'attempt-'+String(attempt).padStart(2,'0'),'verification-progress.json'),{}) : {};
@@ -216,7 +219,7 @@ async function bridgeRequest(action, args = {}, timeoutOverride = null) {
 }
 
 async function engineJobDir(tag) {
-  return path.join(cfg.workspace, 'desktop/eda/.runtime/runs', tag);
+  return path.join(runtime,'runs', tag);
 }
 
 let bridgeCloseRequested = false;
@@ -496,7 +499,7 @@ function requestCancel(category='cancelled',source='rule-controller') {
   writeHeartbeat();
   const tag = state.tag || cfg.tag;
   try {
-    atomicJsonWrite(path.join(cfg.workspace, 'desktop/eda/.runtime/runs', tag, 'desktop-control.json'),
+    atomicJsonWrite(path.join(runtime,'runs', tag, 'desktop-control.json'),
       {action: 'cancel', at: new Date().toISOString(), reason: 'dsh host requested stop'});
   } catch {}
   // Closing the bridge's stdin lets a non-blocking bridge reach its own

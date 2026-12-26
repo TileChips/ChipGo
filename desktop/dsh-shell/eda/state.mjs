@@ -18,6 +18,8 @@ import {needsPowerPreflight} from '../../harness/power-preflight.mjs';
 import {DEFAULT_STAGE_TIMEOUT_SECONDS} from '../../harness/execution-policy.mjs';
 import {ProgressTracker} from '../../harness/progress.mjs';
 import {environment} from '../../harness/environment.mjs';
+import {runtimeRoot} from '../setup/run-engine.mjs';
+import {legacySessionDiagnostic} from '../setup/managed-runtime.cjs';
 import {workspaceBinding} from '../../harness/workspace-binding.cjs';
 import {apiOperationContext} from './api-context.mjs';
 import plugin from './package.json' with {type: 'json'};
@@ -66,7 +68,7 @@ export function resolveWorkspace() {
 
 /** Runtime directory owned by this host plugin (never classic run evidence). */
 export function dshRuntimeRoot(workspace) {
-  return path.join(workspace, 'desktop/eda/.runtime/dsh');
+  return path.join(runtimeRoot(workspace),'dsh');
 }
 
 /** Classic settings file candidates; only read, never rewritten. */
@@ -419,7 +421,7 @@ export class SessionStore {
     this.distro = distro;
     this.access = access;
     this.limits = limits;
-    this.logFile = logFile || path.join(workspace, 'desktop/eda/.runtime/dsh-host-plugin.log');
+    this.logFile = logFile || path.join(runtimeRoot(this.workspace),'dsh-host-plugin.log');
     this.baseUrl = baseUrl;
     this.sessions = new Map();
     this.closed = false;
@@ -441,6 +443,8 @@ export class SessionStore {
     assertOutsideSource(cwd, this.protectedRoots);
     let session = this.sessions.get(sessionId);
     if (!session) {
+      const legacy = legacySessionDiagnostic(this.workspace,sessionId,sessionKey(sessionId));
+      if (legacy) throw Object.assign(Error(legacy.code+': '+legacy.message),{code:legacy.code});
       session = new EdaSession(this, {sessionId, cwd});
       this.sessions.set(sessionId, session);
       this.log(`session ${sessionId} bound (cwd=${cwd})`);

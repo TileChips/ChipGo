@@ -18,34 +18,32 @@ function hash(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-function engineIdentity(root, inventory = REQUIRED) {
-  const engine = path.join(root,'desktop','eda');
-  const files = {};
-  for (const name of inventory) {
-    const file = path.join(engine,name);
-    if (fs.realpathSync(file) !== path.join(fs.realpathSync(engine),name.replaceAll('/',path.sep)) ||
-        !fs.lstatSync(file).isFile()) throw new Error('Invalid managed EDA engine file: '+name);
-    files[name] = hash(file);
-  }
-  const lock = JSON.parse(fs.readFileSync(path.join(engine,'orfs-lock.json'),'utf8'));
-  return {
-    sha256:createHash('sha256').update(JSON.stringify(files)).digest('hex'),
-    imageId:lock.image_id,
-    simulationImageId:lock.simulation_image_id,
-  };
+const {engineIdentity,packagedEngine,verifiedEngine,publishEngine,instanceWorkspace,runtimeRoot} = require('./engine-release.cjs');
+
+function stageEngine(resources, userData, engine) {
+  // Retain the string overload for legacy installer tooling only.
+  if (typeof engine === 'string') return copyWorkspace(path.join(resources,'eda-engine'),runtimeDirectory(userData,engine),'engine');
+  return publishEngine(resources,userData,engine);
 }
 
-function stageEngine(resources, userData, version) {
-  const source = path.join(resources,'eda-engine');
+// Legacy Host tools, preflight and Docker mounts expect a checkout containing
+// desktop/eda/.runtime. Keep that workspace stable across releases. Durable
+// workers execute only their frozen scripts, never this Host's working copy.
+function prepareEngineWorkspace(userData, engine) {
+  const source = verifiedEngine(userData,engine);
+  runtimeRoot(instanceWorkspace(userData));
+  return copyWorkspace(source,path.join(userData,'eda-environment'),'workspace');
+}
+
+function copyWorkspace(source,root,name) {
   const identity = engineIdentity(source);
-  const root = runtimeDirectory(userData,version);
-  const workspace = path.join(root,'engine');
+  const workspace = path.join(root,name);
   fs.mkdirSync(root,{recursive:true,mode:0o700});
   if (fs.existsSync(workspace)) {
-    // Repair immutable engine files in place so jobs under .runtime stay available.
+    // Preserve the mutable Host state while refreshing just its tool files.
     const destination = path.join(workspace,'desktop','eda');
     const realRoot=fs.realpathSync(root);
-    if (fs.realpathSync(workspace)!==path.join(realRoot,'engine')) throw Error('Invalid engine root');
+    if (fs.realpathSync(workspace)!==path.join(realRoot,name)) throw Error('Invalid engine root');
     for (const name of REQUIRED) {
       const file = path.join(destination,name);
       const original = path.join(source,'desktop','eda',name);
@@ -69,7 +67,7 @@ function stageEngine(resources, userData, version) {
   }
   const temporary = fs.mkdtempSync(path.join(root,'.engine-'));
   try {
-    fs.cpSync(source,path.join(temporary,'engine'),{recursive:true,filter(file) {
+    fs.cpSync(path.join(source,'desktop'),path.join(temporary,'engine','desktop'),{recursive:true,filter(file) {
       if (fs.lstatSync(file).isSymbolicLink()) throw new Error('Managed EDA resources cannot contain symbolic links');
       return true;
     }});
@@ -84,9 +82,13 @@ function stageEngine(resources, userData, version) {
   return workspace;
 }
 
-function markRuntimeReady({userData, version, platform = process.platform, arch = process.arch, report, controller, endpoint, imageIds}) {
-  const root = runtimeDirectory(userData,version);
-  const identity = engineIdentity(path.join(root,'engine'));
+function markRuntimeReady({userData, version, engine, platform = process.platform, arch = process.arch, report, controller, endpoint, imageIds}) {
+  const root = engine ? path.join(userData,'eda-environment') : runtimeDirectory(userData,version);
+  const identity = engineIdentity(path.join(root,engine ? 'workspace' : 'engine'));
+  if (engine) {
+    verifiedEngine(userData,engine);
+    if (identity.sha256 !== engine.sha256) throw Error('ENGINE_ID');
+  }
   if (controller !== controllerId || report?.passed !== true || report.image_id !== identity.imageId ||
       report.simulation_image_id !== identity.simulationImageId ||
       !/^sha256:[a-f0-9]{64}$/.test(identity.imageId ?? '') ||
@@ -94,7 +96,7 @@ function markRuntimeReady({userData, version, platform = process.platform, arch 
       typeof report.native_lvs !== 'string' || !report.native_lvs.includes('KLayout')) {
     throw new Error('Managed EDA runtime has not passed the packaged toolchain probe');
   }
-  writeReceipt(root,{schema:2,version,platform,arch,identity,files:REQUIRED,controller,endpoint,imageIds});
+  writeReceipt(root,{schema:engine ? 3 : 2,...(engine ? {engineVersion:engine.version} : {}),version,platform,arch,identity,files:REQUIRED,controller,endpoint,imageIds});
 }
 
 function readReceipt(root) {
@@ -112,8 +114,15 @@ function writeReceipt(root,receipt) {
   }
 }
 
+// Keep rootless storage and the systemd socket together across shell-only updates.
+function rootlessRuntime(userData, {sha256}) {
+  if (typeof sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(sha256))
+    throw Error('Invalid managed rootless toolchain digest');
+  return {root:path.join(userData,'eda-environment','rootless',sha256),version:sha256};
+}
+
 function linuxSocket(userData, version) {
-  if (!VERSION.test(version ?? '')) throw new Error('Invalid managed runtime version');
+  if (!VERSION.test(version ?? '') && !/^[a-f0-9]{64}$/.test(version ?? '')) throw new Error('Invalid managed runtime version');
   const userRuntime = process.env.XDG_RUNTIME_DIR || path.posix.join('/run/user',String(process.getuid?.()));
   if (!path.posix.isAbsolute(userRuntime)) throw new Error('Invalid Unix runtime directory');
   const suffix = createHash('sha256').update(path.resolve(userData)+'\0'+version).digest('hex').slice(0,16);
@@ -126,13 +135,25 @@ function managedRuntime(app, userData, platform = process.platform, arch = proce
   if (!app?.isPackaged || !TARGETS.has(platform+'-'+arch)) return null;
   try {
     const version = app.getVersion();
-    const root = runtimeDirectory(userData,version);
-    const receipt = JSON.parse(fs.readFileSync(path.join(root,'ready.json'),'utf8'));
-    if (receipt.schema !== 2 || receipt.version !== version || receipt.platform !== platform || receipt.arch !== arch) return null;
+    const instance = path.join(userData,'eda-environment');
+    const modern = fs.existsSync(path.join(instance,'ready.json')) ||
+      (resources && fs.existsSync(path.join(resources,'eda-setup','engine-release.json')));
+    const root = modern ? instance : runtimeDirectory(userData,version);
+    const receipt = readReceipt(root);
+    if (!receipt || receipt.platform !== platform || receipt.arch !== arch) return null;
+    if (modern) {
+      const engine = packagedEngine(resources);
+      if (receipt.schema !== 3 || receipt.engineVersion !== engine.version || receipt.identity?.sha256 !== engine.sha256) return null;
+      verifiedEngine(userData,engine);
+    } else if (receipt.schema !== 2 || receipt.version !== version) return null;
     // Pre-Docker receipts identify history only. Never select them as a live engine.
     if (receipt.controller !== controllerId) return null;
     if (receipt.retiredImages?.some(id=>id===receipt.identity.imageId || id===receipt.identity.simulationImageId)) return null;
-    const workspace = path.join(root,'engine');
+    const workspace = modern ? instanceWorkspace(userData) : path.join(root,'engine');
+    if (modern) {
+      if (fs.realpathSync(workspace)!==instanceWorkspace(fs.realpathSync(userData))) return null;
+      runtimeRoot(workspace);
+    }
     // The old receipt only attests to the installed engine, not a replacement
     // package with the same version number and a new image lock.
     const lock = path.join('desktop','eda','orfs-lock.json');
@@ -152,7 +173,10 @@ function previousRuntimes(userData, workspace, platform, arch) {
     const releases = fs.realpathSync(path.join(userData,'eda-environment','releases'));
     const current = fs.realpathSync(workspace);
     const version = path.basename(path.dirname(current));
-    if (!VERSION.test(version) || current !== path.join(releases,version,'engine')) return [];
+    const instance = fs.realpathSync(userData);
+    if (releases!==path.join(instance,'eda-environment','releases')) return [];
+    const modern = current === instanceWorkspace(instance);
+    if (!modern && (!VERSION.test(version) || current !== path.join(releases,version,'engine'))) return [];
     const compare = (a,b) => {
       const [av, ...ap] = a.split('-'), [bv, ...bp] = b.split('-');
       return av.localeCompare(bv,'en',{numeric:true}) ||
@@ -163,7 +187,7 @@ function previousRuntimes(userData, workspace, platform, arch) {
     // Their engine and receipt still undergo verification.
     const fromPrivate = name => previousPrivateVersions.includes(name) && compare(version,name)<0;
     const previous = fs.readdirSync(releases,{withFileTypes:true})
-      .filter(entry=>entry.isDirectory() && VERSION.test(entry.name) && (compare(entry.name,version)<0 || fromPrivate(entry.name)))
+      .filter(entry=>entry.isDirectory() && VERSION.test(entry.name) && (modern || compare(entry.name,version)<0 || fromPrivate(entry.name)))
       .sort((a,b)=>compare(b.name,a.name));
     return previous.flatMap(({name}) => {
       try {
@@ -191,5 +215,37 @@ function managedHistoryWorkspaces(userData, workspace, platform = process.platfo
   });
 }
 
-module.exports = {engineIdentity,stageEngine,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,linuxSocket,
+// A legacy receipt still owns its conversation even when its execution files
+// were removed. Resolve only the requested session under this instance's old
+// releases. Never manufacture an empty task in the new workspace for that ID.
+function legacySessionDiagnostic(workspace,sessionId,key) {
+  const userData = path.dirname(path.dirname(workspace));
+  if (workspace!==instanceWorkspace(userData) ||
+      fs.existsSync(path.join(runtimeRoot(workspace),'dsh',key,'session.json'))) return null;
+  const releases = path.join(userData,'eda-environment','releases');
+  if (!fs.lstatSync(releases,{throwIfNoEntry:false})?.isDirectory()) return null;
+  const identity = value => String(value || '').replace(/^session-/i,'').toLowerCase();
+  const keys = new Set([key,identity(key),'session-'+identity(key)]);
+  for (const release of fs.readdirSync(releases,{withFileTypes:true})) {
+    if (!release.isDirectory() || !VERSION.test(release.name)) continue;
+    const candidate = path.join(releases,release.name,'engine');
+    for (const name of keys) {
+      if (!name || name==='.' || name.includes('..') || /[\\/]/.test(name)) continue;
+      const file = path.join(candidate,'desktop/eda/.runtime/dsh',name,'session.json');
+      if (!fs.existsSync(file)) continue;
+      try {
+        if (fs.realpathSync(file)===file && fs.lstatSync(file).isFile()) {
+          const record = JSON.parse(fs.readFileSync(file,'utf8'));
+          if (identity(record.sessionId)===identity(sessionId) && record.workspace===candidate &&
+              managedHistoryWorkspaces(userData,workspace).includes(candidate))
+            return {code:'LEGACY_SESSION_READ_ONLY',message:'This conversation belongs to a previous EDA installation. View its original evidence in the workbench or start a new conversation.'};
+        }
+      } catch {}
+      return {code:'LEGACY_ENGINE_UNAVAILABLE',message:'The original EDA installation or session binding cannot be verified. Restore it to inspect this conversation.'};
+    }
+  }
+  return null;
+}
+
+module.exports = {legacySessionDiagnostic,engineIdentity,stageEngine,prepareEngineWorkspace,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,rootlessRuntime,linuxSocket,
   readReceipt};

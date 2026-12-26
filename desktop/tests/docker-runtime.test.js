@@ -189,3 +189,49 @@ test('reject unpinned IDs, wrong platforms and dangling local Docker references'
   const {localImageId}=require('../dsh-shell/setup/image-identity.cjs');
   assert.throws(()=>localImageId(lock.id,{CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[lock.id]:unknown})}),/Unrecognized/);
 });
+
+test('different engine builds never share an execution directory', () => {
+  const {engineRelease} = require('../dsh-shell/setup/engine-release.cjs');
+  const version = '1.0.0';
+  const dir = sha256 => engineRelease('root',{version,sha256});
+  const sha256 = 'a'.repeat(64);
+  assert.equal(dir(sha256),path.join('root','eda-environment','engines',version,sha256));
+  assert.notEqual(dir(sha256),dir('b'.repeat(64)));
+  assert.throws(() => dir('../escape'),/ENGINE_ID/);
+  assert.throws(() => engineRelease('root',{version:'../escape',sha256}),/ENGINE_ID/);
+});
+
+test('a parked Docker worker reuses only its own checked tool and simulation IDs', async()=>{
+  const {pinDocker,supervisorEnv}=await import('../dsh-shell/setup/run-engine.mjs');
+  const ids=require('../eda/docker-identities.json');
+  const {image_id:tool,simulation_image_id:sim}=require('../eda/orfs-lock.json');
+  const components={imageId:tool,simulationImageId:sim};
+  const initial={DOCKER_HOST:'unix:///test.sock', CHIPGO_DOCKER_CONTROLLER:lock.id,
+    CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[tool]:ids[tool].config,[sim]:ids[sim].manifest,extra:'unexpected'})};
+  const config={engineSnapshot:path.resolve(__dirname,'../eda'),components,begin:{}};
+  config.docker=pinDocker(config,initial);
+  const changed={...initial,CHIPGO_DOCKER_IMAGE_IDS:'{}'};
+  const restored=supervisorEnv(config,changed);
+  assert.deepEqual(JSON.parse(restored.CHIPGO_DOCKER_IMAGE_IDS),{[tool]:ids[tool].config,[sim]:ids[sim].manifest});
+  assert.equal(changed.CHIPGO_DOCKER_IMAGE_IDS,'{}');
+  assert.throws(()=>supervisorEnv(config,{...changed,DOCKER_HOST:'unix:///other.sock'}),/ENGINE_UNAVAILABLE/);
+  assert.equal(pinDocker({...config,begin:{flowProfile:{runtime:'ssh'}}},initial),null);
+  config.docker.ids[tool]=ids[sim].manifest;
+  assert.throws(()=>supervisorEnv(config,changed),/ENGINE_UNAVAILABLE/);
+});
+
+test('managed rootless Docker state follows the instance and signed toolchain across shell upgrades',()=>{
+  const {rootlessRuntime,linuxSocket}=require('../dsh-shell/setup/managed-runtime.cjs');
+  const instance=path.resolve('instance');
+  const runtime={sha256:'a'.repeat(64)};
+  const first=rootlessRuntime(instance,{...runtime,version:'1.0.0'});
+  const next=rootlessRuntime(instance,{...runtime,version:'2.0.0'});
+  assert.deepEqual(first,next);
+  assert.equal(first.root,path.join(instance,'eda-environment','rootless',runtime.sha256));
+  assert.equal(linuxSocket(instance,first.version),linuxSocket(instance,next.version));
+  assert.notEqual(linuxSocket(instance,first.version),linuxSocket(path.resolve('different'),first.version));
+  const changed=rootlessRuntime(instance,{sha256:'b'.repeat(64)});
+  assert.notEqual(changed.root,first.root);
+  assert.notEqual(linuxSocket(instance,first.version),linuxSocket(instance,changed.version));
+  assert.throws(()=>rootlessRuntime(instance,{sha256:'../invalid'}),/Invalid/);
+});

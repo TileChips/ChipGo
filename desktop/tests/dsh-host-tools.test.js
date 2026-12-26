@@ -1207,3 +1207,51 @@ test('project selects a registered ORFS runtime by name and confirmation freezes
   assert.throws(()=>resolveFlow('orfs',null,undefined,'candidate'));
   assert.throws(()=>resolveFlow('orfs',null,undefined,{lock}),/name/);
 });
+
+test('recovery rechecks the last process probe and never mutates an observed run',async () => {
+  const {recoverRun,runPaths,cancelRun}=await import(runsModuleUrl);
+  const workspace=makeWorkspace('observe-only');
+  const id='run-1000-observed', now=Date.now();
+  const session={workspace,runDir:name=>path.join(workspace,name)};
+  const paths=runPaths(session,id);
+  write(paths.runFile,JSON.stringify({runId:id,tag:'observed'}));
+  write(paths.stateFile,JSON.stringify({status:'running'}));
+  write(paths.heartbeatFile,JSON.stringify({pid:2147483646,at:now-60000}));
+  const observe={...session,observeOnly:true};
+  const kill=()=>assert.fail('recovery attempted to kill a process');
+  recoverRun(observe,id,{now,alive:()=>false,kill});
+  assert.equal(JSON.parse(readText(paths.stateFile)).status,'running');
+  assert.ok(!fs.existsSync(paths.recoveryFile));
+  await assert.rejects(cancelRun(observe,id,{waitMs:0}),/READ_ONLY/);
+  assert.ok(!fs.existsSync(paths.controlFile));
+  let probes=0;
+  const receipt={status:'cancelled',action:null,completedAt:new Date(now).toISOString()};
+  const recovered=recoverRun(session,id,{now,kill,alive:()=>{
+    if (++probes===2) write(paths.stateFile,JSON.stringify(receipt));
+    return false;
+  }});
+  assert.equal(recovered.status,'cancelled');
+  assert.deepEqual(JSON.parse(readText(paths.stateFile)),receipt);
+  assert.ok(!fs.existsSync(paths.recoveryFile));
+});
+
+test('a host cancel wait deadline does not interrupt a healthy draining supervisor',async t => {
+  const {runPaths,cancelRun}=await import(runsModuleUrl);
+  const workspace=makeWorkspace('cancel-drain'), id='run-1000-draining';
+  const session={workspace,runDir:name=>path.join(workspace,name)};
+  const paths=runPaths(session,id);
+  const state={status:'cancelling',cancelRequestedAt:new Date().toISOString()};
+  write(paths.runFile,JSON.stringify({runId:id,tag:'draining'}));
+  write(paths.stateFile,JSON.stringify(state));
+  write(paths.heartbeatFile,JSON.stringify({pid:2147483646,bridgePid:2147483645,at:Date.now()}));
+  const kills=[];
+  t.mock.method(process,'kill',(pid,signal)=>{
+    if (signal!==0) kills.push(pid);
+    if (pid!==2147483646) throw Object.assign(Error('exited'),{code:'ESRCH'});
+    return true;
+  });
+  const result=await cancelRun(session,id,{waitMs:0});
+  assert.equal(result.status,'cancelling');
+  assert.deepEqual(kills,[]);
+  assert.deepEqual(JSON.parse(readText(paths.stateFile)),state);
+});
