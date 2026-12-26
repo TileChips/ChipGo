@@ -37,13 +37,15 @@ import {admitRtlRevision} from '../../harness/rtl-feedback.mjs';
 import {commandEvidence} from '../../harness/evidence.mjs';
 import {currentUserRequest, readJson, atomicJsonWrite, PLUGIN_ID, PLUGIN_VERSION} from "./state.mjs";
 import {
-  startRun, sendRunRequest, currentRun, cancelRun, closeRun, readRun, listRuns, summarizeRun,
+  sendRunRequest, closeRun, listRuns, summarizeRun,
   canResumeRun,resumeRun,
   engineRunDir, recoverRun, RUN_IDLE_MS, findRunId,
 } from './runs.mjs';
 import {scheduleClientStateRefresh, CLIENT_STATE_RELATIVE, attemptRowsForTag, attemptVerdictForTag} from './read-model.mjs';
-import {snapshots as designSnapshots,summary as designSummary} from '../../agent-core/adapters/evidence.mjs';
-import {installCore} from '../../agent-core/index.mjs';
+import {snapshots as designSnapshots} from './core-evidence.mjs';
+import {summary as designSummary} from '../../agent-core/adapters/evidence.mjs';
+import {runPort} from './run-port.mjs';
+import {installCore} from './core-binding.mjs';
 import {executionTarget,readExecutionTarget,sshHostAlias} from '../../harness/execution-target.mjs';
 import {collectPreflight,runCommand,writePreflight,adapterMemory,sshResources,inspectCheckpoints,runOrfsSshDiagnostic} from './preflight.mjs';
 import {sshDelivery, isSshOrfsRun} from './ssh-delivery.mjs';
@@ -269,7 +271,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     return result;
   });
   const reportAttempt=(session,id,pinned)=>{
-      const run=readRun(session,id),job=engineRunDir(store.workspace,run.run.tag);
+      const run=runPort(session).readRun(id),job=engineRunDir(store.workspace,run.run.tag);
       const attempt=pinned??readJson(path.join(job,'status.json'),{}).attempt;
       if(!Number.isSafeInteger(attempt)||attempt<1)throw Error('Current attempt identity missing');
       return {attempt,runId:run.runId,tag:run.run.tag, work:path.join(job,`attempt-${String(attempt).padStart(2,'0')}`)};
@@ -328,7 +330,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     const delivery_only=deliveryOnly(costBudget(session.taskDir,session.task()));
     const result=await sendRunRequest(session,runId,'autopilot',{delivery_only}, {signal,timeoutMs:23*3600*1000});
     if(result.running)return result;
-    if(readRun(session,runId).run?.begin?.model_supervised)
+    if(runPort(session).readRun(runId).run?.begin?.model_supervised)
       return {...compactAdvanceResult(result,runId,result.state?.tag),requires_model_review:true};
     const passed=result.waiting ? null : result.state?.current_verdict?.passed ??
       (result.blocked || result.state?.failed ? false : null);
@@ -496,7 +498,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters: {run_id: {type: 'string'}},
     isConcurrencySafe: true,
   }, (args, {session}) => {
-    const recovered = typeof args.run_id === 'string' && args.run_id ? readRun(session, args.run_id) : currentRun(session);
+    const recovered = typeof args.run_id === 'string' && args.run_id ? runPort(session).readRun(args.run_id) : runPort(session).currentRun();
     if (!recovered) throw Error('No EDA run. Use eda_begin to freeze inputs and start the persistent flow.');
     const tag = recovered.run?.tag || recovered.state?.tag || null;
     // Oldest first so baseline -> candidate reads naturally.
@@ -570,7 +572,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     isConcurrencySafe: true,
   }, async (args, {session}) => {
     const runId = findRunId(session,args.run);
-    const owned = runId ? readRun(session,runId) : null;
+    const owned = runId ? runPort(session).readRun(runId) : null;
     const tag = owned?.run.tag ?? args.run;
     if (!ownedTags(session).has(tag)) throw Error('SESSION_ISOLATION_REQUIRED: Run is not owned by this session');
     const runsRoot = path.join(store.workspace, 'desktop/eda/.runtime/runs');
@@ -620,11 +622,11 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
   }, (args, {session}) => {
     const snapshot=run=>args.decision_snapshot&&run?{lastDecisionSnapshot:readJson(path.join(session.runDir(run.runId),'decision-snapshot.json'))}:{};
     if (typeof args.run === 'string' && args.run) {
-      const recovered = readRun(session, args.run);
+      const recovered = runPort(session).readRun(args.run);
       return {run: flowState(recovered),...snapshot(recovered)};
     }
     const runs = listRuns(session, {limit: Number.isInteger(args.limit) ? args.limit : 10});
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     return {
       sessionId: session.sessionId,
       current: active ? flowState(active) : null,
@@ -638,10 +640,10 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description: 'Stop the current durable EDA run. Forwards cancellation to the pinned engine worker (container/descendant cleanup) and records the real terminal state. Does not delete messages, run evidence or design artifacts.',
     parameters: {run: {type: 'string'}, reason: {type: 'string'}},
   }, async (args, {session}) => {
-    const recovered = typeof args.run === 'string' && args.run ? readRun(session, args.run) : currentRun(session);
+    const recovered = typeof args.run === 'string' && args.run ? runPort(session).readRun(args.run) : runPort(session).currentRun();
     if (!recovered) return {cancelled: false, reason: 'No EDA run in this session'};
     if (recovered.terminal && !canResumeRun(recovered)) return {cancelled: false, alreadyTerminal: true, run: summarizeRun(recovered)};
-    const summary = await cancelRun(session, recovered.runId);
+    const summary = await runPort(session).cancelRun(recovered.runId);
     if (summary.status === 'cancelling'||summary.remoteCancellation==='pending') return {cancelled: false, stopping: true, run: summary, instruction: 'Stopping. Check final status with eda_status.'};
     return {cancelled: recovered.run.begin?.flowProfile?.runtime==='ssh'?summary.status==='cancelled':true, run: summary};
   });
@@ -655,7 +657,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     isConcurrencySafe: true,
   }, (args, {session}) => {
     const runId=findRunId(session,args.tag);
-    const tag=runId?readRun(session,runId).run.tag:args.tag;
+    const tag=runId?runPort(session).readRun(runId).run.tag:args.tag;
     if (!ownedTags(session).has(tag)) throw Error('Run does not belong to this session');
     try{return {...engineEvidenceRead(store.workspace,tag,args.path,args),runId,tag};}
     catch(error){
@@ -673,7 +675,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     isConcurrencySafe: true,
   }, (args, {session}) => {
     const runId=findRunId(session,args.tag);
-    const tag=runId?readRun(session,runId).run.tag:args.tag;
+    const tag=runId?runPort(session).readRun(runId).run.tag:args.tag;
     if (!ownedTags(session).has(tag)) throw Error('Run does not belong to this session');
     const job = engineRunDir(store.workspace, tag);
     const summary = readJson(path.join(job, 'summary.json'), null);
@@ -1086,7 +1088,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     taskOf(session);
     if (!Array.isArray(args.evidence_refs) || !args.evidence_refs.length || args.evidence_refs.length > 6) throw Error('Provide 1–6 pieces of evidence');
     if (typeof args.text !== 'string' || !args.text.trim() || args.text.length > 2400) throw Error('Provide a concise explanation (up to 2400 characters)');
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     const evidence = [];
     for (const reference of args.evidence_refs) {
       if (typeof reference !== 'string' || !reference) throw Error('Invalid evidence reference');
@@ -1146,7 +1148,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
       expected_version: args.expected_version, changes: args.changes, reason: args.reason, user_quote: args.user_quote,
     }, userRequest,authorization);
     if (task.version === before.version) return {changed: false, task: publicTask(session.taskDir)};
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     if (active?.live) await closeRun(session, active.runId, {signal: exec.signal});
     session.currentRunId = null;
     session.remainingAttempts = null;
@@ -1174,7 +1176,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
         .map(entry => entry.name) : []);
     if (ids.length > 1000 || new Set(ids).size !== ids.length)
       throw Error('Run history cannot be proven complete and unambiguous');
-    const runs = ids.map(id => readRun(session,id));
+    const runs = ids.map(id => runPort(session).readRun(id));
     // A removed executor cannot be validated against the current run journal.
     const priorTrace = path.join(session.traceDir, 'trajectory.jsonl');
     const current = session.task();
@@ -1198,7 +1200,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
   }, (args, {session}) => {
     if (!Number.isInteger(args.timeout) || args.timeout < 30 || args.timeout > 86400) throw Error('timeout must be an integer from 30 to 86400 seconds');
     if(args.evaluation_sdc!==undefined){
-      if(!apiOperationContext.getStore() || currentRun(session))throw Error('Evaluation conditions must be installed by the operator before a run');
+      if(!apiOperationContext.getStore() || runPort(session).currentRun())throw Error('Evaluation conditions must be installed by the operator before a run');
       const fixed=args.evaluation_sdc;
       if(typeof fixed?.text!=='string' || crypto.createHash('sha256').update(fixed.text).digest('hex')!==fixed.sha256 ||
           !fixed.parameters || typeof fixed.parameters!=='object')throw Error('Invalid evaluation SDC fixture');
@@ -1221,7 +1223,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     const before={...attemptBudget(task,session.taskDir,jobs),sdcPolicy};
     if(!isBuiltinOrfs(task?.definition?.flowProfile) && !args.changes){
       const profile=flowCapabilities(task.definition.flowProfile,confirmedFlow(session.taskDir,task))[0];
-      const active = currentRun(session);
+      const active = runPort(session).currentRun();
       const failed = active?.state?.engineState?.result_status === 'FAIL';
       const repair = failed && active.live && active.state.status === 'idle'
         ? await sendRunRequest(session, active.runId, 'repair_options', {}, {signal:exec.signal})
@@ -1237,7 +1239,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
         engineRunDir(store.workspace,active.run.tag),active.state.engineState.attempt);
       args={...args,repair_changes:edits};
     }
-    if(args.repair_changes!==undefined || (!args.changes && args.parameters===undefined && currentRun(session)?.run?.begin?.model_supervised && currentRun(session)?.state?.status==='idle')){
+    if(args.repair_changes!==undefined || (!args.changes && args.parameters===undefined && runPort(session).currentRun()?.run?.begin?.model_supervised && runPort(session).currentRun()?.state?.status==='idle')){
       const active=requireLiveRun(session);
       const options=await sendRunRequest(session,active.runId,'repair_options',{changes:args.repair_changes??{}},{signal:exec.signal});
       const attempt=active.state?.engineState?.attempt;
@@ -1283,7 +1285,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
   });
 
   const requireLiveRun = (session,run) => {
-    const active = run ? readRun(session,run) : currentRun(session);
+    const active = run ? runPort(session).readRun(run) : runPort(session).currentRun();
     if (!active) throw Error('No EDA run. Use eda_begin to freeze inputs and start the persistent flow.');
     if (!active.live && !canResumeRun(active)) {
       throw Error('Persistent EDA run unavailable (status: ' + active.status + '). Inspect eda_recover and use eda_restart(design, reason) for readmission.');
@@ -1306,7 +1308,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters:{run:{type:'string',description:'Owned run ID from eda_operation or eda_status'}},
     timeoutMs:24*3600*1000,
   },async (args,{exec,session})=>{
-    const active=args.run?readRun(session,args.run):currentRun(session);
+    const active=args.run?runPort(session).readRun(args.run):runPort(session).currentRun();
     if(!active) return {blocked:true,next_actions:['eda_begin'],failure_category:'no_active_run'};
     if(!active.live && !canResumeRun(active)) {
       const complete=active.state?.engineState?.current_verdict?.passed===true;
@@ -1470,7 +1472,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
         (!Number.isInteger(functionalTimeout) || functionalTimeout < 300 || functionalTimeout > 14400)) {
       throw Error('functional_timeout must be an integer from 300 to 14400 seconds');
     }
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     const prior = args.recovery_reason ? active?.run?.begin : null;
     const minimumMemory = args.minimum_memory_mib ?? prior?.harness?.resource_admission?.requiredMiB ?? 16384;
     let admission;
@@ -1636,7 +1638,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     // Admit first. A frozen-oracle/config error must leave the old binding and
     // its PASS intact. Successful reruns never close/rewrite the accepted run.
     const tag = 'dsh-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
-    const donor=args.reuse_from?readRun(session,args.reuse_from):null;
+    const donor=args.reuse_from?runPort(session).readRun(args.reuse_from):null;
     if(donor && (!scripted || !donor.run.begin?.flowProfile?.adapters || donor.run.sessionId!==session.sessionId || donor.live))
       throw Error('Reuse requires a stopped, owned script run');
     if(args.recovery_checkpoint){
@@ -1683,7 +1685,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
       provider: {distro: session.provider.distro},
       sessionId: session.sessionId,
     };
-    const started = await startRun(session, {
+    const started = await runPort(session).startRun({
       tag, begin, projectFolder: session.project.root, designInputDir: admitted.dir,
       stage: {enabled: true, sourceDir: admitted.dir}, signal: exec.signal,
     });
@@ -1750,7 +1752,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters: {run:{type:'string'},detail:{type:'boolean'}},
     isConcurrencySafe: true,
   }, (args, {session}) => {
-    const recovered = args.run ? readRun(session,args.run) : currentRun(session);
+    const recovered = args.run ? runPort(session).readRun(args.run) : runPort(session).currentRun();
     if (!recovered) return {started: false, note: 'No EDA run in this session.'};
     const job=engineRunDir(store.workspace,recovered.run.tag),attempt=recovered.state?.engineState?.attempt||readJson(path.join(job,'status.json'),{}).attempt;
     const folder=Number.isInteger(attempt)?path.join(job,`attempt-${String(attempt).padStart(2,'0')}`):null;
@@ -1777,11 +1779,11 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description: 'Optionally persist a seven-stage plan. Legacy runs accept their original five-stage plan. Before eda_begin a supplied seven-stage plan is deferred.',
     parameters: {steps: {type: 'array', items: {type: 'string'}, required: true}},
   }, async (args, {exec, session}) => {
-    const existing=currentRun(session),count=existing && !existing.run?.begin?.model_supervised?5:7;
+    const existing=runPort(session).currentRun(),count=existing && !existing.run?.begin?.model_supervised?5:7;
     if (!Array.isArray(args.steps) || args.steps.length !== count || args.steps.some(step => typeof step !== 'string' || !step.trim())) throw Error(`steps must contain ${count} nonempty stages`);
     const steps = args.steps.slice();
     const dependencies = steps.some(step => /signoff/i.test(step)) && !steps.some(step => /route[- ]review|review.*route/i.test(step)) ? ['route-review before signoff'] : [];
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     if (!active) {
       session.persist({pendingPlan: {steps, dependencies, createdAt: new Date().toISOString(), next_actions: ['eda_begin']}});
       return {deferred: true, applied: false, steps, dependencies, next_actions: ['eda_begin'], instruction: 'Plan saved. It will apply after eda_begin freezes the inputs.'};
@@ -1869,7 +1871,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters: {run:{type:'string'}, prefix:{type:'string'}, offset:{type:'integer'}, limit:{type:'integer'}},
     isConcurrencySafe: true,
   }, async (args, {session}) => {
-    const recovered = args.run ? readRun(session,args.run) : currentRun(session);
+    const recovered = args.run ? runPort(session).readRun(args.run) : runPort(session).currentRun();
     if (!recovered) {
       const root=path.join(session.dir,'admissions');
       const reports=fs.existsSync(root)?reportIndex(root,args):{reports:[],report_count:0};
@@ -1893,7 +1895,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     try{return readSessionEvidence(session,args);}catch(error){
       if(!error.message.startsWith('EVIDENCE_NOT_FOUND:'))throw error;
       const run=error.tag??args.run,requested=error.evidencePath??args.path;
-      const active=run?readRun(session,run):currentRun(session);
+      const active=run?runPort(session).readRun(run):runPort(session).currentRun();
       if(!active || (args.path && path.isAbsolute(args.path)))throw error;
       const ordinal=/^attempt-(\d+)[\\/]/.exec(requested??'');
       const attempt=ordinal?Number(ordinal[1]):active.state?.engineState?.attempt;
@@ -1916,11 +1918,11 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     const verdict=readJson(path.join(work,'verdict.json'),{});
     const existing=verifiedLefArtifact(work,verdict);
     if(!existing){
-      if(readRun(session,runId)?.run.begin?.flowProfile?.adapters)
+      if(runPort(session).readRun(runId)?.run.begin?.flowProfile?.adapters)
         throw Error('This adapter must supply its own verified LEF artifact.');
       const distro=session.provider.distro;
       const script=path.join(store.workspace,'desktop','eda','orfs_flow.py');
-      const argv=orfsCommandArgs(readRun(session,runId)?.run.begin?.flowProfile??orfsProfileForPdk(readJson(path.join(work,'input/config.json'))?.PDK),
+      const argv=orfsCommandArgs(runPort(session).readRun(runId)?.run.begin?.flowProfile??orfsProfileForPdk(readJson(path.join(work,'input/config.json'))?.PDK),
         ['python3',await linuxPath(script,distro),'--export-lef',await linuxPath(work,distro)]);
       const result=await runVerifierCommand(environmentCommand(await costCommandArgs(session,'delivery',argv),distro),
         {signal:exec.signal,timeoutMs:145000});
@@ -1938,7 +1940,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters:{run:{type:'string',required:true},action:{type:'string',enum:['list','download'],required:true},
       path:{type:'string'},query:{type:'string'},offset:{type:'integer'},refresh:{type:'boolean'}},
     timeoutMs:desktopContract.sshEvidenceTimeoutMs+10000,isConcurrencySafe:true,refreshClientState:false,
-  }, (args,{session})=>sshDelivery(store.workspace,readRun(session,args.run).run,args));
+  }, (args,{session})=>sshDelivery(store.workspace,runPort(session).readRun(args.run).run,args));
 
   register({
     name: 'eda_artifact',
@@ -1954,7 +1956,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description: 'Record an evidence-backed decision. A model stage decision submits that stage. Check stageExecution for its own operation ID and status before reporting progress. Put 1–6 current-attempt evidence IDs or run-relative paths in the top-level evidence_refs array. Use phase failure after a failed stage. Cross-run changes use eda_compare.',
     parameters: {phase: {type: 'string', enum: ['input',...flowStages,'verify','failure'], required: true}, findings: {type: 'string'}, decision:{type:'json',description:'Choose {action:"stage"|"power"|"verify"|"restart"|"route_probe"|"inspect"|"finish"|"terminate",stage?:implementation stage,reason:your evidence-backed reasoning, target?:observed pin/net/rule, observation?:measurement, counterevidence?:contrary observation, capability_gap?:specific reason a measurement or repair is unavailable}. For a signoff ECO restart, supply candidate_id and cite the candidate evidence. A fresh model review is required after every execution.'}, evidence_refs: {type: 'array', items: {type: 'string'}}, metric_ids:{type:'array',items:{type:'string'}}, claims:{type:'json',description:'Exact current-attempt measured values with their timing corner.'}},
   }, async (args, {exec, session}) => {
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     if (!active) throw Error('Start a run with eda_begin first');
     const attempt=active.state?.engineState?.attempt;
     const engineState=active.state?.engineState;
@@ -1999,7 +2001,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description:'List retained repair attempts, extracted timing and electrical tradeoffs, checkpoint evidence, and the measured nondominated attempts. A candidate requires independent acceptance before delivery.',
     parameters:{run:{type:'string'},offset:{type:'integer'}},
   },(args,{session})=>{
-    const run=args.run?readRun(session,args.run):currentRun(session);
+    const run=args.run?runPort(session).readRun(args.run):runPort(session).currentRun();
     if(!run)return {candidates:[],frontier:[]};
     const offset=args.offset??0;
     if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid candidate offset');
@@ -2012,7 +2014,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description:'After eda_review selects route_probe, test a capacity setting from the current sealed checkpoint in eda_repair_policy. After placement the probe builds CTS in isolation. After global route failure the probe reuses CTS. Omit routing_layer_adjustment for the current settings. A reused receipt is final for that probe. For joined calls inspect originalOperationId. A newly detached probe sends one completion notice.',
     parameters:{checkpoint:{type:'json',required:true},parameters:{type:'json',description:'Registered script probe parameters'},routing_layer_adjustment:{type:'number'}},
   },async(args,{exec,session})=>{
-    const active=currentRun(session);
+    const active=runPort(session).currentRun();
     if(!active)throw Error('No owned run');
     const job=engineRunDir(store.workspace,active.run.tag);
     if(active.run.begin?.flowProfile?.adapters)return sendRunRequest(session,active.runId,'route_probe',args,{signal:exec.signal});
@@ -2052,7 +2054,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     if(args.design!==undefined){
       if(args.changes!==undefined || args.comparison!==undefined || args.candidate_id!==undefined)
         throw Error('Choose design for re-admission or changes for a parameter patch. comparison requires changes.');
-      const previous=currentRun(session);
+      const previous=runPort(session).currentRun();
       if(!previous)throw Error('Use eda_begin for the first admission');
       if(typeof args.reason!=='string' || !args.reason.trim() || args.reason.length>2400)
         throw Error('Re-admission requires a reason');
@@ -2122,7 +2124,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters:{request_id:{type:'string',required:true},direct:{type:'boolean'}},
   },async (args,{exec,session})=>{
     const plan = readOptimizationRequest(session,args.request_id);
-    const active = currentRun(session);
+    const active = runPort(session).currentRun();
     if (!active || active.runId !== plan.runId) throw Error('Optimization baseline changed. Reopen the workbench to confirm a new request.');
     const root = engineRunDir(store.workspace,active.run.tag);
     if (plan.direct && (!apiOperationContext.getStore() || args.direct!==true)) throw Error('Direct implementation experiments require an operator API call');
@@ -2146,7 +2148,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
       const task = session.task();
       const budget = attemptBudget(task,session.taskDir,[...ownedTags(session)].map(tag=>engineRunDir(store.workspace,tag)));
       if (!budget.remaining) return {started:false,blocked:true,failure_category:'budget_exhausted',budget};
-      if (currentRun(session)?.runId !== plan.runId || task?.version !== plan.taskVersion || task?.requirementHash !== plan.requirementHash) {
+      if (runPort(session).currentRun()?.runId !== plan.runId || task?.version !== plan.taskVersion || task?.requirementHash !== plan.requirementHash) {
         throw Error('The current run or frozen task changed while preparing the optimization.');
       }
       const source = confined(root,'admitted-input');
@@ -2160,7 +2162,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
           checkpoint_sha256:plan.checkpoint?.sha256 ?? null},
         harness:{...active.run.begin.harness,optimization:true,supersedes:null,rerun_of:active.run.tag,rerun_reason:plan.reason,recovery_reason:null}};
       await confirmPhysicalRerun(ctx, exec, session, task, {tag, request:plan.revision, changes:plan.changes, reason:plan.reason});
-      const started = await startRun(session,{tag,begin,projectFolder:session.projectOrThrow().root,designInputDir:source,
+      const started = await runPort(session).startRun({tag,begin,projectFolder:session.projectOrThrow().root,designInputDir:source,
         stage:{enabled:true,sourceDir:source},signal:exec.signal});
       bindTag(session,tag);
       remember(session.taskDir,{kind:'implementation',run:tag,
@@ -2219,7 +2221,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
   }, async (args, {exec, session}) => {
     let recovered;
     try {
-      recovered = readRun(session, args.run_id);
+      recovered = runPort(session).readRun(args.run_id);
     } catch (error) {
       // Classic engine runs predate the detached supervisor and are identified
       // by their bound tag. They remain eligible only when this Session owns
@@ -2300,7 +2302,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     if(args.resume===true){
       const task=session.task();
       if(!task || task.requirementsStatus!=='confirmed')throw Error('Task confirmation required');
-      const active=args.run?readRun(session,args.run):currentRun(session);
+      const active=args.run?runPort(session).readRun(args.run):runPort(session).currentRun();
       if(!active)throw Error('No owned run to restore');
       if(args.checkpoint_stage !== undefined &&
           !(active.run.begin?.flowProfile?.adapters ? flowStages : orfsCheckpointOrder()).includes(args.checkpoint_stage))
@@ -2316,7 +2318,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
         active.state?.terminationCategory==='executor_failure';
       if(active.status==='cancelled' || interruptedExecutor || previousState?.failed===true || earlierAttempt){
         const prior=active.run;
-        const current=currentRun(session);
+        const current=runPort(session).currentRun();
         const sourceAttempt=args.baseline_attempt??previousState?.attempt;
         const retryOriginalGlobalRoute=args.checkpoint_stage==='global_route' &&
           current?.run?.begin?.harness?.supersedes===prior.tag &&
@@ -2384,7 +2386,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
         await confirmPhysicalRerun(ctx, exec, session, task, {tag, baseline:prior.tag, baselineAttempt:ordinal, checkpoint});
         if(active.live)await closeRun(session,active.runId,{signal:exec.signal});
         if(retryOriginalGlobalRoute && current.live)await closeRun(session,current.runId,{signal:exec.signal});
-        const started=await startRun(session,{tag,begin,projectFolder:prior.projectFolder,designInputDir:source,
+        const started=await runPort(session).startRun({tag,begin,projectFolder:prior.projectFolder,designInputDir:source,
           frozenEngineRunId:prior.engineSnapshot?active.runId:null,stage:{enabled:true,sourceDir:source},signal:exec.signal});
         bindTag(session,tag);
         return {resumed:true,runId:started.runId,tag,checkpoint,state:compactAdvanceResult(started.result??{},started.runId,tag).state,
@@ -2394,7 +2396,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
       return {attemptLedger:taskAttemptSummary(session,{limit:2}),resumed:!active.live && result.live,run:flowState(result)};
     }
     const attemptLedger=taskAttemptSummary(session,{limit:2});
-    if(args.run)return {attemptLedger,run:flowState(readRun(session,args.run))};
+    if(args.run)return {attemptLedger,run:flowState(runPort(session).readRun(args.run))};
     const recovered = [];
     try {
       for (const entry of fs.readdirSync(session.runsDir, {withFileTypes: true})) {

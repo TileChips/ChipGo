@@ -5,6 +5,54 @@ const path = require('node:path');
 const os = require('node:os');
 
 const scope = {owner: 'root', task: 'job', version: 1, hash: 'confirmed'};
+test('a summary is bound to the confirmed task and caller before reading evidence', async () => {
+  const {createCore} = await import('../agent-core/api.mjs');
+  const req = {api: 1, taskId: 'job', version: 1};
+  let reads = 0;
+  const ports = {
+    loadScope: async () => scope,
+    canRead: async (s) => s.owner === 'root',
+    readSummary: async (s) => {
+      reads++;
+      return {task: s.task};
+    },
+  };
+  const core = createCore(ports);
+  assert.deepEqual(await core.summary(req), {task: 'job'});
+  await assert.rejects(core.summary({...req, api: 2}), /CORE_API/);
+  await assert.rejects(core.summary({...req, version: 2}), /STALE_SCOPE/);
+  await assert.rejects(core.summary({...req, taskId: 'other'}), /STALE_SCOPE/);
+  await assert.rejects(
+    createCore({...ports, loadScope: () => ({...scope, hash: null})}).summary(req),
+    /STALE_SCOPE/,
+  );
+  await assert.rejects(
+    createCore({...ports, canRead: () => false}).summary({...req, owner: 'root'}),
+    /DENIED/,
+  );
+  assert.equal(reads, 1);
+});
+
+test('a summary cannot survive task replacement during authorization or a read', async () => {
+  const {createCore} = await import('../agent-core/api.mjs');
+  for (const boundary of ['authorization', 'read']) {
+    let selected = {...scope};
+    const core = createCore({
+      loadScope: () => selected,
+      canRead: () => {
+        if (boundary === 'authorization') selected.hash = 'different';
+        return true;
+      },
+      readSummary: () => {
+        assert.equal(boundary, 'read');
+        selected = {...scope, owner: 'other'};
+        return {secret: true};
+      },
+    });
+    await assert.rejects(core.summary({api: 1, taskId: 'job', version: 1}), /STALE_SCOPE/);
+  }
+});
+
 async function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-core-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));
@@ -48,6 +96,7 @@ test('transactional state checks revisions, reservations, duplicates and journal
   await other.close();
 });
 test('physical hypotheses distinguish unknowns, matched gains, guardrail failures and mismatched actions', async () => {
+  const {optimizationPatch} = await import('../harness/optimization-binding.mjs');
   const {propose, assess, frontier, delta, termination} = await import(
     '../agent-core/optimization/search.mjs'
   );
@@ -77,10 +126,17 @@ test('physical hypotheses distinguish unknowns, matched gains, guardrail failure
     counterevidence: 'skew',
     falsification: 'no improvement',
   };
-  const h = propose(input, a, {}, 'PHY');
+  const h = propose(input, a, {}, 'PHY', undefined, optimizationPatch);
   assert.equal(h.earliestStage, 'placement');
-  assert.throws(() => propose({...input, changes: {CLOCK_PERIOD: 99}}, a, {}, 'PHY'), /FROZEN/);
-  assert.throws(() => propose({...input, evidence: ['other']}, a, {}, 'PHY'), /evidence/);
+  assert.throws(
+    () =>
+      propose({...input, changes: {CLOCK_PERIOD: 99}}, a, {}, 'PHY', undefined, optimizationPatch),
+    /FROZEN/,
+  );
+  assert.throws(
+    () => propose({...input, evidence: ['other']}, a, {}, 'PHY', undefined, optimizationPatch),
+    /evidence/,
+  );
   const b = {...a, id: 'b', metrics: {...a.metrics, setupNs: 0.08, areaUm2: 4}};
   assert.equal(assess(h, a, b, true).status, 'SUPPORTED');
   assert.equal(assess(h, a, b, false).status, 'INCONCLUSIVE');
@@ -162,7 +218,7 @@ test('marker matching requires layer and unambiguous geometric evidence', async 
 });
 
 test('one confirmed session owns the design scope after admission', async () => {
-  const {scopeOf} = await import('../agent-core/scope.mjs');
+  const {scopeOf} = await import('../dsh-shell/eda/core-scope.mjs');
   const task = {
     id: 'job',
     version: 1,
@@ -206,7 +262,7 @@ test('model pages preserve order and exact continuation offsets across byte limi
 });
 
 test('single session exposes evidence and preserves feedback after restart', async (t) => {
-  const {installCore} = await import('../agent-core/index.mjs');
+  const {installCore} = await import('../dsh-shell/eda/core-binding.mjs');
   // Node runs after hooks in registration order. Release SQLite handles before
   // the temporary directory is removed, including when an assertion fails.
   const closeSessions = [];
@@ -284,13 +340,22 @@ test('cancelling a branch before its first receipt releases its reservation with
 test('a remote branch without receipts stays reserved until remote cancellation is confirmed', (t) =>
   runBranch(t, 'ssh-cancel'));
 
+for (const change of ['revoked', 'aborted', 'exhausted']) {
+  test('no begin when fork admission is ' + change + ' during supervisor launch', (t) =>
+    runBranch(t, change),
+  );
+}
+
 async function runBranch(t, scenario) {
   const registered = scenario === 'adapter';
   const distro = 'Ubuntu';
   const {createHash} = require('node:crypto');
-  const {installCore} = await import('../agent-core/index.mjs');
-  const {claimOperation, operationContext} = await import('../dsh-shell/eda/tool-operations.mjs');
-  const {cancelRun, closeRun, engineRunDir} = await import('../dsh-shell/eda/runs.mjs');
+  const {installCore} = await import('../dsh-shell/eda/core-binding.mjs');
+  const {createToolRegistration} = await import('../dsh-shell/eda/tool-registration.mjs');
+  const {readOperations} = await import('../dsh-shell/eda/tool-operations.mjs');
+  const {EdaSession} = await import('../dsh-shell/eda/state.mjs');
+  const {recordCost, costDirectory, costBudget} = await import('../harness/cost-budget.mjs');
+  const {cancelRun, closeRun, engineRunDir, pidAlive} = await import('../dsh-shell/eda/runs.mjs');
   const {toolResult} = await import('../dsh-shell/eda/tool-results.mjs');
   const workspace = await temp(t);
   const dir = path.join(workspace, 'session');
@@ -301,6 +366,7 @@ async function runBranch(t, scenario) {
     requirementsStatus: 'confirmed',
     confirmation: {sessionId: scope.owner},
     definition: {
+      functionalSpec: 'Check the confirmed design',
       pdk: 'nangate45',
       optimization: {mode: 'timing'},
       execution: {max_attempts: 3, mode: 'physical-only'},
@@ -315,6 +381,10 @@ async function runBranch(t, scenario) {
   const session = {
     workspace,
     dir,
+    progress: {record() {}},
+    queue: Promise.resolve(),
+    withLock: EdaSession.prototype.withLock,
+    traceDir: path.join(dir, 'trace'),
     taskDir: path.join(dir, 'task'),
     sessionId: scope.owner,
     task: () => task,
@@ -540,11 +610,37 @@ async function runBranch(t, scenario) {
   }
   receipts(id, tag);
   const tools = new Map(),
-    store = {};
+    store = {workspace, access: 'full-access', forExec: () => session};
+  session.store = store;
+  const ctx = {tools: {register() {}, guard() {}}};
+  function bindFork(host, spec, run) {
+    const register = createToolRegistration({ctx, store: host, toolsInventory: [], log() {}});
+    const definition = register({...spec, refreshClientState: false}, run);
+    return (input, key) => definition.execute({input, idempotency_key: key}, exec);
+  }
+  let submitFork, forkSpec;
   installCore({
-    ctx: {},
+    ctx,
     store,
-    register: ({name}, fn) => tools.set(name, fn),
+    pluginSha: 'fixture',
+    register(spec, fn) {
+      tools.set(spec.name, fn);
+      if (spec.name === 'experiment_fork') {
+        forkSpec = spec;
+        submitFork = bindFork(store, spec, async (...params) => {
+          const result = await fn(...params);
+          // The fake bridge does not meter its work. Model one worker charge per start.
+          if (result.started)
+            recordCost(costDirectory(session.taskDir, task), {
+              kind: 'eda',
+              phase: 'recovery',
+              edaCoreHours: 1,
+              endedAt: Date.now(),
+            });
+          return result;
+        });
+      }
+    },
     probeResources: async () => ({admission: {ready: true}}),
   });
   const exec = {agent: {id: scope.owner}, signal: new AbortController().signal};
@@ -651,6 +747,55 @@ async function runBranch(t, scenario) {
       expected: {metric: 'holdNs', minGain: 0.01},
     });
     const args = {snapshot: base, hypothesis: h.id};
+    if (['revoked', 'aborted', 'exhausted'].includes(scenario)) {
+      const controller = new AbortController();
+      exec.signal = controller.signal;
+      task.definition.execution.cost_budget = {limits: {inputTokens: 1}};
+      const exists = fs.existsSync;
+      let launched;
+      // Change authority exactly when the Host observes the first heartbeat.
+      t.mock.method(fs, 'existsSync', (file) => {
+        const found = exists(file);
+        if (
+          found &&
+          !launched &&
+          typeof file === 'string' &&
+          file.startsWith(session.runsDir + path.sep) &&
+          path.basename(file) === 'heartbeat.json'
+        ) {
+          launched = path.dirname(file);
+          if (scenario === 'revoked') store.access = 'read-only';
+          if (scenario === 'aborted') controller.abort();
+          if (scenario === 'exhausted')
+            recordCost(costDirectory(session.taskDir, task), {
+              kind: 'model',
+              phase: 'recovery',
+              usage: {inputTokens: 1},
+            });
+        }
+        return found;
+      });
+      await assert.rejects(submitFork(args, 'fork'), {code: 'EDA_EXECUTION_FAILED'});
+      assert.ok(launched);
+      assert.deepEqual(fs.readdirSync(path.join(launched, 'requests')), []);
+      const cancelled = JSON.parse(fs.readFileSync(path.join(launched, 'state.json')));
+      assert.equal(cancelled.status, 'cancelled');
+      assert.equal(pidAlive(cancelled.supervisorPid), false);
+      assert.equal(session.currentRunId, id);
+      const [op] = readOperations(session).operations;
+      assert.equal(op.executionStatus, 'failed');
+      assert.deepEqual(
+        op.actions.map((a) => a.action),
+        ['launch'],
+      );
+      store.access = 'full-access';
+      exec.signal = new AbortController().signal;
+      await assert.rejects(submitFork(args, 'fork'), /operationId=/);
+      assert.equal(fs.readdirSync(session.runsDir).length, 2);
+      assert.equal((await call('design_summary', {section: 'reservation'})).items[0].closed, true);
+      assert.equal(costBudget(session.taskDir, task).totals.edaCoreHours, 0);
+      return;
+    }
     if (registered) {
       assert.deepEqual(h.checkpointChoices, ['cts', 'placement', 'floorplan', 'synthesis']);
       await assert.rejects(
@@ -666,11 +811,76 @@ async function runBranch(t, scenario) {
       );
       args.checkpoint_stage = 'global_place';
     }
-    const op = claimOperation(session, 'experiment_fork', args, 'call-fork');
-    const branch = await operationContext.run(op, () => call('experiment_fork', args));
-    assert.equal(branch.started, true);
+    if (scenario === 'promote') {
+      await assert.rejects(call('experiment_fork', {...args, approved: true}), /DENIED/);
+      task.definition.execution.confirm_physical_reruns = true;
+      ctx.userQuestions = {
+        ask: async () => {
+          store.access = 'read-only';
+          return {answers: [{id: 'physical_rerun', selected: ['Confirm rerun']}]};
+        },
+      };
+      await assert.rejects(submitFork({...args, approved: true}, 'revoked'), /DENIED|READ_ONLY/);
+      store.access = 'full-access';
+      ctx.userQuestions.ask = async () => {
+        task.confirmation.callId = 'replacement';
+        return {answers: [{id: 'physical_rerun', selected: ['Confirm rerun']}]};
+      };
+      await assert.rejects(submitFork(args, 'replaced'), /DENIED/);
+      task.definition.execution.cost_budget = {limits: {inputTokens: 1}};
+      ctx.userQuestions.ask = async () => {
+        recordCost(costDirectory(session.taskDir, task), {
+          kind: 'model',
+          phase: 'recovery',
+          usage: {inputTokens: 1},
+        });
+        return {answers: [{id: 'physical_rerun', selected: ['Confirm rerun']}]};
+      };
+      await assert.rejects(submitFork(args, 'spent'), /budget unavailable/);
+      delete task.definition.execution.cost_budget;
+      assert.equal((await call('design_summary', {section: 'reservation'})).total, 0);
+      ctx.userQuestions.ask = async () => ({
+        answers: [{id: 'physical_rerun', selected: ['Cancel']}],
+      });
+      await assert.rejects(submitFork({...args, approved: true}, 'cancelled'), /NOT_CONFIRMED/);
+      ctx.userQuestions.ask = async () => ({
+        answers: [{id: 'physical_rerun', selected: ['Confirm rerun']}],
+      });
+    }
+    const [branch, duplicate] = await Promise.all([
+      submitFork(args, 'fork'),
+      submitFork(args, 'fork'),
+    ]);
+    assert.equal(branch.started, true, JSON.stringify(branch));
+    assert.equal(duplicate.operationId, branch.operationId);
+    assert.deepEqual(await submitFork(args, 'fork'), branch);
+    await assert.rejects(
+      submitFork({...args, hypothesis: 'other'}, 'fork'),
+      /IDEMPOTENCY_CONFLICT/,
+    );
     if (scenario === 'cancel') assert.equal(branch.checkpoint.checkpoint_stage, 'global_place');
-    assert.equal(op.record.links[0].runId, branch.runId);
+    const op = readOperations(session, {operation_id: branch.operationId});
+    assert.equal(op.actions[0].runId, branch.runId);
+    assert.equal(op.actions.filter((a) => a.action === 'launch').length, 1);
+    if (scenario === 'promote') {
+      // Keep only what was durable after launch but before saving the tool reply.
+      const folder = path.join(dir, 'operations', branch.operationId);
+      const file = path.join(folder, 'operation.json');
+      const {resultRunId, ...receipt} = JSON.parse(fs.readFileSync(file));
+      fs.renameSync(path.join(folder, 'result.json'), path.join(folder, 'lost.json'));
+      write(file, {...receipt, executionStatus: 'unknown', deliveryStatus: 'pending'});
+      const restarted = {...store, cores: new Map(), forExec: () => ({...session})};
+      const retry = bindFork(restarted, forkSpec, () => assert.fail('relaunched a lost reply'));
+      const observed = await retry(args, 'fork');
+      assert.equal(observed.runId, resultRunId);
+      assert.equal(observed.operationId, branch.operationId);
+      assert.equal(observed.executionStatus, 'succeeded');
+      assert.equal(observed.actions.at(-1).action, 'begin');
+    }
+    assert.equal(costBudget(session.taskDir, task).totals.edaCoreHours, 1);
+    const reservations = await call('design_summary', {section: 'reservation'});
+    assert.equal(reservations.total, 1);
+    assert.equal(reservations.items[0].attempts, 1);
     assert.equal(
       JSON.parse(fs.readFileSync(path.join(session.runDir(branch.runId), 'run.json'))).begin
         .handoff_source,

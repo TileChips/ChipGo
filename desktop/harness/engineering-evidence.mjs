@@ -9,8 +9,9 @@ import {DEFAULT_PDK,PDK_PLATFORMS} from './platforms.mjs';
 
 const finite = value => typeof value === 'number' && Number.isFinite(value);
 const read = file => {try {return JSON.parse(fs.readFileSync(file, 'utf8'));} catch(e) {if(e.code === 'ENOENT' || e instanceof SyntaxError)return null; throw e;}};
-const canonical = value => JSON.stringify(value, (_, x) => x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a],[b])=>a.localeCompare(b))) : x);
-const equal = (a, b) => canonical(a) === canonical(b);
+import {canonical, equal} from '../agent-core/canonical.mjs';
+import {powerIdentity, powerMismatch} from '../agent-core/adapters/power.mjs';
+export {powerIdentity, powerMismatch};
 const delta = (a, b) => finite(a) && finite(b) ? b - a : null;
 const percent = (a, b) => finite(a) && finite(b) && a !== 0 ? (b - a) / Math.abs(a) * 100 : null;
 function worstTimingRecord(metrics,kind) {
@@ -112,22 +113,6 @@ function snapshot(work) {
     pins: manifest.pins, toolIdentity: manifest.tool_identity}};
 }
 
-export function powerIdentity(p){
- if(!p)return null;
- const {method,measurement_type,activity_assumption,activity,coverage_scope,coverage,period_ns,workload_sha256,window,clock_activity}=p;
- const fields={method,measurement_type,activity_assumption,activity,coverage_scope,coverage,period_ns,workload_sha256,window,clock_activity,
- expected_corners:Array.isArray(p.expected_corners)?[...p.expected_corners].sort():[]};
- return Object.fromEntries(Object.entries(fields).filter(([,value])=>value!==undefined));
-}
-export function powerMismatch(left,right){
- const a=powerIdentity(left),b=powerIdentity(right),reasons=[];
- for(const k of ['method','measurement_type','activity_assumption','coverage_scope','period_ns','coverage','activity','clock_activity']){
-  if(!equal(a?.[k],b?.[k])||(!['activity','coverage','clock_activity'].includes(k)&&!a?.[k]))reasons.push('power-basis-'+k);
- }
- if(a?.measurement_type==='gate_vcd'&&(!/^[a-f0-9]{64}$/i.test(a.workload_sha256??'')||!a.window||!Object.keys(a.window).length||a.workload_sha256!==b?.workload_sha256||!equal(a.window,b?.window)))reasons.push('power-workload-mismatch');
- if(!a?.expected_corners.length||!equal(a.expected_corners,b?.expected_corners))reasons.push('power-basis-corners');
- return reasons;
-}
 function powerEvidence(work, p) {
   const reasons = [];
   for (const field of ['method', 'measurement_type', 'activity_assumption', 'coverage_scope'])

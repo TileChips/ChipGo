@@ -495,6 +495,15 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
               };
             }
           }
+          // Bind the approval to what was presented, including the access preset
+          // and task that were current before the potentially asynchronous prompt.
+          const forkApproval = spec.name === 'experiment_fork' && {
+            access: store.access,
+            scope: {task: task?.id, version: task?.version, hash: task?.requirementHash},
+            confirmation: structuredClone(task?.confirmation),
+            execution: structuredClone(task?.definition?.execution),
+            input: structuredClone(args.input),
+          };
           await authorizeTool(ctx, store, spec.name, args, exec);
           const exhausted = toolBudgetBlock(session, task, spec.name, phase);
           let result;
@@ -526,6 +535,7 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
                     .findLast((event) => event.type === 'step/start')
                 : null;
             const context = operation ?? {record: {source}};
+            if (forkApproval) context.forkApproval = forkApproval;
             context.modelStep = step ? session.sessionId + ':' + step.seq : null;
             const driver = ['eda_advance', 'eda_stage', 'eda_autopilot', 'eda_verify'].includes(
               spec.name,

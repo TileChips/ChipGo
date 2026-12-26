@@ -1,3 +1,5 @@
+import {canonical} from '../agent-core/canonical.mjs';
+export {canonical};
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -30,12 +32,6 @@ import {
 } from './verification-policy.mjs';
 import {confined} from './project.mjs';
 const hash = (b) => crypto.createHash('sha256').update(b).digest('hex');
-export const canonical = (v) =>
-  JSON.stringify(v, (_, x) =>
-    x && typeof x === 'object' && !Array.isArray(x)
-      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
-      : x,
-  );
 const sha = (p) => hash(fs.readFileSync(p));
 const snapshotHash = (files) =>
   hash(

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {readRun} from './runs.mjs';
 import {decodeEvidenceId} from './session-evidence.mjs';
-import {confirmedScope} from '../../agent-core/scope.mjs';
+import {confirmedScope} from './core-scope.mjs';
 import {costBudget, deliveryOnly} from '../../harness/cost-budget.mjs';
 import {planModeActive, readJson} from './state.mjs';
 

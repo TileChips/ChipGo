@@ -392,20 +392,20 @@ test('only a live, direct DSH analyst may read its confirmed work copy and team 
 test('admitted analysts read the lead SDS and owned reports without committing, recovering or changing runs',async t=>{
   const f=await teamFixture(t,true);
   const {runPaths,engineRunDir}=await import('../dsh-shell/eda/runs.mjs');
-  const {coreFor}=await import('../agent-core/runtime.mjs');
+  const {coreFor}=await import('../dsh-shell/eda/core-binding.mjs');
   const {evidenceReference}=await import('../dsh-shell/eda/report-index.mjs');
   const {owner,store}=f,child=f.start(),task=owner.task();
-  const core=coreFor({},store,owner);
+  const core=coreFor(store,owner);
   try{
     const view=await core.db.view();
     core.sync=()=>{throw Error('Child must not sync')};
     const summary=await f.call('design_summary',{input:{}},child);
     assert.equal(summary.isError,false,JSON.stringify(summary));
     assert.deepEqual(summary.value.scope,view.scope);
-    assert.equal(fs.existsSync(path.join(core.dir,'monitor.json')),false);
+    assert.equal(fs.existsSync(path.join(owner.taskDir,'design-state','v'+task.version,'monitor.json')),false);
     for(const name of ['experiment_fork','baseline_promote','hypothesis_propose','baseline_rollback','experiment_finish']){
       assert.match(f.denied(child,name),/ANALYST_READ_ONLY/);
-      await assert.rejects(core.execute(name,{},null,null,true),/ANALYST_READ_ONLY/);
+      await assert.rejects(core.execute(name,{},{analysis:true}),/ANALYST_READ_ONLY/);
     }
     const runId='run-observation',tag='report-a';
     const paths=runPaths(owner,runId);
@@ -477,4 +477,29 @@ test('specialist suggestions use actual current verifier failures and keep the l
   assert.deepEqual(reviewRoles(run,{}),[]);
   verdict.passed=true;
   assert.deepEqual(reviewRoles(run,task),[]);
+});
+
+test('a forged fork approval never reaches the runner', async () => {
+  const {dispatchFork} = await import('../agent-core/commands.mjs');
+  const request = {api: 1, taskId: 'job', version: 1, operationKey: 'k', args: {approved: true}};
+  const scope = {task: 'job', version: 1, owner: 'lead', hash: 'confirmed'};
+  const runOnce = () => assert.fail('dispatched');
+  for (const authorized of [null, {...scope, owner: ''}, {...scope, hash: ''}, {...scope, hash: true},
+    {...scope, version: 2}, {...scope, task: 'other'}]) {
+    await assert.rejects(dispatchFork(request, {authorizeFork: async () => authorized, runOnce}), /DENIED/);
+  }
+  for (const operationKey of ['', 'a'.repeat(129), 'bad key', 1]) {
+    await assert.rejects(dispatchFork({...request, operationKey}, {
+      authorizeFork: () => assert.fail('invalid key reached approval'), runOnce,
+    }), /INVALID_REQUEST/);
+  }
+  const receipt = {started: true};
+  assert.equal(await dispatchFork(request, {
+    authorizeFork: async () => scope,
+    runOnce(bound, operation) {
+      assert.deepEqual(bound, scope);
+      assert.deepEqual(operation, request);
+      return receipt;
+    },
+  }), receipt);
 });

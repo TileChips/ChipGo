@@ -1,8 +1,4 @@
 import {polygonHit} from './spatial.mjs';
-import fs from 'node:fs';
-import {confined, digest} from '../../harness/project.mjs';
-import {readJson} from '../../dsh-shell/eda/state.mjs';
-
 // Use the GDS marker excerpt and final DEF centerlines. Ambiguous geometry is
 // explicit; never infer a unique net solely from proximity to an input pin.
 export function markers(xml, def) {
@@ -57,13 +53,4 @@ export function markers(xml, def) {
     }
   }
   return rows;
-}
-
-export function markerEvidence(work) {
-  const xml = readJson(confined(work, 'workbench-evidence.json'))?.markerItems;
-  const artifact = readJson(confined(work, 'verdict.json'))?.artifacts?.def;
-  if (!xml || !artifact?.path || !artifact.sha256) return [];
-  const file = confined(work, artifact.path);
-  if (fs.statSync(file).size > 64 * 1024 * 1024 || digest(file) !== artifact.sha256) return [];
-  return markers(xml, fs.readFileSync(file, 'utf8'));
 }

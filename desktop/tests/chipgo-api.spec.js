@@ -1093,6 +1093,9 @@ test('task contract and budget work through the Host API',async()=>{
     expect(confirmed.task.definition.benchmark.sha256).toBe(source.sha256);
     expect(confirmed.task.definition.benchmark.boundary).toEqual(boundary);
     expect(confirmed.benchmarkOrigin).toMatchObject(origin);
+    // Human confirmation alone does not produce the immutable admission hash.
+    const early=await start('design_summary',{input:{owner:created.id,approved:true}});
+    expect(JSON.stringify(await poll(early.poll,'failed'))).toContain('A confirmed, admitted design is required');
     expect((await call('eda_hello')).availableTools).toContain('eda_begin');
     const configured=await call('eda_configure',{timeout:120,idempotency_key:'configure-once'});
     expect(await call('eda_configure',{timeout:120,idempotency_key:'configure-once'})).toEqual(configured);
@@ -1163,6 +1166,14 @@ test('task contract and budget work through the Host API',async()=>{
       expect(result.status,JSON.stringify(result.error)).toBe('succeeded');
       const run=result.result.value;
       expect(run.runId,JSON.stringify(run)).toBeTruthy();
+      const summary=await call('design_summary',{input:{limit:1}},counter.id);
+      expect(summary.scope.hash).toBeTruthy();
+      expect(summary.budget.attempts.used).toBeGreaterThan(0);
+      expect(summary.snapshots[0].runId).toBe(run.runId);
+      const reservations=await call('design_summary',{input:{section:'reservation',limit:1}},counter.id);
+      expect(reservations.scope).toEqual(summary.scope);
+      const invalidRange=await start('design_summary',{input:{limit:31}},counter.id);
+      expect(JSON.stringify(await poll(invalidRange.poll,'failed'))).toContain('Invalid SDS range');
       const job=path.join(desktop,'eda/.runtime/runs',run.tag);
       const attempts=await call('task_attempts',{},counter.id);
       const attempt=attempts.attempts[0];

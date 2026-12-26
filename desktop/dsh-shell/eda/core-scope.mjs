@@ -1,4 +1,4 @@
-import {taskSupportsOptimization} from '../harness/optimization-binding.mjs';
+import {taskSupportsOptimization} from '../../harness/optimization-binding.mjs';
 
 export function scopeOf(session, task = session.task()) {
   return task?.requirementHash ? confirmedScope(session, task) : null;

@@ -1,6 +1,6 @@
 import {Worker} from 'node:worker_threads';
 import {randomUUID, createHash} from 'node:crypto';
-import {canonical} from '../../harness/task.mjs';
+import {canonical} from '../canonical.mjs';
 
 export const hash = (value) => createHash('sha256').update(canonical(value)).digest('hex');
 const id = (kind) => kind + '-' + randomUUID();

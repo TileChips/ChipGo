@@ -1,34 +1,63 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import {confined, digest} from '../../harness/project.mjs';
-import {readJson} from '../../dsh-shell/eda/state.mjs';
-import {isSshOrfsRun, sshDelivery} from '../../dsh-shell/eda/ssh-delivery.mjs';
-import {readRun} from '../../dsh-shell/eda/runs.mjs';
-import {resolveWork} from './evidence.mjs';
-
-// The SSH summary contains only the estimate. Fetch just the indexed corner
-// reports, never VCDs or arbitrary model-supplied paths.
-export async function hydratePower(session, s, transfer = sshDelivery) {
-  const dir = resolveWork(session, s),
-    run = readRun(session, s.runId).run;
-  if (run.tag !== s.tag || !isSshOrfsRun(run)) return false;
-  const corners = readJson(path.join(dir, 'power-estimate.json'))?.corners;
-  if (!Array.isArray(corners) || corners.length > 16) return false;
-  const index = readJson(path.join(dir, '../ssh-artifacts.json'))?.files ?? [];
-  let changed = false;
-  for (const corner of corners) {
+import {equal} from '../canonical.mjs';
+export function powerIdentity(p) {
+  if (!p) return null;
+  const {
+    method,
+    measurement_type,
+    activity_assumption,
+    activity,
+    coverage_scope,
+    coverage,
+    period_ns,
+    workload_sha256,
+    window,
+    clock_activity,
+  } = p;
+  const fields = {
+    method,
+    measurement_type,
+    activity_assumption,
+    activity,
+    coverage_scope,
+    coverage,
+    period_ns,
+    workload_sha256,
+    window,
+    clock_activity,
+    expected_corners: Array.isArray(p.expected_corners) ? [...p.expected_corners].sort() : [],
+  };
+  return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+}
+export function powerMismatch(left, right) {
+  const a = powerIdentity(left),
+    b = powerIdentity(right),
+    reasons = [];
+  for (const k of [
+    'method',
+    'measurement_type',
+    'activity_assumption',
+    'coverage_scope',
+    'period_ns',
+    'coverage',
+    'activity',
+    'clock_activity',
+  ]) {
     if (
-      !/^power-[\w-]+\/[\w.-]+\/power\.rpt$/.test(corner.path) ||
-      !/^[a-f0-9]{64}$/.test(corner.sha256)
+      !equal(a?.[k], b?.[k]) ||
+      (!['activity', 'coverage', 'clock_activity'].includes(k) && !a?.[k])
     )
-      continue;
-    const relative = path.basename(dir) + '/' + corner.path;
-    if (!index.some((f) => f.path === relative && f.bytes > 0 && f.bytes <= 1048576)) continue;
-    if (fs.existsSync(confined(dir, corner.path, true))) continue;
-    await transfer(session.workspace, run, {action: 'download', path: relative});
-    if (digest(confined(dir, corner.path)) !== corner.sha256)
-      throw Error('SSH power report digest mismatch');
-    changed = true;
+      reasons.push('power-basis-' + k);
   }
-  return changed;
+  if (
+    a?.measurement_type === 'gate_vcd' &&
+    (!/^[a-f0-9]{64}$/i.test(a.workload_sha256 ?? '') ||
+      !a.window ||
+      !Object.keys(a.window).length ||
+      a.workload_sha256 !== b?.workload_sha256 ||
+      !equal(a.window, b?.window))
+  )
+    reasons.push('power-workload-mismatch');
+  if (!a?.expected_corners.length || !equal(a.expected_corners, b?.expected_corners))
+    reasons.push('power-basis-corners');
+  return reasons;
 }

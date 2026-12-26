@@ -1,7 +1,6 @@
 import {hash} from '../state/database.mjs';
-import {optimizationPatch} from '../../harness/optimization-binding.mjs';
 
-import {powerMismatch} from '../../harness/engineering-evidence.mjs';
+import {powerMismatch} from '../adapters/power.mjs';
 function mismatch(a, b, key) {
   if (!a?.basis || a.basis !== b?.basis) return ['design-basis-mismatch'];
   if (!a.stage || a.stage !== b.stage) return ['stage-mismatch'];
@@ -31,7 +30,7 @@ export function delta(a, b) {
       .map((k) => [k, b.metrics[k] - a.metrics[k]]),
   );
 }
-export function propose(input, snapshot, task, author, profile) {
+export function propose(input, snapshot, task, author, profile, optimizationPatch) {
   if (!snapshot?.evidence?.length || !input || !snapshot.config)
     throw Error('Missing frozen inputs or evidence');
   const {
