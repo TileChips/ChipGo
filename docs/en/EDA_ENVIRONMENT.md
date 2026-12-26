@@ -15,7 +15,7 @@ ChipGO runs Linux amd64 containers through local Docker. On macOS and Windows it
 ### Windows 11 x64
 
 - **Install.** Verify and run the online EXE, then open the app from the Start menu. An EXE without an Authenticode signature can show an unknown publisher.
-- **First launch.** New builds detect and set up Docker Desktop for Linux containers. Complete the prompts and reopen ChipGO after any requested restart.
+- **First launch.** ChipGO detects Docker Desktop, installs it if needed and starts it. Use Linux containers, complete the permission prompts and reopen ChipGO after any requested restart.
 - **Execution and projects.** Use a local drive path accessible to Docker Desktop.
 
 <a name="ubuntu-local-eda"></a>

@@ -62,7 +62,9 @@
 
 下方命令会安装[最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。以后升级时，重新运行同一条命令即可。首次启动需联网配置 EDA 工具链。开发者也可以[从源码启动](#从源码启动桌面应用)。
 
-在 macOS、Windows 和 Ubuntu 上，ChipGO 会自动检测 Docker 并准备固定版本的 Linux 工具镜像。经典镜像存储和 containerd 镜像存储均受支持，无需手动切换。
+**本机 EDA 运行环境**　macOS、Windows 和 Ubuntu 均通过本机 Docker 运行内置的 EDA 工具。首次联网启动时，ChipGO 自动检测 Docker，按固定摘要下载并校验三个 `linux/amd64` 镜像，分别用于流程控制、ORFS 物理实现和仿真。后续启动复用已校验的镜像。无需手动拉取、打标签或切换经典与 containerd 镜像存储。[查看工具镜像](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
+
+> 如果已安装早期的 v0.1.0，尤其是遇到 `Docker image identity mismatch` 时，请保存工作、退出 ChipGO 并重新运行下方安装命令。此次修复沿用原版本号，不会触发自动更新提示。
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
@@ -84,7 +86,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 ```
 
 - **手动安装**　[下载 DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg)，校验后打开，将 ChipGO 拖入「应用程序」，再从那里启动。
-- **首次启动**　应用会检测、安装或启动 Docker Desktop，再拉取并校验固定版本的工具镜像。首次使用请按系统提示授权。[环境配置](docs/zh/EDA_ENVIRONMENT.md#macos-local-eda)
+- **首次启动**　ChipGO 会启动 Docker Desktop，缺少时自动下载安装。请按提示确认许可和系统权限。Linux 容器由 Docker Desktop 管理，ChipGO 无需额外创建虚拟机。[环境配置](docs/zh/EDA_ENVIRONMENT.md#macos-local-eda)
 
 <a name="windows-11-x64"></a>
 
@@ -95,14 +97,14 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
 - **手动安装**　[下载 EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe)，校验后运行安装程序，从「开始」菜单打开应用。
-- **首次启动**　新构建会检测并配置 Docker Desktop 的 Linux 容器。按提示完成首次设置，系统要求重启时请重启后重新打开应用。[环境配置](docs/zh/EDA_ENVIRONMENT.md#windows-local-eda)
+- **首次启动**　ChipGO 会检测并按需安装、启动 Docker Desktop。请使用 Linux 容器模式，按系统提示完成授权或重启。Docker Desktop 默认使用 [WSL 2 后端](https://docs.docker.com/desktop/setup/install/windows-install/)，ChipGO 无需额外导入专用的 WSL 发行版。[环境配置](docs/zh/EDA_ENVIRONMENT.md#windows-local-eda)
 
 #### 校验与更新
 
 macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。系统可能提示无法验证发布者或阻止启动。手动安装前，请在[发行页](https://github.com/TileChips/ChipGO/releases/latest)的 Assets 列表中找到对应安装包，核对 GitHub 显示的 SHA-256。
 
 - **安装校验**　一行命令下载最新稳定版，显示下载百分比和已下载大小。脚本验证发行清单签名、安装包大小和 SHA-256 后，进度条显示 100%，随后显示 ChipGO 字标并开始安装。macOS 还会校验应用签名。[手动校验](docs/zh/RELEASING.md#verify-downloads)
-- **环境自检**　应用会验证工具链清单并按摘要下载镜像。配置完成后，打开 **工作台 → 配置 → 运行环境自检**。[本机 EDA 配置](docs/zh/EDA_ENVIRONMENT.md)
+- **环境自检**　打开 **工作台 → 配置 → 运行环境自检**，选择本机，确认 Docker 服务、镜像和工具链均通过检查。若 Docker 服务检查失败，请先确认本机引擎已启动并能运行 Linux 容器。[排查运行环境](docs/zh/EDA_ENVIRONMENT.md)
 - **应用更新**　收到更新提示后，先结束任务并备份项目、会话和报告，再选择「立即更新」。升级后重新运行自检。[手动升级](docs/zh/RELEASING.md#upgrade-and-qualification) · [数据目录](docs/zh/AGENT_API.md)
 
 <a name="运行-picorv32"></a>
@@ -138,23 +140,13 @@ macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装
 
 在服务器上用有 sudo 权限的普通账号运行下方命令。脚本会通过 APT 安装依赖，从 Docker Hub 拉取工具链，并将当前账号加入 Docker 组。**该组拥有主机管理员权限。**
 
-请从仓库根目录运行下方命令。使用当前源码的 `v2` 仿真镜像时，请按[本地工具链部署说明](toolchain/cloud/README.md)操作。
+请在服务器上的 ChipGO 仓库根目录执行以下命令。部署脚本会自动准备 ORFS 和仿真镜像。
 
 ```bash
 sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 ```
 
 重新登录 SSH，验证主机指纹并确认本机可以通过 OpenSSH 别名连接。打开 **工作台 → 配置 → 运行环境自检**，将执行位置切换到 **SSH 服务器**，填写别名和远端工作目录，测试连接后保存。
-
-#### 手动拉取 ORFS 和仿真镜像
-
-ORFS 镜像包含物理实现工具、Nangate45 工艺库和 FreePDK45 规则。仿真镜像另含 Icarus Verilog 13.0 和 Verilator 5.040。[Docker Hub 镜像列表](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
-
-```bash
-docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
-```
 
 [服务器部署](toolchain/cloud/README.md) · [SSH 配置与产物回传](docs/zh/SSH_BACKEND.md)
 
@@ -276,7 +268,7 @@ docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa
 
 ### 💻 从源码启动桌面应用
 
-准备 Git、Node.js 24.24.0 和 Python 3.11 或更高版本，在仓库根目录执行以下命令。运行设计还需要配置 [EDA 工具链](docs/zh/EDA_ENVIRONMENT.md)。
+准备 Git、Node.js 24.24.0 和 Python 3.11 或更高版本，在仓库根目录执行以下命令。源码版与安装版使用相同的 Docker 工具链。也可在 `desktop/` 中运行 `npm run toolchain:check` 单独[检查本机环境](docs/zh/EDA_ENVIRONMENT.md)。
 
 ```bash
 cd desktop

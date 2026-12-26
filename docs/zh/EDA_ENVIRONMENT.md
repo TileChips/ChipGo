@@ -15,7 +15,7 @@ ChipGO 通过本机 Docker 运行 Linux amd64 容器。macOS 和 Windows 使用 
 ### Windows 11 x64
 
 - **安装**。校验后运行在线 EXE，再从「开始」菜单打开应用。未使用 Authenticode 签名的 EXE 可能显示未知发布者。
-- **首次启动**。新构建会检测并配置 Docker Desktop 的 Linux 容器。按提示完成首次设置，系统要求重启时请重启后重新打开应用。
+- **首次启动**。ChipGO 会检测并按需安装、启动 Docker Desktop。使用 Linux 容器模式，按提示授权。如系统要求重启，请重启后重新打开 ChipGO。
 - **执行与项目**。请使用 Docker Desktop 可访问的本地盘符路径。
 
 <a name="ubuntu-local-eda"></a>

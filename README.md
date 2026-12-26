@@ -61,7 +61,9 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 Run the command for your platform to install the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Use the same command for future updates. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
 
-On macOS, Windows and Ubuntu, ChipGO checks Docker and prepares the pinned Linux tool images automatically. Both the classic and containerd image stores are supported. You can keep your current image store.
+**Local EDA runtime** · On macOS, Windows and Ubuntu, ChipGO runs the built-in EDA tools in local Docker containers. During initial setup, it detects Docker and downloads three `linux/amd64` images for workflow control, ORFS physical implementation and simulation. ChipGO verifies each image against its pinned digest and reuses it on subsequent launches. Both classic and containerd image stores work without manual pulls, tags or storage changes. [View the tool images](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
+
+> If you installed an earlier v0.1.0 build, especially if you saw `Docker image identity mismatch`, save your work, quit ChipGO and run the installation command below again. This fix keeps the same version number, so there is no automatic update prompt.
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
@@ -83,7 +85,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 ```
 
 - **Manual installation** · [Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
-- **First launch** · ChipGO detects, installs or starts Docker Desktop, then pulls and verifies the pinned tool images. Complete the first-run prompts. [Environment setup](docs/en/EDA_ENVIRONMENT.md#macos-local-eda)
+- **First launch** · ChipGO starts Docker Desktop and installs it if missing. Accept the license and system permission prompts. Docker Desktop manages the Linux containers. ChipGO does not create an additional virtual machine. [Environment setup](docs/en/EDA_ENVIRONMENT.md#macos-local-eda)
 
 <a name="windows-11-x64"></a>
 
@@ -94,14 +96,14 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
 - **Manual installation** · [Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
-- **First launch** · New builds detect and set up Docker Desktop for Linux containers. Complete the prompts and reopen ChipGO after any requested restart. [Environment setup](docs/en/EDA_ENVIRONMENT.md#windows-local-eda)
+- **First launch** · ChipGO detects Docker Desktop, installs it if needed and starts it. Use Linux containers and complete any permission or restart prompts. Docker Desktop defaults to the [WSL 2 backend](https://docs.docker.com/desktop/setup/install/windows-install/). ChipGO does not import a separate WSL distribution. [Environment setup](docs/en/EDA_ENVIRONMENT.md#windows-local-eda)
 
 #### Verification and updates
 
 The macOS app is ad hoc signed and has no Apple notarization. The Windows and Ubuntu installers have no platform signatures. Your system may display a publisher warning or block launch. For manual installation, compare the file’s SHA-256 digest with the value GitHub shows next to the installer under [Assets](https://github.com/TileChips/ChipGO/releases/latest).
 
 - **Installer** · The command downloads the latest stable release and shows the percentage and transferred size. The bar reaches 100% after the script verifies the manifest signature, package size, and SHA-256. The ChipGO banner then appears and installation begins. macOS also checks the app signature. [Manual verification](docs/en/RELEASING.md#verify-downloads)
-- **Toolchain** · The app verifies the toolchain manifest and pulls images by digest. After setup, run **Workbench → Configuration → Runtime environment check**. [Local EDA setup](docs/en/EDA_ENVIRONMENT.md)
+- **Runtime check** · Open **Workbench → Configuration → Runtime environment check**, select local execution and check that Docker, the images and the toolchain pass. If the Docker service check fails, confirm that the local engine is running and supports Linux containers. [Troubleshooting](docs/en/EDA_ENVIRONMENT.md)
 - **Updates** · Finish active runs and back up projects, sessions, and reports before selecting **Update now**. Repeat the environment check after upgrading. [Manual upgrades](docs/en/RELEASING.md#upgrade-and-qualification) · [Data locations](docs/en/AGENT_API.md)
 
 <a name="run-picorv32"></a>
@@ -137,23 +139,13 @@ Run the tools on a server while you follow progress, read reports, and retrieve 
 
 Run this command on the server as a non-root user with sudo access. It installs dependencies through APT, pulls the toolchain from Docker Hub, and adds your account to the Docker group. **This group grants administrator privileges on the host.**
 
-Run the command from the repository root. For the `v2` simulation image in this checkout, follow the [local toolchain instructions](toolchain/cloud/README.en.md).
+Run the command from the ChipGO repository root on the server. The deployment script prepares both the ORFS and simulation images.
 
 ```bash
 sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 ```
 
 Reconnect over SSH. Verify the host key and test the OpenSSH alias from your desktop. Under **Workbench → Configuration → Runtime environment check**, select **SSH server**, enter the alias and remote workspace path, then test and save the connection.
-
-#### Pull the ORFS and simulation images manually
-
-The ORFS image includes the physical implementation tools, Nangate45 library, and FreePDK45 rules. The simulation image also includes Icarus Verilog 13.0 and Verilator 5.040. [Images on Docker Hub](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
-
-```bash
-docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
-```
 
 [Server deployment](toolchain/cloud/README.en.md) · [SSH setup and artifact transfer](docs/en/SSH_BACKEND.md)
 
@@ -275,7 +267,7 @@ Built-in flows support Nangate45, SKY130HD, and GF180MCU-C. [Flow profiles](docs
 
 ### 💻 Run the desktop application from source
 
-Install Git, Node.js 24.24.0, and Python 3.11 or later. Run these commands from the repository root. To run a design, also configure the [EDA toolchain](docs/en/EDA_ENVIRONMENT.md).
+Install Git, Node.js 24.24.0 and Python 3.11 or later. Run these commands from the repository root. Source and packaged builds use the same Docker toolchain. To [check the local environment](docs/en/EDA_ENVIRONMENT.md) separately, run `npm run toolchain:check` in `desktop/`.
 
 ```bash
 cd desktop
