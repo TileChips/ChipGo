@@ -1,0 +1,83 @@
+name: Desktop component qualification
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Reviewed full commit SHA of the selected ref
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  candidate:
+    if: inputs.revision == github.sha
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: darwin-arm64, platform: mac, arch: arm64, app: mac-arm64/ChipGO.app}
+          - {target: darwin-x64, platform: mac, arch: x64, app: mac/ChipGO.app}
+          - {target: linux-x64, platform: linux, arch: x64, app: linux-unpacked}
+          - {target: win32-x64, platform: win, arch: x64, app: win-unpacked}
+    # Disposable, native, interactive runners. No signing or publishing credentials.
+    environment: component-candidates
+    runs-on: [self-hosted, component-qualification, "${{ matrix.target }}"]
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: desktop
+        shell: bash
+    env:
+      PYTHONUTF8: '1'
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      DSH_TELEMETRY_DISABLED: '1'
+      TARGET: ${{ matrix.target }}
+      PLATFORM: ${{ matrix.platform }}
+      ARCH: ${{ matrix.arch }}
+      APP: .runtime/release/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: desktop/.nvmrc
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Require native target and empty test profile
+        run: |
+          test "$(node -p 'process.platform+"-"+process.arch')" = "$TARGET"
+          test ! -e .env.source
+          node -e "const fs=require('node:fs'),p=require('node:path'); const root=fs.mkdtempSync(p.join(process.env.RUNNER_TEMP,'chipgo-')); for(const key of ['EDA_STUDIO_TEST_DATA','DSH_HOME']) fs.appendFileSync(process.env.GITHUB_ENV,key+'='+fs.mkdtempSync(p.join(root,key))+'\n')"
+      - run: npm ci --ignore-scripts
+      - run: node node_modules/electron/install.js
+      - run: |
+          python -m pip install -r lint-requirements.txt
+          python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: npm run harness:check
+      - run: npm run build:eda-client
+      - run: node scripts/build-eda-client.mjs --check
+      - name: Reject mixed client and unsafe recovery first
+        run: node --test tests/release.test.js tests/desktop-components.test.js tests/update-launcher.test.js tests/update-notice.test.js
+      - run: npm run check:source
+      - run: npm run test:legacy
+      - run: npm run test:integration
+      - run: npm run test:ui
+      - run: npm run test:chipgo-api
+      - name: Build isolated unsigned or locally signed candidate
+        run: |
+          opts=()
+          if [[ "$PLATFORM" == mac ]]; then opts+=(-c.mac.identity=-); fi
+          node node_modules/electron-builder/cli.js "--$PLATFORM" dir "--$ARCH" --publish never "${opts[@]}"
+      - run: node scripts/verify-package.mjs "$APP" --test-package
+      - name: Measure exact set and reject each single-component mutation
+        run: node scripts/qualify-components.mjs "$APP" .runtime/candidate.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: candidate-${{ matrix.target }}-${{ github.sha }}
+          path: desktop/.runtime/candidate.json
+          if-no-files-found: error
+          retention-days: 14
