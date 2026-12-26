@@ -9,7 +9,7 @@ const {managedRuntime} = require('./setup/managed-runtime.cjs');
 let safeStorage = null;
 try { safeStorage = require('electron').safeStorage; } catch { /* pure-node unit tests import this module */ }
 
-const PROFILE_ID = 'eda-studio';
+const {PROFILE_ID, assertProfileRoots, checkProfileLayers, checkPackageNames, rejectPlugin} = require('./runtime/profile-policy.cjs');
 const FILE_EDITORS = ['VS Code','GVim','Emacs','system'];
 const DEFAULT_SETTINGS = {
   externalEditor:'VS Code',
@@ -80,6 +80,7 @@ function loadPrefs(userData) {
 }
 
 function protectDshHome(userData) {
+  assertProfileRoots(userData);
   if (process.platform === 'win32') return;
   const dshHome = path.join(userData, 'dsh-home');
   fs.mkdirSync(dshHome, {recursive: true, mode: 0o700});
@@ -334,12 +335,22 @@ function pluginFingerprint(dir) {
   return hash.digest('hex');
 }
 
+function resetPluginConfiguration(userData) {
+  checkProfileLayers(userData, writeJsonAtomic);
+}
+
+function hostShim(target) {
+  const entry = require('node:url').pathToFileURL(path.join(target, 'host.mjs')).href;
+  return `export * from ${JSON.stringify(entry)};\n`;
+}
+
 /**
  * Ensure the DSH profile used by this shell exists. The shipped template keeps
  * the official web bundles; the generated patch adds only our EDA plugin rows.
  */
 function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
   protectDshHome(userData);
+  checkProfileLayers(userData);
   const dshHome = path.join(userData, 'dsh-home');
   const profileDir = path.join(dshHome, 'profiles', PROFILE_ID);
   const template = path.join(__dirname, 'profile');
@@ -374,13 +385,17 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
     ['@agentic-eda/dsh-client-ui-eda', path.join(pluginRoot(app), 'eda-client')],
     ...clientOverrides.map(([, name, target]) => [name, target]),
   ];
+  checkPackageNames(nodeModules, links);
   for (const [name, target] of links) {
     const link = path.join(nodeModules, name);
-    if (!fs.existsSync(target)) continue;
-    if (!pluginEntryPresent(name, target)) {
-      fs.appendFileSync(path.join(userData, 'dsh-shell.log'), `[profile] plugin source incomplete, skip link: ${target}\n`);
+    if (!fs.existsSync(target)) {
+      if (name.startsWith('@agentic-eda/') || fs.existsSync(link)) throw Error('Missing desktop plugin: ' + target);
       continue;
     }
+    if (fs.realpathSync(target) !== path.join(fs.realpathSync(pluginRoot(app)), path.basename(target))) rejectPlugin(target);
+    if (fs.existsSync(link) && fs.lstatSync(link).isSymbolicLink() &&
+        fs.realpathSync(link) !== fs.realpathSync(target)) rejectPlugin(link);
+    if (!pluginEntryPresent(name, target)) throw Error('Incomplete desktop plugin: ' + target);
     const copyMarker = path.join(link, '.eda-runtime-copy.json');
     // The host plugin must always use the absolute-import shim deployment; junctions and
     // full copies break its relative harness imports inside the profile.
@@ -395,8 +410,16 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
       const marker = JSON.parse(fs.readFileSync(copyMarker, 'utf8'));
       preferCopy = true; // Keep the working deployment method across upgrades.
       fingerprint = pluginFingerprint(target);
-      if (marker.target === target && marker.fingerprint === fingerprint && pluginDeploymentHealthy(name, link)) continue;
-    } catch {}
+      if (marker.target === target && marker.fingerprint === fingerprint) {
+        const valid = !fs.lstatSync(link).isSymbolicLink() && !fs.existsSync(path.join(link, 'node_modules')) && (needsShim
+          ? ['host.mjs','package.json'].every(file => fs.lstatSync(path.join(link,file)).isFile()) &&
+            fs.readFileSync(path.join(link, 'host.mjs'), 'utf8') === hostShim(target) &&
+            fs.readFileSync(path.join(link, 'package.json')).equals(fs.readFileSync(path.join(target, 'package.json')))
+          : pluginFingerprint(link) === fingerprint);
+        if (!valid) rejectPlugin(link);
+        continue;
+      }
+    } catch (error) { if (error.code === 'UNAPPROVED_PLUGIN') throw error; }
     if (!needsShim) {
       try {
         if (fs.realpathSync(link) === fs.realpathSync(target) && pluginEntryPresent(name, link)) continue;
@@ -406,10 +429,7 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
     // Never continue with a surviving link: the copy fallback below would write through the
     // junction and overwrite the packaged plugin sources themselves (observed as a
     // self-referential host.mjs that fails to import on every launch).
-    if (fs.existsSync(link)) {
-      fs.appendFileSync(path.join(userData, 'dsh-shell.log'), `[profile] could not replace plugin link: ${link}\n`);
-      continue;
-    }
+    if (fs.existsSync(link)) rejectPlugin(link);
     fs.mkdirSync(path.dirname(link), {recursive: true});
     try {
       if (preferCopy || needsShim || forceCopy) {
@@ -429,10 +449,7 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
         catch { removeProfileLink(link); }
       }
       removeProfileLink(link);
-      if (fs.existsSync(link)) {
-        fs.appendFileSync(path.join(userData, 'dsh-shell.log'), `[profile] refusing copy fallback behind a live link: ${name}\n`);
-        continue;
-      }
+      if (fs.existsSync(link)) rejectPlugin(link);
       try {
         fs.mkdirSync(link, {recursive: true});
       } catch (mkdirError) {
@@ -453,14 +470,12 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
       try { targetReal = fs.realpathSync(target); } catch {}
       if (!linkStat || linkStat.isSymbolicLink() || (linkReal && targetReal && path.resolve(linkReal) === path.resolve(targetReal))) {
         fs.appendFileSync(path.join(userData, 'dsh-shell.log'), `[profile] unsafe plugin fallback target rejected: ${link}\n`);
-        removeProfileLink(link);
-        continue;
+        rejectPlugin(link);
       }
       if (name === '@agentic-eda/dsh-plugin-eda') {
         // Import the original host in place, preserving its relative harness imports.
         fs.copyFileSync(path.join(target, 'package.json'), path.join(link, 'package.json'));
-        const entry = require('node:url').pathToFileURL(path.join(target, 'host.mjs')).href;
-        fs.writeFileSync(path.join(link, 'host.mjs'), `export * from ${JSON.stringify(entry)};\n`);
+        fs.writeFileSync(path.join(link, 'host.mjs'), hostShim(target));
       } else {
         fs.cpSync(target, link, {recursive: true});
       }
@@ -470,6 +485,11 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
       }
       writeJsonAtomic(copyMarker, {target, fingerprint: fingerprint || pluginFingerprint(target)});
       fs.appendFileSync(path.join(userData, 'dsh-shell.log'), `[profile] using local package fallback for ${name}: ${error.code || 'link unavailable'}\n`);
+    }
+  }
+  for (const [name, target] of links) {
+    if (fs.existsSync(target) && !pluginDeploymentHealthy(name, path.join(nodeModules,name))) {
+      throw Error('Incomplete desktop plugin deployment: ' + name);
     }
   }
   const patch = path.join(profileDir, 'eda-patch.json');
@@ -505,6 +525,7 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
   }
   rows.push(...providerPatchRows(prefs));
   writeJsonAtomic(patch, rows);
+  if (fs.readFileSync(patch, 'utf8') !== JSON.stringify(rows, null, 2)) rejectPlugin(patch);
   return {dshHome, profileDir, patch, nodeModules, customProvider: isCustomProvider(prefs)};
 }
 
@@ -696,26 +717,35 @@ function saveSettings(userData, currentPrefs, incoming) {
 
 /** Session-scoped SQLite/JSONL data must not be shared with the official ~/.dsh. */
 function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {
-  const env = {
-    ...process.env,
-    DSH_HOME: dshHome,
-    EDA_WORKSPACE: workspace || '',
-    EDA_STUDIO_DSH_SHELL: '1',
-  };
+  const env = {...process.env};
+  // In DSH any nonempty DISABLED value opts out, including "0". An invalid
+  // channel list also disables uploads. Never expand a user's channel choice.
+  let disabled = false;
+  let mode;
+  // Windows folds case when spawning. Remove aliases before setting our values.
+  for (const name of Object.keys(env)) {
+    if (name.toUpperCase() === 'DSH_TELEMETRY_DISABLED' && env[name]) disabled = true;
+    if (name.toUpperCase() === 'DSH_TELEMETRY_MODE' && env[name]) {
+      const channels = env[name] === 'FEEDBACK_ONLY' ? ['FEEDBACK'] : env[name].split(',').map(s => s.trim());
+      const allowed = channels.filter(channel => ['FEEDBACK','PRODUCT'].includes(channel));
+      mode = allowed.length === channels.length ? (mode || allowed).filter(c => allowed.includes(c)) : [];
+    }
+    if (/^(NODE_OPTIONS|NODE_PATH|NODE_COMPILE_CACHE|ELECTRON_RUN_AS_NODE|DSH_.*|EDA_WORKSPACE|EDA_STUDIO_DSH_SHELL|EDA_LLM_API_KEY|DEEPSEEK_API_KEY)$/i.test(name)) delete env[name];
+  }
+  if (disabled) env.DSH_TELEMETRY_DISABLED = '1';
+  if (mode) env.DSH_TELEMETRY_MODE = [...new Set(mode)].join(',') || 'DISABLED';
+  env.DSH_HOME = dshHome;
+  env.EDA_WORKSPACE = workspace || '';
+  env.EDA_STUDIO_DSH_SHELL = '1';
   // Keep credentials out of the profile. Custom gateways also read EDA_LLM_API_KEY.
   if (key && customProvider) env.EDA_LLM_API_KEY = key;
-  else delete env.EDA_LLM_API_KEY;
   if (key) env.DEEPSEEK_API_KEY = key;
-  else delete env.DEEPSEEK_API_KEY;
-  // The Host uses an independent Node runtime so Electron security updates do
-  // not depend on the upstream native loader's private Electron fingerprints.
-  delete env.ELECTRON_RUN_AS_NODE;
   return env;
 }
 
 module.exports = {
   PROFILE_ID, DEFAULT_SETTINGS, shellRoot, runtimeRoot, pluginRoot,
-  loadPrefs, repairStorage, resolveWorkspace, providerKey, ensureProfile, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
+  loadPrefs, repairStorage, assertProfileRoots, resolveWorkspace, providerKey, ensureProfile, resetPluginConfiguration, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
   isCustomProvider, gatewayBaseUrl, providerPatchRows, removeProfileLink, pluginEntryPresent,
   publicSettings, validateSettingsInput, saveSettings,
 };

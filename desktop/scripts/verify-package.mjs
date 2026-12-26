@@ -1,5 +1,6 @@
 import {verifyDistribution} from './verify-distribution.mjs';
 import {verifyHarnessTree} from './harness-lock.mjs';
+import desktopLaunch from '../dsh-shell/runtime/launch.cjs';
 import adapterHashes from './client-adapters.json' with {type:'json'};
 import {platformFiles} from '../harness/platform-files.mjs';
 import platforms from '../harness/platform-registry.cjs';
@@ -98,6 +99,7 @@ if (expectedPlatform === 'win32') {
   }
 }
 verifyHarnessTree(unpacked, metadata, JSON.parse(fs.readFileSync(path.join(desktop,'package-lock.json'))), {production:true});
+desktopLaunch.checkRuntimePackages(unpacked);
 const deepseekModules = path.join(unpacked, 'node_modules', '@deepseek-ai');
 for (const [name, {adapted}] of Object.entries(adapterHashes)) {
   const text = fs.readFileSync(path.join(deepseekModules,name),'utf8').replaceAll('\r\n','\n');

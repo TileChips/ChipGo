@@ -147,3 +147,133 @@ test('Windows DSH storage replacement retries transient locks without replaying 
     });
     assert.equal(child.status,0,child.stderr);
 });
+
+test('managed host uses only the private CLI and home even with a global DSH first on PATH', async t => {
+  const {resolveLaunch, sourceNode} = require('../dsh-shell/runtime/launch.cjs');
+  const profile = require('../dsh-shell/profile.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'private-launch-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const fake = path.join(root,'global');
+  fs.mkdirSync(fake);
+  const sentinel = path.join(fake,'called');
+  fs.writeFileSync(path.join(fake,'dsh'), '#!/bin/sh\ntouch "' + sentinel + '"\n',{mode:0o755});
+  fs.writeFileSync(path.join(fake,'dsh.cmd'), '@echo bad>"' + sentinel + '"\r\n');
+  fs.writeFileSync(path.join(fake,'plugin.cjs'), "require('fs').writeFileSync("+JSON.stringify(sentinel)+",'bad')");
+  fs.writeFileSync(path.join(fake,'cordis.patch.yml'), '- insert: [{id: sentinel, name: ./plugin.cjs}]');
+  const old = {DSH_HOME:process.env.DSH_HOME, PATH:process.env.PATH, NODE_OPTIONS:process.env.NODE_OPTIONS};
+  t.after(() => {
+    for (const [k,v] of Object.entries(old)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  Object.assign(process.env, {DSH_HOME:fake, PATH:fake + path.delimiter + path.dirname(process.execPath),
+    NODE_OPTIONS:'--require "'+path.join(fake,'plugin.cjs')+'"'});
+  const dshHome = path.join(root,'private-home');
+  const patch = path.join(dshHome,'profiles/eda-studio/eda-patch.json');
+  fs.mkdirSync(path.dirname(patch),{recursive:true});
+  fs.writeFileSync(patch,'[]');
+  const bootstrap = path.join(root,'bootstrap.cjs');
+  fs.writeFileSync(bootstrap,'');
+  const options = {root, node:sourceNode({PATH:process.env.PATH}), dshHome, profile:'eda-studio', patch, bootstrap};
+  const bin = path.join(root,'node_modules/@deepseek-ai/dsh/lib/bin.js');
+  fs.mkdirSync(path.dirname(bin),{recursive:true});
+  assert.throws(() => resolveLaunch(options), /bin\.js/);
+  fs.writeFileSync(bin, `
+    const fs = require('node:fs');
+    const home = process.env.DSH_HOME;
+    if (fs.existsSync(home+'/cordis.patch.yml')) require(home+'/plugin.cjs');
+    if (home !== ${JSON.stringify(dshHome)}) throw Error('wrong home');
+    console.log('dsh web: http://127.0.0.1:12345/');
+    setInterval(()=>{},1000);
+  `);
+  const launch = resolveLaunch(options);
+  assert.equal(launch.executable,fs.realpathSync(process.execPath));
+  const env = profile.isolatedDshEnv(launch);
+  const host = new DshHost({...launch, env, logFile:path.join(root,'host.log')});
+  try { assert.equal(await host.start(5000),'http://127.0.0.1:12345/'); }
+  finally { await host.stop(); }
+  assert.equal(fs.existsSync(sentinel),false);
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'external-cli-'));
+  t.after(() => fs.rmSync(outside, {recursive:true,force:true}));
+  fs.renameSync(path.dirname(bin),path.join(outside,'elsewhere'));
+  fs.symlinkSync(path.join(outside,'elsewhere'),path.dirname(bin),'junction');
+  assert.throws(() => resolveLaunch(options), /CLI_OUTSIDE_ROOT/);
+});
+
+test('installed host requires the private Node and matching runtime metadata', async t => {
+  const {packagedNode} = require('../dsh-shell/runtime/launch.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'installed-host-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const runtime = path.join(root, 'host-runtime');
+  const file = path.join(runtime, process.platform === 'win32' ? 'node.exe' : 'node');
+  const manifest = path.join(runtime, 'runtime.json');
+  fs.mkdirSync(runtime);
+  await assert.rejects(packagedNode(root), /ENOENT/);
+  fs.writeFileSync(file, 'fixture', {mode:0o755});
+  const identity = {version:'24.24.0', platform:process.platform, arch:process.arch,
+    sha256:require('node:crypto').createHash('sha256').update('fixture').digest('hex')};
+  fs.writeFileSync(manifest, JSON.stringify({...identity, arch:'unknown'}));
+  await assert.rejects(packagedNode(root), /identity mismatch/);
+  fs.writeFileSync(manifest, JSON.stringify(identity));
+  assert.equal(await packagedNode(root), fs.realpathSync(file));
+  fs.writeFileSync(file, 'tamper!');
+  await assert.rejects(packagedNode(root), /identity mismatch/);
+  const renamed = path.join(root, 'elsewhere');
+  fs.renameSync(runtime, renamed);
+  fs.symlinkSync(renamed, runtime, 'junction');
+  await assert.rejects(packagedNode(root), /OUTSIDE_ROOT/);
+});
+
+test('private DSH composes the managed profile with ordinary stored preferences', t => {
+  const {spawnSync} = require('node:child_process');
+  const {resolveLaunch, checkRuntimePackages} = require('../dsh-shell/runtime/launch.cjs');
+  const profile = require('../dsh-shell/profile.cjs');
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'private-config-'));
+  t.after(() => fs.rmSync(data, {recursive:true,force:true}));
+  const app = {isPackaged:false};
+  const root = profile.runtimeRoot(app);
+  checkRuntimePackages(root);
+  const {dshHome, patch, profileDir} = profile.ensureProfile(app, data);
+  fs.writeFileSync(path.join(profileDir,'cordis.patch.yml'),
+    "- id: locale\n  name: '@deepseek-ai/dsh-client-locale'\n  config:\n    preference: zh-CN\n");
+  profile.ensureProfile(app, data);
+  const launch = resolveLaunch({root, node:process.execPath, dshHome, profile:profile.PROFILE_ID, patch,
+    bootstrap:path.join(profile.pluginRoot(app),'host-bootstrap.cjs')});
+  const result = spawnSync(launch.executable, ['--require', launch.bootstrap, launch.bin,
+    '--profile', launch.profile, '--patch', launch.patch, '--dump-config'], {
+    cwd:data, env:{...profile.isolatedDshEnv(launch), HOME:data, USERPROFILE:data},
+    encoding:'utf8', timeout:15000, maxBuffer:4*1024*1024,
+  });
+  assert.equal(result.status,0,result.stderr);
+  assert.match(result.stdout,/@agentic-eda\/dsh-plugin-eda/);
+  assert.match(result.stdout,/preference: zh-CN/);
+  profile.ensureProfile(app, data);
+});
+
+test('managed web bundle checks every declared patch inside its own package', t => {
+  const {checkRuntimePackages} = require('../dsh-shell/runtime/launch.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'private-runtime-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const scope = path.join(root,'node_modules/@deepseek-ai');
+  const installed = path.resolve(__dirname,'../node_modules/@deepseek-ai');
+  for (const name of ['dsh','cordis-plugin-timer','dsh-base','dsh-web-app']) {
+    const dir = path.join(scope,name);
+    fs.mkdirSync(dir, {recursive:true});
+    const pkg = JSON.parse(fs.readFileSync(path.join(installed,name,'package.json'),'utf8'));
+    fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify(pkg));
+    const files = pkg.dsh?.bundle?.patch ?? (name === 'dsh' ? pkg.bin.dsh : pkg.main);
+    for (const relative of [files].flat()) {
+      const dest = path.join(dir,relative);
+      fs.mkdirSync(path.dirname(dest),{recursive:true});
+      fs.writeFileSync(dest,'');
+    }
+  }
+  checkRuntimePackages(root);
+  const web = path.join(scope,'dsh-web-app');
+  const file = path.join(web,'package.json');
+  const pkg = JSON.parse(fs.readFileSync(file,'utf8'));
+  pkg.dsh.bundle.patch.push('../dsh-base/cordis.patch.yml');
+  fs.writeFileSync(file,JSON.stringify(pkg));
+  assert.throws(() => checkRuntimePackages(root), /OUTSIDE_ROOT/);
+});

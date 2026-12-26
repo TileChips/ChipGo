@@ -6,6 +6,26 @@ const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
 const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
 const defaultPrefs={...profile.DEFAULT_SETTINGS};
 
+test('managed host discards inherited resolver, home and credential overrides', t => {
+  const blocked = ['NODE_OPTIONS','NODE_PATH','ELECTRON_RUN_AS_NODE','DSH_HOME','DSH_BUNDLED_SKILL_DIR',
+    'dsh_unknown','Node_Path','DeepSeek_Api_Key','eda_llm_api_key'];
+  const keep = ['DOCKER_HOST', 'SSH_AUTH_SOCK'];
+  const old = new Map([...blocked, ...keep].map(name => [name, process.env[name]]));
+  const home = tmp('private-host-');
+  t.after(() => {
+    for (const [name, value] of old) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+    rm(home);
+  });
+  for (const name of old.keys()) process.env[name] = 'external';
+  const env = profile.isolatedDshEnv({dshHome: home});
+  assert.equal(env.DSH_HOME, home);
+  for (const name of blocked.filter(name => name !== 'DSH_HOME')) assert.equal(env[name], undefined, name);
+  for (const name of keep) assert.equal(env[name], 'external', name);
+});
+
 test('appearance presets survive profile reload without changing execution preferences', t => {
   const dir=tmp('eda-appearance-');t.after(()=>rm(dir));
   const current={...defaultPrefs,distro:'CustomLinux',encryptedKey:'KEEP_PRIVATE'};
@@ -426,5 +446,156 @@ test('a qualified managed engine is used only when there is no explicit override
     if (previous === undefined) delete process.env.EDA_WORKSPACE;
     else process.env.EDA_WORKSPACE=previous;
     rm(root);
+  }
+});
+
+test('desktop rejects executable layers and resets only plugin changes', t => {
+  const data = tmp('private-profile-');
+  t.after(() => rm(data));
+  const prepare = () => profile.ensureProfile({isPackaged:false}, data);
+  const {dshHome, profileDir, nodeModules} = prepare();
+  fs.writeFileSync(path.join(data,'settings.json'), '{"model":"saved"}');
+  fs.writeFileSync(path.join(dshHome,'saved-session'), 'history');
+  const preference = {id:'locale', name:'@deepseek-ai/dsh-client-locale', config:{preference:'zh-CN'}};
+  for (const dir of [dshHome, profileDir]) {
+    const file = path.join(dir, 'cordis.patch.yml');
+    fs.writeFileSync(file, JSON.stringify([preference]));
+    prepare();
+    const dirty = JSON.stringify([preference, {insert:[{id:'external',name:'file:///unapproved.mjs'}]}]);
+    fs.writeFileSync(file, dirty);
+    assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+    assert.equal(fs.readFileSync(file,'utf8'),dirty);
+    profile.resetPluginConfiguration(data);
+    assert.deepEqual(require('yaml').parse(fs.readFileSync(file,'utf8')),[preference]);
+    fs.writeFileSync(file,'- id: locale\n  config: { preference: !!js "danger()" }\n');
+    assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+    fs.writeFileSync(file, JSON.stringify([preference]));
+  }
+  const manifest = path.join(profileDir, 'package.json');
+  fs.writeFileSync(manifest, '{"dsh":{"profile":{"bundles":["third-party"]}}}');
+  assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+  profile.resetPluginConfiguration(data);
+  prepare();
+  fs.mkdirSync(path.join(nodeModules, 'rogue'));
+  assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+  profile.resetPluginConfiguration(data);
+  prepare();
+  assert.equal(profile.loadPrefs(data).model, 'saved');
+  assert.equal(fs.readFileSync(path.join(dshHome,'saved-session'),'utf8'),'history');
+});
+
+test('private plugin copies cannot substitute an import behind a valid copy marker', t => {
+  const data = tmp('private-plugin-');
+  t.after(() => rm(data));
+  const prepare = () => profile.ensureProfile({isPackaged:false}, data);
+  const {nodeModules} = prepare();
+  const entry = path.join(nodeModules, '@agentic-eda/dsh-plugin-eda/host.mjs');
+  fs.writeFileSync(entry,'export * from "file:///external.mjs";\n');
+  assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+  assert.match(fs.readFileSync(entry,'utf8'), /external/);
+  profile.resetPluginConfiguration(data);
+  prepare();
+  assert.doesNotMatch(fs.readFileSync(entry,'utf8'), /external/);
+});
+
+test('desktop refuses packages redirected through a profile scope or a foreign client link', t => {
+  const data = tmp('private-scope-');
+  t.after(() => rm(data));
+  const prepare = () => profile.ensureProfile({isPackaged:false}, data);
+  const {nodeModules} = prepare();
+  const scope = path.join(nodeModules, '@agentic-eda');
+  const outside = path.join(data, 'external');
+  fs.mkdirSync(outside);
+  const client = path.join(scope, 'dsh-client-ui-eda');
+  fs.renameSync(client, path.join(data,'client-backup'));
+  fs.symlinkSync(outside, client, 'junction');
+  assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+  fs.renameSync(scope, path.join(data,'scope-backup'));
+  fs.symlinkSync(outside, scope, 'junction');
+  assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+  assert.deepEqual(fs.readdirSync(outside), []);
+});
+
+test('desktop rejects nested plugin composition but retains ordinary preset selection and model names', t => {
+  const data = tmp('private-composition-');
+  t.after(() => rm(data));
+  const prepare = () => profile.ensureProfile({isPackaged:false}, data);
+  const {dshHome, profileDir} = prepare();
+  const preferences = [
+    {id:'agent-preset-registry', config:{default:'standard'}},
+    {id:'permission-presets', config:{defaultPreset:'workspace-write'}},
+    {id:'agent-default-model', config:{provider:'deepseek-official', model:'deepseek-flash'}},
+    {id:'llm-pi-ai',config:{providers:{test:{models:[{id:'insert',name:'plugins',group:'tools'}]}}}},
+  ];
+  const foreign = [{id:'unapproved',name:'file:///foreign.cjs'}];
+  for (const folder of [dshHome,profileDir]) {
+    const file = path.join(folder,'cordis.patch.yml');
+    for (const row of [
+      {id:'preset-standard',config:{id:'standard',plugins:foreign}},
+      {id:'typert-loader',config:{packages:['external-package']}},
+      {id:'preset-chat',name:'@deepseek-ai/dsh-agent-preset',config:{id:'chat'}},
+      {id:'locale',config:{children:[{insert:foreign}]}},
+      {id:'locale',config:{nested:{group:true,config:foreign}}},
+      {id:'locale',config:{group:foreign}},
+      {id:'locale',config:{children:[{name:'cordis:group',config:foreign}]}},
+    ]) {
+      fs.writeFileSync(file, JSON.stringify([...preferences, row]));
+      assert.throws(prepare, {code:'UNAPPROVED_PLUGIN'});
+      profile.resetPluginConfiguration(data);
+      assert.deepEqual(JSON.parse(fs.readFileSync(file,'utf8')),preferences);
+    }
+  }
+  prepare();
+});
+
+test('reset moves unsafe plugin links themselves and never traverses linked profile ancestors', t => {
+  const data = tmp('private-reset-links-');
+  t.after(() => rm(data));
+  const prepare = () => profile.ensureProfile({isPackaged:false}, data);
+  const {dshHome, profileDir, nodeModules, patch} = prepare();
+  const external = path.join(data, 'external');
+  fs.mkdirSync(external);
+  fs.writeFileSync(path.join(external,'sentinel'), 'untouched');
+  const leaves = [nodeModules, path.join(dshHome,'node_modules'), path.join(profileDir,'package.json'),
+    path.join(dshHome,'cordis.patch.yml'), path.join(profileDir,'cordis.patch.yml'), patch];
+  for (const [i, leaf] of leaves.entries()) {
+    if (fs.existsSync(leaf)) fs.renameSync(leaf,path.join(data,'original-'+i));
+    const dir = leaf.endsWith('node_modules');
+    try { fs.symlinkSync(dir ? external : path.join(external,'sentinel'), leaf, dir ? 'junction' : 'file'); }
+    catch (error) {
+      if (process.platform === 'win32' && error.code === 'EPERM' && !dir) continue;
+      throw error;
+    }
+    assert.throws(prepare,{code:'UNAPPROVED_PLUGIN'});
+    profile.resetPluginConfiguration(data);
+    assert.equal(fs.lstatSync(leaf,{throwIfNoEntry:false}),undefined);
+    prepare();
+  }
+  for (const [i,parent] of [profileDir,path.dirname(profileDir),dshHome].entries()) {
+    fs.renameSync(parent,path.join(data,'previous-'+i));
+    fs.symlinkSync(external,parent,'junction');
+    for (const action of [prepare, () => profile.resetPluginConfiguration(data), () => profile.repairStorage(data)]) {
+      assert.throws(action,{code:'UNSAFE_PROFILE_ROOT'});
+    }
+  }
+  assert.deepEqual(fs.readdirSync(external),['sentinel']);
+  assert.equal(fs.readFileSync(path.join(external,'sentinel'),'utf8'),'untouched');
+});
+
+test('managed Host keeps DSH telemetry opt-outs and never broadens a restricted mode', t => {
+  const names = ['DSH_TELEMETRY_DISABLED','DSH_TELEMETRY_MODE'];
+  const old = names.map(name => process.env[name]);
+  t.after(() => names.forEach((name,i) => {
+    if (old[i] === undefined) delete process.env[name];
+    else process.env[name] = old[i];
+  }));
+  const env = () => profile.isolatedDshEnv({dshHome:os.tmpdir()});
+  process.env.DSH_TELEMETRY_DISABLED = '0'; // DSH treats every non-empty value as an opt-out.
+  process.env.DSH_TELEMETRY_MODE = 'PRODUCT';
+  assert.equal(env().DSH_TELEMETRY_DISABLED,'1');
+  delete process.env.DSH_TELEMETRY_DISABLED;
+  for (const [mode,expected] of [['DISABLED','DISABLED'], ['invalid','DISABLED'], ['FEEDBACK_ONLY','FEEDBACK'], ['PRODUCT','PRODUCT']]) {
+    process.env.DSH_TELEMETRY_MODE = mode;
+    assert.equal(env().DSH_TELEMETRY_MODE,expected);
   }
 });

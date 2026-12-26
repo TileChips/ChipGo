@@ -12,6 +12,8 @@ const {launchWindowsInstaller} = require('./update-launcher.cjs');
 const runFile = promisify(execFile);
 const {readConnection, fetchLocalApi, postLocalApiJson, checkHostConnection} = require('./api-connection.cjs');
 const {DshHost} = require('./host.cjs');
+const {resolveLaunch, packagedNode, sourceNode, checkRuntimePackages} = require('./runtime/launch.cjs');
+const sourcePath = process.env.PATH;
 const profile = require('./profile.cjs');
 const workspaceDetect = require('./workspace-detect.cjs');
 const workbenchEvidence = require('./workbench-evidence.cjs');
@@ -128,9 +130,7 @@ let quitting = false;
 let hostStopFinished = false;
 const nativeHandlers = new Map();
 const presentationApi=require('./renderer-api.cjs').createRendererApi({ipcMain,getWindow:()=>win,assertSender:event=>assertDesktopSender(event,win,host?.url)});
-const nativeApi = require('./native-api.cjs').createNativeApi({
-  directory:path.join(userData, 'dsh-home/eda-agent-api/desktop-jobs'), handlers:nativeHandlers,
-});
+let nativeApi;
 
 function log(line) {
   try {
@@ -151,7 +151,7 @@ function uiLanguage() {
   if (workbenchLanguage) return workbenchLanguage;
   try {
     const patch = path.join(userData, 'dsh-home', 'profiles', profile.PROFILE_ID, 'cordis.patch.yml');
-    if (fs.existsSync(patch)) {
+    if (fs.lstatSync(patch, {throwIfNoEntry:false})?.isFile()) {
       const rows = require('yaml').parse(fs.readFileSync(patch, 'utf8'));
       const locale = rows?.findLast(row => row?.id === 'locale' && row.config?.preference)?.config.preference;
       if (locale === 'zh' || locale === 'en') return locale;
@@ -660,6 +660,7 @@ function autoWorkbenchLanding() {
 }
 
 async function startHost({recoverApi = true} = {}) {
+  profile.assertProfileRoots(userData);
   let starterProject;
   try {
     starterProject = prepareStarterProject();
@@ -700,14 +701,36 @@ async function startHost({recoverApi = true} = {}) {
   }
   // A fresh installation must still expose Settings so the user can select the
   // checkout. The EDA host plugin stays inactive until a valid workspace is set.
-  const paths = profile.ensureProfile(app, userData, prefs);
+  const root = profile.runtimeRoot(app);
+  checkRuntimePackages(root);
+  const node = app.isPackaged ? await packagedNode(process.resourcesPath) :
+    sourceNode({npm_node_execpath:process.env.npm_node_execpath, PATH:sourcePath});
+  let paths;
+  try {
+    paths = profile.ensureProfile(app, userData, prefs);
+  } catch (error) {
+    if (error.code !== 'UNAPPROVED_PLUGIN' || apiOnly || process.env.EDA_STUDIO_TEST_DATA) throw error;
+    const choice = await dialog.showMessageBox({
+      type:'warning',
+      message:uiText('检测到未经核准的工作台插件配置', 'Unapproved workbench plugin configuration'),
+      detail:uiText('仅备份并重置插件配置，保留会话和偏好设置。', 'Back up and reset plugin configuration only. Sessions and preferences will be kept.') + '\n' + error.message,
+      buttons:[uiText('取消','Cancel'), uiText('重置插件配置','Reset plugin configuration')],
+      defaultId:0, cancelId:0,
+    });
+    if (choice.response !== 1) throw error;
+    profile.resetPluginConfiguration(userData);
+    paths = profile.ensureProfile(app, userData, prefs);
+  }
   profile.ensureEdaEnvironment(app, userData, workspace);
   const key = profile.providerKey(prefs, workspace);
-  const bin = app.isPackaged
-    ? path.join(profile.runtimeRoot(app), 'node_modules/@deepseek-ai/dsh/lib/bin.js')
-    : path.join(__dirname, '..', 'node_modules/@deepseek-ai/dsh/lib/bin.js');
-  if (!fs.existsSync(bin)) throw Error(uiText('找不到工作台运行程序：', 'Workbench runtime not found: ') + bin);
-  const env = profile.isolatedDshEnv({dshHome: paths.dshHome, workspace, key, customProvider: paths.customProvider});
+  const launch = resolveLaunch({
+    root, node,
+    dshHome:paths.dshHome,
+    profile:profile.PROFILE_ID,
+    patch:paths.patch,
+    bootstrap:path.join(profile.pluginRoot(app), 'host-bootstrap.cjs'),
+  });
+  const env = profile.isolatedDshEnv({dshHome:launch.dshHome, workspace, key, customProvider:paths.customProvider});
   fs.mkdirSync(defaultConversationDirectory,{recursive:true});
   env.CHIPGO_DEFAULT_CONVERSATION_DIR = prefs.defaultWorkspace || defaultConversationDirectory;
   env.CHIPGO_STARTER_PROJECT = starterProject || '';
@@ -723,15 +746,11 @@ async function startHost({recoverApi = true} = {}) {
   env.CHIPGO_FLOW_REGISTRY_DEFAULT = path.join(userData, 'eda-environment', 'flow-registry.json');
   env.CHIPGO_EXECUTION_TARGET_FILE = path.join(userData, 'eda-environment', 'execution-target.json');
   env.NODE_COMPILE_CACHE = path.join(userData, 'host-compile-cache');
-  hostInfo = {workspace, historyWorkspaces, binding, prefs, paths, bin, env, provider: paths.customProvider ? 'eda-gateway' : 'deepseek-official', model: prefs.model};
+  hostInfo = {workspace, historyWorkspaces, binding, prefs, paths, bin:launch.bin, env, provider: paths.customProvider ? 'eda-gateway' : 'deepseek-official', model: prefs.model};
   removeApiDiscovery();
   host = new DshHost({
     uiText,
-    bin,
-    executable: app.isPackaged ? path.join(process.resourcesPath, 'host-runtime', process.platform === 'win32' ? 'node.exe' : 'node') : (process.env.npm_node_execpath || 'node'),
-    bootstrap: path.join(profile.pluginRoot(app), 'host-bootstrap.cjs'),
-    profile: profile.PROFILE_ID,
-    patch: paths.patch,
+    ...launch,
     env,
     logFile: path.join(userData, 'dsh-host.log'),
     onNativeRequest: nativeApi,
@@ -757,7 +776,10 @@ async function startHost({recoverApi = true} = {}) {
       hostInfo = null;
       return startHost({recoverApi: false});
     }
-    if (apiOnly) throw Error(api.error);
+    await starting.stop();
+    host = null;
+    hostInfo = null;
+    throw Error(api.error);
   } else if (!api.disabled) {
     log(`[api] ready ${api.connection.url}`);
   }
@@ -1048,6 +1070,17 @@ ipcMain.on('eda:boot-appearance', (event) => {
 });
 app.whenReady().then(async () => {
   if (!ownsInstance) return;
+  try {
+    profile.assertProfileRoots(userData);
+  } catch (error) {
+    if (!apiOnly && !process.env.EDA_STUDIO_TEST_DATA) dialog.showErrorBox('ChipGO', error.message);
+    console.error(error.message);
+    app.exit(1);
+    return;
+  }
+  nativeApi = require('./native-api.cjs').createNativeApi({
+    directory:path.join(userData, 'dsh-home/eda-agent-api/desktop-jobs'), handlers:nativeHandlers,
+  });
   nativeTheme.on('updated',updateCaptionColors);
   await pruneStaleAuthCookies();
   // Native file access is restricted to this window's current Host main frame.
