@@ -13,7 +13,7 @@ test('source window supports keyboard navigation across workspaces, views and me
   fs.mkdirSync(project);
   fs.mkdirSync(secondProject);
   fs.writeFileSync(path.join(project, 'demo.v'), 'module demo; endmodule\n');
-  const env = {...process.env, EDA_STUDIO_TEST_DATA: profile, EDA_WORKSPACE: path.dirname(desktop), EDA_STUDIO_AUTO_LANDING: '1'};
+  const env = {...process.env, EDA_STUDIO_TEST_DATA: profile, EDA_WORKSPACE: path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], cwd: desktop, env});
   try {
@@ -41,7 +41,7 @@ test('source window supports keyboard navigation across workspaces, views and me
       expect(job.status, job.error?.message).toBe('succeeded');
       return job.result.value ?? job.result;
     };
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 60000});
+    await require('./helpers/surfaces.cjs').home(page);
     await native('model-setup',{action:'dismiss'});
     await native('dismiss-dialog');
     const created = await request('/v1/ui/call', {endpoint: 'workspace/create', args: {request: {path: project}}});

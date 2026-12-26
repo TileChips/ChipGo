@@ -7,11 +7,11 @@ test('opening a conversation warms its workbench and cached navigation revalidat
   test.setTimeout(240000);
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-workbench-prefetch-'));
   const project=path.join(data,'SYNTHETIC_UI_FIXTURE');fs.mkdirSync(project);fs.writeFileSync(path.join(project,'chip.v'),'module chip; endmodule');
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop)};delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});let api;
   try{
     const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     api=await require('./helpers/native-api.cjs')(data);
     const native=async(m,a={})=>{const r=await api.native(m,a);return r.value??r;};
     const rpc=async(endpoint,args)=>{

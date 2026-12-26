@@ -256,12 +256,10 @@ test('wide conversations leave no environment card or unused panel gutter', asyn
     for(const locale of ['zh','en']){
       await native('set-locale',{locale});
       await native('navigate',{panel:'chat',sessionId});
-      const content=page.locator('[data-conversation-content]:has([data-session-panel-reserve])');
+      const content=page.locator('[data-conversation-content]');
       await expect(content).toHaveCount(1);
-      await expect(content.locator('[data-session-panel-section="environment"]')).toBeHidden();
-      await expect(content.locator('[data-session-panel]')).toBeHidden();
-      await expect.poll(()=>content.evaluate(node=>
-        getComputedStyle(node).getPropertyValue('--dsh-chat-end-reserve').trim())).toBe('0px');
+      await expect(content.locator('[data-session-panel-section="environment"]')).toHaveCount(0);
+      await expect(content.locator('[data-session-panel-reserve], [data-session-panel]')).toHaveCount(0);
     }
   });
 });
@@ -337,7 +335,7 @@ async function withConversationFixture(run, {secondSession = false, execution = 
       compress(alternate.slice(0,1)), compress(alternate.slice(1)),
     ]));
   }
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   const runId='run-'+crypto.randomUUID();
   const tag='SYNTHETIC-EXECUTION-'+crypto.randomUUID();
@@ -351,7 +349,7 @@ async function withConversationFixture(run, {secondSession = false, execution = 
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     api=await require('./helpers/native-api.cjs')(data);
     const native=async(method,args={})=>{const r=await api.native(method,args);return r.value??r;};
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     // The first model check starts when the startup overlay is detached.
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:15000});
     await expect.poll(async()=> (await native('model-setup',{action:'state'})).readiness,{timeout:15000})
@@ -469,7 +467,9 @@ test('Project and conversation deletion share a confirmation dialog',async()=>{
       page.waitForEvent('load',{timeout:30000}),
       native('delete-dialog',{action:'confirm',kind:'session',id}),
     ]);
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:30000});
+    await require('./helpers/surfaces.cjs').home(page);
+    await native('model-setup',{action:'dismiss'});
+    await native('dismiss-dialog');
     await expect(dialog).toHaveCount(0,{timeout:15000});
     await expect.poll(async()=>(await native('view-state')).locale?.active,{timeout:20000}).toBe('en');
     expect((await api.request('/v1/sessions')).sessions.some(row=>row.id===id)).toBe(false);
@@ -607,6 +607,7 @@ test('A compact layout preview fits its viewport and opens a dedicated viewer',a
     fs.writeFileSync(path.join(data,'layout-preview-alignment.png'),Buffer.from(layoutShot.data,'base64'));
     await native('workbench-action',{action:'refresh'});
     await expect(image).toHaveAttribute('src',original);
+    expect((await native('view-state')).workbench.layout.status).toBe('idle');
     const popupAction=windowAction=>native('workbench-action',{action:'layout-window',windowAction});
     for(const [locale,width] of [['zh',1440],['en',840]]){
       await native('set-locale',{locale});
@@ -645,10 +646,10 @@ test('A compact layout preview fits its viewport and opens a dedicated viewer',a
       await expect.poll(()=>popup.isClosed()).toBe(true);
       await expect(image).toHaveAttribute('src',original);
 
-      await expect.poll(async()=>(await native('view-state')).workbench.layout.status).toBe('ready');
       const originalHeight=await viewer.evaluate(node=>node.clientHeight);
       await native('workbench-action',{action:'set-view-options',options:{layoutZoom:1.25}});
       await native('workbench-action',{action:'layout-open'});
+      await expect.poll(async()=>(await native('view-state')).workbench.layout.status).toBe('ready');
       await expect(viewer.locator('[data-eda-layout-scale]')).toHaveText('125%');
       await expect(page.getByRole('button',{name:locale==='zh'?'交互':'Interactive',exact:true})).toHaveAttribute('aria-pressed','true');
       await native('workbench-action',{action:'layout-layers',expanded:true});
@@ -2306,9 +2307,12 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
       await expect(card).toBeVisible();
       const rail=await composer.boundingBox();
       expect(rail).not.toBeNull();
-      await expectRail(page.locator('.EvIC1a_column').getByText(/^Setup 3\.6594 ns/).first(),'Assistant text',rail);
-      await expectRail(page.locator('[data-message-bubble]').first(),'User message',rail);
-      await expectRail(card,'Tool card',rail);
+      const transcript=await page.locator('.EvIC1a_column').first().boundingBox();
+      await expectRail(page.locator('.EvIC1a_column').getByText(/^Setup 3\.6594 ns/).first(),'Assistant text',transcript);
+      await expectRail(card,'Tool card',transcript);
+      const bubble=await page.locator('[data-message-bubble]').first().boundingBox();
+      expect(bubble.width).toBeLessThan(transcript.width);
+      expect(Math.abs(bubble.x+bubble.width-transcript.x-transcript.width)).toBeLessThanOrEqual(1);
       await expect(card).toHaveAttribute('data-execution-status','succeeded');
       await expect(card.locator('.eda-status-badge.is-pill')).toHaveAttribute('data-eda-badge-state','pass');
       await expect(card.locator('.eda-execution-stage-tag')).toHaveCSS('border-radius','999px');
@@ -2655,12 +2659,13 @@ test('Legacy tools address opens the ChipGO file sidebar in both languages',asyn
   });
 });
 
-test('User messages use opaque, high-contrast surfaces in light and dark modes',async()=>{
+test('Message widths and composer follow the pinned client in light and dark modes',async()=>{
   test.setTimeout(120000);
   await withConversationFixture(async ({page,native,api,data})=>{
     await native('conversation-action',{action:'view',view:'chat'});
     const bubble=page.locator('[data-message-bubble]').last();
-    for(const [locale,colorScheme,theme] of [['zh','light','glacier'],['en','dark','jade'],['en','dark','classic']]){
+    const themes=['glacier','jade','amber','iris','classic'];
+    for(const theme of themes) for(const [locale,colorScheme] of [['zh','light'],['en','dark']]){
       await native('set-locale',{locale});
       await native('set-appearance',{theme,colorScheme});
       await native('set-window',{width:locale==='zh'?1440:1000,height:860,zoomFactor:1});
@@ -2684,6 +2689,30 @@ test('User messages use opaque, high-contrast surfaces in light and dark modes',
         expect(background).toEqual([255,255,255,255]);
         expect(foreground).toEqual([15,17,21,255]);
       }
+      const seat=page.locator('[data-conversation-scroll] > [data-composer-seat]');
+      if(theme!=='classic'){
+        await expect(seat).toHaveCSS('background-image','none');
+        await expect(page.locator('[data-composer-card]')).toHaveAttribute('data-cm-liquid','composer');
+        const fade=await seat.evaluate(node=>{
+          const before=getComputedStyle(node,'::before');
+          return {filter:before.backdropFilter,mask:before.maskImage};
+        });
+        expect(fade.filter).toContain('blur(');
+        expect(fade.mask).toContain('linear-gradient');
+      }
+      if(theme==='classic') await expect(page.locator('[data-cm-liquid]')).toHaveCount(0);
+      await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing],.hHd-Xa_fading')).toHaveCount(0);
+      await require('./helpers/conversation-styles.cjs')(page,{chat:true});
+      await expect(page.locator('[data-composer-card]')).toBeInViewport();
+      const geometry=await page.locator('.EvIC1a_column').first().evaluate(column=>{
+        const card=document.querySelector('[data-composer-card]');
+        const user=column.querySelector('[data-message-bubble]');
+        return {user:user.clientWidth,reply:column.clientWidth,composer:card.clientWidth,
+          overflow:column.scrollWidth-column.clientWidth};
+      });
+      expect(geometry.user).toBeLessThan(geometry.reply);
+      expect(geometry.reply).toBeLessThan(geometry.composer);
+      expect(geometry.overflow).toBeLessThanOrEqual(1);
       const shot=await api.native('capture');
       fs.writeFileSync(path.join(data,`message-bubble-${locale}-${theme}-${colorScheme}.png`),Buffer.from(shot.data,'base64'));
     }
@@ -2868,9 +2897,8 @@ test('Chat, Trajectory and Workbench share two Islands and retain their own scro
             });
             results.push({locale,colorScheme,width,zoomFactor,view,position,...facts});
             fs.writeFileSync(path.join(data,'geometry.json'),JSON.stringify(results,null,2));
-            expect(facts.background).toBe('rgba(0, 0, 0, 0)');
             if(view==='chat'){
-              near(facts.scroll.bottom+12,facts.seat.y,'transcript clips above the dock');
+              near(facts.scroll.bottom,facts.seat.bottom,'native sticky composer stays at the bottom');
               chatComposer=facts.card;
             }else{
               near(facts.card.width,chatComposer.width,'composer width across views');

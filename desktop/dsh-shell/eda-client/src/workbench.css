@@ -755,86 +755,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ----- mission cards ------------------------------------------------------ */
-.eda-missions {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.eda-wb-section-title {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 2px 0 0;
-}
-
-.eda-wb-section-title h2 {
-  margin: 0;
-  font-size: var(--eda-type-16);
-  font-weight: 600;
-  letter-spacing: var(--eda-track-tight);
-}
-
-.eda-wb-section-title p {
-  margin: 0;
-  font-size: var(--eda-type-12);
-  color: var(--eda-text-3);
-}
-
-.eda-mode-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.eda-mode-card {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-  padding: 13px 14px;
-  border: 1px solid var(--eda-border-soft);
-  border-radius: var(--eda-radius);
-  background: var(--eda-surface);
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: border-color var(--eda-transition), transform var(--eda-transition), background var(--eda-transition);
-}
-
-.eda-mode-card:hover {
-  border-color: var(--eda-accent-line);
-  background: var(--eda-surface);
-  transform: translateY(-1px);
-}
-
-.eda-mode-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--eda-type-11);
-  color: var(--eda-text-3);
-}
-
-.eda-mode-icon {
-  display: inline-flex;
-  color: var(--eda-accent-text);
-}
-
-.eda-mode-card strong {
-  font-size: var(--eda-type-14);
-  font-weight: 600;
-  color: var(--eda-text);
-}
-
-.eda-mode-card p {
-  margin: 0;
-  font-size: var(--eda-type-12);
-  line-height: 1.7;
-  color: var(--eda-text-2);
-}
-
 /* ----- issue center ------------------------------------------------------- */
 
 .eda-issue-toolbar {
@@ -947,13 +867,6 @@
   .eda-issue-actions { grid-column: 2; }
 }
 
-/* ----- flow console ------------------------------------------------------- */
-
-.eda-flow-evidence {
-  font-size: var(--eda-type-11);
-  color: var(--eda-text-3);
-}
-
 /* ----- activity + log ----------------------------------------------------- */
 .eda-activity {
   display: flex;
@@ -1016,19 +929,6 @@
   overflow-wrap: normal;
   word-break: normal;
   tab-size: 2;
-}
-
-.eda-log-empty {
-  display: grid;
-  place-items: center;
-  min-height: 120px;
-  border: 1px dashed var(--eda-border);
-  border-radius: var(--eda-radius-sm);
-  color: var(--eda-text-3);
-  font-size: var(--eda-type-12);
-  text-align: center;
-  padding: 18px;
-  line-height: 1.8;
 }
 
 /* ----- delivery / artifacts ---------------------------------------------- */
@@ -1466,7 +1366,6 @@
 .eda-workbench .eda-card-note:last-child { margin-top: auto; padding-top: 12px; }
 .eda-workbench .eda-card-head + .eda-card-note:last-child { margin-top: 0; }
 .eda-kpi { min-height: 104px; }
-.eda-mode-card { height: 100%; box-sizing: border-box; }
 
 /* ----- responsive -------------------------------------------------------- */
 .eda-workbench .eda-page-head { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; gap: 12px; }
@@ -1481,7 +1380,6 @@
   .eda-kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .eda-grid-2,
   .eda-grid-3 { grid-template-columns: minmax(0, 1fr); }
-  .eda-mode-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .eda-launch-specgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -1497,7 +1395,6 @@
 
 @container (max-width: 560px) {
   .eda-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .eda-mode-grid { grid-template-columns: minmax(0, 1fr); }
   .eda-status-banner { flex-wrap: wrap; }
   .eda-status-action { margin-left: 47px; }
   .eda-issue-row { grid-template-columns: 22px minmax(0, 1fr); }
@@ -1506,11 +1403,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .eda-wb-tab,
-  .eda-mode-card,
   .eda-kpi {
     transition: none;
   }
-  .eda-mode-card:hover { transform: none; }
 }
 
 /* ----- workbench typography --------------------------- */
@@ -1673,22 +1568,6 @@
 .eda-task-dialog .eda-launch-modes button:disabled { opacity: .56; cursor: not-allowed; }
 @media (max-width: 540px) {
   .eda-task-dialog .eda-launch-specgrid { grid-template-columns: minmax(0,1fr); }
-}
-.eda-workbench[data-eda-workbench] .eda-mode-card {
-  padding: var(--cm-pad-block) var(--cm-pad-inline);
-  gap: 6px;
-  justify-content: center;
-}
-.eda-mode-requirement { font-size: var(--eda-type-12); color: var(--eda-text-2); }
-body[data-eda-appearance] .eda-workbench[data-eda-workbench] .eda-mode-card:disabled {
-  background: var(--eda-surface-sunken);
-  border: 1px dashed var(--eda-border);
-  box-shadow: none;
-  cursor: not-allowed;
-  transform: none;
-}
-.eda-workbench[data-eda-workbench] .eda-mode-card:disabled :is(strong,.eda-mode-icon) {
-  color: var(--eda-text-2);
 }
 .eda-draft-actions { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 4px; }
 .eda-draft-actions .eda-discard-draft { color: var(--eda-bad-text); }

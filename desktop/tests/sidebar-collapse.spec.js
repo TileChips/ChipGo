@@ -53,12 +53,12 @@ async function observeSidebarTransition(page, toggle, side) {
 test('collapsed sidebar centers its icons without clipping and hides the version',async()=>{
   test.setTimeout(180000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sidebar-collapse-'));
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop)};delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   let api;
   try{
     const page=await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:15000});
     api=await require('./helpers/native-api.cjs')(data);
     const native=async(m,a={})=>{const r=await api.native(m,a);return r.value??r;};

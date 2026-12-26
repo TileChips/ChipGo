@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const desktop=path.resolve(__dirname,'..');
 
 function launchChipGO(data) {
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const target=env.EDA_TEST_EXE
     ? {executablePath:env.EDA_TEST_EXE,args:[]}
@@ -22,7 +22,7 @@ test('SSH execution settings use the operator API and fit the bilingual workbenc
     const directory=path.join(data,'dsh-home/eda-agent-api');
     const discovery=path.join(directory,'connection.json');
     await expect.poll(()=>fs.existsSync(discovery),{timeout:120000}).toBe(true);
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const connection=JSON.parse(fs.readFileSync(discovery));
     const request=async(route,body,operator=true)=>{
       const headers={Authorization:'Bearer '+fs.readFileSync(connection.tokenFile,'utf8').trim(),
@@ -107,7 +107,7 @@ test('SSH deferred evidence appears in the bilingual Flow workbench',async({},te
     const dir=path.join(data,'dsh-home/eda-agent-api');
     const discovery=path.join(dir,'connection.json');
     await expect.poll(()=>fs.existsSync(discovery),{timeout:120000}).toBe(true);
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const connection=JSON.parse(fs.readFileSync(discovery));
     const request=async(route,body)=>{
       const response=await fetch(new URL(route,connection.url),{method:body?'POST':'GET',
@@ -225,7 +225,7 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
     const directory=path.join(data,'dsh-home/eda-agent-api');
     await expect.poll(()=>fs.existsSync(path.join(directory,'connection.json')),{timeout:120000}).toBe(true);
     // Startup recovery can replace the Host and its API port before the workbench is ready.
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const connection=JSON.parse(fs.readFileSync(path.join(directory,'connection.json')));
     const headers={Authorization:'Bearer '+fs.readFileSync(connection.tokenFile,'utf8').trim(),'X-EDA-Operator-Token':fs.readFileSync(path.join(directory,'operator-token'),'utf8').trim(),'Content-Type':'application/json'};
     const request=async(route,body,operator=true)=>{
@@ -847,7 +847,17 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
       }
       await native('set-window',{width:1000,height:900,zoomFactor:1.25});
       await native('workbench-action',{action:'task-open',mode:'spec'});
-      const taskActions=await page.locator('.eda-task-dialog').evaluate(dialog=>{const d=dialog.getBoundingClientRect(),b=dialog.querySelector('footer button').getBoundingClientRect();return {inside:b.top>=d.top&&b.bottom<=Math.min(d.bottom,innerHeight),scrollBody:getComputedStyle(dialog.querySelector('.eda-launch-body')).overflowY};});
+      const taskActions=await page.locator('.eda-task-dialog').evaluate(dialog=>{
+        const d=dialog.getBoundingClientRect();
+        const buttons=Array.from(dialog.querySelectorAll('footer button'));
+        const inside=buttons.every(button=>{
+          const b=button.getBoundingClientRect();
+          return b.top>=d.top && b.bottom<=Math.min(d.bottom,innerHeight) && b.left>=d.left && b.right<=d.right;
+        });
+        return {inside,weights:buttons.map(button=>getComputedStyle(button).fontWeight),
+          scrollBody:getComputedStyle(dialog.querySelector('.eda-launch-body')).overflowY};
+      });
+      expect(taskActions.weights).toEqual(['600','600']);
       expect(taskActions.inside).toBe(true);expect(taskActions.scrollBody).toBe('auto');
       const taskCapture=(await native('capture')).result;fs.writeFileSync(path.join(data,`task-zoom-${locale}.png`),Buffer.from(taskCapture.data,'base64'));
       await native('workbench-action',{action:'task-close'});
@@ -1022,7 +1032,7 @@ test('task contract and budget work through the Host API',async()=>{
     const page=await app.firstWindow();
     const directory=path.join(data,'dsh-home/eda-agent-api'), discovery=path.join(directory,'connection.json');
     await expect.poll(()=>fs.existsSync(discovery),{timeout:120000}).toBe(true);
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const connection=JSON.parse(fs.readFileSync(discovery));
     const credential=name=>fs.readFileSync(path.join(directory,name),'utf8').trim();
     const request=async(route,body,headers={})=>{
@@ -1216,7 +1226,7 @@ test('physical signoff stages and scope in both languages',async()=>{
       expect(job.status,`${method} ${JSON.stringify(job.error)}`).toBe('succeeded');
       return job.result;
     };
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     expect((await request('/v1/health')).hostPid).toBeGreaterThan(0);
     const boot=await native('bootstrap');
     expect(boot.version).toBe(require('../package.json').version);

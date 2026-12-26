@@ -37,14 +37,7 @@ def main():
                     gds = candidate
         if not gds:
             raise ValueError('No GDS stream for this attempt')
-        # Signoff starts this worker even in a headless run. The agent needs
-        # paged instance bounds and per-layer capacities without opening the viewer.
-        if (work / 'physical-evidence.json').is_file():
-            try:
-                from layout_view import prepare
-                prepare(work)
-            except (OSError, ValueError, RuntimeError) as error:
-                print('OpenDB evidence unavailable: ' + str(error), file=sys.stderr)
+        # Interactive requests export OpenDB geometry separately via layout_view.py.
         detail = render_preview(work, run.name, gds, progress=progress)
         print(json.dumps(detail))
         return 0 if detail['ok'] else 1

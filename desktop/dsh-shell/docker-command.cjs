@@ -58,7 +58,9 @@ function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
     if (!/^[1-8]$/.test(env.EDA_BUILD_JOBS)) throw Error('EDA_BUILD_JOBS must be 1–8');
     args.push('-e','EDA_BUILD_JOBS='+env.EDA_BUILD_JOBS,'-e','OMP_NUM_THREADS='+env.EDA_BUILD_JOBS);
   }
-  return {executable,args:[...args,image,...argv]};
+  const command = {executable, args:[...args,image,...argv]};
+  if (isolated || project) return command;
+  return require('./docker-controller.cjs').reusable(command, args.length);
 }
 
 module.exports = {containerPath,dockerCommand};

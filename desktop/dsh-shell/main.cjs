@@ -655,10 +655,6 @@ function picoTutorialState() {
   return {project, pending:!!project && picoTutorialPending()};
 }
 
-function autoWorkbenchLanding() {
-  return !picoTutorialPending() && (process.env.EDA_STUDIO_AUTO_LANDING === '1' || !process.env.EDA_STUDIO_TEST_DATA);
-}
-
 async function startHost({recoverApi = true} = {}) {
   let starterProject;
   try {
@@ -850,7 +846,6 @@ async function waitForUiReadyAndReveal() {
   const wc = win.webContents;
   const documentId = bootDocument;
   const deadline = Date.now() + 90000;
-  const autoLanding = autoWorkbenchLanding();
   let ready = false;
   while (Date.now() < deadline && !quitting) {
     if (documentId !== bootDocument || wc.isDestroyed()) return;
@@ -858,8 +853,7 @@ async function waitForUiReadyAndReveal() {
     try {
       active = await wc.executeJavaScript(`Boolean(globalThis.__EDA_DSH_CLIENT__?.bridge && (
         document.querySelector('[data-eda-workbench-status=ready], [data-eda-workbench-status=error]') ||
-        (!document.querySelector('[data-eda-workbench]') && document.querySelector('[contenteditable=true]') &&
-         !(${autoLanding} && document.querySelector('[class*="_headline"]')))
+        (!document.querySelector('[data-eda-workbench]') && document.querySelector('[contenteditable=true]'))
       ))`);
     } catch {
       return;
@@ -1107,9 +1101,6 @@ app.whenReady().then(async () => {
     hostMode: 'official-web',
     provider: hostInfo?.provider || null,
     model: hostInfo?.model || null,
-    // Production boot lands on the EDA workbench; automated runs keep the plain
-    // official landing so UI specs can drive the conversation surface deterministically.
-    autoLanding: autoWorkbenchLanding(),
     hostLog: path.join(userData, 'dsh-host.log'),
     shellLog: logFile,
     environmentManifest: path.join(userData, 'eda-environment', 'environment.json'),
@@ -1232,6 +1223,8 @@ app.whenReady().then(async () => {
     setTimeout(() => {if (!window.isDestroyed()) window.webContents.reload();}, 250);
     return {ok:true, hostRetained:true};
   });
+  handle('eda-desktop:prompt-templates', (_event, change) =>
+    require('./prompt-templates.cjs').promptTemplates(userData, change));
   handle('eda-desktop:settings', () => {
     const prefs = profile.loadPrefs(userData);
     const {workspace, binding} = runtimeSelection(prefs);
@@ -1699,8 +1692,8 @@ app.whenReady().then(async () => {
     const key = JSON.stringify([workspace,evidenceDir,attempt,interactive === true,stage]);
     if (layoutJobs.has(key)) return layoutJobs.get(key);
     const {execFile} = require('node:child_process');
-    const job = new Promise(resolve => {
-      const child = execFile(command.executable, command.args, {timeout: interactive ? require('./eda/desktop-contract.cjs').layoutExportTimeoutMs : 240000, windowsHide: true, env}, (error, stdout, stderr) => {
+    const job = require('./environment-command.cjs').withController(command, plan => new Promise(resolve => {
+      const child = execFile(plan.executable, plan.args, {timeout: interactive ? require('./eda/desktop-contract.cjs').layoutExportTimeoutMs : 240000, windowsHide: true, env}, (error, stdout, stderr) => {
         const detail = String(stdout || '').trim().split(/\r?\n/).map(line=>{
           try { return JSON.parse(line); } catch { return null; }
         }).findLast(line=>typeof line?.ok === 'boolean') ?? null;
@@ -1714,7 +1707,7 @@ app.whenReady().then(async () => {
           event.sender.send('eda-desktop:layout-progress',{evidenceDir,attempt,stage,interactive:interactive === true,phase});
         }
       });
-    });
+    }), env);
     layoutJobs.set(key,job);
     try { return await job; } finally { layoutJobs.delete(key); }
   });
@@ -1898,7 +1891,7 @@ app.whenReady().then(async () => {
     if (app.isPackaged || (!process.env.EDA_STUDIO_TEST_DATA && process.env.EDA_WORKSPACE)) {
       const {setupDocker} = require('./setup/docker-runtime.cjs');
       if (!apiOnly) await createWindow();
-      const sourceWorkspace = app.isPackaged ? undefined : path.resolve(process.env.EDA_WORKSPACE);
+      const sourceWorkspace = app.isPackaged ? undefined : fs.realpathSync(process.env.EDA_WORKSPACE);
       const runtime = await setupDocker({
         resources:app.isPackaged ? process.resourcesPath : null,
         userData, version:appVersion(), sourceWorkspace,

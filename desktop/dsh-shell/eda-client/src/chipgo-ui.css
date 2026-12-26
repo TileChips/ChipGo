@@ -417,13 +417,13 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
 }
 
 /* Artifacts and starting points share the same card style. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-artifact, .eda-mode-card) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-artifact {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-control);
   box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05);
   transition: background-color var(--eda-transition), box-shadow var(--eda-transition), transform var(--eda-transition);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-artifact, .eda-mode-card):hover {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-artifact:hover {
   background: var(--cmx-sheen), var(--cmx-control-hover);
   box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-2);
   transform: translateY(-1px);
@@ -609,7 +609,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbenc
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  body[data-eda-appearance] .eda-workbench :is(.eda-artifact, .eda-mode-card, .eda-kpi, .eda-btn),
+  body[data-eda-appearance] .eda-workbench :is(.eda-artifact, .eda-kpi, .eda-btn),
   body[data-eda-appearance] .eda-theme-preset,
   body[data-eda-appearance] :is(.eda-surface-control, .hHd-Xa_panelRow, .hHd-Xa_newSession) {
     transition: none !important;

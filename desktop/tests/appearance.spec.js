@@ -10,14 +10,14 @@ test('Chinese and English UI use the system font across ChipGO surfaces', async 
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-system-font-'));
   const project = path.join(data, 'design');
   fs.mkdirSync(project);
-  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_AUTO_LANDING:'1'};
+  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const launch = () => electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')], cwd:desktop, env});
   let app = await launch();
   let api;
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     api = await connect(data);
     const {native,request} = api;
     await expect(page.locator('body')).toHaveCSS('--dsh-content-font-size','16px');
@@ -89,7 +89,7 @@ test('Chinese and English UI use the system font across ChipGO surfaces', async 
     await app.close();
     app = await launch();
     const reopened = await app.firstWindow();
-    await expect(reopened.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(reopened);
     await expect(reopened.locator('body')).toHaveCSS('--dsh-content-font-size','18px');
   } finally {
     api?.close();
@@ -108,7 +108,7 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
   fs.writeFileSync(path.join(project, 'tb_chip.sv'), 'module tb_chip; endmodule\n');
   fs.writeFileSync(path.join(project, 'orfs.json'), '{}\n');
   fs.writeFileSync(path.join(project, 'sources.f'), 'chip.v\n');
-  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_AUTO_LANDING:'1'};
+  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')], cwd:desktop, env});
   try {
@@ -127,7 +127,7 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
         await new Promise(resolve=>setTimeout(resolve,300));
       }
     };
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:15000});
     await native('model-setup',{action:'dismiss'});
     await native('dismiss-dialog');
@@ -255,6 +255,19 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
         const panel=page.locator('#eda-page-'+tab);
         await expect(panel).toBeVisible();
         await expect(panel.locator('h1')).toHaveText(await page.locator(`[data-eda-tab=${tab}] span`).textContent());
+        if(tab==='flow'){
+          const placeholders=panel.locator('[data-eda-flow] .eda-empty > strong');
+          await expect(placeholders).toHaveCount(3);
+          const styles=await placeholders.evaluateAll(nodes=>nodes.map(node=>{
+            const style=getComputedStyle(node);
+            return [style.fontFamily,style.fontSize,style.fontWeight,style.color,style.lineHeight];
+          }));
+          expect(styles[1]).toEqual(styles[0]);
+          expect(styles[2]).toEqual(styles[0]);
+          const [activity,log]=await panel.locator('.eda-flow-evidence .eda-empty').evaluateAll(nodes=>
+            nodes.map(node=>node.getBoundingClientRect().top));
+          expect(Math.abs(activity-log)).toBeLessThan(1);
+        }
         if(tab==='ppa'){
           const ledger=panel.locator('.eda-opt-ledger');
           await expect(ledger.getByRole('columnheader',{name:'WNS (ns)',exact:true})).toBeVisible();
@@ -378,6 +391,22 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
           await native('workbench-action',{action:'select-option',control:'constraintSource',value:'pnr.sdc'});
           await expect(spec.locator('.eda-sdc-lines')).toContainText('create_clock');
           expect(await spec.locator('[data-eda-spec-field="top"]').evaluate(node=>getComputedStyle(node).fontFamily)).toContain('Cascadia Mono');
+          await expect(spec.locator('[data-eda-spec-field="sources"]')).toHaveAccessibleName(locale==='zh'?'源文件':'Source files');
+          await expect(spec.locator('[data-eda-spec-action="save-task"]')).toHaveCSS('font-weight','600');
+          const field=await spec.locator('.eda-spec-form').evaluate(form=>{
+            const labelStyle=node=>{
+              const style=getComputedStyle(node);
+              return [style.fontFamily,style.fontSize,style.fontWeight,style.color];
+            };
+            return {
+              top:labelStyle(form.querySelector('[data-eda-spec-field="top"]').previousElementSibling),
+              sources:labelStyle(form.querySelector('label[for="eda-spec-sources"]')),
+              button:form.querySelector('[data-eda-spec-action="choose-sources"]').getBoundingClientRect().right,
+              input:form.querySelector('[data-eda-spec-field="sources"]').getBoundingClientRect().right,
+            };
+          });
+          expect(field.sources).toEqual(field.top);
+          expect(Math.abs(field.button-field.input)).toBeLessThan(1);
           const layout=await spec.locator('[data-eda-spec-studio]').evaluate(studio=>{
             const form=studio.querySelector('.eda-spec-form').getBoundingClientRect();
             const aside=studio.querySelector('.eda-spec-aside').getBoundingClientRect();

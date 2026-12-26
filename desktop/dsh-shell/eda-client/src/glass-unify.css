@@ -655,37 +655,18 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is([role="presen
 
 /* ----- 6. workbench states and labels ------------------------------------- */
 /* Empty states everywhere: one dashed, recessed placeholder with muted copy. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-empty, .eda-log-empty) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-empty {
   box-sizing: border-box;
   border: 1px dashed var(--cmx-edge-strong);
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   background: color-mix(in srgb, var(--cmr-well) 70%, transparent);
   color: var(--eda-text-3);
-}
-/* The execution timeline's "no records" line (directly under its header) is the
-   same empty state; the "showing most recent" note after the chart is not. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench header + .eda-execution-empty {
-  display: flex;
-  align-items: center;
-  box-sizing: border-box;
-  min-height: 56px;
-  margin: 8px 0 0;
-  padding: 12px 16px;
-  border: 1px dashed var(--cmx-edge-strong);
-  border-radius: var(--cm-radius-control);
-  corner-shape: superellipse(1.25);
-  background: color-mix(in srgb, var(--cmr-well) 70%, transparent);
-  color: var(--eda-text-2);
-  font-weight: 600;
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-empty {
   justify-content: center;
   padding: 12px 16px;
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-empty strong {
   color: var(--eda-text-2);
-  font-weight: 600;
 }
 
 /* Activity log: ledger row rhythm and monospace timestamps. */

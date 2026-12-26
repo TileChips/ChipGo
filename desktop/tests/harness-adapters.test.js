@@ -16,6 +16,41 @@ function clientExports(folder, fields) {
   return vm.runInNewContext(source, {window: {__ModuleLoader__: {load}}});
 }
 
+test('the landing hero renders only the ChipGO brand slot with the native layout', () => {
+  const source = client('node_modules/@deepseek-ai/dsh-client-ui-conversation');
+  const hero = source.match(/function HeroShell\([^]*?\n  }/);
+  assert.ok(hero);
+  assert.doesNotMatch(source, /function HeroFish\(|HeroShell_module_css_default\.(?:titleGroup|previewBadge)/);
+  const element = (type, props) => ({type, ...props});
+  const Hero = vm.runInNewContext(hero[0] + '\nHeroShell', {
+    react_jsx_runtime: {jsx: element, jsxs: element},
+    HeroShell_module_css_default: {root: 'root', stack: 'stack', headline: 'headline', body: 'body'},
+  });
+  const slots = [];
+  const tree = Hero({renderSlot(name) {slots.push(name); return 'ChipGO';}});
+  assert.deepEqual(slots, ['conversation.hero.brand.mark']);
+  assert.equal(tree.children.className, 'stack');
+  assert.equal(tree.children.children[0].children, 'ChipGO');
+  assert.equal(tree.children.children[1].className, 'body');
+});
+
+test('the session panel keeps activity subscriptions but reserves no space when empty', () => {
+  const source = client('node_modules/@deepseek-ai/dsh-client-ui-session-panel');
+  assert.doesNotMatch(source, /conversation\.session\.panel\.environment\.row|function ProjectRow\(/);
+  assert.match(source, /ctx\.reflect\.provide\("sessionPanelActivities"/);
+  const helper = source.match(/function hasPanelContent\([^]*?\n  }/);
+  assert.ok(helper);
+  const visible = vm.runInNewContext(helper[0] + '\nhasPanelContent');
+  const sections = [{id: 'tasks', kind: 'activity'}];
+  const items = new Map([['tasks', []]]);
+  assert.equal(visible(sections), false);
+  assert.equal(visible(sections, items), false);
+  items.get('tasks').push({status: 'running'});
+  assert.equal(visible(sections, items), true);
+  assert.equal(visible([], items), false);
+  assert.equal(visible([{id: 'custom', kind: 'section'}]), true);
+});
+
 test('switching sessions while the sidebar opens releases once and still reports live errors', async () => {
   const source = client('node_modules/@deepseek-ai/dsh-client-ui-sidebar-right');
   const view = source.match(/var SidebarSessionView = class [^]*?\n  };/);

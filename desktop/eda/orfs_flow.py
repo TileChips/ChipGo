@@ -47,25 +47,34 @@ def grt_margin_commands(config):
 
 
 
-def check_image():
+def inspect_image():
     image = subprocess.run(['docker', 'image', 'inspect', LOCAL_IMAGE, '--format', '{{.Id}} {{.Os}}/{{.Architecture}}'],
                            capture_output=True, text=True, timeout=30)
     if image.returncode or image.stdout.split() != [LOCAL_IMAGE, PINS['architecture']]:
         raise RuntimeError('Pinned ORFS image unavailable or identity differs. Run the environment check.')
+    for asset,digest in TECHNOLOGY.get('implementationAssets',{}).items():
+        if sha(HERE/'platforms'/asset)!=digest:
+            raise ValueError(f'{PLATFORM} implementation asset does not match its lock: {asset}')
+    rule_bundle()
+    return PINS['image_id']
+
+
+def verify_assets(output):
+    actual = {name:digest for digest,name in (line.split(maxsplit=1) for line in output.splitlines())}
+    if actual != TECHNOLOGY['assetHashes']:
+        raise ValueError(f'{PLATFORM} assets do not match the pinned ORFS image')
+
+
+def check_image():
+    identity = inspect_image()
     assets = TECHNOLOGY['assetHashes']
     hashes = subprocess.run(['docker','run','--rm','--pull=never','--network','none',
         '--platform',LOCK['architecture'],'--workdir',str(PLATFORM_DIR),'--entrypoint','sha256sum',LOCAL_IMAGE,*assets],
         capture_output=True,text=True,timeout=45)
     if hashes.returncode:
         raise ValueError(f'Cannot verify {PLATFORM} assets in the pinned ORFS image')
-    actual = {name:digest for digest,name in (line.split(maxsplit=1) for line in hashes.stdout.splitlines())}
-    if actual != assets:
-        raise ValueError(f'{PLATFORM} assets do not match the pinned ORFS image')
-    for asset,digest in TECHNOLOGY.get('implementationAssets',{}).items():
-        if sha(HERE/'platforms'/asset)!=digest:
-            raise ValueError(f'{PLATFORM} implementation asset does not match its lock: {asset}')
-    rule_bundle()
-    return PINS['image_id']
+    verify_assets(hashes.stdout)
+    return identity
 
 
 def number(value):
@@ -257,8 +266,12 @@ def materialize_stream_tech(folder):
     # purpose so the top-level labels sit on metal checked by DRC and LVS.
     target = folder/STREAM_TECH_NAME
     source = TECHNOLOGY['files']['streamTech']
-    original = subprocess.run(['docker','run','--rm','--pull=never','--network','none',
-        '--platform',LOCK['architecture'],'--entrypoint','cat',LOCAL_IMAGE,str(PLATFORM_DIR/source)],capture_output=True,timeout=45,check=True).stdout
+    frozen = folder.parent/'stage-toolchain'/'platforms'/PLATFORM/source
+    if frozen.is_file():
+        original = frozen.read_bytes()
+    else:
+        original = subprocess.run(['docker','run','--rm','--pull=never','--network','none',
+            '--platform',LOCK['architecture'],'--entrypoint','cat',LOCAL_IMAGE,str(PLATFORM_DIR/source)],capture_output=True,timeout=45,check=True).stdout
     if hashlib.sha256(original).hexdigest() != TECHNOLOGY['assetHashes'][source]:
         raise ValueError(f'Unexpected KLayout technology for {PLATFORM}')
     text = original.decode('utf-8')
@@ -323,7 +336,7 @@ def checkpoint_make_args(work, stage):
     return shlex.join([*options,*goals])
 
 
-def run_stage(work, config, stage, timeout, *, probe_progress=None):
+def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None):
     verified_inputs(work)
     folder = work/'implementation'
     folder.mkdir(exist_ok=True)
@@ -397,7 +410,12 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None):
     # Relative initialization paths are resolved during Yosys elaboration
     # from the ORFS working directory. Bind the frozen data read-only there.
     goals = "" if probe_progress else checkpoint_make_args(work, stage)
+    # Native ORFS probes KLayout on every recursive make. Only the finish
+    # target streams GDS. Keep custom scripts and alternate targets unchanged.
+    defer_layout = (stage != 'extracted_sta' and not TCL_FIELDS.intersection(config)
+                    and not LOCK.get('targets') and not config.get('ADDITIONAL_GDS'))
     script = ('set -e; '+MAKE_ENV+
+              ('export KLAYOUT_CMD=""; ' if defer_layout else '') +
               'exec make -j1 DESIGN_CONFIG=/work/implementation/config.mk '
               'WORK_HOME=/work/implementation NUM_CORES="$EDA_BUILD_JOBS" '
               'SYNTH_SCRIPT=/chipgo/synth_netlist_compat.tcl '+goals+' "$1"')
@@ -422,8 +440,11 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None):
     argv += ['--entrypoint', 'bash', IMAGE, '-c', script, 'orfs-stage', STAGE_TARGETS.get('grt','grt') if probe_progress else STAGE_TARGETS[stage]]
     log = work/f'{stage}.log'
     started_ns=time.time_ns()
-    result = (command(argv, log, timeout, monitor=OrfsRouteMonitor(work,log,probe_progress,probe=bool(probe_progress)))
-              if stage=='route' else command(argv,log,timeout))
+    monitor = OrfsRouteMonitor(work, log, probe_progress, probe=bool(probe_progress)) if stage == 'route' else None
+    if worker:
+        result = worker.run(argv, log, timeout, monitor=monitor, final=stage == 'extracted_sta')
+    else:
+        result = command(argv, log, timeout, monitor=monitor)
     if os.environ.get('CHIPGO_SSH_PARALLEL') == '1':
         result['allocated_cpus'] = int(argv[argv.index('--cpus')+1])
     if probe_progress:

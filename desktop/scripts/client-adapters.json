@@ -23,13 +23,21 @@
     "source": "e60b18e60ff588cc374791e76ee329b238c4450b43a3af5adf6bf211eac410d5",
     "adapted": "638b524e8d7db2e2e20698ea4cdd6f895a39fefa3504e05b5fdabc185d5d01e3"
   },
+  "dsh-client-ui-conversation/lib/client.js": {
+    "source": "a6e9c22ad56105d9e54b4313bc43968857041b7a9a4dda77f426698153e2984d",
+    "adapted": "ece6c60da16d12bc7d1def912e60ab7bcc533346d642ccdfab07d1ddf828e30c"
+  },
+  "dsh-client-ui-session-panel/lib/client.js": {
+    "source": "c9c61dd6a291262f4fb178895ad7605660332b9f10f46597fdc11a4c3b50eebc",
+    "adapted": "29da8f3e138ed571719964c653f67a27653ce05a3d88ba88e5c023cd8d50f8ab"
+  },
   "dsh-client-ui-settings-account/lib/client.js": {
     "source": "d0e9759ea389cf52cef2342bf46616f4876af887a351c74a7e638c14f63ebc85",
     "adapted": "d9e131815038273a9853a4c88f0638fb0faa5f6c8bb856916ea3481f14c2d077"
   },
   "dsh-client-ui-settings-general/lib/client.js": {
     "source": "8042c600929f5aa94bd5459f9c439b5bcf18051bbb53f43b8fa15553fda79b38",
-    "adapted": "77d37cadeca860bebc4e6d827624f797294e32e8bf6837452688d31d09d70d95"
+    "adapted": "6d095e28ec8d5ddd8aacaefebab5b7aad64a4fd1b2622b0cd0a6bbd049335303"
   },
   "dsh-client-ui-plugin-manager/lib/client.js": {
     "source": "a8826653bc6ef8dbe2afc98b4741fb6848f2891f35407eb163786d3516cd5caa",

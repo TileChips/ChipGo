@@ -1,5 +1,5 @@
 """One serialized, hash-bound preview of a verified GDS (not acceptance)."""
-from contextlib import contextmanager
+from file_lock import exclusive_lock
 import json
 import re
 import uuid
@@ -28,42 +28,23 @@ def die_from_def(work, gds):
     return None
 
 
-@contextmanager
-def preview_lock(file):
-    with file.open('a+b') as lock:
-        try:
-            import fcntl
-        except ImportError:  # Windows test hosts do not provide fcntl.
-            import msvcrt
-            # Windows allows locking past EOF. Writing a sentinel before
-            # acquisition races a process that already holds the byte lock.
-            lock.seek(0)
-            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-            try:
-                yield
-            finally:
-                lock.seek(0)
-                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-        else:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            yield
-
-
 def render_preview(work, tag, gds, timeout=180, progress=None):
     work = Path(work)
     source = (work / gds).resolve()
     source.relative_to(work.resolve())
-    digest = sha(source)
     renderer_digest = sha(Path(__file__).with_name('render_layout.py'))
     image = work / 'layout.png'
     receipt = work / 'layout-preview.json'
-    die = die_from_def(work,source)
-    with preview_lock(work / '.layout-preview.lock'):
+    with exclusive_lock(work / '.layout-preview.lock'):
+        digest = sha(source)
+        die = die_from_def(work, source)
         try:
             cached = json.loads(receipt.read_text())
         except (OSError, ValueError):
             cached = {}
-        if cached.get('gds_sha256') == digest and cached.get('renderer_sha256') == renderer_digest and cached.get('def_die_um') == die and image.is_file() and image.stat().st_size > 8:
+        if (isinstance(cached, dict) and cached.get('gds_sha256') == digest
+                and cached.get('renderer_sha256') == renderer_digest and cached.get('def_die_um') == die
+                and image.is_file() and not image.is_symlink() and cached.get('png_sha256') == sha(image)):
             return {**cached, 'reused': True}
         log = work / 'layout-preview.log'
         nonce=uuid.uuid4().hex[:8]
@@ -88,10 +69,11 @@ def render_preview(work, tag, gds, timeout=180, progress=None):
             detail = dict(ok=valid, returncode=result.get('returncode'), layout=valid, reused=False,
                           log=str(log), gds_sha256=digest, renderer_sha256=renderer_digest, def_die_um=die)
             if valid:
-                if sha(source) != digest:
+                if sha(source) != digest or die_from_def(work, source) != die:
                     raise ValueError('GDS evidence changed during rendering')
                 if metadata.is_file():
                     detail.update(read(metadata))
+                detail['png_sha256'] = sha(temporary)
                 temporary.replace(image)
                 save(receipt, detail)
             else:

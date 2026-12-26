@@ -53,7 +53,9 @@ def main():
     signal.signal(signal.SIGTERM,forward);signal.signal(signal.SIGINT,forward)
     code=child.wait()
     after=counters()
-    print(MARKER+json.dumps({'before':before,'after':after,
+    # The tool may exit without a final newline. Both readers match this
+    # marker at the beginning of a line.
+    print('\n'+MARKER+json.dumps({'before':before,'after':after,
         'oomKillDelta':max(0,after.get('oom_kill',0)-before.get('oom_kill',0)),
         'peaksBytes':memory_peaks(),
         'childReturncode':code}),flush=True)

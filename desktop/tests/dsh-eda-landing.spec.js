@@ -1,5 +1,3 @@
-// EDA-first landing regression: a production boot opens the EDA workbench page
-// instead of the upstream chat hero, with the EDA product identity in the sidebar.
 // No model request is made by this spec.
 const {test, expect, _electron: electron} = require('@playwright/test');
 const fs = require('node:fs');
@@ -8,10 +6,10 @@ const connect = require('./helpers/native-api.cjs');
 const desktop = path.resolve(__dirname, '..');
 const root = path.resolve(desktop, '..');
 
-test('production boot lands on the EDA workbench with EDA branding', async ({}, testInfo) => {
+test('empty launch keeps the ChipGO conversation composer until explicit workbench navigation', async ({}, testInfo) => {
   test.setTimeout(240000);
   const data = fs.mkdtempSync(path.join(root, 'desktop/.runtime/dsh-landing-'));
-  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
   let api;
@@ -20,7 +18,15 @@ test('production boot lands on the EDA workbench with EDA branding', async ({}, 
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     await expect.poll(async () => page.evaluate(() => document.title), {timeout: 120000}).toBe('ChipGO（芯片设计工作台）');
-    // The EDA-first landing switches the main page without any user click.
+    const {home,openWorkbench} = require('./helpers/surfaces.cjs');
+    await home(page);
+    await expect(page.locator('[data-eda-prompt-templates]')).toBeVisible();
+    api = await connect(data);
+    await api.native('model-setup',{action:'dismiss'});
+    await api.native('dismiss-dialog');
+    await expect(page.locator('[data-shortcut-modal="settings"]')).toHaveCount(0);
+    await page.screenshot({path:testInfo.outputPath('conversation-landing.png'),scale:'css'});
+    await openWorkbench(page, data);
     const workbench = page.locator('[data-eda-workbench]');
     await expect(workbench).toBeVisible({timeout: 60000});
     await expect(workbench).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 30000});
@@ -30,7 +36,6 @@ test('production boot lands on the EDA workbench with EDA branding', async ({}, 
     await expect(workbench.locator('[data-eda-kpi]')).toHaveCount(0);
     await page.screenshot({path: testInfo.outputPath('workbench-landing.png')});
 
-    api = await connect(data);
     expect((await api.native('workbench-health')).ok).toBe(true);
     const chatSettings = async () => {
       const described = await api.request('/v1/ui/call', {endpoint:'settings/describe', args:{}});

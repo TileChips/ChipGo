@@ -31,4 +31,8 @@ function previewCommand(workspace, evidenceDir, attempt, distro, platform = proc
   const prefix=flow?.toolchain?['env','CHIPGO_ORFS_PROFILE='+flow.id,...require('../harness/toolchain.cjs').environment(flow)]:[];
   return environmentCommand([...prefix,'python3', convert(path.join(engineWorkspace, 'desktop/eda', script)), convert(run), attempt, ...(stage ? [stage,'full'] : [])], distro, platform, {...env,EDA_WORKSPACE:engineWorkspace});
 }
-module.exports = {toolEnvironment, environmentCommand, previewCommand};
+function withController(command, invoke, env = toolEnvironment()) {
+  return require('./docker-controller.cjs').withController(command, invoke, env);
+}
+
+module.exports = {toolEnvironment, environmentCommand, previewCommand, withController};

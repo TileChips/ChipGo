@@ -1,5 +1,6 @@
 /* Shared reading scale for every workbench page and both languages. */
 .eda-workbench {
+  --eda-control-height: 36px;
   font-family: var(--eda-font-sans); font-size: var(--eda-type-body); line-height: var(--eda-leading-14);
 }
 .eda-workbench .eda-page { gap: var(--eda-page-gap, 12px); }
@@ -49,20 +50,18 @@
 .eda-workbench details.eda-card > summary { padding: 0; }
 .eda-workbench pre { font-size: var(--eda-type-14); white-space: pre; overflow-wrap: normal; word-break: normal; max-width: 100%; min-width: 0; overflow: auto; box-sizing: border-box; }
 .eda-workbench .eda-btn-sm { font-size: var(--eda-type-13); }
+:is(.eda-workbench, .eda-task-dialog) :is(.eda-btn-primary, .eda-btn-accent) { font-weight: 600; }
 .eda-workbench .eda-activity-name { font-size: var(--eda-type-14); }
 .eda-workbench .eda-activity-time, .eda-workbench .eda-activity-status,
 .eda-workbench .eda-card-extra { font-size: var(--eda-type-13); }
 .eda-workbench .eda-activity-item { grid-template-columns: max-content minmax(0, 1fr) auto; column-gap: 12px; }
 .eda-workbench .eda-activity-time { white-space: nowrap; }
 .eda-workbench .eda-wb-tab { font-size: var(--eda-type-14); }
-.eda-workbench .eda-mode-card { padding: 14px 28px; min-height: 100px; }
-.eda-workbench .eda-mode-card strong { font-size: var(--eda-type-16); }
-.eda-workbench .eda-mode-top { font-size: var(--eda-type-13); }
 /* Rectangular controls share a 1:2 vertical/horizontal inset rhythm. */
 .eda-workbench .eda-btn,
 .eda-workbench .eda-btn-sm,
 .eda-workbench .eda-context-select-trigger, .eda-workbench .eda-segmented button {
-  box-sizing: border-box; height: auto; min-height: 36px;
+  box-sizing: border-box; height: auto; min-height: var(--eda-control-height);
   padding: 7px 14px; line-height: 20px; border-radius: var(--eda-radius);
 }
 .eda-workbench .eda-input, .eda-workbench select.eda-input { min-height: 36px; padding: 7px 14px; line-height: 20px; }
@@ -110,9 +109,9 @@
    State dots, flow nodes and chart marks retain their circular geometry. */
 .eda-workbench :is(.eda-card,.eda-kpi,.eda-btn,.eda-input,.eda-textarea,
   .eda-context-select-trigger,.eda-context-select-menu,.eda-context-select-option,
-  .eda-mode-card,.eda-status-banner,.eda-status-icon,
+  .eda-status-banner,.eda-status-icon,
   .eda-pill,.eda-wb-tab-count,.eda-file-row,
-  .eda-log,.eda-log-empty,.eda-layout-frame,.eda-artifact,.eda-issue-icon,.eda-segmented),
+  .eda-log,.eda-layout-frame,.eda-artifact,.eda-issue-icon,.eda-segmented),
 .eda-context-select-menu, .eda-task-dialog, .eda-modal, .eda-detail-dialog {
   border-radius: var(--eda-radius);
   corner-shape: superellipse(1.25);
@@ -375,6 +374,7 @@
 .eda-workbench .eda-condition-summary { margin: 6px 0 10px; color: var(--eda-text-2); font-size: var(--eda-type-14); line-height: 1.5; overflow-wrap: anywhere; }
 .eda-flow-actions, .eda-issue-acceptance-link { margin-block-start: 10px; }
 .eda-workbench .eda-flow-evidence > .eda-card { border: 0; box-shadow: none; background: var(--eda-surface-sunken); }
+.eda-workbench .eda-flow-evidence .eda-card-head { box-sizing: content-box; min-height: var(--eda-control-height); }
 @container (max-width: 760px) {
   .eda-workbench .eda-wb-header { gap: 8px; }
 }

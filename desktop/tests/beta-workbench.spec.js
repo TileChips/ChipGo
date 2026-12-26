@@ -9,7 +9,7 @@ test('beta workbench: real evidence boundary, scoped spec handoff and bilingual 
   const project = path.join(data, 'chip-project'); fs.mkdirSync(project);
   const evidence = fs.mkdtempSync(path.join(desktop, 'eda/.runtime/beta-evidence-'));
   const report = path.join(evidence, 'checks.rpt'); fs.writeFileSync(report, 'SYNTHETIC_BOUNDARY_FIXTURE\n');
-  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')], env, cwd:desktop});
   const shot = async name => {
@@ -20,7 +20,7 @@ test('beta workbench: real evidence boundary, scoped spec handoff and bilingual 
   try {
     const page = await app.firstWindow(); const errors=[];
     page.on('pageerror', error => errors.push(error.message));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     await require('./helpers/dismiss-onboarding.cjs')(page, data);
     await expect(page.locator('.eda-workbench-status-version')).toContainText(require('../package.json').version);
     await expect(page.locator('[data-eda-kpi]')).toHaveCount(0);

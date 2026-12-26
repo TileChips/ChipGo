@@ -38,7 +38,7 @@ async function interiorColor(app,data,rect){
 test('task actions remain readable and compact navigation keeps the work area usable',async({},testInfo)=>{
   test.setTimeout(180000);
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-ui-'));
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   let api;
@@ -46,7 +46,7 @@ test('task actions remain readable and compact navigation keeps the work area us
     const page=await app.firstWindow();
     const errors=[];
     page.on('pageerror',err=>errors.push(err.message));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     api=await connect(data);
     const native=async(method,args)=>{const res=await api.native(method,args);return res.value??res;};
     const action=(action,options)=>native('workbench-action',{action,...options});
@@ -73,7 +73,7 @@ test('task actions remain readable and compact navigation keeps the work area us
           expect(Math.abs(left-right)).toBeLessThan(1);
         }
       }
-      await expect(page.locator('.eda-mode-card:disabled .eda-mode-requirement')).toHaveCount(2);
+      await expect(page.locator('[data-eda-mode-card]')).toHaveCount(0);
       const area=page.locator('[data-eda-workbench-scroll]');
       await expect.poll(()=>area.evaluate(el=>el.clientHeight)).toBeGreaterThan(220);
       await action('select-open',{control:'page'});

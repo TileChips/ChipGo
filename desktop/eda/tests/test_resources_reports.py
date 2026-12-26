@@ -9,10 +9,23 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from resources import resource_policy, docker_resources
 from report_summary import summarize
 from common import command, IMAGE, LOCAL_IMAGE, PINS, prepare_docker_command
-from container_watch import wrap_docker, merge_evidence
+from container_watch import MARKER, wrap_docker, merge_evidence
 from environment_support import docker_unavailable_reason
 
 class EvidenceTests(unittest.TestCase):
+    def test_cgroup_marker_follows_unterminated_tool_output_on_its_own_line(self):
+        import json
+        watcher = Path(__file__).resolve().parents[1] / 'container_watch.py'
+        tool = [sys.executable, '-c', 'print("tool tail", end=""); raise SystemExit(7)']
+        result = subprocess.run([sys.executable, watcher, json.dumps(tool)], capture_output=True, text=True, timeout=15)
+        self.assertEqual(result.returncode, 7, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertEqual(len(lines), 2, result.stdout)
+        tail, evidence = lines
+        self.assertEqual(tail, 'tool tail')
+        self.assertTrue(evidence.startswith(MARKER))
+        self.assertEqual(json.loads(evidence[len(MARKER):])['childReturncode'], 7)
+
     def test_classic_store_uses_local_ids_but_keeps_the_lock_for_evidence(self):
         import json
         import os

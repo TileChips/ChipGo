@@ -1,12 +1,13 @@
 import path from 'node:path';
+import {toolEnvironment, withController} from '../environment-command.cjs';
 import {spawn} from 'node:child_process';
 import {environmentCommand, linuxPath} from '../../harness/transport.mjs';
 
 // Keep Docker and launcher diagnostics separate from the probe's JSON.
 // Accept UTF-16 stderr from Windows and rely on the child exit status.
 export function probeCommand(command, {signal, timeoutMs = 45000} = {}) {
-  return new Promise((resolve, reject) => {
-    const child = spawn(command.executable, command.args, {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal});
+  return withController(command, plan => new Promise((resolve, reject) => {
+    const child = spawn(plan.executable, plan.args, {env:toolEnvironment(), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal});
     let out = '', stderr = Buffer.alloc(0);
     const timer = setTimeout(() => { child.kill(); reject(Error('Resource diagnostics timed out. EDA jobs were left running.')); }, timeoutMs);
     child.stdout.on('data', b => { out += b; if (out.length > 256000) child.kill(); });
@@ -20,7 +21,7 @@ export function probeCommand(command, {signal, timeoutMs = 45000} = {}) {
       try { resolve({...JSON.parse(out), exitCode: code, transportWarnings: err.trim() || null}); }
       catch { reject(Error('Invalid JSON from resource diagnostics. Capacity remains unverified.')); }
     });
-  });
+  }));
 }
 
 export async function runtimeProbe(session, args, signal) {

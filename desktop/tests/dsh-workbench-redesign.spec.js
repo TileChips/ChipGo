@@ -8,15 +8,16 @@ test('design workbench tabs, native project selection and official draft handoff
   const data=fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'workbench-ui-')));
   const project=path.join(data,'chip-design');fs.mkdirSync(project);
   const rtl=path.join(project,'chip.v');fs.writeFileSync(rtl,'module chip(input a,output b); assign b=a; endmodule\n');
-  const env={...process.env,EDA_WORKSPACE:root,EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
+  const env={...process.env,EDA_WORKSPACE:root,EDA_STUDIO_TEST_DATA:data};delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),env,cwd:desktop,timeout:180000});
   try{
     const page=await app.firstWindow({timeout:180000}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const workbench=page.locator('[data-eda-workbench]');
     await expect(workbench).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
     await require('./helpers/dismiss-onboarding.cjs')(page, data);
-    await expect(page.locator('[data-eda-mode-card]')).toHaveCount(4);
+    await expect(page.locator('[data-eda-mode-card]')).toHaveCount(0);
     await page.screenshot({path:path.join(data,'overview.png')});
     await page.locator('[data-eda-tab=overview]').focus();await page.keyboard.press('ArrowRight');
     await expect(page.locator('[data-eda-tab=spec]')).toHaveAttribute('aria-selected','true');
@@ -33,7 +34,8 @@ test('design workbench tabs, native project selection and official draft handoff
       ipcMain.removeHandler('eda-desktop:pick-files');ipcMain.handle('eda-desktop:pick-files',()=>({paths:[p.rtl],cancelled:false}));
     },{project,rtl});
     await page.locator('[data-eda-tab=overview]').click();
-    await page.locator('[data-eda-mode-card=rtl]').click();
+    await page.locator('[data-eda-workbench-action=new-task]').click();
+    await page.locator('.eda-launch-modes button').filter({hasText:'RTL'}).click();
     const dialog=page.locator('dialog.eda-task-dialog');await expect(dialog).toBeVisible();
     await dialog.getByRole('button',{name:'浏览文件夹'}).click();
     await expect(dialog.locator('.eda-directory-choice')).toContainText(project);

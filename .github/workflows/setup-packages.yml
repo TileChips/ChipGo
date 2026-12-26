@@ -11,6 +11,14 @@ on:
         description: Collect results from the native clean-install stations
         type: boolean
         default: false
+      local_macos:
+        description: Build only Windows and Ubuntu when macOS is packaged locally
+        type: boolean
+        default: false
+      collaborator_certificate:
+        description: Optional base64 DER public certificate for encrypted collaborator builds from public source
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -28,8 +36,24 @@ jobs:
           node-version-file: 'desktop/.nvmrc'
       - id: matrix
         working-directory: desktop
+        env:
+          LOCAL_MAC: ${{ inputs.local_macos }}
+          COLLABORATOR: ${{ inputs.collaborator_certificate != '' }}
+          QUALIFY: ${{ inputs.qualify }}
         run: |
+          set -euo pipefail
+          if [[ "$QUALIFY" == true && ( "$LOCAL_MAC" == true || "$COLLABORATOR" == true ) ]]; then
+            echo 'Qualification requires the full matrix and the original distribution.' >&2
+            exit 1
+          fi
+          if [[ "$COLLABORATOR" == true && "$LOCAL_MAC" != true ]]; then
+            echo 'Encrypted delivery is for Windows and Ubuntu only.' >&2
+            exit 1
+          fi
           matrix=$(node scripts/setup-qualification.mjs matrix)
+          if [[ "$LOCAL_MAC" == true ]]; then
+            matrix=$(jq -c '.include |= map(select(.target != "macos-arm64"))' <<< "$matrix")
+          fi
           printf 'value=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
           node -p "'channel=' + require('./harness/release-series.json').channel" >> "$GITHUB_OUTPUT"
 
@@ -59,6 +83,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      - name: Select collaborator distribution from this checkout
+        if: inputs.collaborator_certificate != ''
+        env:
+          CERTIFICATE: ${{ inputs.collaborator_certificate }}
+        run: |
+          set -euo pipefail
+          mkdir -p .runtime
+          printf '%s' "$CERTIFICATE" | openssl base64 -d -A | openssl x509 -inform DER -out .runtime/recipient.pem
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const file = 'harness/release-series.json';
+          const source = fs.readFileSync(file, 'utf8');
+          const output = source.replace(/("channel"\s*:\s*)"public"/, '$1"private"');
+          if (source === output || JSON.parse(output).channel !== 'private') throw Error('Expected public release source');
+          fs.writeFileSync(file, output);
+          JS
       - run: npx --yes npm@11.17.0 ci
       - run: >-
           python -m pip download --require-hashes --no-deps --only-binary=:all:
@@ -86,6 +126,8 @@ jobs:
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
         run: NODE_OPTIONS="--require=$MAC_SIGN_PRELOAD" npm run dist:macos:release
       - name: Build from the signed manifest
+        env:
+          COLLABORATOR: ${{ inputs.collaborator_certificate != '' }}
         run: |
           set -eu
           mkdir -p .runtime/setup-artifact
@@ -107,7 +149,12 @@ jobs:
           fi
           result=$(find .runtime -type f -name "$INSTALLER" -print -quit)
           test -n "$result"
-          cp "$result" ".runtime/setup-artifact/$INSTALLER"
+          if [ "$COLLABORATOR" = true ]; then
+            openssl cms -encrypt -binary -aes-256-gcm -outform DER -in "$result" \
+              -out ".runtime/setup-artifact/$INSTALLER.cms" -recip .runtime/recipient.pem -keyopt rsa_padding_mode:oaep
+          else
+            cp "$result" ".runtime/setup-artifact/$INSTALLER"
+          fi
           if [ "$TARGET" = macos-arm64 ]; then shasum -a 256 "$result"; else sha256sum "$result"; fi
       - uses: actions/upload-artifact@v4
         if: inputs.upload || inputs.qualify

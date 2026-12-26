@@ -9,13 +9,13 @@ test('main window integrates the caption with the workspace and native controls'
   test.setTimeout(120000);
   const cwd=path.resolve(__dirname,'..');
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-caption-'));
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(cwd),EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(cwd)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({cwd,env,args:[path.join(cwd,'dsh-shell/main.cjs')]});
   let api;
   try {
     const page=await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api=await connect(data);
     const native=async(method,args={})=>{const result=await api.native(method,args);return result.value??result;};
     await native('model-setup',{action:'dismiss'});

@@ -165,14 +165,66 @@ function desktopSurfaces(patch) {
   });
 }
 
-function settingsNavigation(source) {
-  // Keep the account connection service available, but omit its pairing UI.
-  // This slot is unrelated to the workbench's SSH execution target.
+function conversation(source) {
   source = replaceOne(
     source,
-    'ctx.slots.entries("settings.section").map((e) => ({ id:',
-    'ctx.slots.entries("settings.section").filter((e) => e.options.id !== "remote-connection").map((e) => ({ id:',
+    '发消息或创建任务, / 调用指令, @ 文件或对话',
+    '发消息或创建任务，/ 调用指令，@ 文件或对话',
   );
+  // ChipGO supplies the entire wordmark. Keep the native stack and composer geometry.
+  source = region(
+    source,
+    'const HERO_SWIM_UP_PATH =',
+    'function ConversationSessionView(',
+    `function HeroShell({ renderSlot }) {
+    const { jsx, jsxs } = react_jsx_runtime;
+    const css = HeroShell_module_css_default;
+    const mark = renderSlot("conversation.hero.brand.mark", { size: 34 });
+    return jsx("div", { className: css.root, children: jsxs("div", { className: css.stack, children: [
+      jsx("div", { className: css.headline, children: mark }),
+      jsx("div", { className: css.body })
+    ] }) });
+  }
+  `,
+  );
+  return replaceOne(
+    source,
+    '(HeroShell, { t: t2, renderSlot, headline: props.headline, standalone: props.variant !== "embedded" })',
+    '(HeroShell, { renderSlot })',
+  );
+}
+
+function sessionPanel(source) {
+  // The project lives in the ChipGO sidebar. Keep native activity providers and folds.
+  source = region(
+    source,
+    'function EnvironmentSection(',
+    'function isIslandOngoing(',
+    `function hasPanelContent(sections, byActivity) {
+    return sections.some(section => section.kind !== "activity" || byActivity?.get(section.id)?.length > 0);
+  }
+  `,
+  );
+  source = region(source, 'const DEFAULT_WORKSPACE_DIRECTORY =', 'var ActivityStatusIcon_module_css_default =', '');
+  source = region(source, 'const NO_ENVIRONMENTS =', 'const inject =', '');
+  source = replaceOne(
+    source,
+    'const inject = ["slots", "locale", "remote", "uiResponsive"];',
+    'const inject = ["slots", "locale", "uiResponsive"];',
+  );
+  source = replaceOne(source, 'const t = ctx.locale.bind(NS);', '');
+  source = region(source, 'const host = { getSnapshot: () => ctx.remote.$host', 'ctx.slots.registerFactory({ name: "conversation.session.panel.fold"', '');
+  source = region(source, 'ctx.slots.inject("conversation.session.panel.section",', '\n  }\n  exports.apply = apply;', '');
+  // Subscribe even when empty so the first activity mounts the panel and its dock probe.
+  const probe = 'return (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [(0, react_jsx_runtime.jsx)("span", { ref: probeRef,';
+  source = replaceOne(source, probe, `if (!hasPanelContent(sections, itemsByActivity)) return null;
+    ${probe}`);
+  source = replaceOne(source, 'glowController.current = null;\n      };\n    }, []);', 'glowController.current = null;\n      };\n    }, [available]);');
+  source = replaceOne(source, '[hasRunning, reducedMotion]);', '[available, hasRunning, reducedMotion]);');
+  return replaceOne(source, 'const labelledBy = summarized ?', 'if (!available) return null;\n    const labelledBy = summarized ?');
+}
+
+function settingsNavigation(source) {
   source = replaceOne(
     source,
     'onSelect(row.id);',
@@ -180,13 +232,13 @@ function settingsNavigation(source) {
   );
   const anchor = 'function navIcon(id) {';
   const adapted = `${anchor}
-			if (id === "feedback") return (0, react_jsx_runtime.jsx)("svg", {
+			if (id === "feedback" || id === "prompt-templates") return (0, react_jsx_runtime.jsx)("svg", {
 				className: SettingsRoot_module_css_default.navIcon,
-				"data-eda-feedback-icon": "",
+				"data-eda-feedback-icon": id === "feedback" ? "" : undefined,
 				"aria-hidden": "true",
 				width: 16, height: 16, viewBox: "0 0 24 24",
 				fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round",
-				children: (0, react_jsx_runtime.jsx)("path", { d: "M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5ZM8.5 11.5h7m-7-3.5H13" })
+				children: (0, react_jsx_runtime.jsx)("path", { d: id === "prompt-templates" ? "M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Zm0 0v6h6M8 13h8M8 17h5" : "M20.5 11.5a8 8 0 0 1-11.7 7.1L4 20l1.4-4.4A8 8 0 1 1 20.5 11.5ZM8.5 11.5h7m-7-3.5H13" })
 			});`;
   return replaceOne(source, anchor, adapted);
 }
@@ -275,6 +327,8 @@ export function adaptHarness(desktop, {check, refresh}) {
       return entry === 'client' ? chat(s) : s;
     });
   }
+  patch('conversation', conversation);
+  patch('session-panel', sessionPanel);
   patch('settings-account', account);
   patch('settings-general', settingsNavigation);
   // Keep lookup by package and original translations, plus the labels shown in @ mentions.

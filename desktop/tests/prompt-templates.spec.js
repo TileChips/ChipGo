@@ -10,13 +10,13 @@ test('new chat templates fill the current draft in both languages', async () => 
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-templates-'));
   const project = fs.mkdtempSync(path.join(data, 'design-'));
   fs.writeFileSync(path.join(data,'settings.json'), JSON.stringify({useProjectKey:false}));
-  const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data, EDA_STUDIO_AUTO_LANDING:'1'};
+  const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   let api;
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api = await connect(data);
     const native = async (method,args) => {
       const result = await api.native(method,args);
@@ -147,5 +147,89 @@ test('new chat templates fill the current draft in both languages', async () => 
   } finally {
     api?.close();
     await app.close();
+  }
+});
+
+test('personal templates persist locally, update the menu and only edit the draft', async ({}, testInfo) => {
+  test.setTimeout(180000);
+  const desktop=path.resolve(__dirname,'..');
+  const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-personal-'));
+  const project=fs.mkdtempSync(path.join(data,'project-'));
+  fs.writeFileSync(path.join(data,'settings.json'),JSON.stringify({useProjectKey:false}));
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};
+  delete env.ELECTRON_RUN_AS_NODE;
+  const launch=()=>electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  let app, api, page;
+  const native = async (method,args) => {
+    const result = await api.native(method,args);
+    return result.value ?? result;
+  };
+  const start = async () => {
+    app=await launch();
+    page=await app.firstWindow();
+    await require('./helpers/surfaces.cjs').home(page);
+    api=await connect(data);
+    await native('model-setup',{action:'dismiss'});
+    await native('dismiss-dialog');
+    await native('set-window',{width:980,height:720,zoomFactor:1});
+  };
+  const settings=async locale=>{
+    await native('set-locale',{locale});
+    await native('settings-open',{section:'prompt-templates'});
+    const section=page.locator('[data-eda-template-settings]');
+    await expect(section).toBeVisible();
+    return section;
+  };
+  try {
+    await start();
+    const {workspace}=(await api.request('/v1/ui/call',{endpoint:'workspace/create',args:{request:{path:project}}})).value;
+    const {sessionId}=(await api.request('/v1/ui/call',{endpoint:'session/create',args:{request:{
+      workspaceId:workspace.workspaceId,agentPreset:'chipgo-frontend'}}})).value;
+    await native('navigate',{panel:'chat',sessionId});
+    let section=await settings('zh');
+    await expect(section.getByRole('heading')).toHaveText('我的模板');
+    await section.locator('[data-eda-template-new]').click();
+    const save=section.locator('[data-eda-template-save]');
+    await expect(save).toBeDisabled();
+    const label='我的检查清单';
+    const text='保留接口并检查约束。\n\nShow the worst path <clk> & the evidence.';
+    await section.locator('[data-eda-template-label]').fill(label);
+    await section.locator('[data-eda-template-text]').fill(text);
+    await page.screenshot({path:testInfo.outputPath('templates-zh.png')});
+    await save.click();
+    const entry=section.locator('[data-eda-template-edit]');
+    await expect(entry).toContainText(label);
+    const id=await entry.getAttribute('data-eda-template-edit');
+    await native('dismiss-dialog');
+    const menu=await native('conversation-action',{action:'open-prompt-templates'});
+    expect(menu.options.at(-1)).toEqual({id,label});
+    await page.locator('[data-eda-prompt-template="'+id+'"]').click();
+    await expect(page.locator('[data-phase=hero] [contenteditable=true][role=textbox]')).toHaveText(text,{useInnerText:true});
+    await expect(page.locator('[data-eda-workbench]')).toHaveCount(0);
+    api.close();
+    await app.close();
+    await start();
+    section=await settings('en');
+    await expect(section.getByRole('heading')).toHaveText('My templates');
+    await section.locator('[data-eda-template-edit]').click();
+    await expect(section.locator('[data-eda-template-text]')).toHaveValue(text);
+    await section.locator('[data-eda-template-label]').fill('Review the design');
+    await section.locator('[data-eda-template-text]').fill('Updated prompt');
+    await section.locator('[data-eda-template-save]').click();
+    await expect(section.locator('[data-eda-template-edit]')).toContainText('Review the design');
+    await page.screenshot({path:testInfo.outputPath('templates-en.png')});
+    await section.locator('[data-eda-template-edit]').click();
+    await section.locator('[data-eda-template-delete]').click();
+    await section.locator('[data-eda-template-delete-confirm]').click();
+    await expect(section.locator('[data-eda-template-edit]')).toHaveCount(0);
+    await expect(section).toContainText('No custom templates yet');
+    await native('dismiss-dialog');
+    await native('navigate',{panel:'chat',sessionId});
+    const final=await native('conversation-action',{action:'open-prompt-templates'});
+    expect(final.options).toHaveLength(5);
+    expect(final.options.some(item=>item.id===id)).toBe(false);
+  } finally {
+    api?.close();
+    await app?.close();
   }
 });

@@ -17,6 +17,7 @@ from controller_runtime import effective_timeout
 import stage_artifacts
 import checkpoints
 import orfs_flow as orfs
+from orfs_worker import local_worker
 
 
 def builtin_admission(config, input_dir):
@@ -43,14 +44,6 @@ class OrfsAdapter:
     @staticmethod
     def after_verification(e, verdict):
         if hasattr(e,'diagnose_accelerator'): e.diagnose_accelerator(verdict=verdict)
-        if verdict.get('artifacts',{}).get('gds'):
-            # Optional visualization of the exact verified GDS; never changes acceptance.
-            try:
-                from layout_preview import render_preview
-                gds=verdict['artifacts']['gds']['path']
-                render=render_preview(e.work,e.job.name,gds)
-                e.event('preview',dict(returncode=render['returncode'],gds_sha256=verdict['artifacts']['gds']['sha256']))
-            except Exception as exc: e.event('preview',dict(error=str(exc)))
 
     @staticmethod
     def inspect_boundary(engine):
@@ -121,8 +114,7 @@ class OrfsAdapter:
     @staticmethod
     def preflight(job, timeout):
         from doctor import probe_tools, probe_simulators
-        image = orfs.check_image()
-        versions = probe_tools()
+        image, versions = probe_tools()
         # Physical-only runs do not require a simulator unless explicitly contracted.
         if set(PINS.get('requires',{})).intersection(('verilator','iverilog','vvp')):
             versions.update(probe_simulators(PINS['simulation_image_id']))
@@ -183,7 +175,11 @@ class OrfsAdapter:
                 ),
             )
             return dict(returncode=0, artifacts=artifacts)
-        result = orfs.run_stage(engine.work, engine.config, step, engine.timeout)
+        worker = None if orfs.TCL_FIELDS.intersection(engine.config) else local_worker(engine)
+        if worker:
+            # Extract from the pristine image, before running any project code.
+            stage_artifacts.snapshot_tools(engine.work)
+        result = orfs.run_stage(engine.work, engine.config, step, engine.timeout, worker=worker)
         if step == 'synthesis' and result['returncode'] == 0:
             boundary = engine.inspect_boundary()
             admitted = dict(
@@ -304,22 +300,15 @@ class OrfsAdapter:
             checkpoints.seal(engine, stage, partial=True)
 
 
-def warm_layout(self, stage):
+def publish_design_graph(self, stage):
     if stage == 'signoff':
-        # Graph tools run immediately after the stage receipt, independently
-        # of whether the asynchronous thumbnail worker starts or succeeds.
         try:
             from analysis.design_graph import publish
             publish(self.work)
         except (OSError, ValueError, TypeError, KeyError, IndexError, OverflowError) as error:
             import sys
             print('Design graph unavailable: ' + str(error), file=sys.stderr)
-        try:
-            from layout_view import schedule
-            schedule(self.work,stage)
-        except (OSError,ValueError):
-            # Viewer evidence is optional and never changes stage acceptance.
-            pass
+
 
 def orfs_stage(self, name):
     if name=='synthesis' and not getattr(self,'physical_only',admission_checks.physical_only(self.work/'input')):
@@ -384,7 +373,7 @@ def orfs_stage(self, name):
         self.record_stage(step,state,result)
         if not self.failed:
             checkpoints.seal(self,step)
-            self.warm_layout(step)
+            self.publish_design_graph(step)
         elif step == 'route' and (result.get('failure_diagnosis') or {}).get('substage') in ('5_1_grt','5_2_route','5_3_fillcell'):
             checkpoints.seal(self,step,cts_only=True)
         if self.failed:

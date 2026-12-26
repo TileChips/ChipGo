@@ -140,15 +140,11 @@ test('external HTTP API creates a visible session and enforces human task confir
     ...(process.env.EDA_TEST_EXE
       ? {executablePath: process.env.EDA_TEST_EXE, args: []}
       : {args: [path.join(desktop, 'dsh-shell/main.cjs')]}),
-    env: {...env, EDA_STUDIO_AUTO_LANDING: '1'},
+    env,
   });
   try {
     const page = await gui.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute(
-      'data-eda-workbench-status',
-      'ready',
-      {timeout: 120000},
-    );
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     await expect(
       page.locator(`[data-eda-scope="session"] option[value="${createdSessionId}"]`),
     ).toHaveCount(0);

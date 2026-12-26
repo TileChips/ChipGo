@@ -196,8 +196,10 @@ class HarnessAdmission(unittest.TestCase):
         (self.e.job/'manifest.json').write_text('{"scenario":"fixed"}')
         for verdict in (None,{'passed':True,'functional_pass':True},{'passed':False,'functional_pass':False}):
             self.b.verdict=verdict
+            self.e.release_worker=Mock()
             with patch('harness_bridge.cleanup'),patch('harness_bridge.RUNTIME',self.e.job/'runtime'):
                 self.b.close()
+            self.e.release_worker.assert_called_once_with()
             result=json.loads((self.e.job/'summary.json').read_text())
             self.assertEqual(result['passed'],None if verdict is None else verdict['passed'])
             self.assertEqual(result['functional_pass'],None if verdict is None else verdict['functional_pass'])

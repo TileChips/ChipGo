@@ -13,7 +13,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
   expect(bundle).toContain('window.__ModuleLoader__.load({');
   expect(bundle).toContain('id: "@agentic-eda/dsh-client-ui-eda"');
   const data = fs.mkdtempSync(path.join(desktop, '.runtime/dsh-client-plugin-'));
-  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '0'};
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], cwd: desktop, env});
   try {

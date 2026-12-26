@@ -247,8 +247,11 @@ async function handleAction(action, args, request) {
     let staged = null;
     if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.input_dir=cfg.stage.sourceDir;
     else if (cfg.stage?.enabled) {
-      staged = await stageDirectory(cfg.stage.sourceDir, {workspace: cfg.workspace, provider: {distro: cfg.distro}});
+      staged = await stageDirectory(cfg.stage.sourceDir, {
+        workspace: cfg.workspace, provider: {distro: cfg.distro}, verifyInEngine: cfg.verifyInEngine,
+      });
       call.input_dir = staged.linux;
+      if (cfg.verifyInEngine) call.inputHashes = staged.hashes;
     }
     try {
       const result = await bridgeRequest('begin', call);

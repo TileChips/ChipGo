@@ -22,7 +22,7 @@ test('EDA settings switch the workspace without EDA_WORKSPACE and survive a Host
       fs.copyFileSync(path.join(desktop,'eda',entry.name),path.join(engine,entry.name));
     }
   }
-  const env = {...process.env, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+  const env = {...process.env, EDA_STUDIO_TEST_DATA: data};
   delete env.EDA_WORKSPACE;
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
@@ -31,6 +31,7 @@ test('EDA settings switch the workspace without EDA_WORKSPACE and survive a Host
     const page = await app.firstWindow({timeout: 180000});
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const workbench = page.locator('[data-eda-workbench]');
     await expect(workbench).toBeVisible({timeout: 120000});
     await expect(workbench).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 60000});
@@ -55,7 +56,7 @@ test('EDA settings switch the workspace without EDA_WORKSPACE and survive a Host
     expect((await api.request('/v1/health')).hostPid).not.toBe(oldHost);
     const after = await api.native('bootstrap');
     expect(after.workspace).toBe(switched);
-    await expect(workbench).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     expect((await api.native('workbench-health')).ok).toBe(true);
     const hostLog = path.join(data, 'dsh-host.log');
     expect(fs.readFileSync(hostLog, 'utf8')).not.toContain('did not activate');

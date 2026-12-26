@@ -9,7 +9,7 @@ test('First-run model setup opens the native Models settings section', async () 
   test.setTimeout(150000);
   const data = fs.mkdtempSync(path.join(desktop, '.runtime/model-setup-'));
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({useProjectKey:false}));
-  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_AUTO_LANDING:'1'};
+  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')], cwd:desktop, env});
   let api;
@@ -118,7 +118,7 @@ test('First-run model setup opens the native Models settings section', async () 
     expect((await api.request('/v1/health')).hostPid).not.toBe(oldHost);
     const catalog=await api.request('/v1/ui/call',{endpoint:'models/catalog',args:{}});
     expect(catalog.value.groups.find(group=>group.id==='eda-gateway')?.models).toEqual(expect.arrayContaining([expect.objectContaining({id:'test-model'})]));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready');
+    await require('./helpers/surfaces.cjs').home(page);
     await expect(official).toHaveCount(0);
     await expect(setup).toHaveCount(0);
     await state('open');

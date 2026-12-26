@@ -288,8 +288,8 @@ export function FlowConsole({run, logTail, onOpenRunDir, onOpenLog, onOpenLogLin
         </>}>
           {convergence ? <RoutingConvergence {...convergence}/> : logText ? <pre className="eda-log" data-eda-log-tail>{logText.split(/\r?\n/).map((line,index)=><React.Fragment key={index}>{index>0&&'\n'}{logTail.path&&onOpenLogLine&&reportSeverity(line)==='error'?
             <button type="button" className="eda-log-error-link" title={lz('跳转到日志原文','Jump to the original log line')} onClick={()=>onOpenLogLine(line.trim().slice(0,500))}>{line}</button>:line}</React.Fragment>)}</pre> : (
-            <div className="eda-log-empty" data-eda-log-tail-status={logTail?.status || 'empty'}>
-              {logTail?.status === 'open-only' ? lz('在日志查看器中打开完整日志。','Open the full log in the log viewer.') : tr('wbpanel.log.none', 'No log available yet.')}
+            <div className="eda-empty" data-eda-log-tail-status={logTail?.status || 'empty'}>
+              <strong>{logTail?.status === 'open-only' ? lz('在日志查看器中打开完整日志。','Open the full log in the log viewer.') : tr('wbpanel.log.none', 'No log available yet.')}</strong>
             </div>
           )}
         </Card>
@@ -752,9 +752,11 @@ export function SpecStudio({cwd, spec, task, designInputs, onPrepareTask, onRefr
           {specFields().map(specField)}
         </div>
         <div className="eda-field">
-          <div className="eda-row"><label htmlFor="eda-spec-sources">{lz('源文件','Source files')}</label><span className="eda-spacer"/>
+          <span className="eda-row">
+            <label htmlFor="eda-spec-sources">{lz('源文件','Source files')}</label>
+            <span className="eda-spacer"/>
             {!frozen && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-sources" onClick={()=>void chooseSources()} disabled={busy}><IconFolder size={13}/>{lz('选择文件','Choose files')}</button>}
-          </div>
+          </span>
           <textarea id="eda-spec-sources" className="eda-textarea eda-mono" rows={3} data-eda-spec-field="sources" value={view.sources} readOnly={frozen}
             onChange={update('sources')} placeholder={'rtl/**/*.sv\nrtl/sources.f'} spellCheck={false}/>
           {!frozen && <small className="eda-hint">{lz('每行一个项目路径、glob 或 .f 文件列表。','One project path, glob, or .f filelist per line.')}</small>}
@@ -840,7 +842,7 @@ export function DeliveryPanel({run, layout, workspace, onRefresh, readArtifactFi
   const attempt = Number.isInteger(run?.attempts) ? 'attempt-'+String(run.attempts).padStart(2,'0') : null;
   const runDir = run?.evidenceDir && workspace ? absolutePath(workspace,run.evidenceDir) : '';
   const preview = useLayoutPreview({run,layout:inspection.checkpoint?null:layout,
-    visible:visible && !inspection.checkpoint,onRefresh,dir:inspection.dir,attempt});
+    visible:visible && !inspection.checkpoint && inspection.mode==='preview',onRefresh,dir:inspection.dir,attempt});
   const imageUrl = !inspection.checkpoint && preview.thumbnail?.url;
   const vector = inspection.model && (inspection.mode==='interactive' || !imageUrl);
   const source = vector ? (inspection.source?.adapter || layoutSourceLabel(inspection.source?.geometry)) : imageUrl ? lz('GDS 预览','GDS preview') : null;

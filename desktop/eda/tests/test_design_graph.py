@@ -84,8 +84,8 @@ Path Type: min
 0.2 ^ u[3]/A (NAND)
 0.01 slack (MET)
 """)
-            with patch('layout_view.schedule', side_effect=OSError('no preview')):
-                Engine.warm_layout(SimpleNamespace(work=work), 'signoff')
+            with patch('layout_preview.render_preview', side_effect=AssertionError('no eager preview')):
+                Engine.publish_design_graph(SimpleNamespace(work=work), 'signoff')
             with gzip.open(work/'design-graph.json.gz') as f:
                 g = json.load(f)
             self.assertTrue(g['sources']['rtl'])

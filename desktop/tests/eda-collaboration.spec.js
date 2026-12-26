@@ -130,7 +130,6 @@ test('DSH Agent Team delegates confirmed EDA reads and returns findings to the s
   const env = {
     ...process.env,
     EDA_WORKSPACE: path.dirname(desktop),
-    EDA_STUDIO_AUTO_LANDING: '1',
     EDA_STUDIO_TEST_DATA: data,
     NO_PROXY: '127.0.0.1,localhost',
   };
@@ -145,11 +144,7 @@ test('DSH Agent Team delegates confirmed EDA reads and returns findings to the s
       env,
     });
     const page = await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute(
-      'data-eda-workbench-status',
-      'ready',
-      {timeout: 90000},
-    );
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     api = await connect(data);
     const native = async (method, args = {}) => {
       const r = await api.native(method, args);

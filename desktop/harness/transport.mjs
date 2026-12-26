@@ -1,19 +1,35 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {spawn} from 'node:child_process';
+import {execFile} from 'node:child_process';
+import {promisify} from 'node:util';
 import {inventory,digestFile} from './inputs.mjs';
 import docker from '../dsh-shell/docker-command.cjs';
 import environment from '../dsh-shell/environment-command.cjs';
 export const toolEnvironment = environment.toolEnvironment;
 export const environmentCommand = environment.environmentCommand;
+export const withController = environment.withController;
 
-function runStagingCommand(distro,args){return new Promise((resolve,reject)=>{const bounded=['python3','-c',`import subprocess,sys,os,signal
-p=subprocess.Popen(sys.argv[1:],start_new_session=True)
-try:r=p.wait(timeout=85)
-except subprocess.TimeoutExpired:
- os.killpg(p.pid,signal.SIGKILL);p.wait(timeout=3);r=124
-sys.exit(r)`,...args];const command=environmentCommand(bounded,distro);const p=spawn(command.executable,command.args,{env:toolEnvironment(),windowsHide:true});let out='',err='';const timer=setTimeout(()=>{p.kill();reject(Error('Input transfer exceeded 90 seconds. Check the runtime.'));},90000);p.stdout.on('data',b=>out+=b);p.stderr.on('data',b=>err+=b);p.on('error',e=>{clearTimeout(timer);reject(e);});p.on('close',c=>{clearTimeout(timer);c?reject(Error('Input transfer failed: '+err.slice(-2000))):resolve(out.trim());});});}
+async function verifyTransfer(distro, directory, manifest) {
+  const script = `import hashlib, json, pathlib, sys
+root = pathlib.Path(sys.argv[1])
+with open(sys.argv[2], encoding='utf8') as f:
+    expected = json.load(f)
+for name, digest in expected.items():
+    with (root / name).open('rb') as f:
+        if hashlib.file_digest(f, 'sha256').hexdigest() != digest:
+            sys.exit('Container input hash mismatch: ' + name)`;
+  const command = environmentCommand(['python3','-c',script,directory,await linuxPath(manifest)],distro);
+  try {
+    await environment.withController(command, plan => promisify(execFile)(plan.executable,plan.args,{
+      env:toolEnvironment(), windowsHide:true, timeout:90000, maxBuffer:65536,
+    }));
+  } catch (error) {
+    throw Error(error.killed ? 'Input transfer exceeded 90 seconds. Check the runtime.'
+      : 'Input transfer failed: ' + (error.stderr || error.message).slice(-2000));
+  }
+}
+
 export async function linuxPath(p){return docker.containerPath(p);}
 export async function stageDirectory(root,spec,previous=null){
   if(previous&&previous.root===root&&fs.existsSync(previous.dir)){
@@ -37,9 +53,16 @@ export async function stageDirectory(root,spec,previous=null){
   try{
     const input=inventory(root),hashes=Object.create(null);
     for(const f of input.files){hashes[f.path]=digestFile(f.absolute);const to=path.join(dir,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(f.absolute,to);if(digestFile(to)!==hashes[f.path]||digestFile(f.absolute)!==hashes[f.path])throw Error('Input changed during copy: '+f.path);}
-    const manifest=path.join(base,path.basename(dir)+'.json');fs.writeFileSync(manifest,JSON.stringify(hashes));
-    let linux;
-    try{linux=await linuxPath(dir,spec.provider.distro);await runStagingCommand(spec.provider.distro,['python3','-c','import sys,json,pathlib,hashlib\nr=pathlib.Path(sys.argv[1]);m=json.load(open(sys.argv[2]))\nfor p,h in m.items():\n assert hashlib.sha256((r/p).read_bytes()).hexdigest()==h, "Container input hash mismatch: "+p',linux,await linuxPath(manifest,spec.provider.distro)]);}finally{fs.rmSync(manifest,{force:true});}
+    const linux = await linuxPath(dir,spec.provider.distro);
+    if (!spec.verifyInEngine) {
+      const manifest = path.join(base,path.basename(dir)+'.json');
+      try {
+        fs.writeFileSync(manifest,JSON.stringify(hashes));
+        await verifyTransfer(spec.provider.distro,linux,manifest);
+      } finally {
+        fs.rmSync(manifest,{force:true});
+      }
+    }
     return {dir,linux,hashes,root,coverage:input.coverage,dispose(){fs.rmSync(dir,{recursive:true,force:true});}};
   }catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
 }

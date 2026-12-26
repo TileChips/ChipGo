@@ -2,12 +2,13 @@
 import argparse
 import json
 import re
+import shlex
 import subprocess
-from common import LOCAL_IMAGE, LOCAL_SIMULATION_IMAGE, local_image_id, PLATFORM, PINS, TECHNOLOGY
+from common import LOCAL_IMAGE, LOCAL_SIMULATION_IMAGE, local_image_id, PLATFORM, PLATFORM_DIR, PINS, TECHNOLOGY
 from klayout_runtime import command as klayout_command
 from lvs_check import check_deck
 from stage_artifacts import upstream_files
-from orfs_flow import check_image, STAGE_TARGETS
+from orfs_flow import inspect_image, verify_assets, STAGE_TARGETS
 from toolchain import OPENROAD, YOSYS, KLAYOUT, MAKE_ENV, check_versions
 
 
@@ -42,7 +43,9 @@ vvp /tmp/tb
 
 
 def probe_tools():
-    # Probe the executables used by the actual stages, including OpenDB Python and Tcl.
+    identity = inspect_image()
+    # Run the tool and process-library checks in one pristine pinned container.
+    hashes = shlex.join(['sha256sum', *TECHNOLOGY['assetHashes']])
     probe = 'set -e; '+MAKE_ENV+f"""
 test -f Makefile
 command -v make python3 >/dev/null
@@ -70,20 +73,25 @@ TCL
 "{OPENROAD}" -no_init -no_splash -exit /tmp/check.tcl
 echo 'import odb, openroad' >/tmp/check.py
 "{OPENROAD}" -no_init -no_splash -python -exit /tmp/check.py
+cd {shlex.quote(str(PLATFORM_DIR))}
+echo CHIPGO_ASSETS
+{hashes}
 """
     result = subprocess.run(['docker','run','--rm','--pull=never','--platform',PINS['architecture'],
                              '--network','none','--entrypoint','bash',LOCAL_IMAGE,'-c',probe,'probe',
                              *STAGE_TARGETS.values(),'--',*sorted(upstream_files())], capture_output=True,text=True,timeout=60)
     if result.returncode:
         raise RuntimeError('ORFS capability probe failed: '+(result.stderr or result.stdout)[-1200:])
+    output, _, assets = result.stdout.rpartition('CHIPGO_ASSETS\n')
+    verify_assets(assets)
     versions = {}
     for key in ('yosys','openroad','klayout'):
-        match = re.search('^CHIPGO_'+key.upper()+r'=([^\n]+)', result.stdout, re.M)
+        match = re.search('^CHIPGO_'+key.upper()+r'=([^\n]+)', output, re.M)
         if not match or not match[1].strip():
             raise RuntimeError('Missing tool version: '+key)
         versions[key] = match[1].strip()
     check_versions(versions)
-    return versions
+    return identity, versions
 
 
 if __name__ == '__main__':
@@ -95,8 +103,7 @@ if __name__ == '__main__':
     simulators=None
     try:
         deck_sha256=check_deck()
-        image=check_image()
-        versions=probe_tools()
+        image, versions = probe_tools()
         if args.managed_setup:
             if TECHNOLOGY['lvs']['runtime']=='bundle':
                 native_lvs=subprocess.run(klayout_command()+['-v'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()

@@ -36,13 +36,13 @@ test('running chat shows a rotating wafer with localized elapsed time',async ({}
     else {pending.set(res,input);res.on('close',()=>pending.delete(res));}
   });
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1',EDA_STUDIO_TEST_DATA:data,NO_PROXY:'127.0.0.1,localhost'};
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,NO_PROXY:'127.0.0.1,localhost'};
   for(const key of ['ELECTRON_RUN_AS_NODE','HTTP_PROXY','HTTPS_PROXY','NODE_USE_ENV_PROXY'])delete env[key];
   let api,app;
   try{
     app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
     const page=await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api=await connect(data);
     const native=async(method,args={})=>{const r=await api.native(method,args);return r.value??r;};
     const call=async(endpoint,request)=>(await api.request('/v1/ui/call',{endpoint,args:{request}})).value;

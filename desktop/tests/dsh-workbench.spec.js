@@ -62,7 +62,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
   const repoSpecExistedBefore = fs.existsSync(repoSpecFile);
   const repoBackupExistedBefore = fs.existsSync(repoSpecBackup);
 
-  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
     ...(process.env.EDA_TEST_EXE ? {executablePath: process.env.EDA_TEST_EXE, args: []} : {args: [path.join(desktop, 'dsh-shell/main.cjs')]}),
@@ -86,6 +86,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
       ipcMain.handle('eda-desktop:pick-directory', () => ({paths: [projectDir], cancelled: false}));
     }, project);
 
+    await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const workbench = page.locator('[data-eda-workbench]');
     await expect(workbench).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 150000});
     await expect(page.locator('[data-eda-settings-launcher]')).toHaveCount(1);
@@ -146,7 +147,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
     await expect(page.locator('[data-eda-metrics]')).toHaveCount(0);
     await expect(page.locator('[data-eda-kpi]')).toHaveCount(0);
     await expect(page.locator('[data-eda-stage]')).toHaveCount(0);
-    await expect(page.locator('[data-eda-mode-card]')).toHaveCount(4);
+    await expect(page.locator('[data-eda-mode-card]')).toHaveCount(0);
     await expect(page.locator('[data-eda-environment-check]')).toHaveCount(1);
     // KPI marker uniqueness: the same evidence tiles must not be duplicated now that
     // hidden tabpanels stay mounted.
@@ -304,7 +305,6 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
         kpis: await page.locator('[data-eda-kpi]').count(),
         kpiSetup: await page.locator('[data-eda-kpi="setup"]').count(),
         stages: await page.locator('[data-eda-stage]').count(),
-        modeCards: await page.locator('[data-eda-mode-card]').count(),
         implChecks: await page.locator('[data-eda-impl-checks]').count(),
         pagePanels: await page.locator('[id^="eda-page-"]').count(),
         kpiSetupTag: await page.locator('[data-eda-kpi="setup"]').count() ? await page.locator('[data-eda-kpi="setup"]').evaluate(element => element.tagName) : null,

@@ -64,7 +64,7 @@ export function adaptClientBrand(desktop,check) {
     if (!/^dsh-(?:experimental-)?client-(?:locale$|ui-)/.test(name)) continue;
     const file=path.join(packages,name,'lib/client.js');
     if (!fs.existsSync(file)) continue;
-    adapt(file,source=>source.replaceAll('发消息或创建任务, / 调用指令, @ 文件或对话','发消息或创建任务，/ 调用指令，@ 文件或对话').replace(/`([^`$\\\n]+)`/g,(literal,value)=>'`'+productCopy(value)+'`'));
+    adapt(file,source=>source.replace(/`([^`$\\\n]+)`/g,(literal,value)=>'`'+productCopy(value)+'`'));
   }
   const dist=path.join(packages,'dsh-web-frontend/dist');
   adapt(path.join(dist,'index.html'),s=>s.replace(/<title>(?:DeepSeek Harness|ChipGO)<\/title>/,`<title>${productName}</title>`));

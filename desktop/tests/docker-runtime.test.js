@@ -189,3 +189,131 @@ test('reject unpinned IDs, wrong platforms and dangling local Docker references'
   const {localImageId}=require('../dsh-shell/setup/image-identity.cjs');
   assert.throws(()=>localImageId(lock.id,{CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[lock.id]:unknown})}),/Unrecognized/);
 });
+
+test('trusted helpers share one controller per Docker scope and release it after the last user', async () => {
+  const {EventEmitter} = require('node:events');
+  const {PassThrough} = require('node:stream');
+  const {createControllerPool} = require('../dsh-shell/docker-controller.cjs');
+  const {setTimeout:delay} = require('node:timers/promises');
+  const children = [];
+  const pool = createControllerPool({idleMs:20, launch(executable, args) {
+    const child = Object.assign(new EventEmitter(), {stdin:new PassThrough(), stdout:new PassThrough(), unref(){}});
+    children.push({child,args});
+    queueMicrotask(() => child.stdout.write('ready\n'));
+    return child;
+  }});
+  const env = {CHIPGO_DOCKER_CONTROLLER:lock.id,CHIPGO_DOCKER_CLI:'/usr/bin/docker',EDA_WORKSPACE:'/work'};
+  const run = (name,options,patch={},invoke=plan=>plan.args) => {
+    const scope = {...env,...patch};
+    return pool(environmentCommand(['python3',name],null,'linux',scope,options),invoke,scope);
+  };
+  let finish;
+  const pending = run('a',{}, {},plan => new Promise(resolve => { finish=()=>resolve(plan.args); }));
+  const second = await run('b');
+  assert.deepEqual(second.slice(2),['python3','b']);
+  assert.equal(second[0],'exec');
+  assert.equal(children.length,1);
+  assert.ok(children[0].args.includes('--read-only'));
+  assert.ok(!children[0].args.includes('b'));
+  assert.notEqual((await run('c',{}, {EDA_WORKSPACE:'/other'}))[1],second[1]);
+  assert.notEqual((await run('c',{}, {EDA_BUILD_JOBS:'2'}))[1],second[1]);
+  assert.notEqual((await run('c',{}, {DOCKER_HOST:'unix:///other'}))[1],second[1]);
+  assert.equal((await run('d',{isolated:true}))[0],'run');
+  assert.equal((await run('d',{project:__dirname}))[0],'run');
+  assert.equal(children.length,4);
+  await delay(50);
+  assert.equal(children[0].child.stdin.writableEnded,false);
+  assert.ok(children.slice(1).every(({child})=>child.stdin.writableEnded));
+  finish();
+  assert.equal((await pending)[1],second[1]);
+  await delay(50);
+  assert.equal(children[0].child.stdin.writableEnded,true);
+  let executions=0;
+  await assert.rejects(run('bad',{},{},()=>{ executions++; throw Error('aborted'); }),/aborted/);
+  assert.equal(executions,1);
+  assert.equal(children.at(-1).child.stdin.writableEnded,true);
+});
+
+test('controller startup failure falls back once before any helper was executed', async () => {
+  const {createControllerPool}=require('../dsh-shell/docker-controller.cjs');
+  const {EventEmitter}=require('node:events');
+  const {PassThrough}=require('node:stream');
+  const pool = createControllerPool({launch() {
+    const child = Object.assign(new EventEmitter(), {stdin:new PassThrough(), stdout:new PassThrough()});
+    queueMicrotask(()=>child.emit('close',125));
+    return child;
+  }});
+  const env = {CHIPGO_DOCKER_CONTROLLER:lock.id,CHIPGO_DOCKER_CLI:'/usr/bin/docker',EDA_WORKSPACE:'/work'};
+  const command = environmentCommand(['python3','probe.py'],null,'linux',env);
+  let calls=0;
+  assert.equal(await pool(command, plan => {calls++;return plan;},env),command);
+  assert.equal(calls,1);
+});
+
+test('concurrent startup timeouts terminate the stalled CLI before either one-shot fallback', {timeout:5000}, async t => {
+  const {createControllerPool} = require('../dsh-shell/docker-controller.cjs');
+  const {spawn} = require('node:child_process');
+  const {once} = require('node:events');
+  let child, closed;
+  const pool = createControllerPool({startupMs:20, launch() {
+    assert.equal(child,undefined);
+    child = spawn(process.execPath,['-e','setInterval(() => {}, 1000)'],{
+      windowsHide:true, stdio:['pipe','pipe','ignore'],
+    });
+    closed = once(child,'close');
+    t.after(() => {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    });
+    return child;
+  }});
+  const env = {CHIPGO_DOCKER_CONTROLLER:lock.id,CHIPGO_DOCKER_CLI:'/usr/bin/docker',EDA_WORKSPACE:'/work'};
+  const calls = [];
+  const run = name => {
+    const command = environmentCommand(['python3',name],null,'linux',env);
+    return pool(command,async plan => {
+      assert.equal(plan,command);
+      assert.ok(child.stdin.writableEnded);
+      assert.ok(child.killed);
+      calls.push(name);
+      await closed;
+      return name;
+    },env);
+  };
+  assert.deepEqual(await Promise.all([run('a'),run('b')]),['a','b']);
+  assert.deepEqual(calls.sort(),['a','b']);
+});
+
+test('retiring a ready controller preserves its running peer and the replacement controller', async () => {
+  const {createControllerPool} = require('../dsh-shell/docker-controller.cjs');
+  const {EventEmitter} = require('node:events');
+  const {PassThrough} = require('node:stream');
+  const {setTimeout:delay} = require('node:timers/promises');
+  const children = [];
+  const pool = createControllerPool({startupMs:5, launch() {
+    const child = Object.assign(new EventEmitter(), {
+      stdin:new PassThrough(), stdout:new PassThrough(), unref(){},
+      kill(){assert.fail('ready controllers must not be killed by a startup timer');},
+    });
+    children.push(child);
+    queueMicrotask(() => child.stdout.write('ready\n'));
+    return child;
+  }});
+  const env = {CHIPGO_DOCKER_CONTROLLER:lock.id,CHIPGO_DOCKER_CLI:'/usr/bin/docker',EDA_WORKSPACE:'/work'};
+  const command = environmentCommand(['python3','probe.py'],null,'linux',env);
+  const finish = Promise.withResolvers();
+  const pending = pool(command,async plan => {await finish.promise; return plan.args;},env);
+  const failed = await pool(command,plan => ({args:plan.args,timedOut:true}),env);
+  assert.equal(failed.args[0],'exec');
+  const replacement = await pool(command,plan => plan.args,env);
+  assert.equal(replacement[0],'exec');
+  assert.notEqual(replacement[1],failed.args[1]);
+  await delay(15);
+  assert.equal(children[0].stdin.writableEnded,false);
+  finish.resolve();
+  assert.deepEqual(await pending,failed.args);
+  assert.equal(children[0].stdin.writableEnded,true);
+  children[0].emit('close',0);
+  assert.deepEqual(await pool(command,plan => plan.args,env),replacement);
+  assert.equal(children.length,2);
+  children[1].emit('close',0);
+});

@@ -7,7 +7,7 @@ test('blank conversation stays centered inside the main pane',async()=>{
   test.setTimeout(240000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-conversation-layout-'));
   const project=path.join(data,'TestDesign');fs.mkdirSync(project);
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),cwd:desktop,env});
   try{
@@ -15,7 +15,7 @@ test('blank conversation stays centered inside the main pane',async()=>{
     page.on('pageerror',error=>errors.push(error.message));
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     const api=await require('./helpers/native-api.cjs')(data);
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     await api.native('dismiss-dialog');
     const rpc=async(endpoint,args)=>{const r=await api.request('/v1/ui/call',{endpoint,args});expect(r.ok,JSON.stringify(r.error)).toBe(true);return r.value;};
     const {workspace}=await rpc('workspace/create',{request:{path:project}});
@@ -99,12 +99,12 @@ test('blank conversation stays centered inside the main pane',async()=>{
           const editorStyle=getComputedStyle(editor);
           const inputStart=editor.getBoundingClientRect().left+parseFloat(editorStyle.borderLeftWidth)+parseFloat(editorStyle.paddingLeft);
           const placeholder=card.querySelector('[class*="_placeholder"]');
-          const pane=brand.closest('.wSkVaW_body');
+          const pane=brand.closest('[data-conversation-scroll]');
           const ancestors=[];
           for(let node=brand;node&&ancestors.length<9;node=node.parentElement){const css=getComputedStyle(node);ancestors.push({tag:node.tagName,className:node.className,phase:node.getAttribute('data-phase'),...rect(node),display:css.display,maxWidth:css.maxWidth,marginInline:css.marginInline});}
           const logo=rect(brand.querySelector('.eda-product-mark'));
           const wordmark=rect(brand.querySelector('.eda-brand-name'));
-          return {brand:rect(brand),logo,wordmark,card:rect(card),editor:rect(editor),add:rect(add),inputStart,placeholder:rect(placeholder),pane:pane?rect(pane):null,ancestors,viewport:{width:innerWidth,height:innerHeight},overflow:document.documentElement.scrollWidth>innerWidth};
+          return {brand:rect(brand),logo,wordmark,card:rect(card),editor:rect(editor),add:rect(add),inputStart,placeholder:rect(placeholder),pane:pane?{...rect(pane),width:pane.clientWidth}:null,ancestors,viewport:{width:innerWidth,height:innerHeight},overflow:document.documentElement.scrollWidth>innerWidth};
         });
         matrix.push({locale,width,height,zoomFactor,...facts});
         fs.writeFileSync(path.join(data,'geometry.json'),JSON.stringify(matrix,null,2));
@@ -118,10 +118,10 @@ test('blank conversation stays centered inside the main pane',async()=>{
         expect(Math.abs(center(facts.brand)-center(facts.pane)),'brand/main pane center').toBeLessThan(2);
         expect(Math.abs(center(facts.card)-center(facts.pane)),'composer/main pane center').toBeLessThan(2);
         expect(Math.abs(center(facts.card)-center(facts.brand)),'brand/composer alignment').toBeLessThan(1);
-        expect(facts.add.width).toBeCloseTo(28,0);
-        expect(facts.inputStart-facts.card.x,'composer text inset').toBeCloseTo(14,0);
-        expect(Math.abs(facts.inputStart-facts.add.x),'typing start/plus left edge').toBeLessThan(1);
-        expect(Math.abs(facts.placeholder.x-facts.add.x),'placeholder/plus left edge').toBeLessThan(1);
+        await require('./helpers/conversation-styles.cjs')(page);
+        expect(Math.abs(facts.placeholder.x-facts.inputStart),'placeholder/typing start').toBeLessThan(1);
+        expect(facts.add.x).toBeGreaterThanOrEqual(facts.card.x);
+        expect(facts.add.right).toBeLessThanOrEqual(facts.card.right);
         expect(facts.editor.x).toBeGreaterThanOrEqual(facts.pane.x);
         expect(facts.editor.right).toBeLessThanOrEqual(facts.pane.right+1);
         expect(facts.overflow).toBe(false);

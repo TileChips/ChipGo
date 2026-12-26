@@ -28,11 +28,9 @@ export const PREFLIGHT_FILE = 'preflight.json';
 
 const DOCKER_TIMEOUT_MS = 15000;
 const IMAGE_TIMEOUT_MS = 30000;
-const DEEP_TIMEOUT_MS = 60000;
 const MAX_DETAIL_CHARS = 2000;
 const MAX_REMEDIATION_CHARS = 800;
 const MAX_CAPTURE_CHARS = 16 * 1024;
-const DEEP_PROBE_MARKER = 'EDA_PREFLIGHT_TOOLS_OK';
 
 function clip(text, limit = MAX_DETAIL_CHARS) {
   const value = typeof text === 'string' ? text : String(text ?? '');
@@ -101,8 +99,8 @@ export function resolvePinnedImage(workspace, flow) {
 }
 
 async function execInEnvironment(exec, platform, distro, argv, timeoutMs) {
-  const {executable, args} = transport.environmentCommand(argv,distro,platform);
-  return exec(executable,args,{timeoutMs});
+  const command = transport.environmentCommand(argv,distro,platform);
+  return transport.withController(command, ({executable,args}) => exec(executable,args,{timeoutMs}));
 }
 
 /** Bounded "why did this command fail" text for check details. */
@@ -148,7 +146,6 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
     checks.push(check('docker-image', 'Pinned tool image', 'fail',
       `Cannot parse pinned image configuration: ${pinned.error || 'unknown error'}`,
       'Check the image pin in desktop/eda/orfs-lock.json before running the flow.'));
-    if (deep) checks.push(check('tool-chain', 'Container toolchain', 'skip', 'Skipping the toolchain probe because the image pin is unreadable'));
   } else {
     const localImage = localImageId(pinned.expectedId ?? pinned.image);
     try {
@@ -179,48 +176,39 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
         'Check Docker and the pinned image, then repeat eda_preflight.'));
     }
 
-    // 4. Optional deep probe: proves the image can actually run the pinned tools.
-    if (deep && checks.some(row=>row.id==='docker-image' && row.status==='pass')) {
-      try {
-        const {root,tools={}}=pinned.lock;
-        const probe = `set -e; source "${tools.environment??root+'/env.sh'}" >/dev/null; "${tools.yosys??'yosys'}" -V; "${tools.openroad??'openroad'}" -version; "${tools.klayout??'klayout'}" -v; echo ${DEEP_PROBE_MARKER}`;
-        const result = await execInEnvironment(exec, platform, distro,
-          ['docker', 'run', '--rm', '--pull=never', '--network', 'none', '--platform', pinned.lock.architecture, '--entrypoint', 'bash', localImage, '-c', probe], DEEP_TIMEOUT_MS);
-        const ok = !result.timedOut && result.code === 0 && (result.stdout || '').includes(DEEP_PROBE_MARKER);
-        checks.push(ok
-          ? check('tool-chain', 'Container toolchain', 'pass', inspectRuntime ? result.stdout.replace(DEEP_PROBE_MARKER,'') : 'Yosys, OpenROAD and KLayout are executable in the pinned image')
-          : check('tool-chain', 'Container toolchain', 'fail',
-            `Toolchain probe failed (${commandFailure(result)})`,
-            'Image found but tools are unavailable. Follow Doctor diagnostics to repair the pinned image or tool paths. Warnings cannot establish acceptance.'));
-      } catch (error) {
-        checks.push(check('tool-chain', 'Container toolchain', 'fail', commandFailure({error: error?.message}),
-          'Repair the environment and retry eda_preflight(deep=true).'));
-      }
-    } else if (deep) {
-      checks.push(check('tool-chain','Container toolchain','skip','Tool image did not pass inspection'));
-    }
   }
 
-  if (inspectRuntime) {
-    const canRunDoctor = checks.some(row=>row.id==='docker-image' && row.status==='pass')
-      && checks.some(row=>row.id==='workspace-files' && row.status==='pass');
-    if (!canRunDoctor) {
-      checks.push(check('pdk-rules','Process libraries and signoff rules','skip','Engine files or the pinned image are unavailable'));
-    } else {
-      const script=path.join(workspace,'desktop/eda/doctor.py');
+  // The doctor already executes Yosys, OpenROAD and KLayout. Reuse its
+  // verified receipt instead of launching the same programs twice.
+  if (deep || inspectRuntime) {
+    const ready = ['workspace-files','docker-image'].every(id =>
+      checks.some(row => row.id === id && row.status === 'pass'));
+    let receipt, failure;
+    if (ready) {
       try {
-        const scriptPath=await linuxPath(script,distro);
-        const profile=flow?.id ? ['env','CHIPGO_ORFS_PROFILE='+flow.id,...toolchains.environment(flow)] : [];
-        const probe=await execInEnvironment(exec,platform,distro,[...profile,'python3','-X','utf8',scriptPath,'--managed-setup'],180000);
-        let receipt;
-        try { receipt=JSON.parse(probe.stdout); } catch {}
-        checks.push(probe.code===0 && !probe.timedOut && receipt?.passed===true
-          ? check('pdk-rules','Process libraries and signoff rules','pass', [receipt.platform,...Object.values(receipt.versions??{}),...Object.entries(receipt.simulators??{}).map(([key,value])=>key+' '+value),receipt.lvs_deck_sha256 && 'LVS SHA-256 '+receipt.lvs_deck_sha256].filter(Boolean).join('\n'))
-          : check('pdk-rules','Process libraries and signoff rules','fail',receipt?.error || commandFailure(probe),'Verify Python 3, the selected pinned PDK, and the LVS rule bundle using the bundled EDA doctor.'));
-      } catch(error) {
-        checks.push(check('pdk-rules','Process libraries and signoff rules','fail',error.message,'Check Python 3 and the bundled EDA doctor in the configured environment.'));
+        const script = await linuxPath(path.join(workspace,'desktop/eda/doctor.py'),distro);
+        const profile = flow?.id ? ['env','CHIPGO_ORFS_PROFILE='+flow.id,...toolchains.environment(flow)] : [];
+        const probe = await execInEnvironment(exec,platform,distro,
+          [...profile,'python3','-X','utf8',script,...(inspectRuntime ? ['--managed-setup'] : [])],180000);
+        try { receipt = JSON.parse(probe.stdout); } catch {}
+        if (probe.code !== 0 || probe.timedOut || receipt?.passed !== true)
+          failure = receipt?.error || commandFailure(probe);
+        else if (receipt.image_id !== pinned.expectedId ||
+            !['yosys','openroad','klayout'].every(name => receipt.versions?.[name]))
+          failure = 'Missing tool versions or mismatched image in the environment report';
+      } catch (error) {
+        failure = error.message;
       }
     }
+    const status = !ready ? 'skip' : failure ? 'fail' : 'pass';
+    const diagnostic = !ready ? 'Engine files or the pinned image are unavailable' : failure;
+    if (deep) checks.push(check('tool-chain','Container toolchain',status,
+      diagnostic || Object.values(receipt.versions).join('\n'),
+      failure ? 'Verify the selected tool image and repeat the environment check.' : null));
+    if (inspectRuntime) checks.push(check('pdk-rules','Process libraries and signoff rules',status,
+      diagnostic || [receipt.platform,...Object.entries(receipt.simulators ?? {}).map(([key,value])=>key+' '+value),
+        receipt.lvs_deck_sha256 && 'LVS SHA-256 '+receipt.lvs_deck_sha256].filter(Boolean).join('\n'),
+      failure ? 'Verify Python 3, the selected PDK and the LVS rule bundle.' : null));
   }
 
   const failed = checks.filter(item => item.status === 'fail').length;
@@ -307,7 +295,7 @@ export async function inspectCheckpoints(workspace,distro,profile,job,ordinal,st
   const argv=native?[process.platform==='win32'?'python':'python3','-X','utf8',script,'--checkpoints',job,String(ordinal),stage]:
     ['python3',await linuxPath(script,distro),'--checkpoints',await linuxPath(job,distro),String(ordinal),stage];
   const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
-  const result=await runCommand(cmd.executable,cmd.args,{timeoutMs:900000});
+  const result=await transport.withController(cmd, plan => runCommand(plan.executable,plan.args,{timeoutMs:900000}));
   if(result.code!==0)throw Error(commandFailure(result));
   return JSON.parse(result.stdout);
 }
@@ -323,7 +311,7 @@ async function profilePreflight({workspace,sessionDir,distro,flow,exec,now}){
     const argv=native?[process.platform==='win32'?'python':'python3','-X','utf8',script,'--preflight',profile]:
       ['python3',await linuxPath(script,distro),'--preflight',await linuxPath(profile,distro)];
     const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
-    const result=await exec(cmd.executable,cmd.args,{timeoutMs:105000});
+    const result=await transport.withController(cmd, plan => exec(plan.executable,plan.args,{timeoutMs:105000}));
     if(result.code!==0)throw Error(commandFailure(result));
     const identity=JSON.parse(fs.readFileSync(path.join(directory,'identity.json'),'utf8'));
     sharedReceipt=JSON.parse(fs.readFileSync(path.join(directory,'admission-probe.json'),'utf8')).sharedReceipt;

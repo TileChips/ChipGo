@@ -37,7 +37,7 @@ import {collectTreePages,readProjectTreeFile} from './project-file-source.mjs';
 import {absolutePath, readRunSummary, readWholeJson, unwrap} from './runs.js';
 import {resultSummary, runLabel, taskPrompt} from './design-model.mjs';
 import {detailedPhysicalChecks, pipelineProgress, overviewProgress, finite, fmt, fmtDate, flowPresentation, gateChecks, issueList, isJsonEvidence, metricUnit, physicalViolationCount, requirementSummary, runDisplayName, statusBadgeLabel, violationCountLabel} from './format.mjs';
-import {KpiGrid, ModeCards, StatusBanner, TaskLauncher} from './mission.jsx';
+import {KpiGrid, StatusBanner, TaskLauncher} from './mission.jsx';
 import {OverviewMetrics} from './overview-metrics.jsx';
 import {EnvironmentCheckCard} from './environment-check.jsx';
 import {SshEvidence} from './ssh-evidence.jsx';
@@ -73,7 +73,6 @@ import {
   IconFile,
   IconOverview,
   IconPackage,
-  IconPlus,
   IconSettings,
   IconShield,
   IconSpec,
@@ -1166,7 +1165,10 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         case 'refresh': {const next=await loadData({sessionId:effectiveSessionId,runId:run?.id});setData({status:'ready',...next});return {refreshed:true,sessionId:next.sessionId,runId:next.selectedRunId};}
         case 'report-open': {
           if(typeof args.path!=='string' || !args.path || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(args.path))throw Error('Report path must be relative to the selected run');
-          const loaded=await openReport(args.path,args.title,undefined,undefined,args.anchor);if(loaded?.error)throw Error(loaded.error);return loaded;
+          const loaded=await openReport(args.path,args.title,undefined,undefined,args.anchor);
+          if (loaded?.error) throw Error(loaded.error);
+          await settleView();
+          return loaded;
         }
         case 'report-filter':
         case 'report-external':
@@ -1277,10 +1279,6 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       {run && <DeliveryPanel run={run} layout={layout} workspace={workspace} onRefresh={refresh} readArtifactFile={data.readArtifactFile}
         inspection={layoutInspection} openLayoutWindow={openLayoutWindow} visible onOpenReport={openReport}
         onLocations={()=>{setTab('issues');void settleView().then(()=>focusWorkbenchCard(document.querySelector('[data-eda-physical-locations]')));}} />}
-      {!run && <div className="eda-missions">
-        <div className="eda-wb-section-title"><h2><HeadingLabel icon={IconPlus}>{lz('选择设计起点', 'Choose a starting point')}</HeadingLabel></h2></div>
-        <ModeCards onLaunch={launchMission} />
-      </div>}
     </div>
   );
 

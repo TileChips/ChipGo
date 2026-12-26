@@ -135,7 +135,7 @@ class ReceiptTests(unittest.TestCase):
         engine.flow_schema, engine.adapter = 2, None
         with tempfile.TemporaryDirectory() as tmp:
             engine.work = Path(tmp)
-            with exclusive_lock(engine.work/'.layout-view.lock'), patch('layout_view.schedule') as export, patch(
+            with exclusive_lock(engine.work/'.layout-view.lock'), patch('layout_view.prepare') as export, patch(
                 'engine.execute_stage', return_value={'passed':True}
             ):
                 for stage in ('floorplan','placement','cts','route'):

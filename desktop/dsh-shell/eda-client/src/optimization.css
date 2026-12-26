@@ -124,7 +124,7 @@ details[open] > .eda-opt-disclosure > svg { transform: none; }
 .eda-opt-param-plan { display: grid; gap: 8px; padding-block-start: 10px; border-block-start: 1px solid var(--opt-rule); }
 .eda-opt-plan-head { justify-content: space-between; }
 .eda-opt-plan-head h3 { margin: 0; font-size: var(--eda-type-14); font-weight: 600; }
-.eda-opt-param-actions .eda-btn-primary { --cm-wb-action-ink: var(--eda-palette-white); font-weight: 600; }
+.eda-opt-param-actions .eda-btn-primary { --cm-wb-action-ink: var(--eda-palette-white); }
 .eda-opt-param-plan .eda-opt-note { margin: 0; font-size: var(--eda-type-13); }
 .eda-opt-restart {
   display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,130px),1fr)); gap: 6px 12px;

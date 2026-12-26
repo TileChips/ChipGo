@@ -11,7 +11,7 @@ test('fresh profiles include example and keep the default conversation directory
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-default-directory-'));
   const directory=path.join(data,'workspaces','default-workspace');
   fs.writeFileSync(path.join(data,'settings.json'),JSON.stringify({useProjectKey:false}));
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   let app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   let api;
@@ -19,7 +19,7 @@ test('fresh profiles include example and keep the default conversation directory
     const page=await app.firstWindow();
     const dialogs=[];
     page.on('dialog',async dialog=>{dialogs.push(dialog.message());await dialog.dismiss();});
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api=await connect(data);
     const native=async(method,args={})=>{const result=await api.native(method,args);return result.value??result;};
     expect((await native('workbench-health')).ok).toBe(true);
@@ -95,7 +95,7 @@ test('fresh profiles include example and keep the default conversation directory
     await app.close();
     app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
     const reopened=await app.firstWindow();
-    await expect(reopened.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(reopened);
     api=await connect(data);
     expect((await api.request('/v1/projects')).projects.some(row=>row.path===fs.realpathSync(pico))).toBe(false);
     expect(fs.readdirSync(path.join(pico,'rtl')).some(name=>/\.s?v$/.test(name))).toBe(true);
@@ -120,14 +120,14 @@ test('a reused profile with only the default workspace gets example once',async(
     global:{initialized:true,workspaceIds:[defaultId],archivedSessionIds:[],pinnedSessionIds:[],defaultWorkspaceId:defaultId},
     tables:{workspaces:{[defaultId]:{path:fs.realpathSync(defaultDirectory),title:'ChipGO',sessionIds:[],createdAt:timestamp,updatedAt:timestamp}}},
   }));
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   const launch=()=>electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   let app=await launch();
   let api;
   try {
     const page=await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api=await connect(data);
     const {projects}=await api.request('/v1/projects');
     expect(projects).toHaveLength(2);
@@ -141,7 +141,7 @@ test('a reused profile with only the default workspace gets example once',async(
     fs.renameSync(pico,path.join(data,'saved-example-files'));
     app=await launch();
     const reopened=await app.firstWindow();
-    await expect(reopened.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(reopened);
     api=await connect(data);
     expect((await api.request('/v1/projects')).projects.map(row=>row.id)).toEqual([defaultId]);
     expect(fs.existsSync(pico)).toBe(false);

@@ -492,6 +492,8 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
   // The EDA desktop is its own product: replace the official brand artwork with the
   // EDA chip mark/wordmark (the slots stay owned by the official sidebar).
   rows.push({id: 'ui-brand-official', disabled: true});
+  // Browser pairing is independent of the desktop Host connection and ChipGO SSH.
+  rows.push({id: 'remote-connection', disabled: true});
   // ChipGO does not attach the upstream session log to model API requests.
   rows.push({id: 'session-log-deepseek', disabled: true}, {id: 'ui-settings-session-log', disabled: true});
   rows.push({id: 'ui-settings-models', config: {credentialOnboarding: false}});

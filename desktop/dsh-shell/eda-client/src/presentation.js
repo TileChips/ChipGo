@@ -261,7 +261,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     if(method==='set-appearance'){const result=await setAppearance(args);await settleView();return result;}
     if(method==='settings-state'){
       const sections=ctx.slots.entries('settings.section').map(entry=>entry.options.id)
-        .filter(id=>id && id!=='remote-connection');
+        .filter(Boolean);
       const dialog=document.querySelector('[data-shortcut-modal="settings"]');
       const selected=dialog?.querySelector('nav button[aria-current=true]');
       return {open:!!dialog,sections,activeLabel:selected?.textContent.trim()??null};
@@ -272,7 +272,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
           openFeedback();
           return {opened:true,section:'feedback',external:true};
         }
-        if(args.section==='remote-connection'||!ctx.slots.entries('settings.section').some(entry=>entry.options.id===args.section))
+        if(!ctx.slots.entries('settings.section').some(entry=>entry.options.id===args.section))
           throw Error('Settings section is unavailable');
         const entry=ctx.slots.entriesOfSlot('sidebar.settings')[0];
         const shell=entry&&ctx.slots.hostFace().storeOf(entry);

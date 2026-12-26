@@ -8,7 +8,7 @@ const desktop = path.resolve(__dirname, '..');
 test('launch keeps progress and unboxed brand geometry across the splash/Host handoff', async () => {
   test.setTimeout(180000);
   const data = fs.mkdtempSync(path.join(desktop, '.runtime/startup-continuity-'));
-  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_AUTO_LANDING:'1'};
+  const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')], cwd:desktop, env});
   const samples = [];
@@ -34,16 +34,14 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
               background:getComputedStyle(card).backgroundColor,
               border:getComputedStyle(card).borderTopWidth,
               shadow:getComputedStyle(card).boxShadow,
-              status:document.querySelector('[data-eda-workbench]')?.getAttribute('data-eda-workbench-status'),
-              // Refreshing retains already loaded data; only initial loading blocks use.
-              ready:!!document.querySelector('[data-eda-workbench-status=ready], [data-eda-workbench-status=refreshing]')};
+              ready:!!document.querySelector('[data-phase=hero] [contenteditable=true]')};
           });
           if (snapshot) samples.push(snapshot);
         } catch { /* The document can change while observing. */ }
         await new Promise(resolve => setTimeout(resolve, 20));
       }
     })();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:10000});
     observing = false;
     await observer;
@@ -145,7 +143,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
     await api.native('reload-ui');
     await expect(page.locator('#eda-boot-overlay')).toBeVisible({timeout:10000});
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:90000});
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready');
+    await require('./helpers/surfaces.cjs').home(page);
     expect((await api.native('workbench-health')).ok).toBe(true);
     console.log('Startup continuity evidence: '+data);
   } finally {

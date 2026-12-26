@@ -1,4 +1,4 @@
-// Workbench mission surfaces: status banner, KPI ribbon, task-mode cards,
+// Workbench mission surfaces: status banner, KPI ribbon,
 // result copy and the task launcher dialog.
 //
 // These components only present evidence-derived state; task execution and
@@ -18,7 +18,7 @@ import {baseName, errorMessage, loadSettings, pickDirectory, pickFiles, readSpec
 import {DEFAULT_PDK, PDK_PLATFORMS, platformId} from '../../../harness/platforms.mjs';
 import {tr,lz} from './i18n.js';
 import {MetricTile, RunStatusSurface} from './surfaces.jsx';
-import {IconAlert, IconArrowRight, IconClose, IconFlow, IconFolder, IconLayers, IconPlus, IconSpark, IconSpec, IconTrend} from './icons.jsx';
+import {IconAlert, IconArrowRight, IconClose, IconFlow, IconFolder, IconLayers, IconPlus, IconSpec} from './icons.jsx';
 
 const TONE_ACTION = {
   confirm: {labelKey: 'mission.action.confirm', label: 'Review and confirm task', icon: IconSpec},
@@ -95,30 +95,6 @@ export function KpiGrid({run, task, onMetric, marker = false}) {
         value={typeof tile.value === 'string' ? tile.value : fmtMetric(tile.value,tile.unit,{withUnit:false})}
         unit={finite(tile.value) ? metricUnit(tile.unit) : undefined} data-eda-kpi={marker ? tile.id : undefined}
         onClick={tile.static || !onMetric ? undefined : () => onMetric(tile.target,tile.id)}/>)}
-    </div>
-  );
-}
-
-/** Four mission cards: Spec→GDSII, RTL→GDSII, violation closure, PPA tuning. */
-export function ModeCards({onLaunch, hasBaseline = false}) {
-  const icons = [IconSpec, IconFlow, IconAlert, IconTrend];
-  return (
-    <div className="eda-mode-grid" data-eda-task-modes>
-      {taskModes().map((mode, index) => {
-        const Icon = icons[index] || IconSpark;
-        return (
-          <button type="button" key={mode.id} className="eda-mode-card" data-eda-mode-card={mode.id} disabled={!hasBaseline && ['repair','ppa'].includes(mode.id)} title={!hasBaseline && ['repair','ppa'].includes(mode.id) ? tr('mission.launch.baselineRequired','Create a baseline run before repair or optimization.') : undefined} onClick={() => onLaunch(mode.id)}>
-            <span className="eda-mode-top">
-              <span className="eda-mode-icon"><Icon size={15} /></span>
-              <span>{mode.tag}</span>
-            </span>
-            <strong>{mode.label}</strong>
-            {!hasBaseline && ['repair','ppa'].includes(mode.id) && (
-              <span className="eda-mode-requirement">{lz('完成首次运行后可用','Requires a baseline run')}</span>
-            )}
-          </button>
-        );
-      })}
     </div>
   );
 }

@@ -30,25 +30,10 @@ const VIOLATION_KEYS = {
   xor: 'mission.violation.xor',
 };
 
-const MODE_COPY = {
-  spec: {label: 'mission.mode.spec.label', tag: 'mission.mode.spec.tag', description: 'mission.mode.spec.description'},
-  rtl: {label: 'mission.mode.rtl.label', tag: 'mission.mode.rtl.tag', description: 'mission.mode.rtl.description'},
-  repair: {label: 'mission.mode.repair.label', tag: 'mission.mode.repair.tag', description: 'mission.mode.repair.description'},
-  ppa: {label: 'mission.mode.ppa.label', tag: 'mission.mode.ppa.tag', description: 'mission.mode.ppa.description'},
-};
+const TASK_MODES = ['spec', 'rtl', 'repair', 'ppa'];
 
-/** The four design missions with copy resolved in the active UI language. */
 export function taskModes() {
-  return Object.keys(MODE_COPY).map(id => {
-    const copy = MODE_COPY[id];
-    return {
-      id,
-      request: text(`mission.prompt.${id}`),
-      label: text(copy.label),
-      tag: text(copy.tag),
-      description: text(copy.description),
-    };
-  });
+  return TASK_MODES.map(id => ({id, label:text('mission.mode.' + id + '.label')}));
 }
 
 export const finite = value => typeof value === 'number' && Number.isFinite(value);
@@ -87,7 +72,7 @@ export function issuesFor(run) {
 }
 
 export function taskPrompt(modeId, {cwd='', files=[], details='', spec=null, options=null, run=null, task=null}={}) {
-  if (!Object.hasOwn(MODE_COPY,modeId)) throw Error(text('mission.err.unknownMode'));
+  if (!TASK_MODES.includes(modeId)) throw Error(text('mission.err.unknownMode'));
   const specLines=[];
   const target = platformId(spec?.pdk ?? task?.definition?.pdk);
   if (spec && typeof spec === 'object') {

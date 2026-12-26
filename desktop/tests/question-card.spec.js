@@ -37,13 +37,13 @@ test('Rerun questions use the shared glass popup style in both languages', async
   });
   await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
   fs.writeFileSync(path.join(data,'settings.json'),JSON.stringify({useProjectKey:false}));
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};
   for(const key of ['ELECTRON_RUN_AS_NODE','HTTP_PROXY','HTTPS_PROXY','NODE_USE_ENV_PROXY'])delete env[key];
   let api, app;
   try {
     app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
     const page=await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api=await connect(data);
     const native=async(...args)=>{const result=await api.native(...args);return result.value??result;};
     const call=async(endpoint,request)=>{

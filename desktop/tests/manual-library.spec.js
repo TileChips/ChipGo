@@ -13,13 +13,13 @@ test('Configuration and the agent share offline manuals and user imports',async(
   fs.writeFileSync(path.join(project,'guide.pdf'),Buffer.from(encoded,'base64'));
   fs.writeFileSync(path.join(project,'guide.md'),'# Project Markdown\n\n- First check\n- Second check');
   fs.writeFileSync(path.join(data,'settings.json'),JSON.stringify({useProjectKey:false}));
-  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
+  const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
   let api;
   try{
     const page=await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api=await connect(data);
     const native=async(method,args={})=>{const r=await api.native(method,args);return r.value??r;};
     const call=async(endpoint,request)=>(await api.request('/v1/ui/call',{endpoint,args:{request}})).value;

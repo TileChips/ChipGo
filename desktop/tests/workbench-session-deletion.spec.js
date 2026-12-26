@@ -16,7 +16,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
   test.setTimeout(240000);
   const profile = createTestProfile('api-session-deletion-');
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-session-deletion-'));
-  const env = {...process.env, EDA_STUDIO_TEST_DATA:profile.directory, EDA_STUDIO_AUTO_LANDING:'1',
+  const env = {...process.env, EDA_STUDIO_TEST_DATA:profile.directory,
     EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const connection = path.join(profile.directory, 'dsh-home/eda-agent-api/connection.json');
@@ -27,7 +27,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     app = await launch();
     page = await app.firstWindow();
     page.on('pageerror', error => errors.push(error.message));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     api = await connect(profile.directory);
     expect((await api.native('workbench-health')).ok).toBe(true);
     await api.native('dismiss-dialog');
@@ -107,7 +107,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     const reloaded = page.waitForEvent('domcontentloaded');
     await api.native('reload-ui');
     await reloaded;
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
     await navigate();
     await assertDeleted();

@@ -125,6 +125,7 @@ const bridge = {
   },
   getBootstrap: () => ipcRenderer.invoke('eda-desktop:bootstrap'),
   savePicoTutorial: incoming => ipcRenderer.invoke('eda-desktop:save-pico-tutorial', incoming),
+  promptTemplates: change => ipcRenderer.invoke('eda-desktop:prompt-templates', change),
   getSettings: () => ipcRenderer.invoke('eda-desktop:settings'),
   saveSettings: incoming => ipcRenderer.invoke('eda-desktop:save-settings', incoming || {}),
   detectEdaWorkspace: () => ipcRenderer.invoke('eda-desktop:detect-edaworkspace'),

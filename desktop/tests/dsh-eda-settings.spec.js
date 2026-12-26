@@ -10,7 +10,7 @@ test('general settings share native control styling and open separate configurat
   const data = fs.mkdtempSync(path.join(desktop, '.runtime/dsh-settings-'));
   const conversationDir = path.join(data, 'conversation-files');
   fs.mkdirSync(conversationDir);
-  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
   const screenshot = async name => {
@@ -24,7 +24,7 @@ test('general settings share native control styling and open separate configurat
     const page = await app.firstWindow({timeout: 180000});
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout: 120000});
+    await require('./helpers/surfaces.cjs').home(page);
     await require('./helpers/dismiss-onboarding.cjs')(page, data);
     // Exercise the renderer's staged storage workflow without relocating the live
     // test Host. The migration itself is covered by data-dir.test.js.

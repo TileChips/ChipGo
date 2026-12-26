@@ -1,7 +1,12 @@
-import {toolEnvironment} from '../dsh-shell/environment-command.cjs';
+import {toolEnvironment, withController} from '../dsh-shell/environment-command.cjs';
 import {spawn} from 'node:child_process';
 
-export function runVerifierCommand(command, {signal, timeoutMs = 24 * 3600 * 1000, onCancel} = {}) {
+export function runVerifierCommand(command, options = {}) {
+  if (options.signal?.aborted) return Promise.reject(Error('ABORTED'));
+  return withController(command, plan => executeVerifier(plan, options));
+}
+
+function executeVerifier(command, {signal, timeoutMs = 24 * 3600 * 1000, onCancel}) {
   return new Promise((resolve, reject) => {
     if(signal?.aborted){reject(Error('ABORTED'));return;}
     const child=spawn(command.executable,command.args,{env:toolEnvironment(),windowsHide:true,stdio:['ignore','pipe','pipe'],detached:process.platform!=='win32'});

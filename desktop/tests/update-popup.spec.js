@@ -7,7 +7,7 @@ const desktop=path.resolve(__dirname,'..');
 test('shared update API and UI preserve signed metadata and show install failures in both locales',async()=>{
   test.setTimeout(180000);
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-update-api-'));
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop)};delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),cwd:desktop,env});
   try{
     const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -19,7 +19,7 @@ test('shared update API and UI preserve signed metadata and show install failure
     });
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     const {native}=await require('./helpers/native-api.cjs')(data);
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     await native('model-setup',{action:'dismiss'});
     await native('dismiss-dialog');
     for(const locale of ['zh','en']){
@@ -74,7 +74,7 @@ test('the next public version exposes signed updates for all three platforms thr
   mirror.listen(0,'127.0.0.1');
   await once(mirror,'listening');
   const env={...process.env,EDA_RELEASE_API:'http://127.0.0.1:'+mirror.address().port+'/latest',
-    EDA_TEST_SETUP_RELEASE_KEY:key,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
+    EDA_TEST_SETUP_RELEASE_KEY:key,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   let app,api;
   try {
@@ -83,7 +83,7 @@ test('the next public version exposes signed updates for all three platforms thr
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     api=await require('./helpers/native-api.cjs')(data);
     const {native,request}=api;
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     expect((await request('/v1/health')).hostPid).toBeGreaterThan(0);
     const current=(await native('bootstrap')).version;
     const update=await native('check-update');

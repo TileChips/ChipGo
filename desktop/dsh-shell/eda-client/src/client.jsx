@@ -11,6 +11,7 @@ import {installLiquidGlass} from './liquid-glass.js';
 import {installAppearance} from './appearance.js';
 import {AppearanceSettings} from './appearance.jsx';
 import {EdaBrandMark, EdaBrandName, EdaHeroBrand} from './brand.jsx';
+import {TemplateSettings} from './template-settings.jsx';
 import {PromptTemplates} from './prompt-templates.jsx';
 import {desktopBridge, errorMessage, hasDesktopBridge, loadBootstrap, loadSettings} from './bridge.js';
 import {installDefaultWorkspace} from './default-workspace.mjs';
@@ -227,6 +228,10 @@ export function apply(ctx) {
     name: 'settings.launcher', locale: NS,
   }, SettingsLauncher)), 'chipgo: direct sidebar settings');
   ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+    name: 'settings.section', id: 'prompt-templates', order: 80, locale: NS,
+    label: () => lz('提示词模板', 'Prompt templates'),
+  }, TemplateSettings)), 'chipgo: personal prompt templates');
+  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'feedback', order: 1000, locale: NS,
     label: () => lz('意见反馈', 'Feedback'),
   }, FeedbackLink)), 'chipgo: feedback link');
@@ -327,36 +332,6 @@ export function apply(ctx) {
     locale: NS,
     inject: () => ({sidebar: conversationSidebar, openTask: sessionId => openTaskFromSurface(navigation, sessionId)}),
   }, ConversationHeaderActions)), 'chipgo: conversation header actions');
-
-  // EDA-first landing: a production boot starts on the EDA workbench rather than the
-  // upstream chat hero. Resume-with-conversation and automated test profiles keep
-  // their current surface.
-  ctx.effect(() => {
-    let disposed = false;
-    let opened = false;
-    let observer = null;
-    let deadline = null;
-    const openOnce = () => {
-      if (disposed || opened) return;
-      // The EDA hero hides the upstream headline text, so detect the hero shell itself
-      // (or the plain upstream copy on a different build) instead of text only.
-      const heroShown = typeof document !== 'undefined' && document.querySelector('[class*="_headline"]') !== null;
-      const text = typeof document === 'undefined' ? '' : (document.body?.innerText || '');
-      if (!heroShown && !/探索未至之境|Explore the unknown|Start a new session/i.test(text)) return;
-      opened = openWorkbench();
-      if (opened) { observer?.disconnect(); clearTimeout(deadline); }
-    };
-    void loadBootstrap().then(bootstrap => {
-      if (disposed || !bootstrap || bootstrap.autoLanding === false) return;
-      // Cold starts (packaged asar + first Host boot) can take several seconds; retry the
-      // blank-landing check instead of racing the first paint.
-      observer = new MutationObserver(openOnce);
-      observer.observe(document.body, {childList: true, subtree: true});
-      deadline = setTimeout(() => observer?.disconnect(), 15000);
-      openOnce();
-    });
-    return () => { disposed = true; observer?.disconnect(); clearTimeout(deadline); };
-  }, 'eda-client: EDA-first landing');
 
   // Conversation deletion: a "..." menu row and a hover button on every Session row,
   // plus one shell-level confirmation dialog. The native shell performs the actual

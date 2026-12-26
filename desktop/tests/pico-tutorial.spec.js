@@ -7,8 +7,7 @@ const connect = require('./helpers/native-api.cjs');
 const desktop = path.resolve(__dirname, '..');
 
 async function launch(data, enableTour = true) {
-  const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data,
-    EDA_STUDIO_AUTO_LANDING:'1', EDA_STUDIO_PICO_TUTORIAL:enableTour?'1':'0'};
+  const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data, EDA_STUDIO_PICO_TUTORIAL:enableTour?'1':'0'};
   for (const key of ['ELECTRON_RUN_AS_NODE','HTTP_PROXY','HTTPS_PROXY','NODE_USE_ENV_PROXY']) delete env[key];
   return electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
 }
@@ -84,7 +83,7 @@ test('first model setup returns to default Chat and offers the example walkthrou
     await app.close();
     app = await launch(data);
     const next = await app.firstWindow();
-    await expect(next.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:100000});
+    await require('./helpers/surfaces.cjs').home(next);
     api = await connect(data);
     expect((await operators(api).guide('state')).active).toBe(false);
     await expect(next.locator('[data-eda-pico-tour], [data-eda-pico-tutorial]')).toHaveCount(0);
@@ -117,7 +116,7 @@ test('walkthrough follows the template, live question, and session-scoped result
     // Configure a local mock provider in the isolated profile before presenting its once-only tour.
     app = await launch(data,false);
     const setup = await app.firstWindow();
-    await expect(setup.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(setup);
     api = await connect(data);
     await operators(api).native('save-settings',{endpoint:`http://127.0.0.1:${model.address().port}/v1/chat/completions`,
       model:'fixture',apiKey:'sk-local-pico-fixture-only',useProjectKey:false,thinking:false});

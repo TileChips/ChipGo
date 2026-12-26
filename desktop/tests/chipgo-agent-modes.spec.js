@@ -12,14 +12,14 @@ test('ChipGO modes replace the retired presets and enforce their Host policies',
   const project = fs.mkdtempSync(path.join(data, 'design-'));
   fs.writeFileSync(path.join(project, 'counter.v'), 'module counter; endmodule\n');
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({useProjectKey:false}));
-  const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data, EDA_STUDIO_AUTO_LANDING:'1'};
+  const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   const start = () => electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')],cwd:desktop,env});
   let app = await start();
   let api;
   try {
     const page = await app.firstWindow();
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(page);
     api = await connect(data);
     const native = async (method,args={}) => {
       const result = await api.native(method,args);
@@ -100,7 +100,7 @@ test('ChipGO modes replace the retired presets and enforce their Host policies',
     await app.close();
     app = await start();
     const restored = await app.firstWindow();
-    await expect(restored.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
+    await require('./helpers/surfaces.cjs').home(restored);
     api = await connect(data);
     expect(await tool('standard','project_prepare',{})).toContain('PROJECT_PREFLIGHT_REQUIRED');
     expect(await tool('chipgo-frontend','eda_begin',{design:{}})).toContain('CHIPGO_MODE_FRONTEND');
