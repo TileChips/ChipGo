@@ -75,7 +75,23 @@ PINS.update(platform_pins(PLATFORM, TECHNOLOGY))
 ORFS_LOCK_FILES = ('orfs-lock.json', 'platforms/index.json', f'platforms/{PLATFORM}/platform.json',
                    f'platforms/{PLATFORM}/lock.json', *('platforms/'+file for file in TECHNOLOGY['implementationAssets']))
 IMAGE = PINS['image']
-LOCAL_IMAGE = PINS['image_id']
+
+
+def local_image_id(pin):
+    # Keep the portable lock in evidence. Only Docker commands use local IDs.
+    mapping = os.environ.get('CHIPGO_DOCKER_IMAGE_IDS')
+    deployed = Path('/usr/local/lib/chipgo/docker-image-ids.json')
+    ids = json.loads(mapping) if mapping else (read(deployed) if deployed.is_file() else {})
+    local = ids.get(pin, pin)
+    if local != pin:
+        aliases = read(HERE/'docker-identities.json').get(pin, {})
+        if PINS['architecture'] != 'linux/amd64' or local not in aliases.values():
+            raise ValueError(f'Unrecognized Docker image ID for {pin}')
+    return local
+
+
+LOCAL_IMAGE = local_image_id(PINS['image_id'])
+LOCAL_SIMULATION_IMAGE = local_image_id(PINS['simulation_image_id'])
 ORFS_ROOT = PINS['root']
 PLATFORM_DIR = Path(ORFS_ROOT)/'flow/platforms'/PLATFORM
 PDK = PLATFORM_DIR
@@ -102,7 +118,7 @@ def prepare_docker_command(argv):
                 image = argv[image_index] = LOCAL_IMAGE
             else:
                 # Use the same immutable simulator for RTL, C++ and workload runs.
-                argv[image_index] = PINS['simulation_image_id']
+                argv[image_index] = LOCAL_SIMULATION_IMAGE
             platform_set = any(opt == '--platform' or opt.startswith('--platform=')
                                for opt in argv[2:entrypoint-1])
             argv.insert(2,'--pull=never')

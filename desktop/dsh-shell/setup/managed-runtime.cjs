@@ -84,7 +84,7 @@ function stageEngine(resources, userData, version) {
   return workspace;
 }
 
-function markRuntimeReady({userData, version, platform = process.platform, arch = process.arch, report, controller, endpoint}) {
+function markRuntimeReady({userData, version, platform = process.platform, arch = process.arch, report, controller, endpoint, imageIds}) {
   const root = runtimeDirectory(userData,version);
   const identity = engineIdentity(path.join(root,'engine'));
   if (report?.passed !== true || report.image_id !== identity.imageId ||
@@ -110,7 +110,7 @@ function markRuntimeReady({userData, version, platform = process.platform, arch 
     queue(prior);
   }
   writeReceipt(root,{schema:2,version,platform,arch,identity,files:REQUIRED,
-    ...(controller ? {controller,endpoint} : {}),
+    ...(controller ? {controller,endpoint,imageIds} : {}),
     ...(Object.keys(pending).length ? {pendingImages:pending} : {})});
 }
 

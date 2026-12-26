@@ -5,10 +5,10 @@ from pathlib import Path
 import shutil
 import subprocess
 import uuid
-from common import HERE, PINS, sha, read, save
+from common import HERE, PINS, local_image_id, sha, read, save
 
 def identity(bench,config,files,contract):
-    image=subprocess.check_output(['docker','image','inspect',PINS['simulation_image_id'],'--format','{{.Id}}'],text=True,timeout=20).strip()
+    image=subprocess.check_output(['docker','image','inspect',local_image_id(PINS['simulation_image_id']),'--format','{{.Id}}'],text=True,timeout=20).strip()
     def label(p):
         p=Path(p)
         return str(p.relative_to(bench)) if p.is_relative_to(bench) else p.name

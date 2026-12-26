@@ -27,14 +27,24 @@ async function prepareLinux({root,userData,version,stage,payload,onStage}) {
   return {cli:docker,endpoint:'unix://'+socket};
 }
 
-async function requireImage(cli,ref,id) {
+const {matchesImage} = require('./image-identity.cjs');
+
+async function requireImage(cli,ref,id,ids={}) {
   const inspect=async name=>(await cli(['image','inspect',name,'--format','{{.Id}} {{.Os}}/{{.Architecture}}'])).stdout.trim();
   if (!/^sha256:[0-9a-f]{64}$/.test(id)) throw Error('Invalid pinned Docker image');
-  const expected=id+' linux/amd64';
-  if(await inspect(id).catch(()=>null)===expected) return false;
+  const resolve=async name=>{
+    const result=await inspect(name).catch(()=>null);
+    if (!result) return false;
+    const [actual,platform]=result.split(' ');
+    if (platform!=='linux/amd64' || !matchesImage(id,actual)) return false;
+    // Runs use the immutable local ID, never a tag or an unchecked alias.
+    if (actual!==name && await inspect(actual).catch(()=>null)!==result) return false;
+    ids[id]=actual;
+    return true;
+  };
+  if (await resolve(id) || await resolve(ref)) return false;
   await cli(['pull','--platform=linux/amd64',ref]);
-  if(await inspect(ref)!==expected || await inspect(id)!==expected)
-    throw Error('Docker image identity mismatch. Select a local Docker engine with the containerd image store: '+ref);
+  if (!await resolve(ref)) throw Error('Docker image identity mismatch for linux/amd64: '+ref);
   return true;
 }
 
@@ -77,10 +87,14 @@ async function setupDocker({resources,userData,version,sourceWorkspace,onStage=(
     await manuals.installBundle(catalog.path,userData,version);
   }
   onStage('images');
-  let changed=await requireImage(docker,registry+'@'+controller.digest,controller.id);
+  const imageIds={};
+  let changed=await requireImage(docker,registry+'@'+controller.digest,controller.id,imageIds);
   for (const {id,ref} of runtimeImages(lock)) {
-    if(await requireImage(docker,ref,id)) changed=true;
+    if(await requireImage(docker,ref,id,imageIds)) changed=true;
   }
+  env.CHIPGO_DOCKER_CONTROLLER=imageIds[controller.id];
+  env.CHIPGO_DOCKER_IMAGE_IDS=JSON.stringify(imageIds);
+  if (Object.entries(imageIds).some(([id,local])=>receipt?.imageIds?.[id]!==local)) changed=true;
   const runtime={workspace,env};
   if (!sourceWorkspace && previous && !changed && receipt.identity?.sha256===require('./managed-runtime.cjs').engineIdentity(workspace).sha256) return runtime;
   onStage('verify');
@@ -89,7 +103,7 @@ async function setupDocker({resources,userData,version,sourceWorkspace,onStage=(
   const {stdout}=await execute(cmd.executable,cmd.args,300000);
   const report=JSON.parse(stdout);
   if (!report.passed) throw Error(report.error || 'ChipGO Docker self-check failed');
-  if (!sourceWorkspace) markRuntimeReady({userData,version,report,controller:controller.id,endpoint});
+  if (!sourceWorkspace) markRuntimeReady({userData,version,report,controller:controller.id,endpoint,imageIds});
   return runtime;
 }
 module.exports={setupDocker,requireImage};

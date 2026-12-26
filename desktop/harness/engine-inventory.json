@@ -21,6 +21,7 @@
   "cts_repair_budget.tcl",
   "design_boundary.py",
   "diagnostics.py",
+  "docker-identities.json",
   "doctor.py",
   "electrical.py",
   "engine.py",

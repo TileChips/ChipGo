@@ -41,8 +41,16 @@ export function releaseFiles(){
     checks[role]=home+'/flow/platforms/'+pdk+'/'+name;
     checks[role+'_sha']=assets[name];
   }
+  const identities=json('desktop/eda/docker-identities.json');
+  const aliases=id=>{
+    const {manifest=id,config=id}=identities[id]??{};
+    if (![manifest,config].every(value=>/^sha256:[0-9a-f]{64}$/.test(value))) throw Error('Invalid Docker digest');
+    return {manifest,config};
+  };
+  const orfs=aliases(physical.id),sim=aliases(simulation.id);
   const vars={version,registry:registry.registry,runtime_sha:runtime,architecture:lock.architecture,
     orfs_id:physical.id,simulation:lock.simulation_image,simulation_id:simulation.id,
+    orfs_manifest:orfs.manifest,orfs_config:orfs.config,simulation_manifest:sim.manifest,simulation_config:sim.config,
     orfs_ref:physical.ref,simulation_ref:simulation.ref,environment:tools.environment??home+'/env.sh',
     openroad,yosys,klayout_cmd:tools.klayout??'klayout',...checks};
   const script=inject(deploy,Object.entries(vars).map(([k,v])=>k+'='+v));

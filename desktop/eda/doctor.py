@@ -3,7 +3,7 @@ import argparse
 import json
 import re
 import subprocess
-from common import LOCAL_IMAGE, PLATFORM, PINS, TECHNOLOGY
+from common import LOCAL_IMAGE, LOCAL_SIMULATION_IMAGE, local_image_id, PLATFORM, PINS, TECHNOLOGY
 from klayout_runtime import command as klayout_command
 from lvs_check import check_deck
 from stage_artifacts import upstream_files
@@ -24,7 +24,7 @@ iverilog -g2012 -o /tmp/tb /tmp/tb.sv
 vvp /tmp/tb
 """
     result = subprocess.run(['docker','run','--rm','--pull=never','--network','none',
-                             '--platform',PINS['architecture'],'--entrypoint','sh',image,'-c',probe],
+                             '--platform',PINS['architecture'],'--entrypoint','sh',local_image_id(image),'-c',probe],
                             capture_output=True,text=True,timeout=30)
     if result.returncode:
         raise RuntimeError('Simulator self-test failed: ' + (result.stderr or result.stdout)[-1000:])
@@ -100,12 +100,12 @@ if __name__ == '__main__':
         if args.managed_setup:
             if TECHNOLOGY['lvs']['runtime']=='bundle':
                 native_lvs=subprocess.run(klayout_command()+['-v'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()
-            simulation=subprocess.run(['docker','image','inspect',PINS['simulation_image_id'],
+            simulation=subprocess.run(['docker','image','inspect',LOCAL_SIMULATION_IMAGE,
                                        '--format','{{.Id}} {{.Os}}/{{.Architecture}}'],
                                       capture_output=True,text=True,check=True,timeout=30).stdout.split()
-            if simulation != [PINS['simulation_image_id'],PINS['architecture']]:
+            if simulation != [LOCAL_SIMULATION_IMAGE,PINS['architecture']]:
                 raise RuntimeError('Simulator image differs from the selected lock')
-            simulation_image_id=simulation[0]
+            simulation_image_id=PINS['simulation_image_id']
             simulators=probe_simulators(simulation_image_id)
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
         print(json.dumps(dict(passed=False,platform=PLATFORM,error=str(error))))

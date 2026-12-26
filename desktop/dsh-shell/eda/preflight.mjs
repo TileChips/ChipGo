@@ -10,6 +10,7 @@
 // each child process is bounded by a hard timeout and a captured-output cap.
 import fs from 'node:fs';
 import toolchains from '../../harness/toolchain.cjs';
+import {localImageId} from '../setup/image-identity.cjs';
 import registry from '../setup/registry.cjs';
 import engineInventory from '../../harness/engine-inventory.cjs';
 import path from 'node:path';
@@ -153,7 +154,7 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       'Check the image pin in desktop/eda/orfs-lock.json before running the flow.'));
     if (deep) checks.push(check('tool-chain', 'Container toolchain', 'skip', 'Skipping the toolchain probe because the image pin is unreadable'));
   } else {
-    const localImage = pinned.expectedId ?? pinned.image;
+    const localImage = localImageId(pinned.expectedId ?? pinned.image);
     try {
       const result = await execInEnvironment(exec, platform, distro,
         ['docker', 'image', 'inspect', localImage, '--format', '{{.Id}}'], IMAGE_TIMEOUT_MS);
@@ -168,7 +169,7 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
           'Pull the pinned image again. The engine needs the image ID to verify the pin.'));
       } else {
         const {expectedId} = pinned;
-        if (typeof expectedId === 'string' && expectedId && expectedId !== imageId) {
+        if (typeof expectedId === 'string' && expectedId && localImage !== imageId) {
           checks.push(check('docker-image', 'Pinned tool image', 'fail',
             `Image ${pinned.image} has ID ${imageId}, expected ${expectedId} from toolchain lock`,
             'The engine rejects mismatched images. Pull the pinned tag and rerun desktop/eda/doctor.py before starting.'));

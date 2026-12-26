@@ -61,7 +61,7 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 Run the command for your platform to install the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Use the same command for future updates. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
 
-This v0.1.0 refresh replaces only the macOS installer. The Windows and Ubuntu downloads retain their original setup until rebuilt.
+On macOS, Windows and Ubuntu, ChipGO checks Docker and prepares the pinned Linux tool images automatically. Both the classic and containerd image stores are supported. You can keep your current image store.
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 

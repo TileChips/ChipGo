@@ -38,6 +38,7 @@ function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
     bind(runtime);
     // Temporary inputs mounted into sibling containers must exist on the host.
     args.push('-e','TMPDIR='+containerPath(runtime,platform));
+    if (env.CHIPGO_DOCKER_IMAGE_IDS) args.push('-e','CHIPGO_DOCKER_IMAGE_IDS='+env.CHIPGO_DOCKER_IMAGE_IDS);
     // Only the trusted engine orchestrates sibling containers. Project shell
     // commands and design tool containers never receive the Docker socket.
     const socket = env.CHIPGO_DOCKER_SOCKET || '/var/run/docker.sock';

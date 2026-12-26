@@ -4,11 +4,12 @@ const {environmentCommand,toolEnvironment} = require('../dsh-shell/environment-c
 const pins = require('../eda/orfs-lock.json');
 const command = args => environmentCommand(args,'Ubuntu');
 function containerReason() {
+  const id = require('../dsh-shell/setup/image-identity.cjs').localImageId(pins.simulation_image_id);
   if (process.platform === 'darwin' && !process.env.CHIPGO_DOCKER_CONTROLLER) return 'Requires a Docker controller';
-  const {executable,args} = command(['docker','image','inspect','--format','{{.Id}}',pins.simulation_image_id]);
+  const {executable,args} = command(['docker','image','inspect','--format','{{.Id}}',id]);
   const probe = spawnSync(executable,args,{env:toolEnvironment(),timeout:15000,encoding:'utf8'});
   if (probe.status !== 0) return 'Requires the pinned Docker simulation image in Docker';
-  if (probe.stdout.trim() !== pins.simulation_image_id) throw Error('Simulation image identity differs from the lock');
+  if (probe.stdout.trim() !== id) throw Error('Simulation image identity differs from the lock');
   return false;
 }
 exports.container = () => {

@@ -10,6 +10,10 @@ architecture=linux/amd64
 orfs_id=sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
 simulation=chipgo/orfs-simulation:v2
 simulation_id=sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+orfs_manifest=sha256:4ddf1e5c5bdd17698f620ef7a8f28a2031e6b14b2ced24c607fa8faafb60741a
+orfs_config=sha256:f6e82d86002f055ef833f6a8c7f4ec8cef4ea22e2dca7fa40967041d9c00bb31
+simulation_manifest=sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
+simulation_config=sha256:9878d528cc7873dcd53159ad3293868ba78501dedb8acdf573d48b7ee7985c47
 orfs_ref=docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
 simulation_ref=docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
 environment=/OpenROAD-flow-scripts/env.sh
@@ -113,12 +117,17 @@ env QT_QPA_PLATFORM=offscreen LD_LIBRARY_PATH="$klayout:$compat/lib/x86_64-linux
     "$klayout/klayout" -b -v
 
 check_image() {
-    [[ $(docker_local image inspect "$1" --format '{{.Id}} {{.Os}}/{{.Architecture}}') == "$2 $architecture" ]] ||
+    local actual
+    actual=$(docker_local image inspect "$1" --format '{{.Id}} {{.Os}}/{{.Architecture}}')
+    [[ $actual == "$2 $architecture" || $actual == "$3 $architecture" || $actual == "$4 $architecture" ]] ||
         fail "Unexpected image identity for $1"
+    [[ $(docker_local image inspect "${actual%% *}" --format '{{.Id}} {{.Os}}/{{.Architecture}}') == "$actual" ]] ||
+        fail "Cannot resolve local image for $1"
+    printf '%s' "${actual%% *}"
 }
-check_image "$orfs_id" "$orfs_id"
-check_image "$simulation" "$simulation_id"
-docker_local run --rm --pull=never --platform "$architecture" --network none --entrypoint bash "$orfs_id" -ec '
+physical_local=$(check_image "$orfs_ref" "$orfs_id" "$orfs_manifest" "$orfs_config")
+simulation_local=$(check_image "$simulation_ref" "$simulation_id" "$simulation_manifest" "$simulation_config")
+docker_local run --rm --pull=never --platform "$architecture" --network none --entrypoint bash "$physical_local" -ec '
     source "$1"
     "$2" -V
     "$3" -version
@@ -126,7 +135,7 @@ docker_local run --rm --pull=never --platform "$architecture" --network none --e
     test -s "$FLOW_HOME/Makefile"
     printf "%s  %s\n" "$6" "$5" "$8" "$7" | sha256sum -c -
 ' probe "$environment" "$yosys" "$openroad" "$klayout_cmd" "$liberty" "$liberty_sha" "$drc" "$drc_sha"
-docker_local run --rm --pull=never --platform "$architecture" --network none --entrypoint sh "$simulation_id" -ec '
+docker_local run --rm --pull=never --platform "$architecture" --network none --entrypoint sh "$simulation_local" -ec '
     verilator --version > /tmp/verilator
     iverilog -V >/tmp/compiler 2>&1
     vvp -V >/tmp/runtime 2>&1
@@ -157,7 +166,7 @@ mv -Tf -- "$staged/link" "$link"
 # Rootful Docker with all capabilities dropped cannot read a private bind mount
 # as container UID 0. Match the SSH account only for the pinned ChipGO jobs.
 printf '#!/usr/bin/env bash\n# ChipGO Toolchain Docker shim\nphysical=%q\nsimulator=%q\nalias_ref=%q\n' \
-    "$orfs_id" "$simulation_id" "$simulation" > "$staged/docker"
+    "$physical_local" "$simulation_local" "$simulation" > "$staged/docker"
 cat >> "$staged/docker" <<'DOCKER'
 if [[ ${1:-} == run && $EUID != 0 ]]; then
     locked_image=false
@@ -180,11 +189,13 @@ fi
 exec /usr/bin/docker "$@"
 DOCKER
 install -m 755 "$staged/docker" "$docker_shim"
+printf '{"%s":"%s","%s":"%s"}\n' "$orfs_id" "$physical_local" "$simulation_id" "$simulation_local" > "$staged/ids"
+install -m 644 "$staged/ids" "$install_root/docker-image-ids.json"
 
 if [[ -n $ssh_user ]]; then
     usermod -aG docker "$ssh_user"
     runuser -u "$ssh_user" -- env -u DOCKER_CONTEXT -u DOCKER_HOST \
-        "$docker_shim" --host unix:///var/run/docker.sock image inspect "$orfs_id" >/dev/null
+        "$docker_shim" --host unix:///var/run/docker.sock image inspect "$physical_local" >/dev/null
     home=$(getent passwd "$ssh_user" | cut -d: -f6)
     echo "Start a new SSH session as $ssh_user and use $home/chipgo-workspace as the remote workspace."
 fi

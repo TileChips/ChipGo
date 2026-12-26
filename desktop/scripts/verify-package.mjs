@@ -174,7 +174,7 @@ for (const name of ['skills.js','compat','eda/references','adaptation','.runtime
   if (fs.existsSync(path.join(unpacked,name))) throw Error('Unexpected packaged data: '+name);
 }
 verify('dsh-shell');
-for (const name of ['evidence-protocol.json', 'implementation-parameters.json', 'flow-stages.json', 'flow-providers.json', 'orfs-lock.json', ...platformFiles.map(file=>file.slice(4))]) {
+for (const name of ['evidence-protocol.json', 'implementation-parameters.json', 'flow-stages.json', 'flow-providers.json', 'docker-identities.json', 'orfs-lock.json', ...platformFiles.map(file=>file.slice(4))]) {
   const relative = path.join('eda', name);
   const packaged = path.join(unpacked, relative);
   if (!fs.existsSync(packaged) || hash(packaged) !== hash(path.join(desktop, relative))) {

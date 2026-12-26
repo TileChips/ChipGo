@@ -5,6 +5,8 @@ import {fileURLToPath} from 'node:url';
 import registry from '../dsh-shell/setup/registry.cjs';
 import security from '../dsh-shell/setup/toolchain-manifest.cjs';
 import releaseSeries from '../harness/release-series.json' with {type:'json'};
+import controller from '../dsh-shell/setup/controller.json' with {type:'json'};
+import identities from '../eda/docker-identities.json' with {type:'json'};
 import lock from '../eda/orfs-lock.json' with {type:'json'};
 
 export async function verifyRegistry(directory) {
@@ -22,8 +24,22 @@ export async function verifyRegistry(directory) {
       console.log('Verified anonymous OCI pull: '+security.localAssetName(c.name));
     }
   }
+  await verifyImageIdentities();
+}
+
+export async function verifyImageIdentities() {
   const bearer=await registry.pullToken(fetch,AbortSignal.timeout(30000));
-  for (const {ref} of registry.runtimeImages(lock)) {
+  async function readManifest(id) {
+    if (!/^sha256:[0-9a-f]{64}$/.test(id)) throw Error('Invalid OCI digest');
+    const response=await fetch(registry.api+'/manifests/'+id,{headers:{Authorization:'Bearer '+bearer,
+      Accept:'application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json'},signal:AbortSignal.timeout(30000)});
+    const raw=Buffer.from(await response.arrayBuffer());
+    if (!response.ok || 'sha256:'+createHash('sha256').update(raw).digest('hex')!==id)
+      throw Error('Locked OCI manifest unavailable: '+id);
+    return JSON.parse(raw);
+  }
+  const images=[{id:controller.id,ref:registry.registry+'@'+controller.digest},...registry.runtimeImages(lock)];
+  for (const {ref,id:pin} of images) {
     const [repository,id]=ref.split('@');
     if(repository!==registry.registry) {
       const {execFileSync}=await import('node:child_process');
@@ -31,10 +47,14 @@ export async function verifyRegistry(directory) {
       if('sha256:'+createHash('sha256').update(raw).digest('hex')!==id)throw Error('Unexpected OCI manifest: '+ref);
       continue;
     }
-    const response=await fetch(registry.api+'/manifests/'+id,{headers:{Authorization:'Bearer '+bearer,
-      Accept:'application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.v2+json, application/vnd.docker.distribution.manifest.list.v2+json'},signal:AbortSignal.timeout(30000)});
-    if (!response.ok || 'sha256:'+createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex')!==id)
-      throw Error('Locked OCI manifest unavailable: '+id);
+    const index=await readManifest(id);
+    const children=index.manifests?.filter(x=>x.platform?.os==='linux' && x.platform.architecture==='amd64');
+    if (children && children.length!==1) throw Error('Expected one linux/amd64 manifest: '+ref);
+    const manifest=children ? children[0].digest : id;
+    const image=children ? await readManifest(manifest) : index;
+    const aliases=identities[pin];
+    if (!aliases || aliases.manifest!==manifest || aliases.config!==image.config.digest)
+      throw Error('Docker identity pins differ from the registry: '+ref);
     console.log('Verified anonymous runtime manifest: '+id);
   }
 }

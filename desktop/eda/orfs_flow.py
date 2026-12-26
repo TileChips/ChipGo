@@ -50,7 +50,7 @@ def grt_margin_commands(config):
 def check_image():
     image = subprocess.run(['docker', 'image', 'inspect', LOCAL_IMAGE, '--format', '{{.Id}} {{.Os}}/{{.Architecture}}'],
                            capture_output=True, text=True, timeout=30)
-    if image.returncode or image.stdout.split() != [PINS['image_id'], PINS['architecture']]:
+    if image.returncode or image.stdout.split() != [LOCAL_IMAGE, PINS['architecture']]:
         raise RuntimeError('Pinned ORFS image unavailable or identity differs. Run the environment check.')
     assets = TECHNOLOGY['assetHashes']
     hashes = subprocess.run(['docker','run','--rm','--pull=never','--network','none',

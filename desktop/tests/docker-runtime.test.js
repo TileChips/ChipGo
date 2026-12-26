@@ -84,3 +84,56 @@ test('Linux adapters use Docker capacity for admission and recovery, native adap
   assert.equal(adapterMemory(128,{...options,env:{}}).admission.status,'host-memory');
   assert.equal(calls.length,2);
 });
+
+test('classic and containerd stores resolve pinned IDs offline and preserve the platform', async()=>{
+  const pins=require('../eda/docker-identities.json');
+  const {localImageId}=require('../dsh-shell/setup/image-identity.cjs');
+  const images=[{id:lock.id,ref:'controller@'+lock.digest},
+    ...require('../dsh-shell/setup/registry.cjs').runtimeImages(require('../eda/orfs-lock.json'))];
+  for (const kind of ['index','manifest','config']) {
+    const ids={};
+    for (const {id,ref} of images) {
+      const actual=kind==='index'?id:pins[id][kind];
+      let available=false;
+      const cli=async args=>{
+        if (args[0]==='pull') {
+          assert.equal(available,false);
+          assert.deepEqual(args,['pull','--platform=linux/amd64',ref]);
+          available=true;
+          return;
+        }
+        if (!available || ![actual,ref].includes(args[2])) throw Error('missing');
+        return {stdout:actual+' linux/amd64'};
+      };
+      assert.equal(await requireImage(cli,ref,id,ids),true);
+      assert.equal(await requireImage(cli,ref,id,ids),false);
+      assert.equal(ids[id],actual);
+      assert.equal(localImageId(id,{CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify(ids)}),actual);
+    }
+    for (const platform of ['win32','darwin','linux']) {
+      const root=platform==='win32'?path.win32.join('Z:',path.win32.sep,'work'):'/work';
+      const env={CHIPGO_DOCKER_CLI:root+'/docker',EDA_WORKSPACE:root,
+        CHIPGO_DOCKER_CONTROLLER:ids[lock.id],CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify(ids)};
+      const command=isolated=>environmentCommand(['python3'],'Ubuntu',platform,env,{isolated}).args;
+      assert.equal(command(false).at(-2),ids[lock.id]);
+      assert.ok(command(false).includes('CHIPGO_DOCKER_IMAGE_IDS='+JSON.stringify(ids)));
+      assert.ok(!command(true).some(arg=>arg.startsWith('CHIPGO_DOCKER_IMAGE_IDS=')));
+    }
+  }
+});
+
+test('reject unpinned IDs, wrong platforms and dangling local Docker references',async()=>{
+  const {config}=require('../eda/docker-identities.json')[lock.id];
+  const ref='example@'+lock.digest;
+  const unknown='sha256:'+'f'.repeat(64);
+  for (const [actual,platform,dangling] of [[unknown,'linux/amd64'],[config,'linux/arm64'],[config,'linux/amd64',true]]) {
+    const cli=async args=>{
+      if (args[0]==='pull') return;
+      if (args[2]!==ref && (dangling || args[2]!==actual)) throw Error('missing');
+      return {stdout:actual+' '+platform};
+    };
+    await assert.rejects(requireImage(cli,ref,lock.id),/identity mismatch/);
+  }
+  const {localImageId}=require('../dsh-shell/setup/image-identity.cjs');
+  assert.throws(()=>localImageId(lock.id,{CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[lock.id]:unknown})}),/Unrecognized/);
+});

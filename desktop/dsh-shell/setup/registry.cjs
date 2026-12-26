@@ -106,7 +106,8 @@ async function pullImages(cli, lock, options) {
   for (const {id,ref,simulation} of runtimeImages(lock)) {
     await cli(['pull',ref]);
     const result = await cli(['image','inspect',ref,'--format','{{.Id}} {{.Os}}/{{.Architecture}}']);
-    if (result.stdout.trim() !== id+' '+(lock.architecture??'linux/amd64')) throw Error('Pulled runtime differs from its lock');
+    const [local,platform]=result.stdout.trim().split(' ');
+    if (platform!==(lock.architecture??'linux/amd64') || !require('./image-identity.cjs').matchesImage(id,local,platform)) throw Error('Pulled runtime differs from its lock');
     if (simulation) await cli(['tag',ref,lock.simulation_image]);
     if (options) await record(options.cacheDir,{appVersion:options.version,target:options.target,name:id,sha256:id.slice(7)});
   }

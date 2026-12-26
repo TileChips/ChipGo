@@ -13,6 +13,37 @@ from container_watch import wrap_docker, merge_evidence
 from environment_support import docker_unavailable_reason
 
 class EvidenceTests(unittest.TestCase):
+    def test_classic_store_uses_local_ids_but_keeps_the_lock_for_evidence(self):
+        import json
+        import os
+        import common
+        from orfs_flow import check_image
+        from doctor import probe_simulators
+        aliases = common.read(common.HERE/'docker-identities.json')
+        physical, sim = PINS['image_id'], PINS['simulation_image_id']
+        ids = {key: aliases[key]['config'] for key in (physical, sim)}
+        with patch.dict(os.environ, CHIPGO_DOCKER_IMAGE_IDS=json.dumps(ids)):
+            self.assertEqual(common.local_image_id(physical), ids[physical])
+            with patch.object(common, 'LOCAL_IMAGE', ids[physical]), patch.object(common, 'LOCAL_SIMULATION_IMAGE', ids[sim]):
+                for ref, pin in [(IMAGE, physical), (sim, sim), (PINS['simulation_image'], sim)]:
+                    argv = prepare_docker_command(['docker','run','--entrypoint','bash',ref,'-c','true'])
+                    self.assertIn(ids[pin], argv)
+                    self.assertIn('--pull=never', argv)
+            with patch('doctor.subprocess.run', side_effect=RuntimeError('probe')) as probe:
+                with self.assertRaisesRegex(RuntimeError, 'probe'):
+                    probe_simulators(sim)
+                self.assertIn(ids[sim], probe.call_args.args[0])
+            with patch('orfs_flow.LOCAL_IMAGE', ids[physical]), patch('orfs_flow.subprocess.run') as inspect:
+                inspect.return_value.returncode = 0
+                inspect.return_value.stdout = ids[physical]+' linux/arm64'
+                with self.assertRaises(RuntimeError):
+                    check_image()
+                self.assertIn(ids[physical], inspect.call_args.args[0])
+            self.assertEqual(PINS['image_id'], physical)
+        with patch.dict(os.environ, CHIPGO_DOCKER_IMAGE_IDS=json.dumps({physical: ids[sim]})):
+            with self.assertRaises(ValueError):
+                common.local_image_id(physical)
+
     def test_managed_simulators_require_timing_and_matching_icarus_runtime(self):
         from doctor import probe_simulators
         for verilator, compiler, runtime in [('4.038','13.0','13.0'), ('5.040','10.3','10.3'),

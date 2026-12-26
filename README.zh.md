@@ -62,7 +62,7 @@
 
 下方命令会安装[最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。以后升级时，重新运行同一条命令即可。首次启动需联网配置 EDA 工具链。开发者也可以[从源码启动](#从源码启动桌面应用)。
 
-本次 v0.1.0 更新仅替换 macOS 安装包。Windows 和 Ubuntu 下载仍为原构建，重新打包后才使用新版安装流程。
+在 macOS、Windows 和 Ubuntu 上，ChipGO 会自动检测 Docker 并准备固定版本的 Linux 工具镜像。经典镜像存储和 containerd 镜像存储均受支持，无需手动切换。
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
