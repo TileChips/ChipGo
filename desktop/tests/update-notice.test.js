@@ -188,3 +188,219 @@ test('setup releases show only matching online packages including Ubuntu deb', a
   assert.equal(install.hasInstallers, true);
   assert.equal(parseRelease(releasePayload({tag_name:'v1.9.5-beta.2',assets})), null);
 });
+
+test('a workbench update downloads no runtime or engine', () => {
+  const {changedComponents} = require('../dsh-shell/runtime/component-feed.cjs');
+  const a = {client:{sha256:'a'},runtime:{sha256:'r'},engine:{sha256:'e'}};
+  assert.deepEqual(changedComponents(a, {...a,client:{sha256:'b'}}), ['client']);
+  assert.deepEqual(changedComponents(a, a), []);
+  assert.deepEqual(changedComponents({}, a), ['client', 'engine', 'runtime']);
+});
+
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const {spawnSync} = require('node:child_process');
+
+function componentFixture(t) {
+  const {componentSetId, digestComponent} = require('../dsh-shell/runtime/compatibility.cjs');
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-feed-')));
+  const root = path.join(base, 'instance');
+  const active = path.join(root, 'activation.json');
+  let before;
+  t.after(() => {
+    try {
+      if (before) assert.equal(fs.readFileSync(active, 'utf8'), before);
+    } finally { fs.rmSync(base, {recursive:true, force:true}); }
+  });
+  const sourceRoot = path.join(base, 'bundle');
+  const cache = path.join(root, 'components');
+  fs.mkdirSync(cache, {recursive:true});
+  fs.mkdirSync(sourceRoot);
+  const target = 'linux-x64', channel = 'stable';
+  const {publicKey, privateKey} = crypto.generateKeyPairSync('ed25519');
+  const policy = {target, channel, componentPublicKey:publicKey, now:Date.UTC(2027, 0, 1)};
+  const record = {schema:1, target, channel, sequence:2, expiresAt:'2028-01-01T00:00:00.000Z',
+    components:{}, protocols:{bridgeApi:1, coreApi:1, runSchema:1, sessionRead:1, sessionWrite:1}};
+  const names = {shell:'app.asar', host:'app.asar.unpacked/dsh-shell/host.cjs',
+    engine:'eda-engine/engine.py', runtime:'dsh-runtime/package.json',
+    core:'app.asar.unpacked/agent-core/package.json', client:'chipgo-workbench/lib/client.js'};
+  const files = {};
+  for (const [id, name] of Object.entries(names)) {
+    const temp = fs.mkdtempSync(path.join(base, 'payload-'));
+    const file = path.join(temp, name);
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, id);
+    const {size, sha256} = digestComponent(temp, {target});
+    record.components[id] = {version:'1.0.0', size, sha256};
+    files[id] = [name];
+    // Only the changed component is available at the source.
+    fs.renameSync(temp, path.join(id === 'client' ? sourceRoot : cache, sha256));
+  }
+  const hash = 'a'.repeat(64);
+  Object.assign(record.components.runtime, {node:'24.24.0', cli:'0.4.0-alpha.1',
+    cordis:'4.0.0', lockSha256:hash, nativeAbi:137, flavor:'adapted'});
+  Object.assign(record.components.engine, {supervisorSha256:hash, imageId:'sha256:' + hash,
+    simulationImageId:'sha256:' + hash, pdkSha256:hash, toolchainSha256:hash});
+  record.id = componentSetId(record);
+  const current = structuredClone(record);
+  current.sequence--;
+  current.components.client.sha256 = 'b'.repeat(64);
+  current.id = componentSetId(current);
+  before = JSON.stringify({active:current.id, pending:null, phase:'idle'});
+  fs.writeFileSync(active, before);
+  const sign = (patch = {}) => {
+    const body = {purpose:'chipgo.component-set.v1', record, files, ...patch};
+    return {...body, signature:crypto.sign(null, Buffer.from(JSON.stringify(body)), privateKey).toString('base64')};
+  };
+  const input = {root, sourceRoot, current, envelope:sign(), ...policy};
+  const digest = record.components.client.sha256;
+  return {input, policy, record, files, sign, cache, file:names.client, source:path.join(sourceRoot, digest),
+    destination:path.join(cache, digest), active, before, read:{root, id:record.id, ...policy}};
+}
+
+test('component catalog binds purpose, key, platform, protocol, expiry, sequence and target files', t => {
+  const {verifyComponentCatalog} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {input, policy, record, files, sign} = componentFixture(t);
+  assert.deepEqual(verifyComponentCatalog(input.envelope, policy), record);
+  const {installerPublicKey} = require('../dsh-shell/update-integrity.cjs');
+  const componentPublicKey = crypto.createPublicKey(installerPublicKey('0.1.0', 'public'));
+  assert.throws(() => verifyComponentCatalog(input.envelope, {...policy, componentPublicKey}), /reuse installer key/);
+  for (const patch of [{componentPublicKey:undefined},
+    {componentPublicKey:crypto.generateKeyPairSync('ed25519').publicKey},
+    {target:'darwin-arm64'}, {channel:'preview'}, {now:Date.parse(record.expiresAt)},
+    {minSequence:record.sequence}, {minSequence:record.sequence + 1}, {revoked:[record.id]}]) {
+    assert.throws(() => verifyComponentCatalog(input.envelope, {...policy, ...patch}));
+  }
+  for (const patch of [{purpose:'installer'}, {url:'https://example.test/'},
+    {record:{...record, redirect:'file:///other'}},
+    {record:{...record, schema:2}}, {record:{...record, protocols:{...record.protocols, sessionRead:2}}},
+    {files:{...files, client:[]}}, {files:{...files, client:[...files.client, ...files.client]}}]) {
+    assert.throws(() => verifyComponentCatalog(sign(patch), policy));
+  }
+  for (const name of ['../file', '/file', 'chipgo-workbench/../file', 'chipgo-workbench/CON',
+    'chipgo-workbench/file:stream', require('node:path').win32.join('C:', 'file'), 'chipgo-workbench/a\\b', 'app.asar']) {
+    assert.throws(() => verifyComponentCatalog(sign({files:{...files, client:[name]}}), policy));
+  }
+});
+
+test('the offline feed cannot replace the shell, Node runtime or native libraries', t => {
+  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {componentSetId} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {input, record, sign, files} = componentFixture(t);
+  for (const id of ['shell', 'runtime']) {
+    const candidate = structuredClone(record);
+    candidate.components[id].sha256 = 'c'.repeat(64);
+    candidate.id = componentSetId(candidate);
+    assert.throws(() => stageComponentSet({...input, envelope:sign({record:candidate})}), /full installer/);
+  }
+  const native = sign({files:{...files, client:['chipgo-workbench/lib/helper.node']}});
+  assert.throws(() => stageComponentSet({...input, envelope:native}), /full installer/);
+  assert.equal(fs.existsSync(path.join(input.root, 'sets')), false);
+});
+
+test('local staging recovers a broken orphan, rechecks unchanged files, and publishes only a signed set', t => {
+  const {stageComponentSet, verifyStagedSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {input, record, cache, destination, source, file, read} = componentFixture(t);
+  fs.cpSync(source, destination, {recursive:true});
+  fs.writeFileSync(path.join(destination, file), 'broken');
+  assert.deepEqual(stageComponentSet(input), record);
+  assert.deepEqual(verifyStagedSet(read), record);
+  assert.throws(() => verifyStagedSet({...read, revoked:[record.id]}), /revoked/);
+  const engine = record.components.engine.sha256;
+  fs.renameSync(path.join(cache, engine), path.join(input.sourceRoot, engine));
+  assert.throws(() => verifyStagedSet(read));
+  assert.deepEqual(stageComponentSet(input), record);
+  fs.writeFileSync(path.join(destination, file), 'broken');
+  assert.throws(() => verifyStagedSet(read));
+  // Never replace a directory which an existing set may still reference.
+  assert.throws(() => stageComponentSet(input));
+  assert.equal(fs.readFileSync(path.join(destination, file), 'utf8'), 'broken');
+  fs.writeFileSync(path.join(destination, file), 'client');
+  const catalog = path.join(input.root, 'sets', record.id, 'catalog.json');
+  fs.writeFileSync(catalog, JSON.stringify({...input.envelope, signature:'bad'}));
+  assert.throws(() => verifyStagedSet(read));
+  assert.throws(() => stageComponentSet(input));
+});
+
+test('offline staging refuses redirected, oversized, unlisted and modified payloads before publication', t => {
+  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {input, source, file, record, sign, files, destination} = componentFixture(t);
+  const attempt = patch => {
+    assert.throws(() => stageComponentSet({...input, ...patch}));
+    assert.equal(fs.existsSync(destination), false);
+    assert.equal(fs.existsSync(path.join(input.root, 'sets', record.id)), false);
+  };
+  attempt({sourceRoot:'https://example.test/assets.zip'});
+  attempt({current:record});
+  attempt({envelope:sign({files:{...files, client:['chipgo-workbench/other.js']}})});
+  const other = path.join(source, 'extra');
+  fs.writeFileSync(other, '');
+  attempt({});
+  fs.unlinkSync(other);
+  fs.writeFileSync(path.join(source, file), 'size-mismatch');
+  attempt({});
+  fs.writeFileSync(path.join(source, file), 'broken');
+  attempt({});
+});
+
+test('component sources, caches and set references reject links', {skip:process.platform === 'win32'}, t => {
+  const {stageComponentSet, verifyStagedSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {input, source, file, read, destination, record} = componentFixture(t);
+  fs.symlinkSync(source, destination);
+  assert.throws(() => stageComponentSet(input));
+  fs.unlinkSync(destination);
+  const external = path.join(input.sourceRoot, 'external');
+  fs.renameSync(path.join(source, file), external);
+  fs.symlinkSync(external, path.join(source, file));
+  assert.throws(() => stageComponentSet(input));
+  fs.unlinkSync(path.join(source, file));
+  fs.linkSync(external, path.join(source, file));
+  assert.throws(() => stageComponentSet(input));
+  fs.unlinkSync(external);
+  stageComponentSet(input);
+  const catalog = path.join(input.root, 'sets', record.id, 'catalog.json');
+  fs.renameSync(catalog, external);
+  fs.symlinkSync(external, catalog);
+  assert.throws(() => verifyStagedSet(read));
+  assert.throws(() => verifyStagedSet({...read, id:'../bundle'}));
+});
+
+test('disk exhaustion and interrupted reads leave the running combination intact', t => {
+  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {input, record, active, before} = componentFixture(t);
+  for (const code of ['ENOSPC', 'ECONNRESET']) {
+    const method = code === 'ENOSPC' ? 'writeSync' : 'readSync';
+    const fault = t.mock.method(fs, method, () => { throw Object.assign(Error(code), {code}); });
+    try { assert.throws(() => stageComponentSet(input), {code}); } finally { fault.mock.restore(); }
+    assert.equal(fs.existsSync(path.join(input.root, 'sets', record.id)), false);
+    assert.equal(fs.readFileSync(active, 'utf8'), before);
+  }
+});
+
+test('a killed offline copy can be retried without switching the active set', t => {
+  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {input, record, active, before, destination} = componentFixture(t);
+  const child = spawnSync(process.execPath, ['-e', `
+    const fs = require('node:fs'), crypto = require('node:crypto');
+    const {stageComponentSet} = require(process.argv[1]);
+    const input = JSON.parse(fs.readFileSync(0, 'utf8'));
+    input.componentPublicKey = crypto.createPublicKey(input.componentPublicKey);
+    const write = fs.writeSync;
+    fs.writeSync = (...args) => {
+      write(...args);
+      write(1, 'copied');
+      process.kill(process.pid, 'SIGKILL');
+    };
+    stageComponentSet(input);
+  `, require.resolve('../dsh-shell/runtime/component-feed.cjs')], {
+    input:JSON.stringify({...input, componentPublicKey:input.componentPublicKey.export({type:'spki', format:'pem'})}),
+    timeout:10_000,
+  });
+  assert.equal(child.stdout.toString(), 'copied', child.stderr.toString());
+  assert.ok(child.signal === 'SIGKILL' || (process.platform === 'win32' && child.status === 1), child.stderr.toString());
+  assert.equal(fs.existsSync(destination), false);
+  assert.equal(fs.existsSync(path.join(input.root, 'sets', record.id)), false);
+  assert.equal(fs.readFileSync(active, 'utf8'), before);
+  assert.deepEqual(stageComponentSet(input), record);
+});
