@@ -17,11 +17,12 @@ test('empty launch keeps the ChipGO conversation composer until explicit workben
     const page = await app.firstWindow({timeout: 180000});
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
-    await expect.poll(async () => page.evaluate(() => document.title), {timeout: 120000}).toBe('ChipGO（芯片设计工作台）');
-    const {home,openWorkbench} = require('./helpers/surfaces.cjs');
+    const {home,openWorkbench,expectProductTitle} = require('./helpers/surfaces.cjs');
     await home(page);
     await expect(page.locator('[data-eda-prompt-templates]')).toBeVisible();
     api = await connect(data);
+    const view = await api.native('view-state');
+    await expectProductTitle(page, (view.value ?? view).locale.active);
     await api.native('model-setup',{action:'dismiss'});
     await api.native('dismiss-dialog');
     await expect(page.locator('[data-shortcut-modal="settings"]')).toHaveCount(0);
@@ -65,6 +66,7 @@ test('empty launch keeps the ChipGO conversation composer until explicit workben
     ]) {
       await api.native('set-window', {width, height:840});
       await api.native('set-locale', {locale});
+      await expectProductTitle(page, locale);
       const settings = page.locator('[data-shortcut-modal="settings"]');
       await api.native('settings-open', {section:'general'});
       await expect(settings).toBeVisible();

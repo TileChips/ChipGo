@@ -17,7 +17,11 @@ test('DSH shell boots the official UI with the EDA workspace and plugins',async(
     const page=await app.firstWindow({timeout:180000});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await expect.poll(async()=>page.evaluate(()=>document.title),{timeout:120000}).toBe('ChipGO（芯片设计工作台）');
+    const {home,expectProductTitle}=require('./helpers/surfaces.cjs');
+    await home(page);
+    api=await connect(data);
+    await api.native('set-locale',{locale:'zh'});
+    await expectProductTitle(page,'zh');
     // Official UI shell is present and fully activated (no stuck plugin graph).
     await expect(page.locator('[aria-label="发送消息"]')).toBeVisible({timeout:60000});
     await expect(page.locator('.eda-brand-wordmark').first()).toHaveAttribute('aria-label','ChipGO');
@@ -27,7 +31,6 @@ test('DSH shell boots the official UI with the EDA workspace and plugins',async(
     expect(state.client).toMatchObject({active:true});
     expect(state.body).not.toContain('Loading plugins');
     // Query the Host started for this test profile and verify the live plugin.
-    api=await connect(data);
     const bootstrap=await api.native('bootstrap');
     expect(bootstrap).toMatchObject({mode:'dsh',workspace:root});
     expect(bootstrap).not.toHaveProperty('classicAvailable');
