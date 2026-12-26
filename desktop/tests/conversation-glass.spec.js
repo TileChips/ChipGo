@@ -2670,6 +2670,9 @@ test('Message widths and composer follow the pinned client in light and dark mod
       await native('set-appearance',{theme,colorScheme});
       await native('set-window',{width:locale==='zh'?1440:1000,height:860,zoomFactor:1});
       await expect(bubble).toBeVisible();
+      // The grid suspends expensive backdrop filters during a resize. Check
+      // the settled dock and geometry together, after the sidebar transition.
+      await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing],.hHd-Xa_fading')).toHaveCount(0);
       await expect(bubble).toHaveCSS('background-image','none');
       const {background,foreground}=await bubble.evaluate(node=>{
         const style=getComputedStyle(node);
@@ -2700,8 +2703,10 @@ test('Message widths and composer follow the pinned client in light and dark mod
         expect(fade.filter).toContain('blur(');
         expect(fade.mask).toContain('linear-gradient');
       }
-      if(theme==='classic') await expect(page.locator('[data-cm-liquid]')).toHaveCount(0);
-      await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing],.hHd-Xa_fading')).toHaveCount(0);
+      if(theme==='classic'){
+        await expect(page.locator('[data-cm-liquid]')).toHaveCount(0);
+        await expect(seat).toHaveCSS('background-image', /linear-gradient/);
+      }
       await require('./helpers/conversation-styles.cjs')(page,{chat:true});
       await expect(page.locator('[data-composer-card]')).toBeInViewport();
       const geometry=await page.locator('.EvIC1a_column').first().evaluate(column=>{

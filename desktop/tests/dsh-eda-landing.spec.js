@@ -8,7 +8,7 @@ const root = path.resolve(desktop, '..');
 
 test('empty launch keeps the ChipGO conversation composer until explicit workbench navigation', async ({}, testInfo) => {
   test.setTimeout(240000);
-  const data = fs.mkdtempSync(path.join(root, 'desktop/.runtime/dsh-landing-'));
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-landing-'));
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
@@ -20,6 +20,9 @@ test('empty launch keeps the ChipGO conversation composer until explicit workben
     const {home,openWorkbench,expectProductTitle} = require('./helpers/surfaces.cjs');
     await home(page);
     await expect(page.locator('[data-eda-prompt-templates]')).toBeVisible();
+    // The renderer can finish before the Host publishes its local endpoint.
+    const discovery = path.join(data, 'dsh-home/eda-agent-api/connection.json');
+    await expect.poll(() => fs.existsSync(discovery), {timeout: 120000}).toBe(true);
     api = await connect(data);
     const view = await api.native('view-state');
     await expectProductTitle(page, (view.value ?? view).locale.active);
