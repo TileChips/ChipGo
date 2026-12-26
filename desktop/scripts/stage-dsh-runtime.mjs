@@ -6,8 +6,8 @@ import {pathToFileURL} from 'node:url';
 import {adaptHarness} from './harness-adapters.mjs';
 import {adaptClientBrand} from './build-client-brand.mjs';
 import {verifyHarnessTree} from './harness-lock.mjs';
-import runtimeFiles from '../harness/runtime-files.cjs';
-import launch from '../dsh-shell/runtime/launch.cjs';
+import runtimeFiles from '../src/runtime/runtime-files.cjs';
+import launch from '../src/runtime/launch.cjs';
 import manifest from '../runtime/dsh/package.json' with {type: 'json'};
 import lock from '../runtime/dsh/package-lock.json' with {type: 'json'};
 
@@ -15,7 +15,7 @@ const desktop = path.resolve(import.meta.dirname, '..');
 const development = path.join(desktop, '.runtime/dsh-runtime');
 const inputs = ['runtime/dsh/package.json', 'runtime/dsh/package-lock.json', 'assets/icon.svg',
   'scripts/stage-dsh-runtime.mjs', 'scripts/harness-adapters.mjs', 'scripts/client-adapters.json',
-  'scripts/build-client-brand.mjs', 'scripts/build-dsh-keyboard.mjs', 'harness/runtime-files.cjs'];
+  'scripts/build-client-brand.mjs', 'scripts/build-dsh-keyboard.mjs', 'src/runtime/runtime-files.cjs'];
 
 function receipt(platform, arch) {
   const digest = createHash('sha256');
@@ -41,8 +41,8 @@ export function verifyRuntime(root, platform = process.platform, arch = process.
 
 // Exercise real ESM resolution in a disposable process without starting a server.
 export function verifyBindings(root, shell, node) {
-  const bindings = pathToFileURL(path.join(shell, 'dsh-shell/runtime/bindings.cjs')).href;
-  const parent = pathToFileURL(path.join(shell, 'dsh-shell/eda/host.mjs')).href;
+  const bindings = pathToFileURL(path.join(shell, 'src/runtime/bindings.cjs')).href;
+  const parent = pathToFileURL(path.join(shell, '../plugins/dsh/agent/src/host.mjs')).href;
   const entry = pathToFileURL(path.join(root, 'node_modules/@deepseek-ai/dsh/lib/bin.js')).href;
   const script = `
     import assert from 'node:assert/strict';

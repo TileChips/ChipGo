@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const {environmentCommand}=require('../dsh-shell/environment-command.cjs');
+const {environmentCommand}=require('../../engine/runner/environment-command.cjs');
 test('explicit worker cap reaches Docker without shell interpolation and leaves native argv intact',()=>{
   const env={CHIPGO_DOCKER_CLI:'D:'+'/docker.exe',CHIPGO_DOCKER_CONTROLLER:'sha256:'+'a'.repeat(64),EDA_WORKSPACE:'D:'+'/ChipGO'};
   const args=cap=>environmentCommand(['python3','a b;echo x'],null,'win32',{...env,EDA_BUILD_JOBS:cap}).args;

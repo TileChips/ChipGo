@@ -5,58 +5,10 @@ const path = require('node:path');
 const os = require('node:os');
 
 const scope = {owner: 'root', task: 'job', version: 1, hash: 'confirmed'};
-test('a summary is bound to the confirmed task and caller before reading evidence', async () => {
-  const {createCore} = await import('../agent-core/api.mjs');
-  const req = {api: 1, taskId: 'job', version: 1};
-  let reads = 0;
-  const ports = {
-    loadScope: async () => scope,
-    canRead: async (s) => s.owner === 'root',
-    readSummary: async (s) => {
-      reads++;
-      return {task: s.task};
-    },
-  };
-  const core = createCore(ports);
-  assert.deepEqual(await core.summary(req), {task: 'job'});
-  await assert.rejects(core.summary({...req, api: 2}), /CORE_API/);
-  await assert.rejects(core.summary({...req, version: 2}), /STALE_SCOPE/);
-  await assert.rejects(core.summary({...req, taskId: 'other'}), /STALE_SCOPE/);
-  await assert.rejects(
-    createCore({...ports, loadScope: () => ({...scope, hash: null})}).summary(req),
-    /STALE_SCOPE/,
-  );
-  await assert.rejects(
-    createCore({...ports, canRead: () => false}).summary({...req, owner: 'root'}),
-    /DENIED/,
-  );
-  assert.equal(reads, 1);
-});
-
-test('a summary cannot survive task replacement during authorization or a read', async () => {
-  const {createCore} = await import('../agent-core/api.mjs');
-  for (const boundary of ['authorization', 'read']) {
-    let selected = {...scope};
-    const core = createCore({
-      loadScope: () => selected,
-      canRead: () => {
-        if (boundary === 'authorization') selected.hash = 'different';
-        return true;
-      },
-      readSummary: () => {
-        assert.equal(boundary, 'read');
-        selected = {...scope, owner: 'other'};
-        return {secret: true};
-      },
-    });
-    await assert.rejects(core.summary({api: 1, taskId: 'job', version: 1}), /STALE_SCOPE/);
-  }
-});
-
 test('the core public entry loads independently of desktop packages', () => {
   const result = require('node:child_process').spawnSync(
     process.execPath,
-    ['scripts/check-core-boundary.mjs'],
+    ['../core/scripts/check-package.mjs'],
     {cwd: path.resolve(__dirname, '..'), encoding: 'utf8'},
   );
   assert.equal(result.status, 0, result.stderr);
@@ -67,7 +19,7 @@ async function temp(t) {
   return dir;
 }
 test('transactional state checks revisions, reservations, duplicates and journal recovery', async (t) => {
-  const {event, Database} = await import('../agent-core/state/database.mjs');
+  const {event, Database} = await import('../../core/src/state/database.mjs');
   const dir = await temp(t);
   const db = new Database(dir, scope);
   const guard = {active: 's'};
@@ -104,9 +56,9 @@ test('transactional state checks revisions, reservations, duplicates and journal
   await other.close();
 });
 test('physical hypotheses distinguish unknowns, matched gains, guardrail failures and mismatched actions', async () => {
-  const {optimizationPatch} = await import('../harness/optimization-binding.mjs');
+  const {optimizationPatch} = await import('../../engine/runner/optimization-binding.mjs');
   const {propose, assess, frontier, delta, termination} = await import(
-    '../agent-core/optimization/search.mjs'
+    '../../core/src/optimization/search.mjs'
   );
   const a = {
     id: 'a',
@@ -158,7 +110,7 @@ test('physical hypotheses distinguish unknowns, matched gains, guardrail failure
   assert.equal(termination({cancelled: true, accepted: true}), 'CANCELLED');
 });
 test('delivery never rolls a cumulative limit forward or promotes an unverified candidate', async () => {
-  const {promotion} = await import('../agent-core/optimization/search.mjs');
+  const {promotion} = await import('../../core/src/optimization/search.mjs');
   const a = {id: 'a', area: 100, accepted: true},
     b = {id: 'b', area: 104, accepted: true},
     c = {id: 'c', area: 108, accepted: true};
@@ -172,7 +124,7 @@ test('delivery never rolls a cumulative limit forward or promotes an unverified 
   assert.throws(() => promotion(a, b, {...c, accepted: false}, compare), /acceptance/);
 });
 test('native graph overlays and source mapping preserve ambiguity and units', async () => {
-  const {DesignGraph, mappings} = await import('../agent-core/perception/graph.mjs');
+  const {DesignGraph, mappings} = await import('../../core/src/perception/graph.mjs');
   const g = new DesignGraph(
     's',
     {
@@ -197,7 +149,7 @@ test('native graph overlays and source mapping preserve ambiguity and units', as
   assert.ok(map[0].confidence < 1);
 });
 test('persists only complete journal lines and refuses conflicting verified history', async (t) => {
-  const {Database, event} = await import('../agent-core/state/database.mjs');
+  const {Database, event} = await import('../../core/src/state/database.mjs');
   const dir = await temp(t),
     file = path.join(dir, 'events.jsonl');
   const first = new Database(dir, scope);
@@ -215,7 +167,7 @@ test('persists only complete journal lines and refuses conflicting verified hist
   await invalid.close();
 });
 test('marker matching requires layer and unambiguous geometric evidence', async () => {
-  const {markers} = await import('../agent-core/perception/markers.mjs');
+  const {markers} = await import('../../core/src/perception/markers.mjs');
   const xml =
     '<item><category>METAL5_ANTENNA</category><value>polygon: (0,0;2,0;2,1;0,1)</value></item>';
   const def =
@@ -226,7 +178,7 @@ test('marker matching requires layer and unambiguous geometric evidence', async 
 });
 
 test('one confirmed session owns the design scope after admission', async () => {
-  const {scopeOf} = await import('../dsh-shell/eda/core-scope.mjs');
+  const {scopeOf} = await import('../../plugins/dsh/agent/src/core-scope.mjs');
   const task = {
     id: 'job',
     version: 1,
@@ -243,7 +195,7 @@ test('one confirmed session owns the design scope after admission', async () => 
 });
 
 test('optional protocol fields may be absent but nonfinite metrics cannot enter the ledger', async () => {
-  const {checked} = await import('../agent-core/contracts/index.mjs');
+  const {checked} = await import('../../core/src/contracts/index.mjs');
   const row = {
     id: 's',
     tag: 'run',
@@ -259,7 +211,7 @@ test('optional protocol fields may be absent but nonfinite metrics cannot enter 
 });
 
 test('model pages preserve order and exact continuation offsets across byte limits', async () => {
-  const {page} = await import('../agent-core/runtime.mjs');
+  const {page} = await import('../../core/src/runtime.mjs');
   const rows = ['长文本', 'two', 'three'];
   const first = page(rows, {}, 12);
   assert.deepEqual(first.items, [rows[0]]);
@@ -270,7 +222,7 @@ test('model pages preserve order and exact continuation offsets across byte limi
 });
 
 test('single session exposes evidence and preserves feedback after restart', async (t) => {
-  const {installCore} = await import('../dsh-shell/eda/core-binding.mjs');
+  const {installCore} = await import('../../plugins/dsh/agent/src/core-binding.mjs');
   // Node runs after hooks in registration order. Release SQLite handles before
   // the temporary directory is removed, including when an assertion fails.
   const closeSessions = [];
@@ -358,13 +310,13 @@ async function runBranch(t, scenario) {
   const registered = scenario === 'adapter';
   const distro = 'Ubuntu';
   const {createHash} = require('node:crypto');
-  const {installCore} = await import('../dsh-shell/eda/core-binding.mjs');
-  const {createToolRegistration} = await import('../dsh-shell/eda/tool-registration.mjs');
-  const {readOperations} = await import('../dsh-shell/eda/tool-operations.mjs');
-  const {EdaSession} = await import('../dsh-shell/eda/state.mjs');
-  const {recordCost, costDirectory, costBudget} = await import('../harness/cost-budget.mjs');
-  const {cancelRun, closeRun, engineRunDir, pidAlive} = await import('../dsh-shell/eda/runs.mjs');
-  const {toolResult} = await import('../dsh-shell/eda/tool-results.mjs');
+  const {installCore} = await import('../../plugins/dsh/agent/src/core-binding.mjs');
+  const {createToolRegistration} = await import('../../plugins/dsh/agent/src/tool-registration.mjs');
+  const {readOperations} = await import('../../plugins/dsh/agent/src/tool-operations.mjs');
+  const {EdaSession} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {recordCost, costDirectory, costBudget} = await import('../../core/src/policy/cost-budget.mjs');
+  const {cancelRun, closeRun, engineRunDir, pidAlive} = await import('../../plugins/dsh/agent/src/runs.mjs');
+  const {toolResult} = await import('../../plugins/dsh/agent/src/tool-results.mjs');
   const workspace = await temp(t);
   const dir = path.join(workspace, 'session');
   const task = {
@@ -410,7 +362,7 @@ async function runBranch(t, scenario) {
   };
   let profile, checkpointSha;
   if (registered) {
-    const {resolveFlow} = await import('../harness/flow-profiles.mjs');
+    const {resolveFlow} = await import('../../engine/runner/flow-profiles.mjs');
     const registry = structuredClone(require('../examples/flow/registry.json'));
     registry.file = path.resolve(__dirname, '../examples/flow/registry.json');
     const definition = registry.profiles['script-demo'];
@@ -667,7 +619,7 @@ async function runBranch(t, scenario) {
     assert.equal(first.pointers.delivery, base);
     if (registered) {
       const {optimizationCatalog, previewOptimization} = await import(
-        '../dsh-shell/eda/optimization-plan.mjs'
+        '../../plugins/dsh/agent/src/optimization-plan.mjs'
       );
       const scope = {
         root: engineRunDir(workspace, tag),
@@ -684,7 +636,7 @@ async function runBranch(t, scenario) {
       );
       assert.equal(catalog.parameters[1].value, 1);
       const {supportsOptimization, optimizationPatch, matchesExperiment} = await import(
-        '../harness/optimization-binding.mjs'
+        '../../engine/runner/optimization-binding.mjs'
       );
       assert.equal(supportsOptimization({...profile, testOnly: true}), false);
       assert.equal(supportsOptimization({...profile, adapters: {}}), false);
@@ -706,7 +658,7 @@ async function runBranch(t, scenario) {
         /unavailable/,
       );
       write(sealed, original);
-      const {singleImplementationEvidence} = await import('../harness/engineering-evidence.mjs');
+      const {singleImplementationEvidence} = await import('../../engine/runner/engineering-evidence.mjs');
       write(path.join(work, 'power.rpt'), 'changed');
       assert.equal(singleImplementationEvidence(work).power.available, false);
       write(path.join(work, 'power.rpt'), 'power-' + tag);
@@ -968,7 +920,7 @@ async function runBranch(t, scenario) {
 }
 
 test('wire records retain legacy fields and reject invalid types without coercion', async () => {
-  const {checked} = await import('../agent-core/contracts/index.mjs');
+  const {checked} = await import('../../core/src/contracts/index.mjs');
   const records = {
     snapshot: {id: 's', scope, tag: 't', attempt: 1, metrics: {}, evidence: [], accepted: false},
     hypothesis: {
@@ -1009,7 +961,7 @@ test('wire records retain legacy fields and reject invalid types without coercio
 });
 
 test('wire records reject lossy JSON even in unconstrained nested fields', async () => {
-  const {checked} = await import('../agent-core/contracts/index.mjs');
+  const {checked} = await import('../../core/src/contracts/index.mjs');
   const valid = {id: 's', scope, tag: 't', attempt: 1, metrics: {}, evidence: [], accepted: false};
   const cycle = {};
   cycle.parent = cycle;
@@ -1029,14 +981,14 @@ test('wire records reject lossy JSON even in unconstrained nested fields', async
 });
 
 test('wire validation has a pinned production dependency independent of DSH', () => {
-  const source = fs.readFileSync(path.join(__dirname, '../agent-core/contracts/index.mjs'), 'utf8');
+  const source = fs.readFileSync(path.join(__dirname, '../../core/src/contracts/index.mjs'), 'utf8');
   assert.doesNotMatch(source, /@deepseek-ai/);
   assert.match(require('../package.json').dependencies.ajv, /^8\.\d+\.\d+$/);
 });
 
 test('validateRecord reports all schema issues without editing the input', async () => {
-  const {validateRecord} = await import('../agent-core/contracts/index.mjs');
-  const schema = require('../agent-core/contracts/state.schema.json');
+  const {validateRecord} = await import('../../core/src/contracts/index.mjs');
+  const schema = require('../../core/src/contracts/state.schema.json');
   const valid = {id: 's', scope, tag: 't', attempt: 1, metrics: {}, evidence: [], accepted: false};
   assert.deepEqual(validateRecord(schema, valid), []);
   const invalid = Object.freeze({...valid, attempt: '1', accepted: 0});

@@ -3,9 +3,9 @@ import engine from './docker-engine.cjs';
 import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {resolveFlow} from '../harness/flow-profiles.mjs';
-import {executionTarget} from '../harness/execution-target.mjs';
-import {collectPreflight} from '../dsh-shell/eda/preflight.mjs';
+import {resolveFlow} from '../../engine/runner/flow-profiles.mjs';
+import {executionTarget} from '../../engine/runner/execution-target.mjs';
+import {collectPreflight} from '../../plugins/dsh/agent/src/preflight.mjs';
 
 const {values}=parseArgs({options:Object.fromEntries(
   ['registry','profile','flow','host','root','distro'].map(name=>[name,{type:'string'}]))});

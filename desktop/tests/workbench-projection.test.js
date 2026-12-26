@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {createWorkbenchProjection} = require('../dsh-shell/eda/workbench-projection.cjs');
+const {createWorkbenchProjection} = require('../../plugins/dsh/agent/src/workbench-projection.cjs');
 const fixture = path.join(__dirname, 'fixtures/workbench-scan-worker.cjs');
 
 test('worker projection uses current evidence without caching or writing it', async t => {
@@ -16,7 +16,7 @@ test('worker projection uses current evidence without caching or writing it', as
   fs.mkdirSync(path.dirname(file), {recursive:true});
   fs.writeFileSync(file, JSON.stringify({sessionId:'session-worker-test',cwd:workspace}));
   const second = await reader.read(workspace);
-  const direct = (await import('../dsh-shell/eda/read-model.mjs')).buildClientState({workspace});
+  const direct = (await import('../../plugins/dsh/agent/src/read-model.mjs')).buildClientState({workspace});
   assert.equal(second.sessions.length, 1);
   assert.deepEqual(second.sessions, direct.sessions);
   assert.deepEqual(second.runs, direct.runs);

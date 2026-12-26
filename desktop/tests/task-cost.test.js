@@ -11,7 +11,7 @@ function temporary(t) {
 }
 
 test('task ledger deduplicates model events, preserves separate cache buckets and reserves delivery', async t => {
-  const {costBudget,costDirectory,recordCost,validateCostBudget} = await import('../harness/cost-budget.mjs');
+  const {costBudget,costDirectory,recordCost,validateCostBudget} = await import('../../core/src/policy/cost-budget.mjs');
   const root = temporary(t);
   const task = {version:1,created:new Date(2000).toISOString(),definition:{execution:{
     cost_budget:validateCostBudget({
@@ -49,8 +49,8 @@ test('task ledger deduplicates model events, preserves separate cache buckets an
 });
 
 test('model request caps work output and makes the remaining reserve available for delivery', async t => {
-  const {installTaskCost} = await import('../dsh-shell/eda/task-cost.mjs');
-  const {costBudget} = await import('../harness/cost-budget.mjs');
+  const {installTaskCost} = await import('../../plugins/dsh/agent/src/task-cost.mjs');
+  const {costBudget} = await import('../../core/src/policy/cost-budget.mjs');
   const root = temporary(t), hooks = new Map();
   const task = {version:1,requirementsStatus:'confirmed',definition:{execution:{
     cost_budget:{limits:{outputTokens:10},reserve:{outputTokens:4}},
@@ -71,7 +71,7 @@ test('model request caps work output and makes the remaining reserve available f
 });
 
 test('scoped schemas and shell guidance follow the same task guard before and after confirmation', async t => {
-  const {installConfirmationGuard} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {installConfirmationGuard} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const hooks = new Map();
   let task = null;
   const agent = {session:{}};
@@ -93,8 +93,8 @@ test('scoped schemas and shell guidance follow the same task guard before and af
 });
 
 test('local snapshot hash is checked against original bytes and acceptance policy is frozen', async t => {
-  const {ensureTask,confirmRequirements,projectSnapshot,taskSource} = await import('../harness/task.mjs');
-  const {runVerificationPolicy,FINAL_POLICY} = await import('../harness/verification-policy.mjs');
+  const {ensureTask,confirmRequirements,projectSnapshot,taskSource} = await import('../../engine/runner/task.mjs');
+  const {runVerificationPolicy,FINAL_POLICY} = await import('../../core/src/policy/verification-policy.mjs');
   const root = temporary(t), source=path.join(root,'source'), vault=path.join(root,'task');
   fs.mkdirSync(source);
   fs.writeFileSync(path.join(source,'design.v'),'module design; endmodule');
@@ -109,7 +109,7 @@ test('local snapshot hash is checked against original bytes and acceptance polic
 });
 
 test('task-specific prompt schemas do not remove fields from other sessions', async t => {
-  const {installConfirmationGuard}=await import('../dsh-shell/eda/confirmation.mjs');
+  const {installConfirmationGuard}=await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const root=temporary(t),hooks=new Map(),agent={session:{}};
   let task={version:1,requirementsStatus:'confirmed',definition:{functionalSpec:'fixed design',acceptance:'physical-signoff'}};
   const shared={name:'eda_begin',parameters:{properties:{verification_policy:{type:'string'},functional_timeout:{type:'integer'}}}};
@@ -123,13 +123,13 @@ test('task-specific prompt schemas do not remove fields from other sessions', as
 });
 
 test('delivery reserve keeps controlled advancement available but blocks new work', async()=>{
-  const {consumesWork,deliveryOnly}=await import('../dsh-shell/eda/task-cost.mjs');
+  const {consumesWork,deliveryOnly}=await import('../../plugins/dsh/agent/src/task-cost.mjs');
   assert.equal(deliveryOnly({workRemaining:{edaCoreHours:0,outputTokens:100}}),true);
   assert.equal(consumesWork('eda_advance'),false);
   assert.equal(consumesWork('eda_autopilot'),false);
   assert.equal(consumesWork('eda_restart'),true);
   assert.equal(consumesWork('project_run'),true);
-  const {executionOutcome}=await import('../dsh-shell/eda/tool-results.mjs');
+  const {executionOutcome}=await import('../../plugins/dsh/agent/src/tool-results.mjs');
   assert.equal(executionOutcome({error:'parameter outside admitted space',next_action:{name:'eda_state'}}),'failed');
   assert.equal(executionOutcome({result:{blocked:true,reason:'budget exhausted'}}),'blocked');
   assert.equal(executionOutcome({blocked:true,state:{current_verdict:{passed:false}}}),'blocked');
@@ -138,7 +138,7 @@ test('delivery reserve keeps controlled advancement available but blocks new wor
 });
 
 test('ChipGO guidance follows the deliverable, actual stage, acceptance and comparison conditions',async()=>{
-  const {taskGuidance}=await import('../dsh-shell/eda/task-prompt.mjs');
+  const {taskGuidance}=await import('../../plugins/dsh/agent/src/task-prompt.mjs');
   const base={mode:'standard',canLoadSkill:true};
   const draft=taskGuidance(base);
   assert.match(draft,/explanation or status question/);

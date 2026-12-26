@@ -22,13 +22,13 @@
 import React from 'react';
 import {version as appVersion} from '../../package.json';
 import {createRoot} from 'react-dom/client';
-import {zh} from '../../dsh-shell/eda-client/src/locales.js';
-import {setEdaTranslator} from '../../dsh-shell/eda-client/src/i18n.js';
-import {EdaWorkbenchPage} from '../../dsh-shell/eda-client/src/workbench.jsx';
-import {createConversationExecutionFeed} from '../../dsh-shell/eda-client/src/execution-conversation.jsx';
+import {zh} from '../../../plugins/dsh/workbench/src/locales.js';
+import {setEdaTranslator} from '../../../plugins/dsh/workbench/src/i18n.js';
+import {EdaWorkbenchPage} from '../../../plugins/dsh/workbench/src/workbench.jsx';
+import {createConversationExecutionFeed} from '../../../plugins/dsh/workbench/src/execution-conversation.jsx';
 import {installIconSprite} from '@deepseek-ai/dsh-client-ui-theme/src/client/icon-sprite.ts';
-import {clientStyles} from '../../dsh-shell/eda-client/src/client-styles.js';
-import {defaultDensity, defaultTheme} from '../../dsh-shell/appearance.cjs';
+import {clientStyles} from '../../../plugins/dsh/workbench/src/client-styles.js';
+import {defaultDensity, defaultTheme} from '../../src/appearance.cjs';
 
 /* ------------------------------------------------------------------------- */
 /* Synthetic fixture constants (never real paths, metrics or verdicts)        */
@@ -47,7 +47,7 @@ const RUNNING_EVIDENCE = `desktop/eda/.runtime/runs/${RUN_RUNNING}`;
 const SPEC_PATH = `${PROJECT_DIR}/eda-spec.json`;
 const SPEC_SHA256 = '3f6a91c85d02e4b7a8f1c2d3e4b5a6978879a0b1c2d3e4f5061728394a5b6c7d';
 
-/** Shape validated by desktop/dsh-shell/project-files.cjs (schema 1, kind + target keys). */
+/** Shape validated by desktop/src/project-files.cjs (schema 1, kind + target keys). */
 const SYNTHETIC_SPEC = {
   schema: 1,
   kind: 'agentic-eda-design-spec',

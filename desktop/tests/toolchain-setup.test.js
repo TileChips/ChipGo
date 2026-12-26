@@ -4,27 +4,27 @@ const {createHash, generateKeyPairSync, sign} = require('node:crypto');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const {manifestPayload, verifyToolchainManifest} = require('../dsh-shell/setup/toolchain-manifest.cjs');
-const {stageToolchain} = require('../dsh-shell/setup/stage-toolchain.cjs');
+const {manifestPayload, verifyToolchainManifest} = require('../src/setup/toolchain-manifest.cjs');
+const {stageToolchain} = require('../src/setup/stage-toolchain.cjs');
 
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const file = (name, bytes) => ({name, size:Buffer.byteLength(bytes), sha256:sha256(bytes)});
 
 test('installer manifests must sign the catalog for the staged simulator', async t => {
   const {verifyInstallerToolchain} = await import('../scripts/pack-toolchain.mjs');
-  const {readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
-  const {toolchainManifestVersion:appVersion} = require('../harness/release-series.json');
+  const {readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
+  const {toolchainManifestVersion:appVersion} = require('../src/runtime/release-series.json');
   const publicKey = readStableSetupPublicKey();
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'chipgo-catalog-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const lock = path.join(root,'orfs-lock.json');
-  await fs.writeFile(lock, JSON.stringify({...require('../eda/orfs-lock.json'),simulation_image_id:'sha256:'+'0'.repeat(64)}));
+  await fs.writeFile(lock, JSON.stringify({...require('../../engine/chipgo_engine/orfs-lock.json'),simulation_image_id:'sha256:'+'0'.repeat(64)}));
   for (const target of ['linux-x64','windows-x64']) {
     const manifest = require('../../toolchain/manifests/toolchain-'+target+'.json');
     await verifyInstallerToolchain(manifest,{appVersion,target,publicKey});
     await assert.rejects(verifyInstallerToolchain(manifest,{appVersion,target,publicKey},lock), /locked toolchain images/);
     const stale = manifestPayload(manifest);
-    const catalog = stale.components.find(require('../dsh-shell/manual-library.cjs').isManual);
+    const catalog = stale.components.find(require('../src/manual-library.cjs').isManual);
     catalog.sha256 = catalog.parts[0].sha256 = sha256('previous catalog');
     const keys = generateKeyPairSync('ed25519');
     const signature = sign(null,Buffer.from(JSON.stringify(stale)),keys.privateKey).toString('base64');
@@ -120,10 +120,10 @@ test('packer volumes round-trip through the offline installer across multiple co
 });
 
 test('setup chooses the trust root for the release channel and version', async () => {
-  const {readSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const {readSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
   const [legacy, preview, stable] = await Promise.all([
-    '../dsh-shell/release-public-key.pem', '../dsh-shell/setup/preview-public-key.pem',
-    '../dsh-shell/setup/stable-public-key.pem',
+    '../src/release-public-key.pem', '../src/setup/preview-public-key.pem',
+    '../src/setup/stable-public-key.pem',
   ].map(file => fs.readFile(path.join(__dirname,file))));
   assert.notDeepEqual(stable, legacy);
   assert.notDeepEqual(stable, preview);
@@ -134,9 +134,9 @@ test('setup chooses the trust root for the release channel and version', async (
 });
 
 test('signed desktop toolchains install offline manuals separately from persistent user imports', async t=>{
-  const manuals=require('../dsh-shell/manual-library.cjs');
+  const manuals=require('../src/manual-library.cjs');
   const {packToolchain}=await import('../scripts/pack-toolchain.mjs');
-  const {SETUP_COMPONENTS,verifySetupToolchain}=require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const {SETUP_COMPONENTS,verifySetupToolchain}=require('../src/setup/toolchain-manifest.cjs');
   const {options:{volumeDir:root,publicKey}}=await fixture(t);
   const keys=generateKeyPairSync('ed25519');
   const userDir=path.join(root,'manual-library','imports');
@@ -181,7 +181,7 @@ test('signed desktop toolchains install offline manuals separately from persiste
 
 for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.10.1']) test(`setup publication binds the ${version} installer and volume inventory`, async t => {
   const release = await import('../scripts/verify-setup-release.mjs');
-  const {TARGETS,SETUP_COMPONENTS,verifySetupToolchain} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const {TARGETS,SETUP_COMPONENTS,verifySetupToolchain} = require('../src/setup/toolchain-manifest.cjs');
   const {options} = await fixture(t);
   const directory = options.volumeDir;
   const {publicKey, privateKey} = generateKeyPairSync('ed25519');
@@ -294,7 +294,7 @@ test('Windows offline staging accepts only authenticated bytes for the signed co
 });
 
 test('managed workspace becomes visible only after the matching installed toolchain passes its probe', async t => {
-  const {stageEngine,markRuntimeReady,managedRuntime} = require('../dsh-shell/setup/managed-runtime.cjs');
+  const {stageEngine,markRuntimeReady,managedRuntime} = require('../src/setup/managed-runtime.cjs');
   const {options} = await fixture(t);
   const userData = path.join(options.volumeDir,'profile');
   const resources = path.join(options.volumeDir,'resources');
@@ -302,7 +302,7 @@ test('managed workspace becomes visible only after the matching installed toolch
   const imageId = 'sha256:'+'f'.repeat(64);
   const simulationImageId = 'sha256:'+'e'.repeat(64);
   await fs.mkdir(path.join(engine,'lvs'),{recursive:true});
-  for (const name of require('../harness/engine-inventory.json')) {
+  for (const name of require('../../engine/runner/engine-inventory.json')) {
     await fs.mkdir(path.dirname(path.join(engine,name)),{recursive:true});
     await fs.writeFile(path.join(engine,name),name);
   }
@@ -312,7 +312,7 @@ test('managed workspace becomes visible only after the matching installed toolch
   const check = () => managedRuntime(app,userData,'win32','x64');
   assert.equal(check(),null);
   const runtime = {userData,version:options.appVersion,platform:'win32',arch:'x64',
-    controller:require('../dsh-shell/setup/controller.json').id};
+    controller:require('../../engine/runner/controller.json').id};
   assert.throws(() => markRuntimeReady({...runtime,report:{passed:true,image_id:imageId}}),/packaged toolchain probe/);
   assert.throws(() => markRuntimeReady({...runtime,report:{passed:true,image_id:imageId,native_lvs:'KLayout 0.30.12'}}),/packaged toolchain probe/);
   markRuntimeReady({...runtime,report:{passed:true,image_id:imageId,simulation_image_id:simulationImageId,native_lvs:'KLayout 0.30.12'}});
@@ -334,7 +334,7 @@ test('managed workspace becomes visible only after the matching installed toolch
 });
 
 test('Ubuntu fallback reuses only complete tools from the signed archive', {skip:process.platform === 'win32'}, async t => {
-  const {extractTools} = require('../dsh-shell/setup/unix-first-launch.cjs');
+  const {extractTools} = require('../src/setup/unix-first-launch.cjs');
   const {execFileSync} = require('node:child_process');
   const {options:{volumeDir:root}} = await fixture(t);
   const source = path.join(root,'source');
@@ -356,7 +356,7 @@ test('Ubuntu fallback reuses only complete tools from the signed archive', {skip
 });
 
 test('Ubuntu dependency installation requests authorization only for missing packages', async t => {
-  const {installUbuntuDependencies} = require('../dsh-shell/setup/unix-first-launch.cjs');
+  const {installUbuntuDependencies} = require('../src/setup/unix-first-launch.cjs');
   const {options:{volumeDir}} = await fixture(t);
   const component = {...file('ubuntu-system-debs.tar','packages'),file:path.join(volumeDir,'packages')};
   await fs.writeFile(component.file,'packages');
@@ -381,8 +381,8 @@ test('Ubuntu dependency installation requests authorization only for missing pac
 
 test('managed Ubuntu Docker uses only its own socket and requires a rootless daemon', {skip:process.platform === 'win32'}, async t => {
   const {createServer} = require('node:net');
-  const {startUbuntuEngine} = require('../dsh-shell/setup/unix-first-launch.cjs');
-  const {linuxSocket} = require('../dsh-shell/setup/managed-runtime.cjs');
+  const {startUbuntuEngine} = require('../src/setup/unix-first-launch.cjs');
+  const {linuxSocket} = require('../src/setup/managed-runtime.cjs');
   const root = await fs.mkdtemp('/tmp/chipgo-socket-');
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   for (const key of ['XDG_RUNTIME_DIR','XDG_CONFIG_HOME']) {
@@ -435,9 +435,9 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
     components.push({...file(name,name),parts:[part]});
   }
   const appVersion = '1.8.0-beta.5';
-  const {toolchainManifestVersion:toolchainVersion} = require('../harness/release-series.json');
+  const {toolchainManifestVersion:toolchainVersion} = require('../src/runtime/release-series.json');
   // The package verifier reads the signed manifest version independently of the DEB version.
-  t.mock.method(require('../dsh-shell/setup/toolchain-manifest.cjs'),'readStableSetupPublicKey',()=>publicKey);
+  t.mock.method(require('../src/setup/toolchain-manifest.cjs'),'readStableSetupPublicKey',()=>publicKey);
   const payload = manifestPayload({schemaVersion:1,appVersion:toolchainVersion,target:'linux-x64',components});
   const manifest = {...payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
   for (const mode of ['online','offline']) await t.test(mode,async () => {
@@ -476,8 +476,8 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
 });
 
 test('signed legacy manuals stage, report and install under ChipGO without changing the cache or user files',async t=>{
-  const manuals = require('../dsh-shell/manual-library.cjs');
-  const {legacyManualAsset,isManual,readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const manuals = require('../src/manual-library.cjs');
+  const {legacyManualAsset,isManual,readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
   const manifest = require('../../toolchain/manifests/toolchain-linux-x64.json');
   const catalog = manifest.components.find(isManual);
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'chipgo-upgrade-'));

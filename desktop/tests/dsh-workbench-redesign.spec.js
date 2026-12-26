@@ -9,7 +9,7 @@ test('design workbench tabs, native project selection and official draft handoff
   const project=path.join(data,'chip-design');fs.mkdirSync(project);
   const rtl=path.join(project,'chip.v');fs.writeFileSync(rtl,'module chip(input a,output b); assign b=a; endmodule\n');
   const env={...process.env,EDA_WORKSPACE:root,EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),env,cwd:desktop,timeout:180000});
+  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'src/main.cjs')]}),env,cwd:desktop,timeout:180000});
   try{
     const page=await app.firstWindow({timeout:180000}),errors=[];
     page.on('pageerror',e=>errors.push(e.message));

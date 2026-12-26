@@ -25,7 +25,7 @@ test('EDA settings switch the workspace without EDA_WORKSPACE and survive a Host
   const env = {...process.env, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
   delete env.EDA_WORKSPACE;
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
+  const app = await electron.launch({args: [path.join(desktop, 'src/main.cjs')], env, cwd: desktop, timeout: 180000});
   let api;
   try {
     const page = await app.firstWindow({timeout: 180000});

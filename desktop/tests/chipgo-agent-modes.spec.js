@@ -14,7 +14,7 @@ test('ChipGO modes replace the retired presets and enforce their Host policies',
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({useProjectKey:false}));
   const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data, EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const start = () => electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')],cwd:desktop,env});
+  const start = () => electron.launch({args:[path.join(desktop, 'src/main.cjs')],cwd:desktop,env});
   let app = await start();
   let api;
   try {

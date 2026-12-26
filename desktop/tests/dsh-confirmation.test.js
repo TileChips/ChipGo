@@ -9,9 +9,9 @@ const extraHostTools = ['list_host', 'change_host', 'enter_worktree', 'exit_work
 async function fixture(t) {
   const {Context} = await import('@deepseek-ai/cordis');
   const {ToolRuntime, defineTool} = await import('@deepseek-ai/dsh-tools');
-  const {SessionStore} = await import('../dsh-shell/eda/state.mjs');
-  const {registerEdaTools} = await import('../dsh-shell/eda/tools.mjs');
-  const {installConfirmationGuard} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {registerEdaTools} = await import('../../plugins/dsh/agent/src/tools.mjs');
+  const {installConfirmationGuard} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-confirmation-'));
   fs.writeFileSync(path.join(root, 'design.v'), 'module design; endmodule');
   const store = new SessionStore({workspace: root, access: 'full-access'});
@@ -41,7 +41,7 @@ async function fixture(t) {
 }
 
 test('the EDA session follows local directory moves without inheriting host defaults or remote paths', async t => {
-  const {executionContext} = await import('../dsh-shell/eda/state.mjs');
+  const {executionContext} = await import('../../plugins/dsh/agent/src/state.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-local-session-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
   const moved = path.join(root, 'moved');
@@ -86,8 +86,8 @@ test('Standard admits the selected backend design before creating a work copy an
   const confirmed=await f.call('task_propose',{project_path:'design',definition});
   assert.equal(confirmed.value.confirmed,true,JSON.stringify(confirmed.content));
   const session=f.store.forExec({agent:f.agent});
-  const {prepareDesign}=await import('../harness/design.mjs');
-  const {enforceRequirements}=await import('../harness/task.mjs');
+  const {prepareDesign}=await import('../../engine/runner/design.mjs');
+  const {enforceRequirements}=await import('../../engine/runner/task.mjs');
   const admitted=prepareDesign({...session.spec(),verificationPolicy:'physical-signoff',requireWorkload:true},{config:'orfs.json'});
   const identity=enforceRequirements(session.taskDir,admitted,{verificationPolicy:'physical-signoff',freeze:false});
   assert.equal(identity.rtlHashes['rtl/core.v'],session.task().sourceHashes['core.v']);
@@ -121,7 +121,7 @@ test('Standard leaves RTL-only work alone and adapts an existing draft from its 
 
 test('real host guard denies all execution routes before confirmation, including nested dispatch', async t => {
   const f = await fixture(t);
-  const {confirmationReason} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {confirmationReason} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   assert.match(confirmationReason(f.store,{name:'run_code',agent:f.agent}),/TASK_CONFIRMATION_REQUIRED/);
   for (const name of ['pwsh', 'bash', 'write', ...extraHostTools, 'subagent', 'mcp_unknown_execute', 'project_run', 'eda_begin']) {
     const result = await f.call(name, {}, f.agent, {parent: Symbol('ptc-parent')});
@@ -188,7 +188,7 @@ test('human confirmation persists per session; parent references cannot transfer
   assert.equal(result.isError, false);
   assert.equal(result.value.confirmed, true);
   assert.equal((await f.call('pwsh')).isError, true);
-  const {confirmationReason: reason} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {confirmationReason: reason} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   assert.match(reason(f.store, {name:'write',agent:f.agent}), /PROJECT_WORK_COPY_REQUIRED/);
   assert.equal(reason(f.store, {name:'project_run',agent:f.agent}), undefined);
   const other = {id:'session-b', session:{header:{cwd:f.root}}};
@@ -198,8 +198,8 @@ test('human confirmation persists per session; parent references cannot transfer
   assert.match(reason(f.store, {name:'project_run',agent:child}), /ANALYST_SCOPE_EXPIRED/);
   const another = path.join(f.root, 'other'); fs.mkdirSync(another);
   assert.equal((await f.call('pwsh', {}, {id:'child-other-project',parentAgent:f.agent,session:{header:{cwd:another}}})).isError, true);
-  const {SessionStore} = await import('../dsh-shell/eda/state.mjs');
-  const {confirmationReason} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {confirmationReason} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const reattached = new SessionStore({workspace:f.root, access:'full-access'});
   try { assert.match(confirmationReason(reattached,{name:'bash',agent:f.agent}), /PROJECT_WORK_COPY_REQUIRED/); }
   finally { reattached.dispose(); }
@@ -210,7 +210,7 @@ test('human confirmation persists per session; parent references cannot transfer
 });
 
 test('legacy unconfirmed workbench run is visibly pending confirmation, never retroactively approved', async () => {
-  const {statusBanner} = await import('../dsh-shell/eda-client/src/format.mjs');
+  const {statusBanner} = await import('../../plugins/dsh/workbench/src/format.mjs');
   const banner=statusBanner({state:'external-reported-pass',verdictPassed:true}, {status:'ok',task:{requirementsStatus:'draft',version:1,definition:{}}}, []);
   assert.equal(banner.title,'设计任务尚未确认');
   assert.equal(banner.action,'confirm');
@@ -230,7 +230,7 @@ test('host reads and unknown executors cannot leak session caches even after ful
   const f=await fixture(t);
   await f.call('task_propose',{definition:{functionalSpec:'isolated task',interfaceSpec:'clk',period:10}});
   for(const name of ['read','glob','grep','job_output','job_list','working_directory','mcp_unknown_execute']){
-    const {confirmationReason}=await import('../dsh-shell/eda/confirmation.mjs');
+    const {confirmationReason}=await import('../../plugins/dsh/agent/src/confirmation.mjs');
     assert.match(confirmationReason(f.store,{name,agent:f.agent,arguments:{path:'D:/profile/dsh-home/storages/session_projcache',pattern:'SECRET'}}),/SESSION_ISOLATION_REQUIRED/);
   }
   assert.equal((await f.call('project_search',{query:'SECRET'})).isError,false);
@@ -278,7 +278,7 @@ test('a native batch keeps project access but cannot switch hosts or open an uns
 });
 
 test('automatic skill reads require an owned execution and a bundled catalog entry', async () => {
-  const {installConfirmationGuard} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {installConfirmationGuard} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const hooks = new Map();
   const agent = {};
   const cwd = path.resolve('fixture-project');
@@ -315,8 +315,8 @@ test('automatic skill reads require an owned execution and a bundled catalog ent
 
 async function teamFixture(t,admitted=false){
   const f=await fixture(t);
-  const {installCollaboration}=await import('../dsh-shell/eda/collaboration.mjs');
-  const {confirmationReason}=await import('../dsh-shell/eda/confirmation.mjs');
+  const {installCollaboration}=await import('../../plugins/dsh/agent/src/collaboration.mjs');
+  const {confirmationReason}=await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const hooks=new Map(),agents=new Map();
   const ctx={
     agents,on:(event,fn)=>hooks.set(event,fn),
@@ -343,8 +343,8 @@ async function teamFixture(t,admitted=false){
 
 test('only a live, direct DSH analyst may read its confirmed work copy and team board',async t=>{
   const f=await teamFixture(t);
-  const {toolAvailability}=await import('../dsh-shell/eda/confirmation.mjs');
-  const {analysisRead}=await import('../dsh-shell/eda/collaboration.mjs');
+  const {toolAvailability}=await import('../../plugins/dsh/agent/src/confirmation.mjs');
+  const {analysisRead}=await import('../../plugins/dsh/agent/src/collaboration.mjs');
   const {agent:lead,owner,start,denied,ctx,store}=f;
   const child=start();
   assert.equal(denied(lead,'subagent_fork'),undefined);
@@ -391,9 +391,9 @@ test('only a live, direct DSH analyst may read its confirmed work copy and team 
 
 test('admitted analysts read the lead SDS and owned reports without committing, recovering or changing runs',async t=>{
   const f=await teamFixture(t,true);
-  const {runPaths,engineRunDir}=await import('../dsh-shell/eda/runs.mjs');
-  const {coreFor}=await import('../dsh-shell/eda/core-binding.mjs');
-  const {evidenceReference}=await import('../dsh-shell/eda/report-index.mjs');
+  const {runPaths,engineRunDir}=await import('../../plugins/dsh/agent/src/runs.mjs');
+  const {coreFor}=await import('../../plugins/dsh/agent/src/core-binding.mjs');
+  const {evidenceReference}=await import('../../engine/runner/report-index.mjs');
   const {owner,store}=f,child=f.start(),task=owner.task();
   const core=coreFor(store,owner);
   try{
@@ -436,8 +436,8 @@ test('admitted analysts read the lead SDS and owned reports without committing, 
 
 test('different analysts with equal event sequences charge the lead task and preserve its delivery reserve',async t=>{
   const f=await teamFixture(t);
-  const {installTaskCost}=await import('../dsh-shell/eda/task-cost.mjs');
-  const {costBudget}=await import('../harness/cost-budget.mjs');
+  const {installTaskCost}=await import('../../plugins/dsh/agent/src/task-cost.mjs');
+  const {costBudget}=await import('../../core/src/policy/cost-budget.mjs');
   installTaskCost(f.ctx,f.store);
   const task=f.owner.task();
   task.definition.execution={cost_budget:{limits:{outputTokens:24},reserve:{outputTokens:6}}};
@@ -462,7 +462,7 @@ test('different analysts with equal event sequences charge the lead task and pre
 });
 
 test('specialist suggestions use actual current verifier failures and keep the lead in control', async()=>{
-  const {reviewRoles}=await import('../dsh-shell/eda/collaboration.mjs');
+  const {reviewRoles}=await import('../../plugins/dsh/agent/src/collaboration.mjs');
   const task={requirementHash:'sealed',definition:{}};
   const verdict={passed:false,timing_pass:false,failed_physical:['electrical']};
   const run={status:'failed',engineState:{current_verdict:verdict}};
@@ -480,7 +480,7 @@ test('specialist suggestions use actual current verifier failures and keep the l
 });
 
 test('a forged fork approval never reaches the runner', async () => {
-  const {dispatchFork} = await import('../agent-core/commands.mjs');
+  const {dispatchFork} = await import('../../core/src/commands.mjs');
   const request = {api: 1, taskId: 'job', version: 1, operationKey: 'k', args: {approved: true}};
   const scope = {task: 'job', version: 1, owner: 'lead', hash: 'confirmed'};
   const runOnce = () => assert.fail('dispatched');

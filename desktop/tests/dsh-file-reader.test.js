@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const test=require('node:test');
-const reader=require('../dsh-shell/file-document.cjs');
+const reader=require('../src/file-document.cjs');
 
 test('indexes a large physical log, reads its final lines and searches beyond the former size limit', async t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-reader-'));
@@ -31,8 +31,8 @@ test('indexes a large physical log, reads its final lines and searches beyond th
 });
 
 test('review applies only a selected hunk to a work copy and detects later changes',async t=>{
-  const {reviewProjectFile}=await import('../dsh-shell/eda/file-review.mjs');
-  const {ProjectTools,digest}=await import('../harness/project.mjs');
+  const {reviewProjectFile}=await import('../../plugins/dsh/agent/src/file-review.mjs');
+  const {ProjectTools,digest}=await import('../../engine/runner/project.mjs');
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-review-'));
   t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
   const traceDir=path.join(folder,'trace'),work=path.join(folder,'work'),source=path.join(folder,'origin'),taskDir=path.join(folder,'task');

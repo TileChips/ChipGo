@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 test('response timeout closes and settles the adapter before allowing retry',async()=>{
- const {boundedResponse}=await import('../dsh-shell/eda/protocol-recovery.mjs');
+ const {boundedResponse}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
  const request={signal:new AbortController().signal};let closed=false;
  const next=async function*(){try{await new Promise(resolve=>setTimeout(resolve,15));yield {type:'text-delta',text:'late'};}finally{closed=true;}};
  const rows=[];for await(const row of boundedResponse(next,request,5,50)){assert.equal(closed,true);rows.push(row);}
@@ -8,14 +8,14 @@ test('response timeout closes and settles the adapter before allowing retry',asy
  assert.equal(request.signal.aborted,false);
 });
 test('unconfirmed adapter cancellation cannot trigger the response retry hook',async()=>{
- const {boundedResponse}=await import('../dsh-shell/eda/protocol-recovery.mjs');
+ const {boundedResponse}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
  const request={signal:new AbortController().signal};let release;
  const rows=[];for await(const row of boundedResponse(async function*(){await new Promise(resolve=>release=resolve);},request,5,5))rows.push(row);
  assert.equal(rows[0].reason.failure.code,'CHIPGO_MODEL_CANCELLATION_UNCONFIRMED');release();
 });
 test('step preparation times out without dispatching another step',async t=>{
  const dir=temp(t), handlers={};
- const {installProtocolRecovery}=await import('../dsh-shell/eda/protocol-recovery.mjs');
+ const {installProtocolRecovery}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
  const controller=new AbortController();
  let cancellations=0,preparations=0;
  const agent={session:{},cancel(){cancellations++;controller.abort();}};
@@ -31,7 +31,7 @@ test('step preparation times out without dispatching another step',async t=>{
 });
 test('a cancelled preparation must settle before a new turn prepares the same phase',async t=>{
  const dir=temp(t),handlers={};
- const {installProtocolRecovery}=await import('../dsh-shell/eda/protocol-recovery.mjs');
+ const {installProtocolRecovery}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
  const initial=new AbortController();
  const retry=new AbortController();
  const agent={session:{},cancel(){initial.abort();}};
@@ -48,7 +48,7 @@ test('a cancelled preparation must settle before a new turn prepares the same ph
 function temp(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-recovery-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true,maxRetries:5,retryDelay:100}));return root;}
 test('malformed response recovery is bounded, persistent, cancellable and does not steer the chat',async t=>{
  const root=temp(t),handlers={},session={dir:root,taskDir:path.join(root,'task'),traceDir:path.join(root,'trace'),log:()=>{}};fs.mkdirSync(session.traceDir);
- const {installProtocolRecovery}=await import('../dsh-shell/eda/protocol-recovery.mjs');
+ const {installProtocolRecovery}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
  const ctx={on:(name,fn)=>handlers[name]=fn},store={forExec:()=>session};
  installProtocolRecovery(ctx,store,{sleep:async()=>{}});
  const payload={agent:{},turn:1,step:2,config:{provider:'deepseek-account'},reason:{kind:'error',failure:{code:'MALFORMED_RESPONSE'}},signal:new AbortController().signal};let delegates=0;
@@ -67,7 +67,7 @@ test('malformed response recovery is bounded, persistent, cancellable and does n
 test('scoped file aliases shadow host readers and hide shell tools in the real registry',async t=>{
  const {Context}=await import('@deepseek-ai/cordis'),{ToolRuntime,defineTool}=await import('@deepseek-ai/dsh-tools');
  const {createScope}=await import('@deepseek-ai/dsh-scope');
- const {SessionStore}=await import('../dsh-shell/eda/state.mjs'),{installScopedFiles}=await import('../dsh-shell/eda/scoped-files.mjs'),{installConfirmationGuard}=await import('../dsh-shell/eda/confirmation.mjs');
+ const {SessionStore}=await import('../../plugins/dsh/agent/src/state.mjs'),{installScopedFiles}=await import('../../plugins/dsh/agent/src/scoped-files.mjs'),{installConfirmationGuard}=await import('../../plugins/dsh/agent/src/confirmation.mjs');
  const root=temp(t);fs.writeFileSync(path.join(root,'top.v'),'module top;endmodule');fs.writeFileSync(path.join(root,'.env'),'not-public');
   const {executeTool} = await import('./harness-fixture.mjs');
  const ctx=new Context();ctx.provide('systemPrompt',{tools(){}});const runtime=new ToolRuntime(ctx),store=new SessionStore({workspace:root,access:'full-access'});
@@ -119,7 +119,7 @@ test('scoped file aliases shadow host readers and hide shell tools in the real r
  assert.equal(escaped,3);store.dispose();
 });
 test('task attempt budget includes all recovery runs and survives policy reload',async t=>{
- const root=temp(t),{attemptBudget,recordPolicy,proposalExecution,executionPolicy}=await import('../harness/execution-policy.mjs');
+ const root=temp(t),{attemptBudget,recordPolicy,proposalExecution,executionPolicy}=await import('../../core/src/policy/execution-policy.mjs');
  const task={id:'t',version:1,definition:{execution:{max_attempts:3,mode:'physical-only'}}};
  const jobs=['one','two'].map(n=>path.join(root,n));
  for(const [i,job] of jobs.entries())for(let n=1;n<=(i===0?2:1);n++){const dir=path.join(job,'attempt-'+String(n).padStart(2,'0'),'input');fs.mkdirSync(dir,{recursive:true});fs.writeFileSync(path.join(dir,'task-requirements.json'),JSON.stringify({id:'t',version:1}));}
@@ -130,7 +130,7 @@ test('task attempt budget includes all recovery runs and survives policy reload'
 });
 test('exact structured revision approval works without fabricating a user quote',async t=>{
  const root=temp(t),source=path.join(root,'source'),vault=path.join(root,'task');fs.mkdirSync(source);fs.writeFileSync(path.join(source,'top.v'),'module top;endmodule');
- const {createVersion,reviseRequirements,confirmedRevision}=await import('../harness/task.mjs');createVersion(vault,source,{functionalSpec:'test',period:20});
+ const {createVersion,reviseRequirements,confirmedRevision}=await import('../../engine/runner/task.mjs');createVersion(vault,source,{functionalSpec:'test',period:20});
  const args={expected_version:1,changes:{period:10},reason:'confirmed new target'};
  assert.throws(()=>reviseRequirements(vault,args,''),/Quote the current/);
  assert.throws(()=>reviseRequirements(vault,args,'',{expected_version:1,changes:JSON.stringify(args.changes)}),/Quote the current/);
@@ -141,7 +141,7 @@ test('exact structured revision approval works without fabricating a user quote'
 });
 test('physical-only mode prevents tool RTL edits and rejects modified RTL at admission',async t=>{
  const root=temp(t),source=path.join(root,'source'),vault=path.join(root,'task');fs.mkdirSync(source);fs.writeFileSync(path.join(source,'top.v'),'module top(input clk);endmodule');
- const {createVersion}=await import('../harness/task.mjs'),{ProjectTools}=await import('../harness/project.mjs'),{assertRtlPolicy}=await import('../harness/execution-policy.mjs');
+ const {createVersion}=await import('../../engine/runner/task.mjs'),{ProjectTools}=await import('../../engine/runner/project.mjs'),{assertRtlPolicy}=await import('../../core/src/policy/execution-policy.mjs');
  const task=createVersion(vault,source,{functionalSpec:'fixed RTL',period:20,execution:{mode:'physical-only'}}),p=new ProjectTools({taskDir:vault,projectFolder:task.workFolder,traceDir:path.join(root,'trace'),allowEda:true});
  p.read({path:'top.v'});assert.throws(()=>p.write({path:'top.v',text:'module changed;endmodule'}),/RTL_EDIT_FORBIDDEN/);
  p.write({path:'new_test.py',text:'print(1)'});
@@ -153,7 +153,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  const {SessionStore}=await import('@deepseek-ai/dsh-session-store'),{SessionProjectionRegistry}=await import('@deepseek-ai/dsh-session-projection');
  const {AgentRegistry}=await import('@deepseek-ai/dsh-agent'),{AgentLoop}=await import('@deepseek-ai/dsh-agent-loop');
  const {LlmRuntime,LlmAdapter}=await import('@deepseek-ai/dsh-llm'),{ToolRuntime,defineTool}=await import('@deepseek-ai/dsh-tools'),{SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt');
- const {installProtocolRecovery}=await import('../dsh-shell/eda/protocol-recovery.mjs');
+ const {installProtocolRecovery}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
  const ctx=new Context();new (await import('./harness-fixture.mjs')).FixtureData(ctx);new SessionProjectionRegistry(ctx);new SessionStore(ctx);const registry=new AgentRegistry(ctx);await registry[(await import('@deepseek-ai/cordis')).Service.init]();const prompt=new SystemPrompt(ctx,SystemPrompt.Config({includeHarnessIdentity:false}));await prompt[(await import('@deepseek-ai/cordis')).Service.init]();const tools=new ToolRuntime(ctx);
   tools.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
   const llm=new LlmRuntime(ctx);
@@ -175,8 +175,8 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  }}
  llm.registerAdapter(['fixture'],new Adapter());tools.register(defineTool({name:'count',description:'count side effects',parameters:{},output:{schema:{type:'json'},render:()=>[]},execute:()=>({count:++executions})}));
  const trace=path.join(root,'trace');fs.mkdirSync(trace);installProtocolRecovery(ctx,{forExec:()=>({dir:root,traceDir:trace,taskDir:path.join(root,'task'),log:()=>{}})},{sleep:async()=>{},timeoutMs:120});
- const {installScopedFiles}=await import('../dsh-shell/eda/scoped-files.mjs'),{SessionStore:EdaStore}=await import('../dsh-shell/eda/state.mjs');const edaStore=new EdaStore({workspace:root,access:'full-access'});installScopedFiles(ctx,edaStore);
- const {installTaskCost}=await import('../dsh-shell/eda/task-cost.mjs'),{costBudget}=await import('../harness/cost-budget.mjs');installTaskCost(ctx,edaStore);
+ const {installScopedFiles}=await import('../../plugins/dsh/agent/src/scoped-files.mjs'),{SessionStore:EdaStore}=await import('../../plugins/dsh/agent/src/state.mjs');const edaStore=new EdaStore({workspace:root,access:'full-access'});installScopedFiles(ctx,edaStore);
+ const {installTaskCost}=await import('../../plugins/dsh/agent/src/task-cost.mjs'),{costBudget}=await import('../../core/src/policy/cost-budget.mjs');installTaskCost(ctx,edaStore);
  const loop=new AgentLoop(ctx,AgentLoop.Config({maxParallelToolCalls:1}));
  await loop[(await import('@deepseek-ai/cordis')).Service.init]();
  const handle=await ctx.agents.create({sessionId:'protocol-real',meta:{cwd:root},agentOptions:{provider:'fixture',model:'fixed'}});
@@ -196,7 +196,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
 });
 
  test('operator evidence purge rejects active runs and preserves project source',async t=>{
-  const root=temp(t),{purgeSessionEvidence}=await import('../dsh-shell/eda/purge-evidence.mjs');
+  const root=temp(t),{purgeSessionEvidence}=await import('../../plugins/dsh/agent/src/purge-evidence.mjs');
   const id='session-purge-fixture',base=path.join(root,'desktop/eda/.runtime'),dir=path.join(base,'dsh',id),run=path.join(dir,'runs/run-one'),job=path.join(base,'runs/dsh-123-abc');
   fs.mkdirSync(run,{recursive:true});fs.mkdirSync(job,{recursive:true});fs.writeFileSync(path.join(root,'source.v'),'untouched');
   fs.writeFileSync(path.join(dir,'session.json'),JSON.stringify({sessionId:id,workspace:root}));
@@ -211,7 +211,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  });
 
  test('large JSON reports expose their summary and can be read completely by byte pages',async t=>{
-  const root=temp(t),{reportText}=await import('../dsh-shell/eda/report-text.mjs'),file=path.join(root,'preflight.json');
+  const root=temp(t),{reportText}=await import('../../plugins/dsh/agent/src/report-text.mjs'),file=path.join(root,'preflight.json');
   const text=JSON.stringify({ready:true,details:'约束检查🙂'.repeat(12000),end:'done'});fs.writeFileSync(file,text);
   const first=reportText(file);assert.ok(first.text.startsWith('{"ready":true'));assert.equal(first.offset,0);assert.ok(first.nextOffset>=18000&&first.nextOffset<=18003);
   let rebuilt='',offset=0;while(offset!==null){const page=reportText(file,{offset,limit:10000});rebuilt+=page.text;offset=page.nextOffset;}
@@ -220,7 +220,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  });
 
 test('partial workspace deletion can retry terminal session remnants without following unowned run records', async t => {
-  const {purgeSessionEvidence} = await import('../dsh-shell/eda/purge-evidence.mjs');
+  const {purgeSessionEvidence} = await import('../../plugins/dsh/agent/src/purge-evidence.mjs');
   const root = temp(t), id = 'session-orphan-fixture';
   const dir = path.join(root,'desktop/eda/.runtime/dsh',id), control = path.join(dir,'runs/run-one');
   fs.mkdirSync(control,{recursive:true});
@@ -239,7 +239,7 @@ test('partial workspace deletion can retry terminal session remnants without fol
 });
 
 test('a later ownership conflict preserves earlier session data and the workspace deletion can retry', async t => {
-  const {installWorkspaceDeletion} = await import('../dsh-shell/eda/workspace-deletion.mjs');
+  const {installWorkspaceDeletion} = await import('../../plugins/dsh/agent/src/workspace-deletion.mjs');
   const workspace = fs.realpathSync(temp(t)), home = path.join(workspace,'dsh-home');
   const ids = ['session-first-fixture','session-later-fixture'];
   const logs = ids.map(id => path.join(home,'sessions','project',id));

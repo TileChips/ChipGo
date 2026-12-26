@@ -1,8 +1,8 @@
 // Pure-node tests for the DSH-mode shell project spec file and design-input helpers.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto');
-const pf=require('../dsh-shell/project-files.cjs');
-const bridgePromise=import('../dsh-shell/eda-client/src/bridge.js');
+const pf=require('../src/project-files.cjs');
+const bridgePromise=import('../../plugins/dsh/workbench/src/bridge.js');
 
 const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
 const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
@@ -459,7 +459,7 @@ test('client bridge wrappers forward project calls and normalize bridge failures
 });
 
 test('shell wiring registers the project file IPC channels and preload methods', () => {
-  const shellDir=path.join(__dirname,'..','dsh-shell');
+  const shellDir=path.join(__dirname,'..','src');
   const main=fs.readFileSync(path.join(shellDir,'main.cjs'),'utf8');
   const preload=fs.readFileSync(path.join(shellDir,'preload.cjs'),'utf8');
   assert.match(main,/require\('\.\/project-files\.cjs'\)/);

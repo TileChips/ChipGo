@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
-const {setupDocker} = require('../dsh-shell/setup/docker-runtime.cjs');
-const {dockerCommand,containerPath} = require('../dsh-shell/docker-command.cjs');
-const {toolEnvironment} = require('../dsh-shell/environment-command.cjs');
-const {sourceDataRoot} = require('../dsh-shell/data-dir.cjs');
+const {setupDocker} = require('../src/setup/docker-runtime.cjs');
+const {dockerCommand,containerPath} = require('../../engine/runner/docker-command.cjs');
+const {toolEnvironment} = require('../../engine/runner/environment-command.cjs');
+const {sourceDataRoot} = require('../src/data-dir.cjs');
 
 async function sourceDocker() {
   const home=os.homedir();
@@ -28,7 +28,7 @@ async function main(args) {
     if (!fs.statSync(project).isDirectory()) throw Error('Expected a project directory');
     return (inline?'--input-dir=':'')+containerPath(project);
   });
-  const script=containerPath(path.resolve(__dirname,'../eda/run.py'));
+  const script=containerPath(path.resolve(__dirname,'../../engine/chipgo_engine/run.py'));
   const processEnv=toolEnvironment({...process.env,...env});
   const cmd=dockerCommand(['python3',script,...mapped],process.platform,processEnv,{project});
   const result=spawnSync(cmd.executable,cmd.args,{stdio:'inherit',env:processEnv});

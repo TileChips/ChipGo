@@ -34,12 +34,12 @@ npm run toolchain:check -- --registry "$CHIPGO_TOOLCHAIN_REGISTRY" --profile lab
 | `requires` | 可指定 `openroad`、`yosys`、`klayout`、`verilator`、`iverilog`、`vvp` 的版本标记，例如 `{"iverilog":"11.0","vvp":"11.0"}`。仿真器还要通过实际编译和运行。 |
 | `targets`、`scripts` | 阶段名映射到 Make 目标，例如 `{"placement":"place"}`。脚本用相对 `flow/` 的原文件名映射到新文件名，供归档和综合入口使用。镜像自己的 Makefile 仍须正确调用上游脚本。 |
 | `reports`、`metricKeys` | `route` 和 `finish` 可指定原生 JSON 文件名。用完整标准指标名映射到新字段，如 `{"finish__timing__setup__ws":"setup_slack"}`，数值含义和单位须一致。 |
-| `checkpoints` | 将 `eda/implementation-parameters.json` 中的检查点文件名映射为同扩展名的原生文件名，保持一一对应。 |
-| `platformHashes` | 以工艺 ID 为键，给出对应 `eda/platforms/<id>/lock.json` 中 `assetHashes` 的完整文件集合和审核过的 SHA-256。 |
+| `checkpoints` | 将 `engine/chipgo_engine/implementation-parameters.json` 中的检查点文件名映射为同扩展名的原生文件名，保持一一对应。 |
+| `platformHashes` | 以工艺 ID 为键，给出对应 `engine/chipgo_engine/platforms/<id>/lock.json` 中 `assetHashes` 的完整文件集合和审核过的 SHA-256。 |
 | `lvsBundleSha256` | 可选宿主机 KLayout 锁文件的 SHA-256。在原 KLayout 目录旁部署 `klayout-<摘要>/klayout-lock.json` 和锁定文件。容器内 KLayout 与宿主机 LVS 运行库分别验证。 |
 
 自检覆盖镜像身份、工艺文件、Make 目标、Tcl、OpenDB Python 和仿真器。更换版本后还应在实际工程上回归。流程拓扑、Tcl 接口、数据库格式、报告结构或单位变化时，需要更新对应适配器并复验。
 
 ## 更新随应用发布的默认版本
 
-集中修改 [orfs-lock.json](../../desktop/eda/orfs-lock.json)。`distribution` 管理运行镜像仓库、可选的 `imageDigest` 和 `simulationDigest` 以及仿真器构建版本和源码校验值。发布版本见 [release-series.json](../../desktop/harness/release-series.json)。在 `desktop/` 运行 `npm run toolchain:sync` 生成云端部署脚本、仿真 Dockerfile 的版本区段和引导校验值，再执行 `npm run toolchain:sync -- --check`。发布时仍需按[工具链说明](../../toolchain/README.md)准备和签署分发物，更新配套手册并完成各平台验收。
+集中修改 [orfs-lock.json](../../engine/chipgo_engine/orfs-lock.json)。`distribution` 管理运行镜像仓库、可选的 `imageDigest` 和 `simulationDigest` 以及仿真器构建版本和源码校验值。发布版本见 [release-series.json](../../desktop/src/runtime/release-series.json)。在 `desktop/` 运行 `npm run toolchain:sync` 生成云端部署脚本、仿真 Dockerfile 的版本区段和引导校验值，再执行 `npm run toolchain:sync -- --check`。发布时仍需按[工具链说明](../../toolchain/README.md)准备和签署分发物，更新配套手册并完成各平台验收。

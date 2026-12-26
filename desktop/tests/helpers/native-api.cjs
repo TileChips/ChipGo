@@ -1,6 +1,6 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const http=require('node:http');
-const {readConnection,localApiUrl}=require('../../dsh-shell/api-connection.cjs');
+const {readConnection,localApiUrl}=require('../../src/api-connection.cjs');
 module.exports=async function connect(profile){
   const file=path.join(profile,'dsh-home/eda-agent-api/connection.json');
   // UI polling shares one keep-alive socket instead of creating parallel

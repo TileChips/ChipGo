@@ -15,7 +15,7 @@ test('EDA shell exposes the official agent feature surfaces', async () => {
   const data = fs.mkdtempSync(path.join(root, 'desktop/.runtime/dsh-features-ui-'));
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], env, cwd: desktop, timeout: 180000});
+  const app = await electron.launch({args: [path.join(desktop, 'src/main.cjs')], env, cwd: desktop, timeout: 180000});
   try {
     const page = await app.firstWindow({timeout: 180000});
     const pageErrors = [];

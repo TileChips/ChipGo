@@ -21,9 +21,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: 'desktop/.nvmrc'
+          node-version-file: '.nvmrc'
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -32,15 +32,15 @@ jobs:
           $tempPath = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
           "TEMP=$tempPath" >> $env:GITHUB_ENV
           "TMP=$tempPath" >> $env:GITHUB_ENV
-      - run: npx --yes npm@11.17.0 ci
-      - run: node node_modules/electron/install.js
+      - run: npx --yes npm@11.17.0 --prefix .. ci
+      - run: node ../node_modules/electron/install.js
       - run: python -m pip install -r lint-requirements.txt
       - run: |
           python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
-      - run: npm run check:source
+      - run: npm --prefix .. run check
       - run: npm run test:legacy
       - run: npm run build:eda-client -- --verify-clean && node scripts/build-eda-client.mjs --check
-      - run: python -m compileall -q eda
+      - run: python -m compileall -q ../engine/chipgo_engine
       - run: npm run test:chipgo-api
       - run: npx playwright test tests/workbench-session-deletion.spec.js tests/update-popup.spec.js
       - uses: actions/upload-artifact@v4
@@ -51,7 +51,7 @@ jobs:
           path: desktop/.runtime/test-results
       - name: Audit locked dependencies
         if: always()
-        run: npx --yes npm@11.17.0 audit --package-lock-only --audit-level=low
+        run: npx --yes npm@11.17.0 --prefix .. audit --package-lock-only --audit-level=low
   verifier-behavior:
     runs-on: ubuntu-latest
     defaults:
@@ -65,11 +65,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y iverilog
       - uses: actions/setup-node@v4
         with:
-          node-version-file: 'desktop/.nvmrc'
+          node-version-file: '.nvmrc'
       - run: node --test tests/toolchain-setup.test.js
-      - run: python eda/tests/run_suite.py --require-iverilog
+      - run: python ../engine/chipgo_engine/tests/run_suite.py --require-iverilog
       # Exercise Linux path handling and process behavior on a native Linux runner.
-      - run: npx --yes npm@11.17.0 ci
+      - run: npx --yes npm@11.17.0 --prefix .. ci
       - name: Run all agent core scenarios with Linux path handling
         run: node --test tests/agent-core.test.js
       - run: |

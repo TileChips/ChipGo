@@ -13,7 +13,7 @@ function fixture(t){
 function write(file,data){fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(data));}
 test('D4 numbered verdict/checks retain open checks, clock and failures',async t=>{
   const {root,session}=fixture(t);
-  const {registerExternal,externalProjectRow}=await import('../dsh-shell/eda/external.mjs');
+  const {registerExternal,externalProjectRow}=await import('../../plugins/dsh/agent/src/external.mjs');
   const output=path.join(session.cwd,'evidence');
   const file=path.join(output,'40-verdict.json');
   const verdict={clockNs:2.5,rtl2gds_complete:true,checks:[
@@ -37,8 +37,8 @@ test('D4 numbered verdict/checks retain open checks, clock and failures',async t
 });
 test('Proof external reports retain conditional criteria and cannot become verified acceptance',async t=>{
   const {root,session}=fixture(t);
-  const {buildClientState}=await import('../dsh-shell/eda/read-model.mjs');
-  const {registerExternal}=await import('../dsh-shell/eda/external.mjs');
+  const {buildClientState}=await import('../../plugins/dsh/agent/src/read-model.mjs');
+  const {registerExternal}=await import('../../plugins/dsh/agent/src/external.mjs');
   const output=path.join(session.cwd,'rtl2gds');
   write(path.join(output,'00_inputs/SNAPSHOT.json'),{});
   const verdict={overall:'conditional',criteria:[{criterion:'density',status:'open',detail:'7 rules'}]};
@@ -54,7 +54,7 @@ test('Proof external reports retain conditional criteria and cannot become verif
   assert.equal(row.gdsPath,'out/results/pdk/top/base/chip.gds');
   assert.equal(row.artifacts.gds.path,row.gdsPath);
   assert.ok(!row.reportFiles.some(x=>x.relPath.endsWith('.gds')),'binary artifacts are not opened as text reports');
-  const {issueList}=await import('../dsh-shell/eda-client/src/format.mjs');
+  const {issueList}=await import('../../plugins/dsh/workbench/src/format.mjs');
   assert.equal(issueList(row).find(x=>x.id==='external-density').reportPath,'04_verify/verdict.json');
   registerExternal(session,{evidence_dir:'rtl2gds'});
   registerExternal(session,{evidence_dir:'rtl2gds'});
@@ -66,8 +66,8 @@ test('Proof external reports retain conditional criteria and cannot become verif
 });
 test('External explicit engine binding stays session scoped and preserves archived cancellation',async t=>{
   const {root,session}=fixture(t);
-  const {registerExternal}=await import('../dsh-shell/eda/external.mjs');
-  const {buildClientState}=await import('../dsh-shell/eda/read-model.mjs');
+  const {registerExternal}=await import('../../plugins/dsh/agent/src/external.mjs');
+  const {buildClientState}=await import('../../plugins/dsh/agent/src/read-model.mjs');
   const engine=path.join(root,'desktop/eda/.runtime/runs/glb');
   write(path.join(engine,'manifest.json'),{benchmark:'glb',sessionId:session.sessionId});
   write(path.join(engine,'status.json'),{attempt:1,stage_index:3,failed:false});
@@ -90,15 +90,15 @@ test('External explicit engine binding stays session scoped and preserves archiv
 });
 test('RedMulE timeout overrides idle lifecycle and identifies route, never acceptance',async t=>{
   const {root}=fixture(t);
-  const {executionProjection}=await import('../dsh-shell/eda/read-model.mjs');
+  const {executionProjection}=await import('../../plugins/dsh/agent/src/read-model.mjs');
   write(path.join(root,'attempt-01/route-execution.json'),{returncode:124,termination_reason:'timeout'});
   const row=executionProjection({failed:true,stage_index:1},root,'attempt-01');
   assert.equal(row.state,'timed-out');assert.equal(row.currentStage,'route');assert.match(row.lastError,/without restarting/);
-  const {runLabel,stageStates}=await import('../dsh-shell/eda-client/src/format.mjs');
+  const {runLabel,stageStates}=await import('../../plugins/dsh/workbench/src/format.mjs');
   assert.match(runLabel(row),/超时/);assert.equal(stageStates(row).find(x=>x.key==='route').state,'failed');
 });
 test('cancelled nonfailed runs can recover with reason; active and passed runs remain protected',async()=>{
-  const {replacementBudget}=await import('../harness/recovery.mjs');
+  const {replacementBudget}=await import('../../engine/runner/recovery.mjs');
   const state={failed:false,current_verdict:null};
   for(const lifecycle of ['cancelled','closed','interrupted','failed'])assert.equal(replacementBudget(state,'recover stopped execution',null,lifecycle),null);
   assert.throws(()=>replacementBudget(state,'recover',null,'idle'));
@@ -111,9 +111,9 @@ test('cancelled nonfailed runs can recover with reason; active and passed runs r
 
 test('D2_Proof final acceptance survives large archives and selects cited metrics/artifacts',async t=>{
   const {root,session}=fixture(t);
-  const {registerExternal}=await import('../dsh-shell/eda/external.mjs');
-  const {buildClientState}=await import('../dsh-shell/eda/read-model.mjs');
-  const {stageStates,gateChecks,statusBanner,issueList}=await import('../dsh-shell/eda-client/src/format.mjs');
+  const {registerExternal}=await import('../../plugins/dsh/agent/src/external.mjs');
+  const {buildClientState}=await import('../../plugins/dsh/agent/src/read-model.mjs');
+  const {stageStates,gateChecks,statusBanner,issueList}=await import('../../plugins/dsh/workbench/src/format.mjs');
   const output=path.join(session.cwd,'eda');
   for(let i=0;i<140;i++)write(path.join(output,'02_implementation/attempt-1/logs',String(i)+'.json'),{});
   const old='02_implementation/attempt-1/logs/metrics.json',current='02_implementation/run/logs/metrics.json';
@@ -151,8 +151,8 @@ test('D2_Proof final acceptance survives large archives and selects cited metric
 
 test('ambiguous external metrics and out-of-root references are not silently selected',async t=>{
   const {root,session}=fixture(t);
-  const {registerExternal}=await import('../dsh-shell/eda/external.mjs');
-  const {buildClientState}=await import('../dsh-shell/eda/read-model.mjs');
+  const {registerExternal}=await import('../../plugins/dsh/agent/src/external.mjs');
+  const {buildClientState}=await import('../../plugins/dsh/agent/src/read-model.mjs');
   const output=path.join(session.cwd,'eda');
   for(const name of ['a','b'])write(path.join(output,name,'metrics.json'),{'design__instance__area':1});
   write(path.join(session.cwd,'secret.json'),{private:true});

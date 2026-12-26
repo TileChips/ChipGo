@@ -3,12 +3,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {DshHost} = require('../dsh-shell/host.cjs');
-const {isHostUrl, assertDesktopSender} = require('../dsh-shell/navigation.cjs');
-const {environmentCommand, previewCommand} = require('../dsh-shell/environment-command.cjs');
+const {DshHost} = require('../src/host.cjs');
+const {isHostUrl, assertDesktopSender} = require('../src/navigation.cjs');
+const {environmentCommand, previewCommand} = require('../../engine/runner/environment-command.cjs');
 
 test('only the current Host main frame receives workbench browser permissions', () => {
-  const {canUseWorkbenchPermission}=require('../dsh-shell/navigation.cjs');
+  const {canUseWorkbenchPermission}=require('../src/navigation.cjs');
   const url='http://127.0.0.1:43210';
   const wc={getURL:()=>url+'/workbench'}, window={isDestroyed:()=>false,webContents:wc};
   const allow=(frame=wc,permission='clipboard-read',origin=url,main=true)=>
@@ -37,11 +37,11 @@ test('workspace aliases preserve confined reads, frozen includes and session rea
   fs.symlinkSync(outside, path.join(root, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
   assert.throws(() => core.within(alias,'escape/new/nested.log',false), /[Ss]ymlink/);
   assert.equal(core.within(alias,'new/nested.log',false), path.join(fs.realpathSync(root),'new/nested.log'));
-  const {verificationDependencies} = await import('../harness/verification-dependencies.mjs');
+  const {verificationDependencies} = await import('../../engine/runner/verification-dependencies.mjs');
   assert.deepEqual(Object.keys(verificationDependencies(alias,'tb.v',{})), ['check.vh']);
-  const {SessionStore} = await import('../dsh-shell/eda/state.mjs');
+  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
   const store = new SessionStore({workspace:alias});
-  const {EdaSession} = await import('../dsh-shell/eda/state.mjs');
+  const {EdaSession} = await import('../../plugins/dsh/agent/src/state.mjs');
   const session = new EdaSession(store, {sessionId:'alias-test',cwd:alias}).ensure();
   const record = JSON.parse(fs.readFileSync(session.sessionFile));
   record.workspace = alias;
@@ -116,7 +116,7 @@ test('preview confines attempts and maps real host paths into Docker', t => {
 });
 
 test('environment probe parses its framed JSON despite WSL warnings and fails closed without it', async () => {
-  const {environment}=await import('../harness/environment.mjs');
+  const {environment}=await import('../../engine/runner/environment.mjs');
   const data={tools:{verilator:null},synlig:false};
   const project={run:async()=>({returncode:0,id:'probe',log:'log',tail:'w\0s\0l\0: proxy warning\nEDA_ENVIRONMENT_JSON='+JSON.stringify(data)+'\n'})};
   assert.equal((await environment(project)).commandId,'probe');
@@ -128,7 +128,7 @@ test('environment probe parses its framed JSON despite WSL warnings and fails cl
 test('Windows DSH storage replacement retries transient locks without replaying the RPC',
   {skip:process.platform!=='win32'},()=>{
     const {spawnSync}=require('node:child_process');
-    const bootstrap=path.resolve(__dirname,'../dsh-shell/host-bootstrap.cjs');
+    const bootstrap=path.resolve(__dirname,'../src/host-bootstrap.cjs');
     const script=`
       const fs=require('node:fs/promises');
       const path=require('node:path');
@@ -150,8 +150,8 @@ test('Windows DSH storage replacement retries transient locks without replaying 
 });
 
 test('managed host uses only the private CLI and home even with a global DSH first on PATH', async t => {
-  const {resolveLaunch, sourceNode} = require('../dsh-shell/runtime/launch.cjs');
-  const profile = require('../dsh-shell/profile.cjs');
+  const {resolveLaunch, sourceNode} = require('../src/runtime/launch.cjs');
+  const profile = require('../src/profile.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'private-launch-'));
   t.after(() => fs.rmSync(root, {recursive:true,force:true}));
   const fake = path.join(root,'global');
@@ -205,14 +205,15 @@ test('managed host uses only the private CLI and home even with a global DSH fir
 
 test('a missing managed service cannot fall back to a development dependency', t => {
   const {createRequire} = require('node:module');
-  const {bindRuntime} = require('../dsh-shell/runtime/bindings.cjs');
-  const shell = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'service-root-')));
-  t.after(() => fs.rmSync(shell, {recursive:true, force:true}));
-  const pkg = path.join(shell, 'node_modules/@deepseek-ai/cordis');
+  const {bindRuntime} = require('../src/runtime/bindings.cjs');
+  const sandbox = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'service-root-')));
+  const shell = path.join(sandbox, 'desktop');
+  t.after(() => fs.rmSync(sandbox, {recursive:true, force:true}));
+  const pkg = path.join(sandbox, 'node_modules/@deepseek-ai/cordis');
   fs.mkdirSync(pkg, {recursive:true});
   fs.writeFileSync(path.join(pkg, 'index.js'), 'module.exports = "fallback";');
   const external = createRequire(path.join(shell,'outside.cjs'));
-  const host = createRequire(path.join(shell,'dsh-shell/eda/host.cjs'));
+  const host = createRequire(path.join(shell,'../plugins/dsh/agent/src/host.cjs'));
   const hook = bindRuntime(shell);
   try {
     assert.throws(() => host('@deepseek-ai/cordis'), /outside managed runtime/);
@@ -223,7 +224,7 @@ test('a missing managed service cannot fall back to a development dependency', t
 });
 
 test('installed host requires the private Node and matching runtime metadata', async t => {
-  const {packagedNode} = require('../dsh-shell/runtime/launch.cjs');
+  const {packagedNode} = require('../src/runtime/launch.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'installed-host-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const runtime = path.join(root, 'host-runtime');
@@ -248,8 +249,8 @@ test('installed host requires the private Node and matching runtime metadata', a
 
 test('private DSH composes the managed profile with ordinary stored preferences', t => {
   const {spawnSync} = require('node:child_process');
-  const {resolveLaunch, checkRuntimePackages} = require('../dsh-shell/runtime/launch.cjs');
-  const profile = require('../dsh-shell/profile.cjs');
+  const {resolveLaunch, checkRuntimePackages} = require('../src/runtime/launch.cjs');
+  const profile = require('../src/profile.cjs');
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'private-config-'));
   t.after(() => fs.rmSync(data, {recursive:true,force:true}));
   const app = {isPackaged:false};
@@ -273,16 +274,16 @@ test('private DSH composes the managed profile with ordinary stored preferences'
 });
 
 test('the managed launcher rejects stock DSH without the reviewed prompt isolation adapter', () => {
-  const {checkRuntimePackages} = require('../dsh-shell/runtime/launch.cjs');
-  assert.throws(() => checkRuntimePackages(path.resolve(__dirname,'..')), /Harness adapter/);
+  const {checkRuntimePackages} = require('../src/runtime/launch.cjs');
+  assert.throws(() => checkRuntimePackages(path.resolve(__dirname,'../..')), /Harness adapter/);
 });
 
 test('managed web bundle checks every declared patch inside its own package', t => {
-  const {checkRuntimePackages} = require('../dsh-shell/runtime/launch.cjs');
+  const {checkRuntimePackages} = require('../src/runtime/launch.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'private-runtime-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const scope = path.join(root,'node_modules/@deepseek-ai');
-  const installed = path.resolve(__dirname,'../node_modules/@deepseek-ai');
+  const installed = path.resolve(__dirname,'../../node_modules/@deepseek-ai');
   for (const name of ['dsh','cordis-plugin-timer','dsh-base','dsh-web-app']) {
     const dir = path.join(scope,name);
     fs.mkdirSync(dir, {recursive:true});

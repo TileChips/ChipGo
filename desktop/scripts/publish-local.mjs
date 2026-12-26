@@ -6,9 +6,9 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {INTEGRITY,installerUploads,verifySetupRelease,verifySetupUpload} from './verify-setup-release.mjs';
-import {readStableSetupPublicKey} from '../dsh-shell/setup/toolchain-manifest.cjs';
+import {readStableSetupPublicKey} from '../src/setup/toolchain-manifest.cjs';
 import {verifyRegistry} from './verify-registry.mjs';
-import releaseSeries from '../harness/release-series.json' with {type:'json'};
+import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
 import repositories from '../harness/repositories.json' with {type:'json'};
 
 const desktop = fileURLToPath(new URL('..',import.meta.url));

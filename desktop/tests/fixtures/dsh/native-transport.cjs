@@ -1,4 +1,4 @@
-const environment = require('../../../dsh-shell/environment-command.cjs');
+const environment = require('../../../../engine/runner/environment-command.cjs');
 
 const environmentCommand = environment.environmentCommand;
 environment.environmentCommand = (argv, ...options) => {

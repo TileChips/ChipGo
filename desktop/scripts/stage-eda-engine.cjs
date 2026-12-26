@@ -1,9 +1,9 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const {engineFiles, verifyStagedInventory} = require('../harness/engine-inventory.cjs');
+const {engineFiles, verifyStagedInventory} = require('../../engine/runner/engine-inventory.cjs');
 
 module.exports = async ({appOutDir,packager}) => {
-  const source = path.join(packager.projectDir,'eda');
+  const source = path.join(packager.projectDir,'../engine/chipgo_engine');
   const target = path.join(packager.getResourcesDir(appOutDir),'eda-engine','desktop','eda');
   for (const name of engineFiles(source)) {
     const destination = path.join(target, name);
@@ -11,18 +11,18 @@ module.exports = async ({appOutDir,packager}) => {
     await fs.copyFile(path.join(source,name),destination);
   }
   verifyStagedInventory(target);
-  const {engineIdentity} = require('../dsh-shell/setup/engine-release.cjs');
-  const {version} = require('../dsh-shell/setup/engine-version.json');
+  const {engineIdentity} = require('../../engine/runner/engine-release.cjs');
+  const {version} = require('../../engine/runner/engine-version.json');
   const resources = packager.getResourcesDir(appOutDir);
   const identity = engineIdentity(path.join(resources,'eda-engine'));
   await fs.writeFile(path.join(resources,'eda-setup','engine-release.json'),
     JSON.stringify({version,...identity})+'\n',{mode:0o644});
   // The marker is part of the signed application. Never patch a signed app.
-  const series = require('../harness/release-series.json');
+  const series = require('../src/runtime/release-series.json');
   {
     // All native installers bootstrap the same signed Linux container assets.
     const {verifyInstallerToolchain} = await import('./pack-toolchain.mjs');
-    const {readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+    const {readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
     const file = path.join(packager.getResourcesDir(appOutDir),'eda-setup','toolchain-linux-x64.json');
     await verifyInstallerToolchain(JSON.parse(await fs.readFile(file,'utf8')), {
       appVersion:series.toolchainManifestVersion, target:'linux-x64', publicKey:readStableSetupPublicKey(),

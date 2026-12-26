@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
 test('engineering projection reads actual steps, per-corner timing, power and marker sources without claiming acceptance',async()=>{
-  const {engineeringEvidence}=await import('../dsh-shell/eda/engineering-evidence.mjs');
+  const {engineeringEvidence}=await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-engineering-'));
   const write=(relative,value)=>{const file=path.join(root,relative);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,typeof value==='string'?value:JSON.stringify(value));};
   try {
@@ -26,7 +26,7 @@ test('engineering projection reads actual steps, per-corner timing, power and ma
 });
 
 test('selected attempt comparison distinguishes missing evidence from mismatched conditions',async()=>{
-  const {computeQor,comparisonBasis}=await import('../dsh-shell/eda-client/src/format.mjs');
+  const {computeQor,comparisonBasis}=await import('../../plugins/dsh/workbench/src/format.mjs');
   const analysis={requirementHash:'same',period:5,corners:['ss','tt'],activity:'default',image:'pinned',pdk:'nangate45',pdkRevision:'rev1',library:'NangateOpenCellLibrary'};
   const run={attemptRows:[{n:1,metrics:{area:100},analysis},{n:2,metrics:{area:80},analysis},{n:3,metrics:{area:50},analysis:{...analysis,period:10}}]};
   const qor=computeQor(run,{baseline:2,candidate:1});
@@ -37,7 +37,7 @@ test('selected attempt comparison distinguishes missing evidence from mismatched
 });
 
 test('design inputs distinguish declared files, missing dependencies and discovered configuration',()=>{
-  const {writeSpecFile,listDesignInputs}=require('../dsh-shell/project-files.cjs');
+  const {writeSpecFile,listDesignInputs}=require('../src/project-files.cjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-dependencies-'));
   try {
     fs.writeFileSync(path.join(root,'chip.v'),'module chip; endmodule');
@@ -54,8 +54,8 @@ test('design inputs distinguish declared files, missing dependencies and discove
 });
 
 test('registered reports project typed paths, markers, power and authenticated stage views',async t=>{
-  const {engineeringEvidence}=await import('../dsh-shell/eda/engineering-evidence.mjs');
-  const {readLayoutJson}=await import('../dsh-shell/eda-client/src/layout-chunks.mjs');
+  const {engineeringEvidence}=await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
+  const {readLayoutJson}=await import('../../plugins/dsh/workbench/src/layout-chunks.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-evidence-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const digest=raw=>require('node:crypto').createHash('sha256').update(raw).digest('hex');

@@ -6,7 +6,7 @@ const path = require('node:path');
 
 test('registry rejects incompatible private formats and freezes script content', async (t) => {
   const {confirmedFlow, resolveFlow, flowCapabilities} = await import(
-    '../harness/flow-profiles.mjs'
+    '../../engine/runner/flow-profiles.mjs'
   );
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-registry-'));
   const file = path.join(root, 'registry.json');
@@ -52,18 +52,18 @@ test('registry rejects incompatible private formats and freezes script content',
 });
 
 test('every built-in process has a matching Host, engine, asset lock and distribution entry', async () => {
-  const {platformFiles} = await import('../harness/platform-files.mjs');
-  const {PDK_PLATFORMS, DEFAULT_PDK} = await import('../harness/platforms.mjs');
-  const {resolveFlow} = await import('../harness/flow-profiles.mjs');
-  const inventory = require('../harness/engine-inventory.json');
+  const {platformFiles} = await import('../../engine/runner/platform-files.mjs');
+  const {PDK_PLATFORMS, DEFAULT_PDK} = await import('../../engine/runner/platforms.mjs');
+  const {resolveFlow} = await import('../../engine/runner/flow-profiles.mjs');
+  const inventory = require('../../engine/runner/engine-inventory.json');
   const {createHash} = require('node:crypto');
   const {execFileSync} = require('node:child_process');
-  const root = path.resolve(__dirname, '../eda');
-  const index = require('../eda/platforms/index.json');
+  const root = path.resolve(__dirname, '../../engine/chipgo_engine');
+  const index = require('../../engine/chipgo_engine/platforms/index.json');
   assert.deepEqual(Object.keys(PDK_PLATFORMS), index.ids);
   assert.equal(DEFAULT_PDK, index.default);
   assert.deepEqual(inventory.filter(file => file.startsWith('platforms/') && file.endsWith('.json')).sort(),
-    platformFiles.map(file => file.slice(4)).sort());
+    [...platformFiles].sort());
   const keys = value => Object.keys(value).sort();
   const reference = PDK_PLATFORMS[DEFAULT_PDK];
   for (const [id, item] of Object.entries(PDK_PLATFORMS)) {
@@ -93,7 +93,7 @@ test('every built-in process has a matching Host, engine, asset lock and distrib
 });
 
 test('tool bindings pin scripts and converter, publish capabilities and reject unsafe or ambiguous mappings',async t=>{
-  const {resolveFlow,flowCapabilities}=await import('../harness/flow-profiles.mjs');
+  const {resolveFlow,flowCapabilities}=await import('../../engine/runner/flow-profiles.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-tool-binding-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   fs.cpSync(path.join(__dirname,'../examples/flow'),root,{recursive:true});
@@ -148,33 +148,33 @@ test('tool bindings pin scripts and converter, publish capabilities and reject u
 
 test('registered Host and snapshot load without any built-in engine or technology files', async t => {
   const {pathToFileURL} = require('node:url');
-  const source = path.resolve(__dirname, '..');
+  const source = path.resolve(__dirname, '../..');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-isolated-host-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
-  const inventory = require('../harness/engine-inventory.cjs');
-  const files = inventory.engineFiles(path.join(source,'eda'), {adapters:{}});
-  for (const name of [...files.map(file=>'eda/'+file), 'dsh-shell/eda','dsh-shell/setup','dsh-shell/runtime/trial-gate.cjs','agent-core','harness',
-      ...fs.readdirSync(path.join(source,'dsh-shell')).filter(name=>name.endsWith('.cjs')).map(name=>'dsh-shell/'+name)]) {
+  const inventory = require('../../engine/runner/engine-inventory.cjs');
+  const files = inventory.engineFiles(path.join(source,'engine/chipgo_engine'), {adapters:{}});
+  for (const name of [...files.map(file=>'engine/chipgo_engine/'+file), 'plugins/dsh/agent','desktop/src/setup','desktop/src/runtime','desktop/harness/repositories.json','core/src','core/package.json','engine/runner',
+      ...fs.readdirSync(path.join(source,'desktop/src')).filter(name=>name.endsWith('.cjs')).map(name=>'desktop/src/'+name)]) {
     fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});
     fs.cpSync(path.join(source,name),path.join(root,name),{recursive:true});
   }
   fs.symlinkSync(path.join(source,'node_modules'),path.join(root,'node_modules'),'junction');
   const load = file => import(pathToFileURL(path.join(root,file)).href);
-  const {resolveFlow} = await load('harness/flow-profiles.mjs');
-  const {hostFingerprint} = await load('dsh-shell/eda/host-fingerprint.mjs');
-  await load('dsh-shell/eda/host.mjs');
-  const file = path.join(source,'examples/flow/registry.json');
+  const {resolveFlow} = await load('engine/runner/flow-profiles.mjs');
+  const {hostFingerprint} = await load('plugins/dsh/agent/src/host-fingerprint.mjs');
+  await load('plugins/dsh/agent/src/host.mjs');
+  const file = path.join(source,'desktop/examples/flow/registry.json');
   const profile = resolveFlow('script-demo',{...JSON.parse(fs.readFileSync(file)),file},{mode:'local'});
   assert.equal(profile.id,'script-demo');
   assert.match(hostFingerprint(root,profile),/^[a-f0-9]{64}$/);
-  assert.deepEqual(inventory.engineFiles(path.join(root,'eda'),profile),files);
-  assert.throws(()=>inventory.engineFiles(path.join(root,'eda')), /Missing engine release sources/);
+  assert.deepEqual(inventory.engineFiles(path.join(root,'engine/chipgo_engine'),profile),files);
+  assert.throws(()=>inventory.engineFiles(path.join(root,'engine/chipgo_engine')), /Missing engine release sources/);
   assert.throws(()=>resolveFlow('orfs'), /Cannot find module/);
 });
 
 test('registered repair history requires a sealed report and ignores conflicting OpenROAD results', async t => {
-  const {repairCandidates} = await import('../dsh-shell/eda/repair-candidates.mjs');
-  const {digest} = await import('../harness/project.mjs');
+  const {repairCandidates} = await import('../../plugins/dsh/agent/src/repair-candidates.mjs');
+  const {digest} = await import('../../engine/runner/project.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-measurements-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   function write(name,data) {

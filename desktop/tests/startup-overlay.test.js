@@ -4,10 +4,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const overlay = require('../dsh-shell/startup-overlay.cjs');
+const overlay = require('../src/startup-overlay.cjs');
 const {renderBrandMark} = require('../assets/brand-mark.cjs');
 
-const HTML = fs.readFileSync(path.join(__dirname, '..', 'dsh-shell', 'startup.html'), 'utf8');
+const HTML = fs.readFileSync(path.join(__dirname, '..', 'src', 'startup.html'), 'utf8');
 const API = ['HIDE_OFFICIAL_LOADING_CSS', 'bootOverlayScript', 'installBootOverlay', 'overlayProgressScript', 'removeOverlayScript', 'startupProgressScript'];
 const COPY_ZH = '启动进度';
 const COPY_EN = 'Startup progress';
@@ -376,7 +376,7 @@ test('Host handoff starts at the saved progress and never rewinds on delayed upd
 });
 
 test('every visible setup stage has localized text on both startup surfaces',()=>{
-  const {stages}=require('../dsh-shell/startup-stages.cjs');
+  const {stages}=require('../src/startup-stages.cjs');
   for(const [id,stage] of Object.entries(stages)){
     assert.match(stage.zh,/\p{Script=Han}/u,id);
     assert.doesNotMatch(stage.text,/\p{Script=Han}/u,id);

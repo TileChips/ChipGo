@@ -4,8 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
-import toolchains from '../harness/toolchain.cjs';
-import registry from '../dsh-shell/setup/registry.cjs';
+import toolchains from '../../engine/runner/toolchain.cjs';
+import registry from '../src/setup/registry.cjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
@@ -18,9 +18,9 @@ function inject(name, lines){
   return source.replace(generated,['# BEGIN generated toolchain',...lines,'# END generated toolchain'].join('\n'));
 }
 export function releaseFiles(){
-  const lock=toolchains.validate(json('desktop/eda/orfs-lock.json'));
+  const lock=toolchains.validate(json('engine/chipgo_engine/orfs-lock.json'));
   const manifest=json('toolchain/manifests/toolchain-linux-x64.json');
-  const {toolchainVersion:version,toolchainManifestVersion}=json('desktop/harness/release-series.json');
+  const {toolchainVersion:version,toolchainManifestVersion}=json('desktop/src/runtime/release-series.json');
   if(manifest.appVersion!==toolchainManifestVersion)throw Error('Unexpected signed toolchain manifest version');
   const runtime=manifest.components.find(x=>x.name==='ubuntu-runtime.tar').sha256;
   const build=lock.distribution?.simulationBuild;
@@ -31,9 +31,9 @@ export function releaseFiles(){
   if(!/^\d+\.\d+\.\d+$/.test(version)||!/^[a-f0-9]{64}$/.test(runtime))throw Error('Invalid runtime manifest');
   const deploy='toolchain/cloud/deploy.sh';
   const files=new Map();
-  const pdk=json('desktop/eda/platforms/index.json').default;
-  const technology=json('desktop/eda/platforms/'+pdk+'/platform.json');
-  const assets=lock.platformHashes?.[pdk]??json('desktop/eda/platforms/'+pdk+'/lock.json').assetHashes;
+  const pdk=json('engine/chipgo_engine/platforms/index.json').default;
+  const technology=json('engine/chipgo_engine/platforms/'+pdk+'/platform.json');
+  const assets=lock.platformHashes?.[pdk]??json('engine/chipgo_engine/platforms/'+pdk+'/lock.json').assetHashes;
   const checks={};
   for(const role of ['liberty','drc']){
     const name=technology.files[role];
@@ -41,7 +41,7 @@ export function releaseFiles(){
     checks[role]=home+'/flow/platforms/'+pdk+'/'+name;
     checks[role+'_sha']=assets[name];
   }
-  const identities=json('desktop/eda/docker-identities.json');
+  const identities=json('engine/chipgo_engine/docker-identities.json');
   const aliases=id=>{
     const {manifest=id,config=id}=identities[id]??{};
     if (![manifest,config].every(value=>/^sha256:[0-9a-f]{64}$/.test(value))) throw Error('Invalid Docker digest');

@@ -13,7 +13,7 @@ async function main() {
     delete env.ELECTRON_RUN_AS_NODE;
     const start = performance.now();
     const app = await electron.launch({cwd: desktop, env, timeout: 180000,
-      ...(process.env.EDA_TEST_EXE ? {executablePath: process.env.EDA_TEST_EXE, args: []} : {args: [path.join(desktop, 'dsh-shell/main.cjs')]})});
+      ...(process.env.EDA_TEST_EXE ? {executablePath: process.env.EDA_TEST_EXE, args: []} : {args: [path.join(desktop, 'src/main.cjs')]})});
     try {
       const page = await app.firstWindow({timeout: 180000});
       while (!await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0]?.isVisible()))

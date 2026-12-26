@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 test('report discovery prioritizes verdicts and pages beyond the former 500-file ceiling', async t => {
-  const {reportIndex} = await import('../dsh-shell/eda/report-index.mjs');
+  const {reportIndex} = await import('../../engine/runner/report-index.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-reports-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const step = path.join(root, 'attempt-02', 'input', 'runs', 'flow', '12-openroad-staprepnr', 'nom_tt');
@@ -26,7 +26,7 @@ test('report discovery prioritizes verdicts and pages beyond the former 500-file
 });
 
 test('environment advice makes unavailable cocotb and ephemeral container files explicit', async () => {
-  const {environment} = await import('../harness/environment.mjs');
+  const {environment} = await import('../../engine/runner/environment.mjs');
   const result = await environment({run:async () => ({returncode:0, id:'actual-probe', log:'probe.log',
     tail:'EDA_ENVIRONMENT_JSON='+JSON.stringify({tools:{iverilog:'/bin/iverilog'}, cocotb:false, synlig:false})})});
   assert.equal(result.testAdaptation.cocotbAvailable, false);
@@ -36,7 +36,7 @@ test('environment advice makes unavailable cocotb and ephemeral container files 
 });
 
 test('Non-finite tool metrics keep finite PPA and zero physical checks visible', async t => {
-  const {readMetricsJson} = await import('../dsh-shell/eda/state.mjs');
+  const {readMetricsJson} = await import('../../plugins/dsh/agent/src/state.mjs');
   const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'eda-metrics-')), 'metrics.json');
   t.after(() => fs.rmSync(path.dirname(file), {recursive:true, force:true}));
   fs.writeFileSync(file, JSON.stringify({
@@ -70,7 +70,7 @@ test('read-model projects an E6-style metrics file instead of falling back to em
   fs.mkdirSync(final, {recursive:true});
   fs.writeFileSync(path.join(attempt, '..', 'manifest.json'), JSON.stringify({benchmark:'e6'}));
   fs.writeFileSync(path.join(final, 'metrics.json'), '{"design__instance__area":22225,"timing__setup__ws":3.0966,"timing__hold__ws":0.022,"timing__setup_r2r__ws":Infinity,"timing__hold_r2r__ws":-Infinity,"route__drc_errors":0,"magic__drc_error__count":0,"klayout__drc_error__count":0,"design__lvs_error__count":0,"route__antenna_violation__count":0,"design__xor_difference__count":0}');
-  const {buildClientState} = await import('../dsh-shell/eda/read-model.mjs');
+  const {buildClientState} = await import('../../plugins/dsh/agent/src/read-model.mjs');
   const row = buildClientState({workspace:root}).runs.find(candidate => candidate.id === tag);
   assert.deepEqual(row.metrics, {area:22225, setup:3.0966, hold:0.022, clockPeriod:null, violations:0});
   assert.deepEqual(row.physicalDetails, {routeDrc:0, magicDrc:0, klayoutDrc:0, lvs:0, antenna:0, xor:0});

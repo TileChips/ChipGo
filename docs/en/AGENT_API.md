@@ -10,7 +10,7 @@ Start ChipGO normally and verify that the EDA environment is configured. For bac
 
 ```bash
 npm run build:eda-client
-npx electron dsh-shell/main.cjs --api-only
+npx electron src/main.cjs --api-only
 ```
 
 For a custom engine location, set `EDA_WORKSPACE` to the absolute root containing `desktop/eda/engine.py` or set the EDA workspace in the app. The environment variable takes precedence. Use a separate profile for development or automation that should run independently of the desktop profile.

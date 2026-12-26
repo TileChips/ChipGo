@@ -17,9 +17,9 @@ export function replaceOne(source, original, replacement) {
 }
 
 export function readPinnedClient(desktopDir, folder) {
-  const local = path.join(desktopDir, 'dsh-shell', folder);
+  const local = path.join(desktopDir, 'src', folder);
   const {name, version} = JSON.parse(fs.readFileSync(path.join(local, 'package.json'), 'utf8'));
-  const upstream = path.join(desktopDir, 'node_modules', name);
+  const upstream = path.join(desktopDir, '../node_modules', name);
   const source = JSON.parse(fs.readFileSync(path.join(upstream, 'package.json'), 'utf8'));
   if (source.name !== name || source.version !== version) {
     throw new Error(`Review the ${folder} adapter for ${source.name}@${source.version}`);

@@ -11,7 +11,7 @@ test('beta workbench: real evidence boundary, scoped spec handoff and bilingual 
   const report = path.join(evidence, 'checks.rpt'); fs.writeFileSync(report, 'SYNTHETIC_BOUNDARY_FIXTURE\n');
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')], env, cwd:desktop});
+  const app = await electron.launch({args:[path.join(desktop,'src/main.cjs')], env, cwd:desktop});
   const shot = async name => {
     await new Promise(resolve => setTimeout(resolve, 200));
     const png = await app.evaluate(async ({BrowserWindow}) => (await BrowserWindow.getAllWindows()[0].webContents.capturePage()).toPNG().toString('base64'));

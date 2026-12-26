@@ -260,7 +260,7 @@ sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 | 了解执行引擎，接入自己的工具 | [系统架构](docs/zh/ARCHITECTURE.md) · [本地 API](docs/zh/AGENT_API.md) · [流程适配](docs/zh/FLOW_ADAPTERS.md) |
 | 排查失败或恢复运行 | [EDA 环境](docs/zh/EDA_ENVIRONMENT.md) · [验收策略](docs/zh/REPAIR_POLICY.md) · [工作台恢复](docs/zh/WORKBENCH-RECOVERY.md) |
 | 查看版本与验收范围 | [当前版本](docs/zh/CHANGELOG.md) · [发行说明](docs/zh/RELEASE_NOTES.md) |
-| 贡献代码或反馈问题 | [贡献指南（英文）](docs/CONTRIBUTING.md) · [开发环境](docs/zh/DEVELOPMENT_TOOLS.md) · [安全策略（英文）](docs/SECURITY.md) |
+| 贡献代码或反馈问题 | [源码地图](docs/zh/ARCHITECTURE.md#源码地图) · [贡献指南（英文）](docs/CONTRIBUTING.md) · [开发环境](docs/zh/DEVELOPMENT_TOOLS.md) · [安全策略（英文）](docs/SECURITY.md) |
 
 <a name="从源码启动桌面应用"></a>
 
@@ -269,10 +269,9 @@ sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 准备 Git、Node.js 24.24.0 和 Python 3.11 或更高版本，在仓库根目录执行以下命令。源码版与安装版使用相同的 Docker 工具链。也可在 `desktop/` 中运行 `npm run toolchain:check` 单独[检查本机环境](docs/zh/EDA_ENVIRONMENT.md)。
 
 ```bash
-cd desktop
 npx --yes npm@11.17.0 ci
-python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
-npm start
+python -m pip download --require-hashes --no-deps --only-binary=:all: -r desktop/parser-requirements.txt --dest desktop/.runtime/parser-deps
+npm run dev
 ```
 
 [品牌资源](docs/brand/chipgo/)包含图标、字标和深浅色组合标。修改 SVG 母版后，先在仓库根目录运行 `python docs/brand/chipgo/build.py`，再到 `desktop/` 运行 `npm run build:icons`。

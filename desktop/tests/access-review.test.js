@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http');
 test('permission presets preserve legacy behavior and never silently approve failed reviews',async()=>{
- const {authorize}=await import('../harness/access.mjs');let count=0;const ask=async()=>{count++;return {answers:[{selected:['Allow once']}]};};
+ const {authorize}=await import('../../engine/runner/access.mjs');let count=0;const ask=async()=>{count++;return {answers:[{selected:['Allow once']}]};};
  await authorize('workspace-write','project_write',{},ask,{});assert.equal(count,0);
  await authorize('workspace-write','project_run',{},ask,{});await authorize('workspace-write','eda_begin',{},ask,{});assert.equal(count,2);
  await authorize('full-access','project_run',{},ask,{});await authorize('workspace','eda_begin',{},ask,{});assert.equal(count,2);
@@ -11,7 +11,7 @@ test('permission presets preserve legacy behavior and never silently approve fai
  await assert.rejects(authorize('read-only','project_write',{},ask,{},async()=>({allow:true})),/Read-only/);
 });
 test('same-model reviewer records decisions and real usage; malformed/truncated decisions require a human',async()=>{
- const {createAccessReviewer}=await import('../harness/access-review.mjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eda-review-')),requests=[],events=[];
+ const {createAccessReviewer}=await import('../compat/access-review.mjs');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eda-review-')),requests=[],events=[];
  const responses=[['stop','{"allow":true,"reason":"范围内读取"}'],['stop','{"allow":false,"reason":"超出用户任务"}'],['stop','not json'],['length','{"allow":true,"reason":"partial"}']];
  const server=http.createServer(async(req,res)=>{let body='';for await(const b of req)body+=b;requests.push(JSON.parse(body));const [finish_reason,content]=responses.shift();res.setHeader('content-type','application/json');res.end(JSON.stringify({model:'fixture',usage:{prompt_tokens:100,completion_tokens:10,prompt_cache_hit_tokens:80},choices:[{finish_reason,message:{role:'assistant',content}}]}));});await new Promise(r=>server.listen(0,'127.0.0.1',r));
  try{const review=createAccessReviewer({traceDir:dir,userRequest:'读取 counter.v',provider:{model:'fixture',endpoint:`http://127.0.0.1:${server.address().port}`}},'fixture',(method,data)=>events.push({method,data}));

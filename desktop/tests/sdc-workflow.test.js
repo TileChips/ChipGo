@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 test('registered technology owns the SDC driver even when sharing a built-in PDK name', async () => {
-  const {renderSdc}=await import('../harness/sdc.mjs');
+  const {renderSdc}=await import('../../engine/runner/sdc.mjs');
   const options={clock:'clk',period:10};
   const tech={pdk:'nangate45',library:'custom'};
   const assumed=renderSdc(options,tech);
@@ -15,7 +15,7 @@ test('registered technology owns the SDC driver even when sharing a built-in PDK
 
 function fixture(t){const root=fs.mkdtempSync(path.join(os.tmpdir(),'sdc-workflow-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));return root;}
 test('portable SDC labels assumptions, excludes the clock from data driving, and detects stale edits',async t=>{
- const root=fixture(t),{ProjectTools}=await import('../harness/project.mjs'),{prepareSdc}=await import('../harness/sdc.mjs');
+ const root=fixture(t),{ProjectTools}=await import('../../engine/runner/project.mjs'),{prepareSdc}=await import('../../engine/runner/sdc.mjs');
  const project=new ProjectTools({projectFolder:root,traceDir:path.join(root,'trace'),allowEda:true});
  const result=prepareSdc(project,{period:20,pdk:'nangate45'},{constraints:{clock:'clk',input_max:3}});
  assert.equal(result.parameters.input_max,3);assert.ok(result.assumptions.includes('output_max'));
@@ -30,7 +30,7 @@ test('portable SDC labels assumptions, excludes the clock from data driving, and
  assert.throws(()=>other.write({path:'constraints/timing.sdc',text}),/unread/);
 });
 test('collection compatibility preserves the original SDC and adapts only admitted copies',async t=>{
- const root=fixture(t),{prepareDesign}=await import('../harness/design.mjs');
+ const root=fixture(t),{prepareDesign}=await import('../../engine/runner/design.mjs');
  const original='create_clock -period 20 [get_ports clk]\nset p [remove_from_collection [all_inputs] [get_ports clk]]\n';
  fs.writeFileSync(path.join(root,'x.v'),'module x(input clk); endmodule');fs.writeFileSync(path.join(root,'tb.v'),'module tb; endmodule');fs.writeFileSync(path.join(root,'x.sdc'),original);
  const a=prepareDesign({projectFolder:root,traceDir:path.join(root,'trace')},{sources:['x.v'],top:'x',clock:'clk',period:20,sdc:'x.sdc',testbench:'tb.v'});
@@ -39,7 +39,7 @@ test('collection compatibility preserves the original SDC and adapts only admitt
  assert.equal(JSON.parse(fs.readFileSync(path.join(a.dir,'sdc-compatibility.json'))).files.length,1);
 });
 test('a supplied PNR SDC is reused for signoff instead of inventing a second constraint set',async t=>{
- const root=fixture(t),{prepareDesign}=await import('../harness/design.mjs');
+ const root=fixture(t),{prepareDesign}=await import('../../engine/runner/design.mjs');
  fs.writeFileSync(path.join(root,'x.v'),'module x(input clk); endmodule');fs.writeFileSync(path.join(root,'tb.v'),'module tb; endmodule');
  fs.writeFileSync(path.join(root,'user.sdc'),'create_clock -period 17 [get_ports clk]\n');
  fs.writeFileSync(path.join(root,'config.json'),JSON.stringify({DESIGN_NAME:'x',VERILOG_FILES:['dir::x.v'],CLOCK_PORT:'clk',CLOCK_PERIOD:17,PNR_SDC_FILE:'dir::user.sdc'}));
@@ -59,9 +59,9 @@ test('a confirmed fixed clock revision checks the actual SDC and preserves the o
    '',
  ].join('\n');
  fs.writeFileSync(path.join(source, 'timing.sdc'), original);
- const {createVersion, enforceRequirements, reviseRequirements, taskState} = await import('../harness/task.mjs');
- const {prepareDesign} = await import('../harness/design.mjs');
- const {PHYSICAL_POLICY} = await import('../harness/verification-policy.mjs');
+ const {createVersion, enforceRequirements, reviseRequirements, taskState} = await import('../../engine/runner/task.mjs');
+ const {prepareDesign} = await import('../../engine/runner/design.mjs');
+ const {PHYSICAL_POLICY} = await import('../../core/src/policy/verification-policy.mjs');
  const old = createVersion(vault, source, {functionalSpec:'clocked logic', period:20, sdcPolicy:'fixed', acceptance:'physical-signoff'});
  let n = 0;
  const admit = (task, period, sdc = 'timing.sdc') => prepareDesign({
@@ -99,7 +99,7 @@ test('a confirmed fixed clock revision checks the actual SDC and preserves the o
 test('generated SDC repairs before evaluated admission preserve task goals, oracle and history',async t=>{
  const root=fixture(t),source=path.join(root,'source'),vault=path.join(root,'task');fs.mkdirSync(source);
  fs.writeFileSync(path.join(source,'x.v'),'module x(input clk); endmodule');fs.writeFileSync(path.join(source,'tb.v'),'module tb; endmodule');
- const task=await import('../harness/task.mjs'),{prepareDesign}=await import('../harness/design.mjs');
+ const task=await import('../../engine/runner/task.mjs'),{prepareDesign}=await import('../../engine/runner/design.mjs');
  task.createVersion(vault,source,{period:20,functionalSpec:'clocked logic',interfaceSpec:'clk'});
  const work=task.taskState(vault).workFolder;let n=0;
  const admit=()=>prepareDesign({projectFolder:work,traceDir:path.join(root,'admit-'+n++)},{sources:['x.v'],top:'x',clock:'clk',period:20,testbench:'tb.v'});
@@ -117,7 +117,7 @@ test('generated SDC repairs before evaluated admission preserve task goals, orac
  assert.throws(()=>task.enforceRequirements(vault,admit(),{constraintRepair}),/Task requirements changed/);
 });
 test('recovery derives eligible SDC keys from owned evaluated reports, never a model assertion',async t=>{
- const root=fixture(t),{constraintRecovery}=await import('../harness/constraint-recovery.mjs');
+ const root=fixture(t),{constraintRecovery}=await import('../../engine/runner/constraint-recovery.mjs');
  const task={id:'task',version:1,requirements:{}},state={failed:true,stage_index:0};
  const attempt=path.join(root,'attempt-01'),input=path.join(attempt,'input');fs.mkdirSync(input,{recursive:true});
  fs.writeFileSync(path.join(input,'task-requirements.json'),JSON.stringify({id:'task',version:1}));
@@ -134,8 +134,8 @@ test('adaptive recovery also records changed project SDC at the same period and 
  fs.writeFileSync(path.join(source,'tb.v'),'module tb; endmodule');
  const original='create_clock -period 10 [get_ports clk]\nset_clock_uncertainty 0.4 [get_clocks clk]\n';
  fs.writeFileSync(path.join(source,'design.sdc'),original);
- const {createVersion,enforceRequirements,taskState,validateDefinition}=await import('../harness/task.mjs');
- const {prepareDesign}=await import('../harness/design.mjs');
+ const {createVersion,enforceRequirements,taskState,validateDefinition}=await import('../../engine/runner/task.mjs');
+ const {prepareDesign}=await import('../../engine/runner/design.mjs');
  assert.throws(()=>validateDefinition({functionalSpec:'logic',sdcPolicy:'other'}),/sdcPolicy/);
  const task=createVersion(vault,source,{functionalSpec:'logic',interfaceSpec:'clk',period:10});
  let i=0;

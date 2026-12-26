@@ -1,6 +1,6 @@
-// Pure-node tests for trajectory read/export (desktop/dsh-shell/session-export.cjs).
+// Pure-node tests for trajectory read/export (desktop/src/session-export.cjs).
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),zlib=require('node:zlib');
-const {readSessionLog,renderTrajectoryMarkdown,parseEvents,sessionTitle,suggestedExportName}=require('../dsh-shell/session-export.cjs');
+const {readSessionLog,renderTrajectoryMarkdown,parseEvents,sessionTitle,suggestedExportName}=require('../src/session-export.cjs');
 
 const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
 const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
@@ -154,8 +154,8 @@ test('fenced tool output survives backticks in the payload', () => {
 });
 
 test('share exports scrub nested data, shell arguments, log text and partial events before rendering', () => {
-  const {shareLog} = require('../dsh-shell/trajectory-share.cjs');
-  const {renderTrajectoryMarkdown} = require('../dsh-shell/session-export.cjs');
+  const {shareLog} = require('../src/trajectory-share.cjs');
+  const {renderTrajectoryMarkdown} = require('../src/session-export.cjs');
   const input = JSON.stringify({type:'session/title',data:{
     title:'curl --api-key "sensitive text" /tmp/privateProject/rtl.v',
     params:{apiKey:'keySample',env:{SERVICE_TOKEN:'envSample'}},

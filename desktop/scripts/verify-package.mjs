@@ -1,12 +1,12 @@
 import {verifyDistribution} from './verify-distribution.mjs';
 import {verifyRuntime, verifyBindings} from './stage-dsh-runtime.mjs';
 import {verifyWorkbench} from './stage-workbench.mjs';
-import {platformFiles} from '../harness/platform-files.mjs';
-import platforms from '../harness/platform-registry.cjs';
-import runtimeFiles from '../harness/runtime-files.cjs';
-import compatibility from '../dsh-shell/runtime/compatibility.cjs';
-import releases from '../dsh-shell/setup/engine-release.cjs';
-import inventory from '../harness/engine-inventory.cjs';
+import {platformFiles} from '../../engine/runner/platform-files.mjs';
+import platforms from '../../engine/runner/platform-registry.cjs';
+import runtimeFiles from '../src/runtime/runtime-files.cjs';
+import compatibility from '../src/runtime/compatibility.cjs';
+import releases from '../../engine/runner/engine-release.cjs';
+import inventory from '../../engine/runner/engine-inventory.cjs';
 // Run after packaging and before publishing: stale unpacked runtime code must
 // never be shipped alongside a newer source tag or archive integrity table.
 import fs from 'node:fs';
@@ -18,13 +18,14 @@ import {execFileSync} from 'node:child_process';
 import macho from './macho.cjs';
 
 const desktop = fileURLToPath(new URL('..', import.meta.url));
+const repository = path.dirname(desktop);
 const metadata = JSON.parse(fs.readFileSync(path.join(desktop, 'package.json')));
 const app = path.resolve(process.argv[2] || path.join(desktop, metadata.build.directories.output, 'win-unpacked'));
 const unpacked = path.join(app, app.endsWith('.app') ? 'Contents/Resources/app.asar.unpacked' : 'resources/app.asar.unpacked');
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const resources = path.dirname(unpacked);
 const cross = process.argv[3] === '--cross-macos';
-const series = JSON.parse(fs.readFileSync(path.join(desktop,'harness/release-series.json')));
+const series = JSON.parse(fs.readFileSync(path.join(desktop,'src/runtime/release-series.json')));
 const expectedArch = cross ? process.argv[4] : process.arch;
 const expectedPlatform = cross ? 'darwin' : process.platform;
 if (cross && (!app.endsWith('.app') || !['x64','arm64'].includes(expectedArch))) throw Error('Invalid cross-verification target');
@@ -33,7 +34,7 @@ const componentSet = compatibility.verifyBundledSet(resources,{
 });
 console.log('Verified bundled component set:', componentSet.id);
 const dshRoot = path.join(resources, 'dsh-runtime');
-const edaSource = path.join(desktop, 'eda');
+const edaSource = path.join(repository, 'engine/chipgo_engine');
 const packagedEngine = path.join(resources, 'eda-engine', 'desktop', 'eda');
 inventory.verifyStagedInventory(packagedEngine);
 releases.packagedEngine(resources);
@@ -114,7 +115,7 @@ if (fs.existsSync(path.join(unpacked, 'node_modules/@deepseek-ai')) ||
   throw Error('Duplicate Harness installation in Electron shell');
 verifyRuntime(dshRoot, expectedPlatform, expectedArch);
 verifyWorkbench(path.join(resources, 'chipgo-workbench'));
-if (!cross) verifyBindings(dshRoot, unpacked, node);
+if (!cross) verifyBindings(dshRoot, path.join(unpacked, 'desktop'), node);
 const deepseekModules = path.join(dshRoot, 'node_modules', '@deepseek-ai');
 // electron-builder can omit a peer that npm installed only in the checkout.
 const missingPeers = new Set();
@@ -138,18 +139,18 @@ if (fs.existsSync(deepseekModules)) {
   }
 }
 if (missingPeers.size) throw Error('Packaged runtime is missing peer packages: ' + [...missingPeers].sort().join(', '));
-for (const required of ['dsh-shell/main.cjs', 'dsh-shell/host-bootstrap.cjs', 'dsh-shell/eda/host.mjs',
-  'dsh-shell/setup/preview-public-key.pem', 'dsh-shell/setup/stable-public-key.pem']) {
+for (const required of ['desktop/src/main.cjs', 'desktop/src/host-bootstrap.cjs', 'plugins/dsh/agent/src/host.mjs',
+  'desktop/src/setup/preview-public-key.pem', 'desktop/src/setup/stable-public-key.pem']) {
   const packaged = path.join(unpacked, required);
   if (!fs.existsSync(packaged)) throw Error(`Packaged supervisor entry is missing from app.asar.unpacked: ${required}`);
 }
 // Check the actual archive as well as the unpacked files. An exclusion in
 // asarUnpack alone would still leak sources in app.asar.
 const archive = createRequire(import.meta.url)('@electron/asar').listPackage(path.join(resources,'app.asar'));
-const managedSource = /^(?:dsh-shell|harness|agent-core)\//;
+const managedSource = /^(?:desktop|engine|plugins|core)\//;
 for (const raw of archive) {
   const name = raw.split(path.sep).join('/').replace(/^\//,'');
-  if (!runtimeFiles.included(name) || (managedSource.test(name) && !fs.existsSync(path.join(desktop,name))) ||
+  if (!runtimeFiles.included(name) || (managedSource.test(name) && !fs.existsSync(path.join(repository,name))) ||
       /^(?:\.runtime|dsh-home|eda-agent-api|\.git|\.env)(?:\/|$)/.test(name)) {
     throw Error('Unexpected file in application archive: '+name);
   }
@@ -164,13 +165,16 @@ if (!cross && expectedPlatform === 'darwin') {
   if (output.trim() !== 'CHIPGO_TERMINAL_OK') throw Error('Packaged terminal startup failed');
 }
 let checked = 0;
+function installed(name) {
+  return path.join(unpacked, name.startsWith('core' + path.sep) ? 'node_modules/@chipgo' : '', name);
+}
 function verify(relative) {
-  const source = path.join(desktop, relative);
-  const packagedDir = path.join(unpacked, relative);
+  const source = path.join(repository, relative);
+  const packagedDir = installed(relative);
   if (fs.existsSync(packagedDir)) {
     for (const entry of fs.readdirSync(packagedDir,{withFileTypes:true})) {
       const name = path.join(relative,entry.name);
-      if (entry.isSymbolicLink() || !fs.existsSync(path.join(desktop,name))) {
+      if (entry.isSymbolicLink() || !fs.existsSync(path.join(repository,name))) {
         throw Error('Stale or linked packaged source: '+name);
       }
     }
@@ -180,13 +184,13 @@ function verify(relative) {
         entry.name.startsWith('.') || entry.name.endsWith('.pyc')) continue;
     const name = path.join(relative, entry.name);
     if (!runtimeFiles.included(name.split(path.sep).join('/'))) {
-      if (fs.existsSync(path.join(unpacked,name))) throw Error('Unexpected packaged source: '+name);
+      if (fs.existsSync(installed(name))) throw Error('Unexpected packaged source: '+name);
       continue;
     }
     if (entry.isDirectory()) verify(name);
     else if (entry.isFile()) {
-      const packaged = path.join(unpacked, name);
-      const source = path.join(desktop, name);
+      const packaged = installed(name);
+      const source = path.join(repository, name);
       if (!fs.existsSync(packaged)) {
         throw Error('Packaged runtime differs from release source: ' + name);
       }
@@ -201,9 +205,14 @@ function verify(relative) {
     }
   }
 }
-verify('harness');
-verify('agent-core');
-const coreLock = JSON.parse(fs.readFileSync(path.join(desktop,'agent-core/package-lock.json')));
+verify('engine/runner');
+verify('plugins/dsh/agent/src');
+verify('plugins/dsh/workbench/src');
+verify(path.normalize('core/src'));
+for (const name of ['core/package.json', 'plugins/dsh/agent/package.json', 'plugins/dsh/agent/host.mjs']) {
+  if (hash(installed(path.normalize(name))) !== hash(path.join(repository, name))) throw Error('Changed package entry: ' + name);
+}
+const coreLock = JSON.parse(fs.readFileSync(path.join(repository,'core/package-lock.json')));
 for (const [dir, entry] of Object.entries(coreLock.packages)) {
   if (!dir) continue;
   const pkg = JSON.parse(fs.readFileSync(path.join(unpacked, dir, 'package.json')));
@@ -212,12 +221,12 @@ for (const [dir, entry] of Object.entries(coreLock.packages)) {
 for (const name of ['skills.js','compat','eda/references','adaptation','.runtime','.env','.git']) {
   if (fs.existsSync(path.join(unpacked,name))) throw Error('Unexpected packaged data: '+name);
 }
-verify('dsh-shell');
+verify('desktop/src');
 for (const name of ['evidence-protocol.json', 'implementation-parameters.json', 'flow-stages.json', 'flow-providers.json', 'docker-identities.json', 'orfs-lock.json',
-  ...Object.values(runtimeFiles.powerHelpers), ...platformFiles.map(file=>file.slice(4))]) {
-  const relative = path.join('eda', name);
+  ...Object.values(inventory.powerHelpers), ...platformFiles]) {
+  const relative = path.join('engine/chipgo_engine', name);
   const packaged = path.join(unpacked, relative);
-  if (!fs.existsSync(packaged) || hash(packaged) !== hash(path.join(desktop, relative))) {
+  if (!fs.existsSync(packaged) || hash(packaged) !== hash(path.join(repository, relative))) {
     throw Error('Packaged runtime differs from release source: ' + relative);
   }
   checked++;

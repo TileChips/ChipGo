@@ -43,7 +43,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version-file: desktop/.nvmrc
+          node-version-file: .nvmrc
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -52,8 +52,8 @@ jobs:
           test "$(node -p 'process.platform+"-"+process.arch')" = "$TARGET"
           test ! -e .env.source
           node -e "const fs=require('node:fs'),p=require('node:path'); const root=fs.mkdtempSync(p.join(process.env.RUNNER_TEMP,'chipgo-')); for(const key of ['EDA_STUDIO_TEST_DATA','DSH_HOME']) fs.appendFileSync(process.env.GITHUB_ENV,key+'='+fs.mkdtempSync(p.join(root,key))+'\n')"
-      - run: npm ci --ignore-scripts
-      - run: node node_modules/electron/install.js
+      - run: npm --prefix .. ci --ignore-scripts
+      - run: node ../node_modules/electron/install.js
       - run: |
           python -m pip install -r lint-requirements.txt
           python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
@@ -62,7 +62,7 @@ jobs:
       - run: node scripts/build-eda-client.mjs --check
       - name: Reject mixed client and unsafe recovery first
         run: node --test tests/release.test.js tests/desktop-components.test.js tests/update-launcher.test.js tests/update-notice.test.js
-      - run: npm run check:source
+      - run: npm --prefix .. run check
       - run: npm run test:legacy
       - run: npm run test:integration
       - run: npm run test:ui
@@ -71,7 +71,7 @@ jobs:
         run: |
           opts=()
           if [[ "$PLATFORM" == mac ]]; then opts+=(-c.mac.identity=-); fi
-          node node_modules/electron-builder/cli.js "--$PLATFORM" dir "--$ARCH" --publish never "${opts[@]}"
+          node ../node_modules/electron-builder/cli.js "--$PLATFORM" dir "--$ARCH" --publish never "${opts[@]}"
       - run: node scripts/verify-package.mjs "$APP" --test-package
       - name: Measure exact set and reject each single-component mutation
         run: node scripts/qualify-components.mjs "$APP" .runtime/candidate.json

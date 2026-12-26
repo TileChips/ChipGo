@@ -2,7 +2,7 @@
 // installing crash switches in code shipped to users.
 const fs = require('node:fs');
 const path = require('node:path');
-const {openActivation} = require('../../dsh-shell/runtime/activation.cjs');
+const {openActivation} = require('../../src/runtime/activation.cjs');
 const root = fs.realpathSync(process.argv[2]);
 const stop = process.argv[3];
 const settings = path.join(root, 'settings.json');

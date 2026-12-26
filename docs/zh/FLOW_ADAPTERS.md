@@ -4,11 +4,11 @@
 
 | 流程 | PDK | 标准单元库 | 默认时序角 |
 | --- | --- | --- | --- |
-| `orfs` | [`nangate45`](../../desktop/eda/platforms/nangate45/README.md) | `NangateOpenCellLibrary` | 典型角 |
-| `orfs-sky130hd` | [`sky130hd`](../../desktop/eda/platforms/sky130hd/README.md) | `sky130_fd_sc_hd` | TT, 1.80 V, 25 °C |
-| `orfs-gf180` | [`gf180`](../../desktop/eda/platforms/gf180/README.md) | `gf180mcu_fd_sc_mcu9t5v0` | TC / TT, 5.0 V, 25 °C |
+| `orfs` | [`nangate45`](../../engine/chipgo_engine/platforms/nangate45/README.md) | `NangateOpenCellLibrary` | 典型角 |
+| `orfs-sky130hd` | [`sky130hd`](../../engine/chipgo_engine/platforms/sky130hd/README.md) | `sky130_fd_sc_hd` | TT, 1.80 V, 25 °C |
+| `orfs-gf180` | [`gf180`](../../engine/chipgo_engine/platforms/gf180/README.md) | `gf180mcu_fd_sc_mcu9t5v0` | TC / TT, 5.0 V, 25 °C |
 
-内置流程在对应工艺的 typical 角执行提取与验收，并要求有限且非负的 setup、hold 裕量以及通过 KLayout DRC 和 LVS。GF180 使用 GF180MCU-C / 5LM / 9K。数字块验收包含主 DRC、LVS 和布线天线检查。整芯片密度有单独规则。[GF180 规则来源](../../desktop/eda/platforms/gf180/README.md)
+内置流程在对应工艺的 typical 角执行提取与验收，并要求有限且非负的 setup、hold 裕量以及通过 KLayout DRC 和 LVS。GF180 使用 GF180MCU-C / 5LM / 9K。数字块验收包含主 DRC、LVS 和布线天线检查。整芯片密度有单独规则。[GF180 规则来源](../../engine/chipgo_engine/platforms/gf180/README.md)
 
 ## 注册和执行示例
 
@@ -58,7 +58,7 @@ CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 
 ### 指标审查与修复边界
 
-`eda/flow-providers.json` 声明内置流程的保留标识和注册流程快照所需的文件。新增控制器依赖时，同步更新 `harness/engine-inventory.json`。选择内置流程时仍验证原有镜像、工艺和脚本。注册流程不能覆盖内置标识。
+`engine/chipgo_engine/flow-providers.json` 声明内置流程的保留标识和注册流程快照所需的文件。新增控制器依赖时，同步更新 `engine/runner/engine-inventory.json`。选择内置流程时仍验证原有镜像、工艺和脚本。注册流程不能覆盖内置标识。
 
 - 注册流程从已完成的阶段收据提取指标。审查时核对输入、工具身份、检查点、收据及报告哈希。建立和保持时间取自同一阶段，缺失的值保持未知。功耗来自适配器实测，不触发内置功耗命令。
 - `eda_repair_candidates` 按阶段和时序角比较可追溯的修复记录。`eda_repair_policy` 只列出适配器声明的参数和可用的 ECO。修改参数后，最多复用其首次生效阶段之前的检查点。修复仍遵守证据审查、执行授权、参数锁、预算及独立复验。
@@ -147,5 +147,5 @@ lassign [dict get $r reportFiles] timingReport powerReport
 在源码环境中，可用以下命令核对单个 SRAM 宏的展平版图与参考网表，查看 `lvs.json`。已有展平输入时可省略 `--normalize`。工程仍需完成全流程验收。
 
 ```bash
-python3 desktop/eda/lvs/qualify_sram.py <macro> <GDS> <CDL> <new-output-dir> --normalize
+python3 engine/chipgo_engine/lvs/qualify_sram.py <macro> <GDS> <CDL> <new-output-dir> --normalize
 ```

@@ -3,8 +3,8 @@ const {SkillLibrary}=require('../skills');
 const {StudioStore}=require('../compat/store');
 const moduleUrl=rel=>pathToFileURL(path.join(__dirname,'..',rel)).href;
 test('EDA child processes inherit tool configuration without Host model credentials',async t=>{
-  const {toolEnvironment}=require('../dsh-shell/environment-command.cjs');
-  const {runVerifierCommand}=await import(moduleUrl('harness/run-verifier.mjs'));
+  const {toolEnvironment}=require('../../engine/runner/environment-command.cjs');
+  const {runVerifierCommand}=await import(moduleUrl('../engine/runner/run-verifier.mjs'));
   const keys=['EDA_LLM_API_KEY','DEEPSEEK_API_KEY','OPENAI_API_KEY','EDA_HARNESS_KEY','DSH_SYSTEM_PROMPT'];
   const saved=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
   t.after(()=>{for(const key of keys)if(saved[key]===undefined)delete process.env[key];else process.env[key]=saved[key];});
@@ -36,13 +36,13 @@ test('skill import rejects common credential files and directories but accepts n
 });
 
 test('project file policy blocks credential names in every path segment',async()=>{
-  const {blocked}=await import(moduleUrl('harness/project.mjs'));
+  const {blocked}=await import(moduleUrl('../engine/runner/project.mjs'));
   for(const name of credentials)assert.equal(blocked(name),true,'blocked: '+name);
   for(const name of allowed)assert.equal(blocked(name),false,'allowed: '+name);
 });
 
 test('work-copy inventory classifies credential names as excluded credentials',async()=>{
-  const {exclusion}=await import(moduleUrl('harness/inputs.mjs'));
+  const {exclusion}=await import(moduleUrl('../engine/runner/inputs.mjs'));
   for(const name of credentials)assert.equal(exclusion(name),'credentials','credential classification: '+name);
   for(const name of allowed)assert.equal(exclusion(name),null,'allowed: '+name);
 });
@@ -67,7 +67,7 @@ test('attachment picker rejects credential filenames but copies normal files',()
 });
 
 test('project views and the source resolver apply the same private path rules', t=>{
-  const {projectFileTree,listDesignInputs,resolveSpecSources}=require('../dsh-shell/project-files.cjs');
+  const {projectFileTree,listDesignInputs,resolveSpecSources}=require('../src/project-files.cjs');
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'eda-private-tree-'));
   t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}));
   fs.mkdirSync(path.join(cwd,'.aws'));
@@ -86,7 +86,7 @@ test('project views and the source resolver apply the same private path rules', 
 });
 
 test('search limits content reads and edit guards track the bytes actually read',async t=>{
-  const {ProjectTools,digest}=await import(moduleUrl('harness/project.mjs'));
+  const {ProjectTools,digest}=await import(moduleUrl('../engine/runner/project.mjs'));
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eda-search-limits-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const projectFolder=path.join(dir,'design'),traceDir=path.join(dir,'trace');
@@ -139,7 +139,7 @@ test('a failed attachment manifest save rolls back only newly copied files', t=>
 });
 
 test('the scoped glob stops within the current listing at its result limit',async t=>{
-  const {fileAliases}=await import(moduleUrl('dsh-shell/eda/scoped-files.mjs'));
+  const {fileAliases}=await import(moduleUrl('../plugins/dsh/agent/src/scoped-files.mjs'));
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-glob-limit-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const entries=Array.from({length:230},(_,i)=>({name:`design-${i}.sv`,directory:false}));

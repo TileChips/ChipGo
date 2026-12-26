@@ -5,7 +5,7 @@ const os=require('node:os');
 const path=require('node:path');
 
 test('readiness exposes missing contract/reference before any physical run',async()=>{
-  const {acceptanceReadiness}=await import('../harness/acceptance-readiness.mjs');
+  const {acceptanceReadiness}=await import('../../engine/runner/acceptance-readiness.mjs');
   const r=acceptanceReadiness({definition:{functionalSpec:'counter'}});
   assert.equal(r.ready,false);
   assert.deepEqual(r.blockers.map(x=>x.code),['CONTRACT_INTERFACESPEC','CONTRACT_CLOCK']);
@@ -13,9 +13,9 @@ test('readiness exposes missing contract/reference before any physical run',asyn
 });
 
 test('preview validates immutable reference without prematurely freezing requirements',async()=>{
-  const {createVersion,enforceRequirements,taskState}=await import('../harness/task.mjs');
-  const {prepareDesign}=await import('../harness/design.mjs');
-  const {acceptanceReadiness}=await import('../harness/acceptance-readiness.mjs');
+  const {createVersion,enforceRequirements,taskState}=await import('../../engine/runner/task.mjs');
+  const {prepareDesign}=await import('../../engine/runner/design.mjs');
+  const {acceptanceReadiness}=await import('../../engine/runner/acceptance-readiness.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'acceptance-preview-'));
   try{
     const source=path.join(root,'source');fs.mkdirSync(source);

@@ -5,8 +5,8 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import compatibility from '../dsh-shell/runtime/compatibility.cjs';
-import feed from '../dsh-shell/runtime/component-feed.cjs';
+import compatibility from '../src/runtime/compatibility.cjs';
+import feed from '../src/runtime/component-feed.cjs';
 
 export const requiredChecks = [
   'installerSignature',

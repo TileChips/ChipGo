@@ -65,7 +65,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({
-    ...(process.env.EDA_TEST_EXE ? {executablePath: process.env.EDA_TEST_EXE, args: []} : {args: [path.join(desktop, 'dsh-shell/main.cjs')]}),
+    ...(process.env.EDA_TEST_EXE ? {executablePath: process.env.EDA_TEST_EXE, args: []} : {args: [path.join(desktop, 'src/main.cjs')]}),
     env,
     cwd: desktop,
     timeout: 180000,

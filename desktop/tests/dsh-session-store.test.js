@@ -1,6 +1,6 @@
-// Pure-node tests for native conversation deletion (desktop/dsh-shell/session-store.cjs).
+// Pure-node tests for native conversation deletion (desktop/src/session-store.cjs).
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {deleteSession,startupSessionIds,markDeletedSession}=require('../dsh-shell/session-store.cjs');
+const {deleteSession,startupSessionIds,markDeletedSession}=require('../src/session-store.cjs');
 
 const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
 const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
@@ -120,7 +120,7 @@ test('deleteSession reports ambiguity instead of guessing between duplicate Sess
   } finally {rm(dir);}
 });
 
-const {openActivation} = require('../dsh-shell/runtime/activation.cjs');
+const {openActivation} = require('../src/runtime/activation.cjs');
 
 function upgrade(t) {
   const root = tmp('chipgo-upgrade-');

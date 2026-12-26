@@ -45,7 +45,7 @@ ChipGO 通过本机 Docker 运行 Linux amd64 容器。macOS 和 Windows 使用 
 docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
 docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
 docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
-python3 desktop/eda/doctor.py --managed-setup
+python3 engine/chipgo_engine/doctor.py --managed-setup
 ```
 
 仿真镜像包含支持 HDL 延时与 C++ 驱动的 Verilator 5.040，以及 Icarus Verilog 和 vvp 13.0。请按摘要拉取已发布的镜像。使用 `toolchain/simulation.Dockerfile` 自行构建可能产生不同的摘要。

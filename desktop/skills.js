@@ -1,5 +1,5 @@
-const {readFileWithin} = require('./harness/file-bytes.cjs');
-const {exclusion} = require('./harness/input-policy.cjs');
+const {readFileWithin} = require('../engine/runner/file-bytes.cjs');
+const {exclusion} = require('../engine/runner/input-policy.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 class SkillLibrary{

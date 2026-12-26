@@ -5,7 +5,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 test('listed design text previews include YAML and reject traversal, secrets, binary and escaped links',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-input-preview-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const {readDesignInput}=require('../dsh-shell/project-files.cjs');
+  const {readDesignInput}=require('../src/project-files.cjs');
   const project=path.join(root,'project');fs.mkdirSync(project);
   fs.writeFileSync(path.join(project,'info.yaml'),'name: 芯片\nclock: 20\n');
   fs.writeFileSync(path.join(project,'.env'),'SECRET');
@@ -23,7 +23,7 @@ test('listed design text previews include YAML and reject traversal, secrets, bi
 });
 
 test('critical paths group setup and hold, place worst finite slack first, and retain duplicate evidence',async()=>{
-  const {prioritizedTimingPaths,timingReportLabel}=await import('../dsh-shell/eda-client/src/physical-locations.mjs');
+  const {prioritizedTimingPaths,timingReportLabel}=await import('../../plugins/dsh/workbench/src/physical-locations.mjs');
   const pathRow=(type,slack,reportPath)=>({type,slack,startpoint:'a',endpoint:'b',corner:'tt',reportPath});
   const rows=[pathRow('max',13,'attempt-01/54-openroad-sta/checks.rpt'),pathRow('min',.2,'hold.rpt'),pathRow('max',-1,'a.rpt'),pathRow('max',-1,'b.rpt'),pathRow('min',null,'missing.rpt')];
   const result=prioritizedTimingPaths(rows);
@@ -33,7 +33,7 @@ test('critical paths group setup and hold, place worst finite slack first, and r
 });
 
 test('scoped projections retain same-project sessions and bindings, exclude unrelated evidence and remain fresh',async t=>{
-  const {buildClientState}=await import('../dsh-shell/eda/read-model.mjs');
+  const {buildClientState}=await import('../../plugins/dsh/agent/src/read-model.mjs');
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'eda-scoped-projection-'));
   t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
   const write=(relative,value)=>{const file=path.join(workspace,relative);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(value));};

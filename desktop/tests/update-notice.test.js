@@ -1,7 +1,7 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 
-const load = () => import('../dsh-shell/eda-client/src/update-core.mjs');
+const load = () => import('../../plugins/dsh/workbench/src/update-core.mjs');
 
 /** Minimal localStorage stand-in; the update code must never depend on a real DOM. */
 function memoryStorage(initial = {}) {
@@ -190,7 +190,7 @@ test('setup releases show only matching online packages including Ubuntu deb', a
 });
 
 test('a workbench update downloads no runtime or engine', () => {
-  const {changedComponents} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {changedComponents} = require('../src/runtime/component-feed.cjs');
   const a = {client:{sha256:'a'},runtime:{sha256:'r'},engine:{sha256:'e'}};
   assert.deepEqual(changedComponents(a, {...a,client:{sha256:'b'}}), ['client']);
   assert.deepEqual(changedComponents(a, a), []);
@@ -203,7 +203,7 @@ const crypto = require('node:crypto');
 const {spawnSync} = require('node:child_process');
 
 function componentFixture(t) {
-  const {componentSetId, digestComponent} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {componentSetId, digestComponent} = require('../src/runtime/compatibility.cjs');
   const base = fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-feed-')));
   const root = path.join(base, 'instance');
   const active = path.join(root, 'activation.json');
@@ -222,9 +222,9 @@ function componentFixture(t) {
   const policy = {target, channel, componentPublicKey:publicKey, now:Date.UTC(2027, 0, 1)};
   const record = {schema:1, target, channel, sequence:2, expiresAt:'2028-01-01T00:00:00.000Z',
     components:{}, protocols:{bridgeApi:1, coreApi:1, runSchema:1, sessionRead:1, sessionWrite:1}};
-  const names = {shell:'app.asar', host:'app.asar.unpacked/dsh-shell/host.cjs',
+  const names = {shell:'app.asar', host:'app.asar.unpacked/desktop/src/host.cjs',
     engine:'eda-engine/engine.py', runtime:'dsh-runtime/package.json',
-    core:'app.asar.unpacked/agent-core/package.json', client:'chipgo-workbench/lib/client.js'};
+    core:'app.asar.unpacked/node_modules/@chipgo/core/package.json', client:'chipgo-workbench/lib/client.js'};
   const files = {};
   for (const [id, name] of Object.entries(names)) {
     const temp = fs.mkdtempSync(path.join(base, 'payload-'));
@@ -260,10 +260,10 @@ function componentFixture(t) {
 }
 
 test('component catalog binds purpose, key, platform, protocol, expiry, sequence and target files', t => {
-  const {verifyComponentCatalog} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {verifyComponentCatalog} = require('../src/runtime/component-feed.cjs');
   const {input, policy, record, files, sign} = componentFixture(t);
   assert.deepEqual(verifyComponentCatalog(input.envelope, policy), record);
-  const {installerPublicKey} = require('../dsh-shell/update-integrity.cjs');
+  const {installerPublicKey} = require('../src/update-integrity.cjs');
   const componentPublicKey = crypto.createPublicKey(installerPublicKey('0.1.0', 'public'));
   assert.throws(() => verifyComponentCatalog(input.envelope, {...policy, componentPublicKey}), /reuse installer key/);
   for (const patch of [{componentPublicKey:undefined},
@@ -285,8 +285,8 @@ test('component catalog binds purpose, key, platform, protocol, expiry, sequence
 });
 
 test('the offline feed cannot replace the shell, Node runtime or native libraries', t => {
-  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
-  const {componentSetId} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {stageComponentSet} = require('../src/runtime/component-feed.cjs');
+  const {componentSetId} = require('../src/runtime/compatibility.cjs');
   const {input, record, sign, files} = componentFixture(t);
   for (const id of ['shell', 'runtime']) {
     const candidate = structuredClone(record);
@@ -300,7 +300,7 @@ test('the offline feed cannot replace the shell, Node runtime or native librarie
 });
 
 test('local staging recovers a broken orphan, rechecks unchanged files, and publishes only a signed set', t => {
-  const {stageComponentSet, verifyStagedSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {stageComponentSet, verifyStagedSet} = require('../src/runtime/component-feed.cjs');
   const {input, record, cache, destination, source, file, read} = componentFixture(t);
   fs.cpSync(source, destination, {recursive:true});
   fs.writeFileSync(path.join(destination, file), 'broken');
@@ -324,7 +324,7 @@ test('local staging recovers a broken orphan, rechecks unchanged files, and publ
 });
 
 test('offline staging refuses redirected, oversized, unlisted and modified payloads before publication', t => {
-  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {stageComponentSet} = require('../src/runtime/component-feed.cjs');
   const {input, source, file, record, sign, files, destination} = componentFixture(t);
   const attempt = patch => {
     assert.throws(() => stageComponentSet({...input, ...patch}));
@@ -345,7 +345,7 @@ test('offline staging refuses redirected, oversized, unlisted and modified paylo
 });
 
 test('component sources, caches and set references reject links', {skip:process.platform === 'win32'}, t => {
-  const {stageComponentSet, verifyStagedSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {stageComponentSet, verifyStagedSet} = require('../src/runtime/component-feed.cjs');
   const {input, source, file, read, destination, record} = componentFixture(t);
   fs.symlinkSync(source, destination);
   assert.throws(() => stageComponentSet(input));
@@ -367,7 +367,7 @@ test('component sources, caches and set references reject links', {skip:process.
 });
 
 test('disk exhaustion and interrupted reads leave the running combination intact', t => {
-  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {stageComponentSet} = require('../src/runtime/component-feed.cjs');
   const {input, record, active, before} = componentFixture(t);
   for (const code of ['ENOSPC', 'ECONNRESET']) {
     const method = code === 'ENOSPC' ? 'writeSync' : 'readSync';
@@ -379,7 +379,7 @@ test('disk exhaustion and interrupted reads leave the running combination intact
 });
 
 test('a killed offline copy can be retried without switching the active set', t => {
-  const {stageComponentSet} = require('../dsh-shell/runtime/component-feed.cjs');
+  const {stageComponentSet} = require('../src/runtime/component-feed.cjs');
   const {input, record, active, before, destination} = componentFixture(t);
   const child = spawnSync(process.execPath, ['-e', `
     const fs = require('node:fs'), crypto = require('node:crypto');
@@ -393,7 +393,7 @@ test('a killed offline copy can be retried without switching the active set', t 
       process.kill(process.pid, 'SIGKILL');
     };
     stageComponentSet(input);
-  `, require.resolve('../dsh-shell/runtime/component-feed.cjs')], {
+  `, require.resolve('../src/runtime/component-feed.cjs')], {
     input:JSON.stringify({...input, componentPublicKey:input.componentPublicKey.export({type:'spki', format:'pem'})}),
     timeout:10_000,
   });

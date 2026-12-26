@@ -1,10 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
+import {installRoot} from './harness-lock.mjs';
 import {compare} from './harness-report.mjs';
 
 export function snapshotTree(desktop) {
-  const modules = path.join(desktop, 'node_modules');
+  const modules = path.join(installRoot(desktop), 'node_modules');
   if (!fs.lstatSync(modules).isDirectory()) throw Error('UPSTREAM_LINK: ' + modules);
   const root = path.join(modules, '@deepseek-ai');
   const files = {};

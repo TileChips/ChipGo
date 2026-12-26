@@ -2,9 +2,9 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 test('new admitted RTL becomes visible in the project and existing edits win', async t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-rtl-publish-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const {publishNewRtl}=await import('../harness/publish-rtl.mjs');
-  const {digest}=await import('../harness/project.mjs');
-  const {listDesignInputs}=require('../dsh-shell/project-files.cjs');
+  const {publishNewRtl}=await import('../../engine/runner/publish-rtl.mjs');
+  const {digest}=await import('../../engine/runner/project.mjs');
+  const {listDesignInputs}=require('../src/project-files.cjs');
   const project=path.join(root,'project'), work=path.join(root,'work'), admitted=path.join(root,'admitted');
   for(const folder of [project,work,admitted])fs.mkdirSync(path.join(folder,'src'),{recursive:true});
   const rtl='src/generated.v', existing='src/existing.v';
@@ -32,7 +32,7 @@ test('new admitted RTL becomes visible in the project and existing edits win', a
 test('design freeze keeps declared opaque test data and leaves neighboring files in the project', async t => {
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-freeze-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const {prepareDesign}=await import('../harness/design.mjs');
+  const {prepareDesign}=await import('../../engine/runner/design.mjs');
   const write=(name,value)=>fs.writeFileSync(path.join(root,name),value);
   write('config.json',JSON.stringify({DESIGN_NAME:'chip',CLOCK_PORT:'clk',CLOCK_PERIOD:40,VERILOG_FILES:['dir::chip.v']}));
   write('chip.v','module chip(input clk); endmodule');
@@ -53,7 +53,7 @@ test('design freeze keeps declared opaque test data and leaves neighboring files
 test('physical admission accepts selected inputs over 20 MiB without copying verification archives', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-select-inputs-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  const {prepareDesign} = await import('../harness/design.mjs');
+  const {prepareDesign} = await import('../../engine/runner/design.mjs');
   const write = (rel, value) => {
     const file = path.join(root, rel);
     fs.mkdirSync(path.dirname(file), {recursive: true});
@@ -87,7 +87,7 @@ test('physical admission accepts selected inputs over 20 MiB without copying ver
 test('ORFS freezes the power workload dependencies and resolves simulation paths before synthesis', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-power-workload-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
-  const {prepareDesign} = await import('../harness/design.mjs');
+  const {prepareDesign} = await import('../../engine/runner/design.mjs');
   const write = (relative, content) => {
     const file = path.join(root, relative);
     fs.mkdirSync(path.dirname(file), {recursive:true});
@@ -132,7 +132,7 @@ test('ORFS freezes the power workload dependencies and resolves simulation paths
 test('a declared verification manifest freezes only its named dependencies', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-select-oracle-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true}));
-  const {prepareDesign} = await import('../harness/design.mjs');
+  const {prepareDesign} = await import('../../engine/runner/design.mjs');
   for (const [name, content] of Object.entries({
     'orfs.json': JSON.stringify({DESIGN_NAME:'core', CLOCK_PORT:'clk', CLOCK_PERIOD:10, VERILOG_FILES:['dir::core.v']}),
     'core.v': 'module core(input clk); endmodule',
@@ -148,18 +148,18 @@ test('a declared verification manifest freezes only its named dependencies', asy
   assert.ok(fs.existsSync(path.join(admitted.dir, 'checks.svh')));
   assert.ok(!fs.existsSync(path.join(admitted.dir, 'historical.dat')));
 });
-async function setup(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-project-'));fs.mkdirSync(path.join(root,'trace'));const {ProjectTools}=await import('../harness/project.mjs');return {root,tools:new ProjectTools({projectFolder:root,traceDir:path.join(root,'trace'),allowEda:true,provider:{distro:'Ubuntu'}})};}
+async function setup(){const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-project-'));fs.mkdirSync(path.join(root,'trace'));const {ProjectTools}=await import('../../engine/runner/project.mjs');return {root,tools:new ProjectTools({projectFolder:root,traceDir:path.join(root,'trace'),allowEda:true,provider:{distro:'Ubuntu'}})};}
 test('project command results are lossless native Harness JSON and retain nonzero exits',async()=>{const {root,tools}=await setup();try{for(const code of [0,7]){const result=await tools.run({program:process.execPath,args:['-e',`console.log('project-result');process.exit(${code})`],platform:'windows'});assert.deepEqual(JSON.parse(JSON.stringify(result)),result);assert.equal(result.returncode,code);assert.ok(result.tail.includes('project-result'));assert.equal(result.error,null);}assert.equal(tools.running.size,0);}finally{tools.dispose();fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}});
 test('UTF-16 WSL diagnostics are removed without dropping real stderr',async()=>{const {root,tools}=await setup();try{const script="process.stderr.write(Buffer.from('wsl: localhost proxy warning\\n','utf16le'));process.stderr.write('REAL_TOOL_ERROR\\n');console.log('JSON_PAYLOAD')";const result=await tools.run({program:process.execPath,args:['-e',script],platform:'windows'});assert.equal(result.returncode,0);assert.doesNotMatch(result.tail,/wsl:/i);assert.match(result.tail,/REAL_TOOL_ERROR/);assert.match(result.tail,/JSON_PAYLOAD/);}finally{tools.dispose();fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}});
 test('unbounded command output is stopped and recorded as a resource failure',async()=>{const {root,tools}=await setup();try{const r=await tools.run({program:process.execPath,args:['-e',"const b=Buffer.alloc(20000000,65);process.stdout.write(b);setInterval(()=>{},1000)"],platform:'windows',timeout:20});assert.equal(r.returncode,125);assert.ok(r.error.includes('16 MB'));assert.ok(fs.statSync(path.join(root,'trace',r.log)).size<=16*1024*1024);assert.ok(r.seconds<15);}finally{tools.dispose();fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}});
-test('Linux argv preserves literal dollars, quotes and shell substitutions, exit and timeout',async()=>{const root=fs.mkdtempSync(path.join(path.resolve(__dirname,'../.runtime'),'linux-command-test-'));const {ProjectTools}=await import('../harness/project.mjs');const tools=new ProjectTools({projectFolder:root,traceDir:root,allowEda:true,provider:{distro:'Ubuntu'}});try{const literal='$? $EDA_ARG_SENTINEL $(printf substituted) "quote"';const r=await tools.run({program:'python3',args:['-c','import sys;print(sys.argv[1]);sys.exit(7)',literal]});assert.equal(r.platform,'linux');assert.equal(r.tail.trim(),literal);assert.equal(r.returncode,7);assert.deepEqual(JSON.parse(JSON.stringify(r)),r);const timed=await tools.run({program:'python3',args:['-c','import time;time.sleep(30)'],timeout:1});assert.equal(timed.returncode,124);assert.ok(timed.seconds<10);}finally{tools.dispose(); fs.rmSync(root,{recursive:true,force:true});}});
+test('Linux argv preserves literal dollars, quotes and shell substitutions, exit and timeout',async()=>{const root=fs.mkdtempSync(path.join(path.resolve(__dirname,'../.runtime'),'linux-command-test-'));const {ProjectTools}=await import('../../engine/runner/project.mjs');const tools=new ProjectTools({projectFolder:root,traceDir:root,allowEda:true,provider:{distro:'Ubuntu'}});try{const literal='$? $EDA_ARG_SENTINEL $(printf substituted) "quote"';const r=await tools.run({program:'python3',args:['-c','import sys;print(sys.argv[1]);sys.exit(7)',literal]});assert.equal(r.platform,'linux');assert.equal(r.tail.trim(),literal);assert.equal(r.returncode,7);assert.deepEqual(JSON.parse(JSON.stringify(r)),r);const timed=await tools.run({program:'python3',args:['-c','import time;time.sleep(30)'],timeout:1});assert.equal(timed.returncode,124);assert.ok(timed.seconds<10);}finally{tools.dispose(); fs.rmSync(root,{recursive:true,force:true});}});
 test('arbitrary text extensions, pagination, search, guarded edits and backups',async()=>{const {root,tools}=await setup();try{fs.writeFileSync(path.join(root,'design.c'),'int chip=1;\n');fs.writeFileSync(path.join(root,'.env'),'credential');assert.throws(()=>tools.read({path:'.env'}));assert.throws(()=>tools.read({path:'../escape'}));assert.ok(!tools.list({}).entries.some(e=>e.name==='.env'));const r=tools.read({path:'design.c',limit:4});assert.equal(r.text,'int ');assert.equal(r.nextOffset,4);assert.equal(tools.search({query:'chip'}).results.length,1);assert.throws(()=>tools.write({path:'design.c',text:'x'}));const change=tools.edit({path:'design.c',old_text:'chip=1',new_text:'chip=2',expected_sha256:r.sha256});assert.equal(fs.readFileSync(change.backup,'utf8'),'int chip=1;\n');assert.throws(()=>tools.edit({path:'design.c',old_text:'chip=2',new_text:'chip=3',expected_sha256:r.sha256}));assert.throws(()=>tools.write({path:'../other',text:'x'}));}finally{fs.rmSync(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}});
 test('source-only custom RTL admission freezes technology, clock, tests and source identities', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-source-admission-'));
   t.after(() => fs.rmSync(root, {recursive: true, force: true, maxRetries: 10, retryDelay: 100}));
-  const {prepareDesign} = await import('../harness/design.mjs');
-  const {PDK_PLATFORMS} = await import('../harness/platforms.mjs');
-  const {literalClockPeriod} = await import('../harness/sdc.mjs');
+  const {prepareDesign} = await import('../../engine/runner/design.mjs');
+  const {PDK_PLATFORMS} = await import('../../engine/runner/platforms.mjs');
+  const {literalClockPeriod} = await import('../../engine/runner/sdc.mjs');
   const rtl = 'module custom(input clock);endmodule';
   fs.writeFileSync(path.join(root, 'custom.sv'), rtl);
   fs.writeFileSync(path.join(root, 'test.sv'), 'module tb; initial $display("FUNCTIONAL_PASS");endmodule');

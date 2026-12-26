@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {win32} = require('node:path');
 const {test} = require('node:test');
-const {windowsVSCode} = require('../dsh-shell/editor-launcher.cjs');
+const {windowsVSCode} = require('../src/editor-launcher.cjs');
 const drive = 'X:' + win32.sep;
 
 test('VS Code discovery uses the registered Windows installation', async () => {

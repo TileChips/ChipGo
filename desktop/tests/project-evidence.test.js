@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {autoExternalRow}=require('../dsh-shell/project-evidence.cjs');
+const {autoExternalRow}=require('../src/project-evidence.cjs');
 
 test('completed external BENCHMARK_RESULT is projected for the selected project',()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-evidence-'));

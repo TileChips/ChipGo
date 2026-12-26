@@ -1,13 +1,13 @@
 // Pure-node tests for the DSH-mode shell profile/config helpers.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const profile=require('../dsh-shell/profile.cjs');
+const profile=require('../src/profile.cjs');
 
 const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
 const rm=dir=>fs.rmSync(dir,{recursive:true,force:true,maxRetries:5,retryDelay:20});
 const defaultPrefs={...profile.DEFAULT_SETTINGS};
 
 test('settings can disable optional panels only', async () => {
-  const {chooseModules} = await import('../dsh-shell/eda-client/src/module-choice.mjs');
+  const {chooseModules} = await import('../../plugins/dsh/workbench/src/module-choice.mjs');
   const entries = [{id:'approval',required:true},{id:'metrics',required:false}];
   assert.deepEqual(chooseModules(entries,['approval','metrics','external']), ['approval']);
   assert.deepEqual(chooseModules(entries,[]), ['approval','metrics']);
@@ -15,7 +15,7 @@ test('settings can disable optional panels only', async () => {
 });
 
 test('the client accepts the legacy desktop bridge and rejects unsupported API versions', async t => {
-  const {desktopBridge, loadBootstrap, loadSettings} = await import('../dsh-shell/eda-client/src/bridge.js');
+  const {desktopBridge, loadBootstrap, loadSettings} = await import('../../plugins/dsh/workbench/src/bridge.js');
   t.after(() => { delete global.window; });
   assert.equal(desktopBridge(), undefined);
   const bridge = {getBootstrap: async () => ({bridgeApi:1}), getSettings: async () => ({ok:true})};
@@ -53,8 +53,8 @@ test('workbench panel choices survive restart and reset independently of legacy 
 });
 
 test('the workbench reads saved panels on mount and reacts only to successful saves', async t => {
-  const {installAppearance, getEnabledPanels, subscribeAppearance} = await import('../dsh-shell/eda-client/src/appearance.js');
-  const {saveSettings} = await import('../dsh-shell/eda-client/src/bridge.js');
+  const {installAppearance, getEnabledPanels, subscribeAppearance} = await import('../../plugins/dsh/workbench/src/appearance.js');
+  const {saveSettings} = await import('../../plugins/dsh/workbench/src/bridge.js');
   const dir = tmp('eda-panel-live-');
   t.after(() => rm(dir));
   profile.saveSettings(dir, defaultPrefs, {'chipgo.ui':{disabledPanels:['metrics']}});
@@ -119,7 +119,7 @@ test('managed host discards inherited resolver, home and credential overrides', 
 test('appearance presets survive profile reload without changing execution preferences', t => {
   const dir=tmp('eda-appearance-');t.after(()=>rm(dir));
   const current={...defaultPrefs,distro:'CustomLinux',encryptedKey:'KEEP_PRIVATE'};
-  for(const appearanceTheme of require('../dsh-shell/appearance.cjs').themes){
+  for(const appearanceTheme of require('../src/appearance.cjs').themes){
     const result=profile.saveSettings(dir,current,{appearanceTheme,reduceTransparency:true});
     assert.deepEqual(result.errors,{});
     const loaded=profile.loadPrefs(dir);
@@ -208,9 +208,9 @@ test('copied client refreshes on an in-place upgrade, including legacy markers',
   const resources = process.resourcesPath;
   try {
     process.resourcesPath = path.join(dir, 'resources');
-    const source = path.join(process.resourcesPath, 'app.asar.unpacked/dsh-shell');
+    const source = path.join(process.resourcesPath, 'app.asar.unpacked/desktop/src');
     for (const [folder, entry] of [['eda', 'host.mjs'], ['eda-client', 'lib/client.js']]) {
-      const root = folder === 'eda-client' ? path.join(process.resourcesPath,'chipgo-workbench') : path.join(source, folder);
+      const root = folder === 'eda-client' ? path.join(process.resourcesPath,'chipgo-workbench') : path.join(process.resourcesPath, 'app.asar.unpacked/plugins/dsh/agent');
       fs.mkdirSync(path.dirname(path.join(root, entry)), {recursive: true});
       fs.writeFileSync(path.join(root, 'package.json'), JSON.stringify(folder === 'eda-client'
         ? {name:'@agentic-eda/dsh-client-ui-eda', chipgo:{bridgeApi:1}} : {name: folder}));
@@ -405,7 +405,7 @@ test('Unix desktop profiles protect new and previously group-writable DSH homes'
   profile.ensureProfile(app,userData,defaultPrefs);
   assert.equal(fs.statSync(paths.dshHome).mode&0o777,0o700);
   assert.equal(fs.readFileSync(marker,'utf8'),'keep the existing profile');
-  const {startAgentApi}=await import('../dsh-shell/eda/agent-api.mjs');
+  const {startAgentApi}=await import('../../plugins/dsh/agent/src/agent-api.mjs');
   const api=await startAgentApi({directory:path.join(paths.dshHome,'eda-agent-api'),adapter:{}});
   await api.close();
 });
@@ -505,7 +505,7 @@ test('saveSettings persists validated settings and refuses a Key without safeSto
 
 test('a qualified managed engine is used only when there is no explicit override', () => {
   if (!['win32-x64', 'darwin-x64', 'darwin-arm64', 'linux-x64'].includes(process.platform + '-' + process.arch)) return;
-  const {stageEngine, markRuntimeReady} = require('../dsh-shell/setup/managed-runtime.cjs');
+  const {stageEngine, markRuntimeReady} = require('../src/setup/managed-runtime.cjs');
   const root = tmp('chipgo-managed-profile-');
   const resources = path.join(root, 'resources');
   const userData = path.join(root, 'profile');
@@ -518,7 +518,7 @@ test('a qualified managed engine is used only when there is no explicit override
   try {
     delete process.env.EDA_WORKSPACE;
     fs.mkdirSync(path.join(source, 'lvs'), {recursive:true});
-    for (const file of require('../harness/engine-inventory.json')) {
+    for (const file of require('../../engine/runner/engine-inventory.json')) {
       fs.mkdirSync(path.dirname(path.join(source,file)),{recursive:true});
       fs.writeFileSync(path.join(source, file), 'fixture');
     }
@@ -527,7 +527,7 @@ test('a qualified managed engine is used only when there is no explicit override
     }));
     const workspace = stageEngine(resources, userData, version);
     assert.equal(profile.resolveWorkspace({}, app), null);
-    markRuntimeReady({userData, version, controller:require('../dsh-shell/setup/controller.json').id, report:{
+    markRuntimeReady({userData, version, controller:require('../../engine/runner/controller.json').id, report:{
       passed:true, image_id:imageId, simulation_image_id:simulationImageId, native_lvs:'KLayout fixture',
     }});
     assert.equal(profile.resolveWorkspace({}, app), fs.realpathSync(workspace));

@@ -4,11 +4,11 @@ This guide covers ChipGO v0.1.0. A flow profile binds the technology, tools, and
 
 | Profile | PDK | Standard-cell library | Default timing corner |
 | --- | --- | --- | --- |
-| `orfs` | [`nangate45`](../../desktop/eda/platforms/nangate45/README.md) | `NangateOpenCellLibrary` | typical |
-| `orfs-sky130hd` | [`sky130hd`](../../desktop/eda/platforms/sky130hd/README.md) | `sky130_fd_sc_hd` | TT, 1.80 V, 25 °C |
-| `orfs-gf180` | [`gf180`](../../desktop/eda/platforms/gf180/README.md) | `gf180mcu_fd_sc_mcu9t5v0` | TC / TT, 5.0 V, 25 °C |
+| `orfs` | [`nangate45`](../../engine/chipgo_engine/platforms/nangate45/README.md) | `NangateOpenCellLibrary` | typical |
+| `orfs-sky130hd` | [`sky130hd`](../../engine/chipgo_engine/platforms/sky130hd/README.md) | `sky130_fd_sc_hd` | TT, 1.80 V, 25 °C |
+| `orfs-gf180` | [`gf180`](../../engine/chipgo_engine/platforms/gf180/README.md) | `gf180mcu_fd_sc_mcu9t5v0` | TC / TT, 5.0 V, 25 °C |
 
-Each built-in profile extracts and checks its technology's typical corner and requires finite, nonnegative setup and hold slack and passing KLayout DRC and LVS. GF180 uses GF180MCU-C / 5LM / 9K. Digital block acceptance includes the main DRC deck, LVS, and routed antenna checks. Full-chip density uses a separate runset. [GF180 rule sources](../../desktop/eda/platforms/gf180/README.md)
+Each built-in profile extracts and checks its technology's typical corner and requires finite, nonnegative setup and hold slack and passing KLayout DRC and LVS. GF180 uses GF180MCU-C / 5LM / 9K. Digital block acceptance includes the main DRC deck, LVS, and routed antenna checks. Full-chip density uses a separate runset. [GF180 rule sources](../../engine/chipgo_engine/platforms/gf180/README.md)
 
 ## Register and run an example
 
@@ -58,7 +58,7 @@ History and optimization views read measurements and reports from stage receipts
 
 ### Reviewing measurements and requesting repairs
 
-`eda/flow-providers.json` lists reserved profile names and the files required in registered snapshots. Include new controller dependencies in `harness/engine-inventory.json` as well. Built-in flows still verify their pinned images, technology and scripts. Registered profiles cannot shadow built-in names.
+`engine/chipgo_engine/flow-providers.json` lists reserved profile names and the files required in registered snapshots. Include new controller dependencies in `engine/runner/engine-inventory.json` as well. Built-in flows still verify their pinned images, technology and scripts. Registered profiles cannot shadow built-in names.
 
 - Review checks the input lock, tool identity, checkpoint, completed stage receipt and report hashes. Setup and hold come from the same timing stage. Missing observations remain unknown. Registered power measurements do not require a built-in power command.
 - `eda_repair_candidates` compares traceable observations by stage and corner set. `eda_repair_policy` exposes the registered parameters and applicable ECOs. Parameter changes allow reuse only before the first affected stage. Evidence review, authorization, locks, budgets and independent re-verification still apply.
@@ -147,5 +147,5 @@ Supply arrays of config-relative paths for `ADDITIONAL_LEFS`, `ADDITIONAL_LIBS`,
 In a source environment, use the command below to compare a flattened SRAM layout with its reference and inspect `lvs.json`. Omit `--normalize` for already flat inputs. Qualify the full project through the complete acceptance flow.
 
 ```bash
-python3 desktop/eda/lvs/qualify_sram.py <macro> <GDS> <CDL> <new-output-dir> --normalize
+python3 engine/chipgo_engine/lvs/qualify_sram.py <macro> <GDS> <CDL> <new-output-dir> --normalize
 ```

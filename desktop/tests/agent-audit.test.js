@@ -31,7 +31,7 @@ const b = {
 };
 const h = {id: 'h', expected: {metric: 'powerW', minGain: 0.1}, guardrails: []};
 test('different workload never supplies a gain, guardrail or Pareto dominance', async () => {
-  const {delta, assess, dominates} = await import('../agent-core/optimization/search.mjs');
+  const {delta, assess, dominates} = await import('../../core/src/optimization/search.mjs');
   assert.deepEqual(delta(a, b), {areaUm2: -5});
   assert.equal(dominates(b, a, ['powerW', 'areaUm2']), false);
   assert.equal(assess(h, a, b, true).status, 'INCONCLUSIVE');
@@ -51,7 +51,7 @@ test('different workload never supplies a gain, guardrail or Pareto dominance', 
   assert.equal(assess(h, a, {...b, powerBasis: power}, true).status, 'SUPPORTED');
 });
 test('later receipts supersede provisional evaluations without duplicating them', async () => {
-  const {evaluateVersion, currentConclusions} = await import('../agent-core/state/evaluation.mjs');
+  const {evaluateVersion, currentConclusions} = await import('../../core/src/state/evaluation.mjs');
   const exp = {id: 'exp', round: 1},
     result = {...b, accepted: false, status: 'interrupted'};
   assert.equal(evaluateVersion(exp, h, a, result, true).phase, 'recoverable');
@@ -67,7 +67,7 @@ test('later receipts supersede provisional evaluations without duplicating them'
   );
 });
 test('same name cannot override conflicting RTL provenance', async () => {
-  const {mappings} = await import('../agent-core/perception/graph.mjs');
+  const {mappings} = await import('../../core/src/perception/graph.mjs');
   const u = {id: 'U1', origins: ['alu.v:7']};
   const [match] = mappings(
     [u],
@@ -80,7 +80,7 @@ test('same name cannot override conflicting RTL provenance', async () => {
   assert.ok(match.confidence < 1);
 });
 test('overlay filters both DBU region and actual layer', async () => {
-  const {DesignGraph} = await import('../agent-core/perception/graph.mjs');
+  const {DesignGraph} = await import('../../core/src/perception/graph.mjs');
   const g = new DesignGraph(
     's',
     {
@@ -95,7 +95,7 @@ test('overlay filters both DBU region and actual layer', async () => {
   assert.equal(g.query('layout_overlay', {layer: 'M3'}).paths.length, 1);
 });
 test('evaluate completed rounds instead of counting individual failures', async () => {
-  const {roundState} = await import('../agent-core/state/evaluation.mjs');
+  const {roundState} = await import('../../core/src/state/evaluation.mjs');
   const c = [1, 2, 3].map((i) => ({
     id: String(i),
     experiment: String(i),
@@ -107,8 +107,8 @@ test('evaluate completed rounds instead of counting individual failures', async 
   assert.equal(roundState(c.map((r, i) => ({...r, round: i + 1}))).stagnant, 3);
 });
 test('delivery enrichment retains A while B is active and rejects mismatched attempt or lock', async () => {
-  const {selectDelivery} = await import('../agent-core/adapters/delivery.mjs');
-  const {enriched} = await import('../agent-core/state/evaluation.mjs');
+  const {selectDelivery} = await import('../../core/src/adapters/delivery.mjs');
+  const {enriched} = await import('../../core/src/state/evaluation.mjs');
   const first = {
     ...a,
     acceptanceId: 'seal',
@@ -127,7 +127,7 @@ test('delivery enrichment retains A while B is active and rejects mismatched att
   }
 });
 test('feedback binds the operation to observed violations and recommends evidence checks', async () => {
-  const {feedbackEvent} = await import('../agent-core/feedback.mjs');
+  const {feedbackEvent} = await import('../../core/src/feedback.mjs');
   const after = {...b, accepted: false, metrics: {drc: 15}, evidence: [{id: 'ref'}]};
   const {body} = feedbackEvent(
     {task: 'design', version: 1},
@@ -142,7 +142,7 @@ test('feedback binds the operation to observed violations and recommends evidenc
 });
 
 test('idle notification only reminds on a completed model turn with no action', async () => {
-  const {missedReview} = await import('../dsh-shell/eda/run-progress.mjs');
+  const {missedReview} = await import('../../plugins/dsh/agent/src/run-progress.mjs');
   const run = {live: true, state: {status: 'idle'}};
   const events = [
     {type: 'user/message', data: {source: {summary: 'eda-completed-a'}}},
@@ -167,7 +167,7 @@ test('idle notification only reminds on a completed model turn with no action', 
   assert.equal(missedReview(events, run, 'a'), false);
 });
 test('physical clipping and density reject nearby false matches', async () => {
-  const {clips, polygonHit, density} = await import('../agent-core/perception/spatial.mjs');
+  const {clips, polygonHit, density} = await import('../../core/src/perception/spatial.mjs');
   assert.ok(clips([0, 0], [100, 100], [40, 40, 60, 60]));
   assert.ok(!clips([0, 0], [100, 100], [40, 70, 60, 90]));
   const triangle = [
@@ -183,7 +183,7 @@ test('physical clipping and density reject nearby false matches', async () => {
   );
 });
 test('evaluation head CAS, duplicate actions, restart and stale stop invalidation', async (t) => {
-  const {Database, event} = await import('../agent-core/state/database.mjs');
+  const {Database, event} = await import('../../core/src/state/database.mjs');
   const fs = require('node:fs'),
     dir = fs.mkdtempSync(require('node:path').join(require('node:os').tmpdir(), 'history-'));
   const scope = {task: 'f', version: 1};
@@ -213,8 +213,8 @@ test('evaluation head CAS, duplicate actions, restart and stale stop invalidatio
   assert.equal(v.stop.length, 0);
 });
 test('one physical trial per approved parent and version remains a single round', async () => {
-  const {roundState} = await import('../agent-core/state/evaluation.mjs');
-  const {termination} = await import('../agent-core/optimization/search.mjs');
+  const {roundState} = await import('../../core/src/state/evaluation.mjs');
+  const {termination} = await import('../../core/src/optimization/search.mjs');
   const complete = [1, 2, 3].map((n) => ({
     round: n,
     at: n,
@@ -233,7 +233,7 @@ test('one physical trial per approved parent and version remains a single round'
   assert.equal(termination({exhausted: true}), 'BUDGET_EXHAUSTED');
 });
 test('local physical evaluation freezes the admitted power oracle across reruns', async () => {
-  const {assertRtlPolicy, protectedRtl} = await import('../harness/execution-policy.mjs');
+  const {assertRtlPolicy, protectedRtl} = await import('../../core/src/policy/execution-policy.mjs');
   const bench = 'tests/power/tb.sv',
     manifest = 'tests/power/workload.json';
   const task = {
@@ -260,7 +260,7 @@ test('local physical evaluation freezes the admitted power oracle across reruns'
 });
 
 test('native geometry and timing resolve the same pin without importing adjacent origins', async () => {
-  const {DesignGraph} = await import('../agent-core/perception/graph.mjs');
+  const {DesignGraph} = await import('../../core/src/perception/graph.mjs');
   const objects = ['instance:i[3]', 'instance:b', 'pin:i[3]/D', 'pin:b/Q', 'net:n'].map((id) => ({
     id,
     kind: id.split(':')[0],

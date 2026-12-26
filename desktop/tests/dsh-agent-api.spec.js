@@ -20,7 +20,7 @@ test('external HTTP API creates a visible session and enforces human task confir
   const app = await electron.launch({
     ...(process.env.EDA_TEST_EXE
       ? {executablePath: process.env.EDA_TEST_EXE, args: ['--api-only']}
-      : {args: [path.join(desktop, 'dsh-shell/main.cjs'), '--api-only']}),
+      : {args: [path.join(desktop, 'src/main.cjs'), '--api-only']}),
     env,
   });
   try {
@@ -131,7 +131,7 @@ test('external HTTP API creates a visible session and enforces human task confir
   const evidence = path.join(desktop, 'eda/.runtime/dsh', createdSessionId, 'task/task.json');
   expect(fs.existsSync(evidence)).toBe(true);
   expect(
-    require('../dsh-shell/session-store.cjs').deleteSession({
+    require('../src/session-store.cjs').deleteSession({
       dshHome: path.join(data, 'dsh-home'),
       sessionId: createdSessionId,
     }).ok,
@@ -139,7 +139,7 @@ test('external HTTP API creates a visible session and enforces human task confir
   const gui = await electron.launch({
     ...(process.env.EDA_TEST_EXE
       ? {executablePath: process.env.EDA_TEST_EXE, args: []}
-      : {args: [path.join(desktop, 'dsh-shell/main.cjs')]}),
+      : {args: [path.join(desktop, 'src/main.cjs')]}),
     env: {...env, EDA_STUDIO_AUTO_LANDING: '1'},
   });
   try {

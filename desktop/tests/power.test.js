@@ -1,10 +1,10 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 const {existingPower}=require('../compat/power');
-const {engineFiles}=require('../harness/engine-inventory.cjs');
+const {engineFiles, powerHelpers}=require('../../engine/runner/engine-inventory.cjs');
 
 test('adapted power manifests and capture helpers use the same DUT hierarchy',async()=>{
- const {workloadScope}=await import('../harness/power-workload.mjs');
- const {preparePowerProject}=await import('../harness/power-preflight.mjs');
+ const {workloadScope}=await import('../../engine/runner/power-workload.mjs');
+ const {preparePowerProject}=await import('../../engine/runner/power-preflight.mjs');
  assert.equal(workloadScope('bench.core.dut'),'bench/core/dut');
  for(const scope of ['dut','tb//dut','tb/../dut',null])assert.throws(()=>workloadScope(scope),/POWER_WORKLOAD_REQUIRED/);
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'workload-scope-'));
@@ -31,18 +31,17 @@ test('adapted power manifests and capture helpers use the same DUT hierarchy',as
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
 test('engine snapshots and staged releases include the gate-VCD power runtime', () => {
- const files = new Set(engineFiles(path.join(__dirname, '../eda')));
+ const files = new Set(engineFiles(path.join(__dirname, '../../engine/chipgo_engine')));
  for (const file of ['workload_power.py', 'power_activity.py', 'power_window.py', 'workload_sim.py', 'workload-power.tcl']) {
   assert.ok(files.has(file), `${file} must be staged with the engine`);
  }
 });
 
 test('the standalone Host can read every project preparation helper outside ASAR', () => {
- const {powerHelpers} = require('../harness/runtime-files.cjs');
  const {build} = require('../package.json');
  for (const resource of Object.values(powerHelpers)) {
-   const name = 'eda/' + resource;
-   for (const key of ['files', 'asarUnpack']) assert.ok(build[key].includes(name), key + ' is missing ' + name);
+   const name = 'engine/chipgo_engine/' + resource;
+   assert.ok(build.extraResources.some(set => set.to === 'app.asar.unpacked' && set.filter.includes(name)), name);
  }
 });
 
@@ -51,4 +50,4 @@ test('power reads per-corner totals in Watts, rejects missing units and malforme
  fs.writeFileSync(path.join(dir,'../config.json'),JSON.stringify({STA_CORNERS:['nom_tt_025C_1v80']}));fs.writeFileSync(file,'Power (Watts)\nTotal 0.001 0.002 0.00001 0.00301\n');const p=existingPower(work);assert.equal(p.total_w,0.00301);assert.equal(p.corners[0].leakage_w,0.00001);assert.equal(p.source,'existing-report');assert.equal(p.corners[0].sha256.length,64);
  fs.writeFileSync(file,'Total 0.001 0.002 0.00001 0.00301\n');assert.equal(existingPower(work),null);fs.writeFileSync(file,'Power (Watts)\nTotal 0.001 0.002 0.00001 999\n');assert.equal(existingPower(work),null);
 });
-test('power tool is permission gated and flow continuation asks for it before verify',async()=>{const {authorize}=await import('../harness/access.mjs'),{continuation}=await import('../harness/recovery.mjs');await assert.rejects(()=>authorize('read-only','eda_power',{},()=>{},{}),/Read-only/);assert.match(continuation({plan:true,functional_pass:true,stage_index:3,reviewed:['signoff']}).text,/eda_power/);});
+test('power tool is permission gated and flow continuation asks for it before verify',async()=>{const {authorize}=await import('../../engine/runner/access.mjs'),{continuation}=await import('../../engine/runner/recovery.mjs');await assert.rejects(()=>authorize('read-only','eda_power',{},()=>{},{}),/Read-only/);assert.match(continuation({plan:true,functional_pass:true,stage_index:3,reviewed:['signoff']}).text,/eda_power/);});

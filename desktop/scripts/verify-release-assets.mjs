@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import integrity from '../dsh-shell/update-integrity.cjs';
+import integrity from '../src/update-integrity.cjs';
 import {requiresSetupRelease} from './verify-setup-release.mjs';
 
 // Verify the entire remote draft before making it public, including retried uploads.
@@ -47,7 +47,7 @@ export async function verifyLocalRelease(directory, version, macFormat = 'dmg+zi
   }
   if(signed){
     const manifest=JSON.parse(fs.readFileSync(path.join(directory,integrity.MANIFEST_NAME),'utf8'));
-    const value=integrity.verifyManifest(manifest,fs.readFileSync(new URL('../dsh-shell/release-public-key.pem',import.meta.url)));
+    const value=integrity.verifyManifest(manifest,fs.readFileSync(new URL('../src/release-public-key.pem',import.meta.url)));
     const packages=expected.filter(name=>/\.(exe|zip|dmg)$/.test(name));
     if(value.version!==version || JSON.stringify(value.assets.map(x=>x.name).sort())!==JSON.stringify(packages.sort()))throw Error('Signed package inventory/version mismatch');
     for(const asset of value.assets)if(hashes.get(asset.name).size!==asset.size || hashes.get(asset.name).digest!=='sha256:'+asset.sha256)throw Error('Signed package digest/size mismatch');

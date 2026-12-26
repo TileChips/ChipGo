@@ -2,10 +2,10 @@
 // attempt/QoR derivation, violation grouping, acceptance gates and status banners.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const load = () => import('../dsh-shell/eda-client/src/format.mjs');
+const load = () => import('../../plugins/dsh/workbench/src/format.mjs');
 
 test('chart scales keep nice ticks, padding and integer violation counts', async () => {
-  const {chartScale,chartStatus} = await import('../dsh-shell/eda-client/src/chart-spec.mjs');
+  const {chartScale,chartStatus} = await import('../../plugins/dsh/workbench/src/chart-spec.mjs');
   const area=chartScale([18432,19199],{integer:true});
   assert.deepEqual(area.ticks,[18400,18600,18800,19000,19200]);
   assert.deepEqual([area.low,area.high],[18360,19240]);
@@ -19,14 +19,14 @@ test('chart scales keep nice ticks, padding and integer violation counts', async
 });
 
 test('slack histogram puts zero with nonnegative measurements', async () => {
-  const {slackBins} = await import('../dsh-shell/eda-client/src/chart-spec.mjs');
+  const {slackBins} = await import('../../plugins/dsh/workbench/src/chart-spec.mjs');
   const {bins}=slackBins([-.2,-.1,0,null]);
   assert.equal(bins.filter(bin=>bin.high<=0).reduce((sum,bin)=>sum+bin.count,0),2);
   assert.equal(bins.find(bin=>bin.low===0).count,1);
 });
 
 test('layout focus converts marker microns and centers a bottom-left-origin OpenDB rectangle', async () => {
-  const {layoutFocus,focusLayout,layoutScale} = await import('../dsh-shell/eda-client/src/layout-view.mjs');
+  const {layoutFocus,focusLayout,layoutScale} = await import('../../plugins/dsh/workbench/src/layout-view.mjs');
   const die=[-200,100,1800,1100], size={width:500,height:300}, units=100;
   const model={units, netIndex:new Map(), instanceIndex:new Map()};
   const hit=layoutFocus(model,'marker',{rule:'Spacing',x:2,y:3,bounds:[1,2,3,4]});
@@ -39,7 +39,7 @@ test('layout focus converts marker microns and centers a bottom-left-origin Open
 });
 
 test('density bins split cell area at boundaries and exclude physical filler', async () => {
-  const {placementDensity} = await import('../dsh-shell/eda-client/src/layout-view.mjs');
+  const {placementDensity} = await import('../../plugins/dsh/workbench/src/layout-view.mjs');
   const values=placementDensity([0,0,100,100],[
     ['u1',25,0,75,50,false], ['fill',0,50,100,100,true],
   ],2);
@@ -47,7 +47,7 @@ test('density bins split cell area at boundaries and exclude physical filler', a
 });
 
 test('physical timing highlights use the reported launch-to-capture data route', async () => {
-  const {parseTimingPaths} = await import('../dsh-shell/eda/engineering-evidence.mjs');
+  const {parseTimingPaths} = await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
   const [path] = parseTimingPaths([
     'Startpoint: cpu/launch (flip-flop clocked by clk)',
     'Endpoint: cpu/capture (flip-flop clocked by clk)',
@@ -66,7 +66,7 @@ test('physical timing highlights use the reported launch-to-capture data route',
 });
 
 test('STA columns preserve missing fanout and separate the cell and wire increments', async () => {
-  const {timingTrace} = await import('../dsh-shell/eda/timing-report.mjs');
+  const {timingTrace} = await import('../../plugins/dsh/agent/src/timing-report.mjs');
   const row=(fields,tail)=>fields.map((v,i)=>String(v??'').padStart(i===0?6:8)).join('')+' '+tail;
   const trace=timingTrace([
     'Fanout     Cap    Slew   Delay    Time   Description',
@@ -92,7 +92,7 @@ test('STA columns preserve missing fanout and separate the cell and wire increme
 });
 
 test('SDC inventory recognizes multiple clocks, generated clocks and timing exceptions', async () => {
-  const {lintSdc}=await import('../dsh-shell/eda-client/src/sdc-lint.mjs');
+  const {lintSdc}=await import('../../plugins/dsh/workbench/src/sdc-lint.mjs');
   const text=[
     '# create_clock -name comment',
     'create_clock -name main -period 10 [get_ports main]; create_clock -name io -period 20 [get_ports io]',
@@ -153,7 +153,7 @@ test('overview and flow warn until the remote job confirms its outcome', async (
 
 test('the workbench shows preparation while the retry restores its inputs', async () => {
   const {flowPresentation, pipelineProgress, stageStates} = await load();
-  const {setEdaTranslator} = await import('../dsh-shell/eda-client/src/i18n.js');
+  const {setEdaTranslator} = await import('../../plugins/dsh/workbench/src/i18n.js');
   const run = {...failedRun, state:'running', live:true, preparingAttempt:'restart', preparationStartedAt:1000};
   assert.equal(flowPresentation(run).title, '正在准备重试');
   assert.equal(pipelineProgress(run).startedAt, 1000);
@@ -475,7 +475,7 @@ test('projected evidence keeps shared-workspace runs visible when listing is ref
 
 test('routing plateau, timeout and cancellation messages follow the selected language',async()=>{
   const {executionMessage}=await load();
-  const {setEdaTranslator}=await import('../dsh-shell/eda-client/src/i18n.js');
+  const {setEdaTranslator}=await import('../../plugins/dsh/workbench/src/i18n.js');
   try{
     setEdaTranslator(key=>key==='__lang'?'en':key);
     assert.equal(executionMessage('EDA 执行器退出：130'),'EDA executor exited: 130');
@@ -487,7 +487,7 @@ test('routing plateau, timeout and cancellation messages follow the selected lan
 
 test('pipeline badge uses the current step and anchors a live verification lease', async () => {
   const {pipelineProgress} = await load();
-  const {setEdaTranslator} = await import('../dsh-shell/eda-client/src/i18n.js');
+  const {setEdaTranslator} = await import('../../plugins/dsh/workbench/src/i18n.js');
   const run = {
     state: 'running', currentStage: 'verify',
     routingProgress: {current_step: 'OpenROAD.DetailedRouting', last_completed_iteration: {elapsed_seconds: 364}},

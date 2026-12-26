@@ -12,7 +12,7 @@ test('new chat templates fill the current draft in both languages', async () => 
   fs.writeFileSync(path.join(data,'settings.json'), JSON.stringify({useProjectKey:false}));
   const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data, EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app = await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
   let api;
   try {
     const page = await app.firstWindow();
@@ -119,7 +119,7 @@ test('new chat templates fill the current draft in both languages', async () => 
       expect(visible).toBe(true);
       await expect(picker).toHaveAttribute('aria-expanded','true');
       await page.screenshot({path:path.join(data,locale+'.png')});
-      const {promptTemplates} = await import('../dsh-shell/eda-client/src/prompt-template-catalog.mjs');
+      const {promptTemplates} = await import('../../plugins/dsh/workbench/src/prompt-template-catalog.mjs');
       for (const template of promptTemplates) {
         expect(/\p{Script=Han}/u.test(template[locale].prompt)).toBe(locale === 'zh');
         expect((await apply(template.id)).applied).toBe(true);

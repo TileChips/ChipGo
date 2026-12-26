@@ -1,4 +1,4 @@
-# Editor defaults for the EDA-Agent desktop checkout.
+# Editor defaults for the ChipGO workspace.
 # Line endings mirror .gitattributes; stored text is UTF-8 without BOM.
 root = true
 
@@ -10,7 +10,7 @@ trim_trailing_whitespace = true
 indent_style = space
 indent_size = 2
 
-# Python modules under desktop/eda and desktop/harness follow PEP 8.
+# Python modules under engine/ follow PEP 8.
 [*.py]
 indent_size = 4
 

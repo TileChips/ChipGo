@@ -140,7 +140,7 @@ test('DSH Agent Team delegates confirmed EDA reads and returns findings to the s
   const runtime = path.join(desktop, 'eda/.runtime/dsh');
   try {
     app = await electron.launch({
-      args: [path.join(desktop, 'dsh-shell/main.cjs')],
+      args: [path.join(desktop, 'src/main.cjs')],
       cwd: desktop,
       env,
     });

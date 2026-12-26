@@ -38,7 +38,7 @@ module.exports = async context => {
   verifyRuntime(runtime, context.electronPlatformName, arch);
   verifyWorkbench(path.join(resources, 'chipgo-workbench'));
   if (context.electronPlatformName === process.platform && arch === process.arch)
-    verifyBindings(runtime, path.join(resources, 'app.asar.unpacked'), process.execPath);
+    verifyBindings(runtime, path.join(resources, 'app.asar.unpacked', 'desktop'), process.execPath);
   await stageInstallerHelper(resources,context);
   const {buildComponentSet, channel} = await import('./build-component-set.mjs');
   buildComponentSet(resources,{target:context.electronPlatformName+'-'+arch,channel});

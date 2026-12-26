@@ -1,7 +1,7 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 test('an uncompressed geometry page above 16 MiB reaches the viewer through bounded IPC reads',async t=>{
-  const {readLayoutSlice}=require('../dsh-shell/layout-bytes.cjs');
-  const {readLayoutJson}=await import('../dsh-shell/eda-client/src/layout-chunks.mjs');
+  const {readLayoutSlice}=require('../src/layout-bytes.cjs');
+  const {readLayoutJson}=await import('../../plugins/dsh/workbench/src/layout-chunks.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'layout-page-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const folder=path.join(root,'layout-data-'+'a'.repeat(24));
@@ -20,7 +20,7 @@ test('an uncompressed geometry page above 16 MiB reaches the viewer through boun
   assert.ok(reads>16);
 });
 test('the layout camera and object lookup agree after zoom and pan',async()=>{
- const {layoutCoordinates,layoutHitIndex,searchLayoutNames}=await import('../dsh-shell/eda-client/src/layout-view.mjs');
+ const {layoutCoordinates,layoutHitIndex,searchLayoutNames}=await import('../../plugins/dsh/workbench/src/layout-view.mjs');
  const model={die:[0,0,200,100],layers:['metal2'],instances:[['wrapper/core',95,40,110,55]],
   nets:[['wrapper/\\data_net',[[0,[50,48,120,52]]]]],netNames:['wrapper/\\data_net'],instanceNames:['wrapper/core']};
  const size={width:400,height:200},view={zoom:2,x:14,y:-10};
@@ -34,8 +34,8 @@ test('the layout camera and object lookup agree after zoom and pan',async()=>{
 });
 
 test('layout viewer reports a stale desktop bridge and preserves real viewer errors',async()=>{
- const {layoutWindow}=await import('../dsh-shell/eda-client/src/bridge.js');
- const {setEdaTranslator}=await import('../dsh-shell/eda-client/src/i18n.js');
+ const {layoutWindow}=await import('../../plugins/dsh/workbench/src/bridge.js');
+ const {setEdaTranslator}=await import('../../plugins/dsh/workbench/src/i18n.js');
  const original=global.window;
  try {
   global.window={__EDA_DESKTOP__:{}};
@@ -58,7 +58,7 @@ test('layout viewer reports a stale desktop bridge and preserves real viewer err
 });
 
 test('paged routing keeps all fragments of a supply, filters viewport crossings and shares concurrent reads',async()=>{
-  const {layoutPages,netGeometry,visiblePages,visibleRows}=await import('../dsh-shell/eda-client/src/layout-chunks.mjs');
+  const {layoutPages,netGeometry,visiblePages,visibleRows}=await import('../../plugins/dsh/workbench/src/layout-chunks.mjs');
   const rows=[
     [['VDD',[[0,[0,49,1000,51]]]],['clk',[[2,[400,400,410,410]]]]],
     [['VDD',[[1,[48,0,52,1000]]]],['VSS',[[1,[100,0,102,1000]]]]],

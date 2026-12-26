@@ -22,27 +22,27 @@ node scripts/harness-version.mjs --check-install "$CANDIDATE"
 
 ## 组件构建
 
-以下命令均在 `desktop/` 中执行。源码启动仍使用 `npm start`。首次组装会在临时目录执行独立的 `npm ci --ignore-scripts --omit=dev`，需要网络或已填充的 npm 缓存。开发副本需为两套依赖留出空间。
+以下命令均在 `desktop/` 中执行。开发依赖由仓库根目录的 `package-lock.json` 统一锁定。`runtime/dsh/` 使用独立的生产锁文件，工作区安装不会改写它。源码启动仍使用 `npm start`。首次组装会在临时目录执行独立的 `npm ci --ignore-scripts --omit=dev`，需要网络或已填充的 npm 缓存。开发副本需为两套依赖留出空间。
 
 | 组件 | 版本来源 | 构建与检查 |
 | --- | --- | --- |
-| Node | `.nvmrc` | 打包时写入 `host-runtime`，校验平台、架构与二进制摘要 |
+| Node | `../.nvmrc` | 打包时写入 `host-runtime`，校验平台、架构与二进制摘要 |
 | DSH CLI 和 Cordis | `runtime/dsh/package.json` 和同目录锁文件 | `npm run stage:dsh`，强制重建用 `npm run stage:dsh -- --rebuild` |
-| 工作台 | `dsh-shell/eda-client/package.json` | `npm run build:workbench` 单独生成插件及版图查看器 |
-| ChipGO Core | `agent-core/package.json` 和同目录锁文件 | `npm run core:check` 在临时目录安装私有包，检查导入、读权限、契约和 SQLite 重启 |
-| EDA Engine | `dsh-shell/setup/engine-version.json`、`harness/engine-inventory.json` | 打包阶段生成 `eda-setup/engine-release.json`，`scripts/verify-package.mjs` 校验内置引擎及镜像身份 |
+| 工作台 | `../plugins/dsh/workbench/package.json` | `npm run build:workbench` 单独生成插件及版图查看器 |
+| ChipGO Core | `../core/package.json` 和同目录锁文件 | `npm run core:check` 在临时目录安装私有包，检查导入、读权限、契约和 SQLite 重启 |
+| EDA Engine | `../engine/runner/engine-version.json`、`../engine/runner/engine-inventory.json` | 打包阶段生成 `eda-setup/engine-release.json`，`scripts/verify-package.mjs` 校验内置引擎及镜像身份 |
 | 桌面组合 | `package.json`、预加载桥和受管 Profile | `npm run build:eda-client -- --verify-clean`，构建前后比较开发依赖 `@deepseek-ai` 下所有文件及 SHA-256 |
 
-源码从 `.runtime/dsh-runtime`、`.runtime/chipgo-workbench` 加载，打包后两者分别位于 `resources/dsh-runtime`、`resources/chipgo-workbench`。Host、后台任务和桌面进程通过 `dsh-shell/runtime/bindings.cjs` 将 ChipGO 模块的 DSH 和 Cordis 导入限定在受管运行时。打包时使用独立锁重新生成生产树，验证服务实例一致，防止依赖退回到开发目录。`receipt.json` 记录构建输入摘要及 `adapted` 标记。当前仍需受审阅的兼容适配和五个客户端覆盖。
+源码从 `.runtime/dsh-runtime`、`.runtime/chipgo-workbench` 加载，打包后两者分别位于 `resources/dsh-runtime`、`resources/chipgo-workbench`。Host、后台任务和桌面进程通过 `src/runtime/bindings.cjs` 将 ChipGO 模块的 DSH 和 Cordis 导入限定在受管运行时。打包时使用独立锁重新生成生产树，验证服务实例一致，防止依赖退回到开发目录。`receipt.json` 记录构建输入摘要及 `adapted` 标记。当前仍需受审阅的兼容适配和五个客户端覆盖。
 
 工作台与 Shell 使用第 1 版原生桥。`chipgo.ui.disabledPanels` 仅允许隐藏 `metrics` 和 `run-details`，在设置里可以恢复默认。无兼容桥时隐藏本地文件选择、安装和凭据操作。面板显示选项不参与工具授权。独立构建用于组合验证，已签名的桌面安装包仍按整套发布和回退，禁止手动替换签名包内的文件。
 
 ## Core 和引擎的升级边界
 
-`@chipgo/core` 的公开入口、`./api` 和 `./commands` 不依赖 DSH 或 Electron。契约使用 Ajv，更新依赖时需同步桌面端和 Core 的锁文件。`npm run check:source` 会通过单元测试运行独立打包检查。更新 DSH 后，重点验证下列两个接口。
+`@chipgo/core` 的公开入口、`./api` 和 `./commands` 不依赖 DSH 或 Electron。契约使用 Ajv，更新依赖时需同步仓库根目录和 Core 的锁文件。`npm run check:source` 会通过单元测试运行独立打包检查。更新 DSH 后，重点验证下列两个接口。
 
-- `dsh-shell/eda/core-binding.mjs` 从已确认且通过准入的任务读取会话身份、版本和需求摘要。检查 `design_summary` 的分页、预算和分析员只读权限。用户确认后、准入前仍需拒绝读取。
-- `dsh-shell/eda/run-port.mjs` 绑定运行操作和 Host 保存的审批事实。`experiment_fork` 沿用现有幂等键。并发重试只能启动一次。Supervisor 就绪后、发送 `begin` 前再次检查审批、预算和取消信号。丢失响应时先查询 `eda_operation`。
+- `../plugins/dsh/agent/src/core-binding.mjs` 从已确认且通过准入的任务读取会话身份、版本和需求摘要。检查 `design_summary` 的分页、预算和分析员只读权限。用户确认后、准入前仍需拒绝读取。
+- `../plugins/dsh/agent/src/run-port.mjs` 绑定运行操作和 Host 保存的审批事实。`experiment_fork` 沿用现有幂等键。并发重试只能启动一次。Supervisor 就绪后、发送 `begin` 前再次检查审批、预算和取消信号。丢失响应时先查询 `eda_operation`。
 
 安装版在各自数据目录的 `eda-environment/engines/<version>/<sha256>` 保留核验过的引擎，当前工作区固定在 `eda-environment/workspace`。引擎版本和应用版本分别维护。相同版本下不同文件摘要对应不同目录。升级时不要覆盖引擎目录，也不要移动旧任务的运行目录。源码版继续使用自己的工作区。
 
@@ -84,16 +84,16 @@ node scripts/harness-version.mjs --check-install "$CANDIDATE"
 
 ## 版本与安装
 
-在 desktop/ 下执行。用 .nvmrc 选择 Node，并核对候选版本要求、package.json 的 engines、Cordis、原生依赖及 Electron 内置 Node。下例使用当前版本，后续替换为目标精确版本。
+在 desktop/ 下执行。用 ../.nvmrc 选择 Node，并核对候选版本要求、package.json 的 engines、Cordis、原生依赖及 Electron 内置 Node。下例使用当前版本，后续替换为目标精确版本。
 
 ```sh
 # 全新副本先按原锁文件安装升级脚本所需的依赖
-npm ci --ignore-scripts
+npm --prefix .. ci --ignore-scripts
 npm run harness:pin -- 0.4.0-alpha.1
 npm install --prefix runtime/dsh --package-lock-only --ignore-scripts
-npm install --package-lock-only --ignore-scripts
-npm ci --ignore-scripts
-node node_modules/electron/install.js
+npm --prefix .. install --package-lock-only --ignore-scripts
+npm --prefix .. ci --ignore-scripts
+node ../node_modules/electron/install.js
 npm run harness:check
 ```
 
@@ -105,12 +105,12 @@ npm run harness:check
 
 ## 适配与复核
 
-- dsh-shell/profile.cjs 负责插件组成与显式本地覆盖路径。确认工作区、轨迹、终端、模型选择和智能体预设仍加载本地覆盖。
-- dsh-shell/eda/harness-runtime.mjs 负责单次工具请求与批处理、对外 schema 的转换。另查 api-host、confirmation、tools 里的会话写入、工具权限、取消和恢复。
+- src/profile.cjs 负责插件组成与显式本地覆盖路径。确认工作区、轨迹、终端、模型选择和智能体预设仍加载本地覆盖。
+- ../plugins/dsh/agent/src/harness-runtime.mjs 负责单次工具请求与批处理、对外 schema 的转换。另查 api-host、confirmation、tools 里的会话写入、工具权限、取消和恢复。
 - scripts/harness-adapters.mjs 集中声明依赖文件适配，覆盖提示词组装、工作区、主题、聊天、设置和快捷键等。用 tests/harness-adapters.test.js 核对项目删除、插件检索与模式文案，用 tests/harness-compat.test.js 确认按会话筛选的工具列表用于模型请求，工具守卫继续检查实际执行权限。
 - 工作区路径由默认环境解析。验证旧记录和新记录分别能找到同一项目，目录授权仍限于已选工作区。核对请求结束、取消、模型错误与会话恢复事件。
 - 用 `tests/eda-collaboration.spec.js` 验证真实 DSH 的 Agent Team 看板、两种委派、只读工具、报告回传和预算归集。升级时复核 `subagent/start` 的触发顺序、`rootOf`、会话头、模型请求和用量事件。`tests/dsh-confirmation.test.js` 覆盖越权、旧委派、只读运行查询和交付预留。
-- 客户端入口、设置服务及布局变更要分别检查源码与实际渲染。核对 scripts/build-dsh-keyboard.mjs、build-client-brand.mjs、build-dsh-agent-presets.mjs 和 dsh-shell/eda-client/src/。
+- 客户端入口、设置服务及布局变更要分别检查源码与实际渲染。核对 scripts/build-dsh-keyboard.mjs、build-client-brand.mjs、build-dsh-agent-presets.mjs 和 ../plugins/dsh/workbench/src/。
 
 普通构建会验证原始与适配后的 SHA-256。遇到未知文件立即停止。只有在全新安装、逐项审阅上游差异和适配逻辑后，才能执行以下第一条命令生成新的 scripts/client-adapters.json。重复审阅前重新安装依赖。重新从锁文件干净安装后，跳过 review 并检查普通构建能否重现。
 

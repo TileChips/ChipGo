@@ -9,7 +9,7 @@ const facts = {data, measurements: []};
 (async () => {
   const env = {...process.env, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1', EDA_WORKSPACE: path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], cwd: desktop, env, timeout: 120000});
+  const app = await electron.launch({args: [path.join(desktop, 'src/main.cjs')], cwd: desktop, env, timeout: 120000});
   try {
     const page = await app.firstWindow();
     page.setDefaultTimeout(20000);

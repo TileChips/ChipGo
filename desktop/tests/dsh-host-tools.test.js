@@ -1,6 +1,6 @@
 // ChipGO host-plugin tests for the official DSH web profile.
 //
-// These tests load desktop/dsh-shell/eda/host.mjs with a stub Cordis context and
+// These tests load plugins/dsh/agent/src/host.mjs with a stub Cordis context and
 // exercise the pure/read-only tools plus the durable run manager. The durable
 // supervisor is a real detached child process, but it is pointed at
 // tests/fixtures/dsh/fake-bridge.mjs. The tests require no Electron, network
@@ -13,12 +13,12 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 
 const desktop = path.resolve(__dirname, '..');
-const hostPlugin = require('../dsh-shell/eda/package.json');
+const hostPlugin = require('../../plugins/dsh/agent/package.json');
 const fakeBridge = path.join(desktop, 'tests/fixtures/dsh/fake-bridge.mjs');
-const hostModuleUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/host.mjs')).href;
-const runsModuleUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/runs.mjs')).href;
-const stateModuleUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/state.mjs')).href;
-const readModelModuleUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/read-model.mjs')).href;
+const hostModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/host.mjs')).href;
+const runsModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/runs.mjs')).href;
+const stateModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/state.mjs')).href;
+const readModelModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/read-model.mjs')).href;
 
 const workspaces = [];
 const stores = [];
@@ -34,7 +34,7 @@ function readText(file) {
 }
 
 test('environment reports coalesce checks, keep session scope and redact credentials', async () => {
-  const {createEnvironmentChecks}=await import('../dsh-shell/eda/environment-report.mjs');
+  const {createEnvironmentChecks}=await import('../../plugins/dsh/agent/src/environment-report.mjs');
   const workspace=makeWorkspace('environment-report');
   let calls=0;
   const reports=createEnvironmentChecks({workspace,distro:'Example',collect:async options=>{
@@ -57,7 +57,7 @@ test('environment reports coalesce checks, keep session scope and redact credent
 });
 
 test('environment preflight runs the pinned image and PDK doctor without a flow run', async () => {
-  const {collectPreflight,resolvePinnedImage}=await import('../dsh-shell/eda/preflight.mjs');
+  const {collectPreflight,resolvePinnedImage}=await import('../../plugins/dsh/agent/src/preflight.mjs');
   const workspace=path.dirname(desktop);
   const pin=resolvePinnedImage(workspace);
   const commands=[];
@@ -96,7 +96,7 @@ function makeWorkspace(label) {
   write(path.join(projectDir,'chipgo-evaluation-input.json'),JSON.stringify({top:'demo_top',period_ns:10,design:{config:'orfs.json'}}));
   write(path.join(projectDir,'support/provenance.json'),JSON.stringify({kind:'local-snapshot'}));
   fs.mkdirSync(path.join(projectDir,'tests/power'),{recursive:true});
-  fs.copyFileSync(path.join(desktop,'harness/workload-runner.py'),path.join(projectDir,'tests/power/run.py'));
+  fs.copyFileSync(path.join(desktop,'../engine/runner/workload-runner.py'),path.join(projectDir,'tests/power/run.py'));
   write(path.join(root, 'rtl/demo/demo.v'), 'module demo_top(input clk, output q);\\n  assign q = clk;\\nendmodule\\n');
   write(path.join(root, 'rtl/demo/tests/power/tb.sv'), [
     '`timescale 1ns/1ps','module tb; reg clk=0; wire q; demo_top dut(.clk(clk),.q(q));',
@@ -673,7 +673,7 @@ test('cancelled run can be re-admitted through eda_restart with persisted timeou
   assert.equal(configured.restartRequired, false);
   const relative='attempt-01/verification-01/drc.lyrdb';
   write(path.join(durableWorkspace,'desktop/eda/.runtime/runs',begun.tag,relative),'fixture layout report');
-  const {evidenceReference}=await import('../dsh-shell/eda/session-evidence.mjs');
+  const {evidenceReference}=await import('../../plugins/dsh/agent/src/session-evidence.mjs');
   const ref=evidenceReference(relative,begun.tag);
   const note=await call(durableTools,'task_note',{kind:'finding',text:'Use verifier evidence by ID',evidence_refs:[ref.evidenceId]},exec);
   assert.equal(note.evidence[0].path,relative);
@@ -1179,7 +1179,7 @@ test('project selects a registered ORFS runtime by name and confirmation freezes
     if(previous===undefined) delete process.env.CHIPGO_TOOLCHAIN_REGISTRY;
     else process.env.CHIPGO_TOOLCHAIN_REGISTRY=previous;
   });
-  const lock={...require('../eda/orfs-lock.json'),root:'/opt/orfs',image_id:'sha256:'+'1'.repeat(64),
+  const lock={...require('../../engine/chipgo_engine/orfs-lock.json'),root:'/opt/orfs',image_id:'sha256:'+'1'.repeat(64),
     image:'local/flow@sha256:'+'2'.repeat(64),tools:{openroad:'/bin/custom-road'}};
   write(file,JSON.stringify({schema:1,profiles:{candidate:lock}}));
   write(path.join(workspace,'rtl/demo/chipgo-flow.json'),JSON.stringify({flowProfile:'orfs',toolchain:'candidate'}));
@@ -1195,7 +1195,7 @@ test('project selects a registered ORFS runtime by name and confirmation freezes
   assert.equal(result.confirmed,true);
   assert.equal(seen[0].version,lock.image_id);
   const dir=path.join(workspace,'desktop/eda/.runtime/dsh/task-toolchain/task');
-  const {confirmedFlow,resolveFlow,orfsCommandArgs}=await import('../harness/flow-profiles.mjs');
+  const {confirmedFlow,resolveFlow,orfsCommandArgs}=await import('../../engine/runner/flow-profiles.mjs');
   const task=JSON.parse(readText(path.join(dir,'task.json')));
   fs.unlinkSync(file);
   const frozen=confirmedFlow(dir,task);

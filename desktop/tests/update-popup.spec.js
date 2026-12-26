@@ -8,7 +8,7 @@ test('shared update API and UI preserve signed metadata and show install failure
   test.setTimeout(180000);
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-update-api-'));
   const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),cwd:desktop,env});
+  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'src/main.cjs')]}),cwd:desktop,env});
   try{
     const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
     await app.evaluate(({ipcMain})=>{
@@ -78,7 +78,7 @@ test('the next public version exposes signed updates for all three platforms thr
   delete env.ELECTRON_RUN_AS_NODE;
   let app,api;
   try {
-    app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+    app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
     const page=await app.firstWindow();
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     api=await require('./helpers/native-api.cjs')(data);

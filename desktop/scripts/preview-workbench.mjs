@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Standalone visual-preview harness for the EDA workbench UI.
 //
-// Renders the *current* product source (desktop/dsh-shell/eda-client/src) in a plain
+// Renders the *current* product source (plugins/dsh/workbench/src) in a plain
 // Electron window against the synthetic fixture in
 // desktop/tests/fixtures/workbench-preview.jsx, then captures one PNG per
 // tab x theme x size combination and writes a manifest with render diagnostics.
@@ -24,14 +24,14 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
-import {workbenchTabs as ALL_TABS} from '../dsh-shell/eda-client/src/workbench-navigation.mjs';
+import {workbenchTabs as ALL_TABS} from '../../plugins/dsh/workbench/src/workbench-navigation.mjs';
 
 const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, '..');
 const primitiveClient = require.resolve('@deepseek-ai/dsh-client-ui-primitives/client');
 const fixtureEntry = path.join(desktopDir, 'tests/fixtures/workbench-preview.jsx');
-const themeEntry = path.join(desktopDir, 'node_modules/@deepseek-ai/dsh-client-ui-theme/src/client/styles.ts');
+const themeEntry = path.join(desktopDir, '../node_modules/@deepseek-ai/dsh-client-ui-theme/src/client/styles.ts');
 const defaultOutDir = path.join(desktopDir, '.runtime/preview-workbench');
 
 const DEFAULT_SIZES = ['1440x940', '1200x900', '1000x780', '720x900'];
@@ -460,7 +460,7 @@ function electronExecutable() {
     const resolved = require('electron');
     if (typeof resolved === 'string' && fs.existsSync(resolved)) return resolved;
   } catch {}
-  const candidate = path.join(desktopDir, 'node_modules/electron/dist/electron.exe');
+  const candidate = path.join(desktopDir, '../node_modules/electron/dist/electron.exe');
   if (!fs.existsSync(candidate)) throw new Error(`找不到 Electron 可执行文件：${candidate}`);
   return candidate;
 }

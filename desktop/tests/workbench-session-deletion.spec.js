@@ -9,7 +9,7 @@ const {pathToFileURL} = require('node:url');
 const connect = require('./helpers/native-api.cjs');
 const {createTestProfile} = require('./helpers/test-profile.cjs');
 const desktop = path.resolve(__dirname, '..');
-const sourceArgs = [path.join(desktop, 'dsh-shell/main.cjs')];
+const sourceArgs = [path.join(desktop, 'src/main.cjs')];
 const sessionKey = id => String(id).replace(/^session-/, '');
 
 test('workbench menus align and deleted sessions stay absent after reload and relaunch', async ({}, testInfo) => {

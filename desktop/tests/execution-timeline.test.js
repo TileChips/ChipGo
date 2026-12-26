@@ -5,7 +5,7 @@ const path = require('node:path');
 const os = require('node:os');
 
 test('shared elapsed scale preserves the ratio of measured attempt durations',async()=>{
-  const {executionWidths}=await import('../dsh-shell/eda-client/src/execution-swimlane-model.mjs');
+  const {executionWidths}=await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
   const durations=[39,22,10];
   const widths=executionWidths(durations,900);
   assert.ok(widths.reduce((sum,width)=>sum+width.column,0)<=900);
@@ -14,7 +14,7 @@ test('shared elapsed scale preserves the ratio of measured attempt durations',as
 });
 
 test('execution projection keeps evidence timing, reviewed decisions and live action identities', async t => {
-  const {projectExecutionTimeline} = await import('../dsh-shell/eda/execution-timeline.mjs');
+  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-execution-'));
   t.after(() => {
     if (path.dirname(path.resolve(root)) === path.resolve(os.tmpdir())) fs.rmSync(root, {recursive:true, force:true});
@@ -61,7 +61,7 @@ test('execution projection keeps evidence timing, reviewed decisions and live ac
 });
 
 test('transcript cards keep detached status out of success and display measured zeros', async () => {
-  const {toolExecutionModel} = await import('../dsh-shell/eda-client/src/execution-format.mjs');
+  const {toolExecutionModel} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
   const result = {callTime:1000,time:2000,call:{argsRaw:'{"name":"route"}'},
     content:[{type:'text',text:'{"running":true,"operationId":"abc"}'}],isError:false};
   assert.equal(toolExecutionModel('eda_stage','result',result).status,'running');
@@ -80,7 +80,7 @@ test('transcript cards keep detached status out of success and display measured 
 });
 
 test('phase bands use record coordinates in ordering and compressed modes and time in actual mode', async () => {
-  const {stageBands} = await import('../dsh-shell/eda-client/src/execution-format.mjs');
+  const {stageBands} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
   const event = {id:'s',kind:'stage',stage:'placement',startedAt:13000,endedAt:16000};
   const spans = [{start:0,end:1,realStart:1000,realEnd:2000},{start:1,end:2,realStart:12000,realEnd:14000},
     {start:2,end:3,realStart:15000,realEnd:16000},{start:3,end:4,realStart:30000,realEnd:31000}];
@@ -92,9 +92,9 @@ test('phase bands use record coordinates in ordering and compressed modes and ti
 });
 
 test('copying a completed run cannot stretch its attempts or replay reused stage times', async t => {
-  const {projectExecutionTimeline} = await import('../dsh-shell/eda/execution-timeline.mjs');
-  const {organizeExecution} = await import('../dsh-shell/eda-client/src/execution-swimlane-model.mjs');
-  const {clockDuration} = await import('../dsh-shell/eda-client/src/execution-format.mjs');
+  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
+  const {organizeExecution} = await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
+  const {clockDuration} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-copy-time-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const base = Date.parse('2026-12-07T07:18:06.454Z');
@@ -131,9 +131,9 @@ test('copying a completed run cannot stretch its attempts or replay reused stage
 });
 
 test('a genuinely long attempt retains its entire measured interval', async t => {
-  const {projectExecutionTimeline} = await import('../dsh-shell/eda/execution-timeline.mjs');
-  const {organizeExecution} = await import('../dsh-shell/eda-client/src/execution-swimlane-model.mjs');
-  const {clockDuration} = await import('../dsh-shell/eda-client/src/execution-format.mjs');
+  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
+  const {organizeExecution} = await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
+  const {clockDuration} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
   const engineDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-long-run-'));
   t.after(() => fs.rmSync(engineDir, {recursive:true, force:true}));
   const folder = path.join(engineDir,'attempt-01');
@@ -149,7 +149,7 @@ test('a genuinely long attempt retains its entire measured interval', async t =>
 });
 
 test('legacy CTS and checkpoint reuse are anchored to their own attempt evidence', async t => {
-  const {projectExecutionTimeline} = await import('../dsh-shell/eda/execution-timeline.mjs');
+  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-execution-legacy-'));
   t.after(() => {
     if (path.dirname(path.resolve(root)) === path.resolve(os.tmpdir())) fs.rmSync(root, {recursive:true, force:true});
@@ -197,7 +197,7 @@ test('legacy CTS and checkpoint reuse are anchored to their own attempt evidence
 });
 
 test('swimlane coverage follows independent attempt durations and accounts for intervals without evidence', async () => {
-  const {organizeExecution, inspectExecution} = await import('../dsh-shell/eda-client/src/execution-swimlane-model.mjs');
+  const {organizeExecution, inspectExecution} = await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
   const event = (id, attempt, stage, startedAt, endedAt, kind = 'stage', status = 'succeeded') =>
     ({id,attempt,stage,startedAt,endedAt,kind,status});
   const events = [

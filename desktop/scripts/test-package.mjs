@@ -11,7 +11,7 @@ const executable = {
 }[process.platform];
 if (!executable) throw new Error('Unsupported package test platform: ' + process.platform);
 const exe = path.join(app, executable);
-for (const args of [ ['scripts/verify-package.mjs',app], ['node_modules/@playwright/test/cli.js','test','--config','playwright.release.config.js'] ]) {
+for (const args of [ ['scripts/verify-package.mjs',app], ['../node_modules/@playwright/test/cli.js','test','--config','playwright.release.config.js'] ]) {
   const result=spawnSync(process.execPath,args,{stdio:'inherit',env:{...process.env,EDA_TEST_EXE:path.resolve(exe)}});
   if(result.error)throw result.error;
   if(result.status!==0)process.exit(result.status||1);

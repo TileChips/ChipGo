@@ -9,7 +9,7 @@ function launchChipGO(data) {
   delete env.ELECTRON_RUN_AS_NODE;
   const target=env.EDA_TEST_EXE
     ? {executablePath:env.EDA_TEST_EXE,args:[]}
-    : {args:[path.join(desktop,'dsh-shell/main.cjs')]};
+    : {args:[path.join(desktop,'src/main.cjs')]};
   return electron.launch({...target,cwd:desktop,env});
 }
 

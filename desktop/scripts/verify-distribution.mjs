@@ -1,14 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import distributionPolicy from '../dsh-shell/distribution.cjs';
+import distributionPolicy from '../src/distribution.cjs';
 import repositories from '../harness/repositories.json' with {type:'json'};
-import series from '../harness/release-series.json' with {type:'json'};
-import security from '../dsh-shell/setup/toolchain-manifest.cjs';
+import series from '../src/runtime/release-series.json' with {type:'json'};
+import security from '../src/setup/toolchain-manifest.cjs';
 
 export function verifyDistribution(resources, privateBuild, {mac = false, testOnly = false, target} = {}) {
   const read = file => JSON.parse(fs.readFileSync(path.join(resources,file),'utf8'));
-  const config = read('app.asar.unpacked/harness/repositories.json');
+  const config = read('app.asar.unpacked/desktop/harness/repositories.json');
   const policy = distributionPolicy.distribution(resources,config);
   if (policy.channel !== (privateBuild ? 'private' : 'public') ||
       policy.updates !== (privateBuild ? repositories.privateDevelopment : repositories.publicRelease) ||

@@ -6,12 +6,12 @@ import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import integrity from '../dsh-shell/setup/toolchain-manifest.cjs';
-import manuals from '../dsh-shell/manual-library.cjs';
+import integrity from '../src/setup/toolchain-manifest.cjs';
+import manuals from '../src/manual-library.cjs';
 
 const VOLUME_SIZE = 256 * 1024 ** 2;
 const catalog = new URL('../../toolchain/'+manuals.asset,import.meta.url);
-const engineLock = new URL('../eda/orfs-lock.json',import.meta.url);
+const engineLock = new URL('../../engine/chipgo_engine/orfs-lock.json',import.meta.url);
 
 async function checkedCatalog(file, lockFile) {
   const raw = await fs.readFile(file);

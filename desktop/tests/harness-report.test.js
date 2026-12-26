@@ -63,7 +63,7 @@ function installFixture(t, version = '1.0.0') {
   write('package-lock.json', {packages: {...packages, '': shell}});
   write('runtime/dsh/package.json', {...manifest, version});
   write('runtime/dsh/package-lock.json', {packages: {...packages, '': {...manifest, version}}});
-  write('dsh-shell/example-client/package.json', {name: client});
+  write('src/example-client/package.json', {name: client});
   write('node_modules/' + client + '/lib/client.js', 'client');
   const digest = (data) => require('node:crypto').createHash('sha256').update(data).digest('hex');
   const file = 'dsh/lib/bin.js';

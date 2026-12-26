@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
 test('evidence counts and pin locations survive long reports, unknown masters and truncation',async t=>{
-  const {violationIndex}=await import('../dsh-shell/eda/violation-index.mjs');
+  const {violationIndex}=await import('../../plugins/dsh/agent/src/violation-index.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-findings-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const file=(name,body)=>{
@@ -31,7 +31,7 @@ test('evidence counts and pin locations survive long reports, unknown masters an
 test('decision projection preserves user instructions and an outstanding tool call',async()=>{
   const {Session}=await import('@deepseek-ai/dsh-session-store');
   const {createUserMessage,createAssistantMessage}=await import('@deepseek-ai/dsh-llm');
-  const {compactDecisionHistory}=await import('../dsh-shell/eda/decision-context.mjs');
+  const {compactDecisionHistory}=await import('../../plugins/dsh/agent/src/decision-context.mjs');
   const {Context}=await import('@deepseek-ai/cordis');
   const {FixtureData}=await import('./harness-fixture.mjs');
   const s=new Session(await new FixtureData(new Context()).create('decision-fixture',{}),'create'), add=(type,data)=>s.append(type,data,{surfaceOp:'append'});
@@ -52,9 +52,9 @@ test('decision projection preserves user instructions and an outstanding tool ca
 });
 
 test('route probe calls join in flight and reuse only matching sealed observations',async t=>{
-  const {planProbe,claimProbe,probeSummary}=await import('../dsh-shell/eda/route-probes.mjs');
-  const {readOperations,claimOperation}=await import('../dsh-shell/eda/tool-operations.mjs');
-  const {digest}=await import('../harness/project.mjs');
+  const {planProbe,claimProbe,probeSummary}=await import('../../plugins/dsh/agent/src/route-probes.mjs');
+  const {readOperations,claimOperation}=await import('../../plugins/dsh/agent/src/tool-operations.mjs');
+  const {digest}=await import('../../engine/runner/project.mjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eda-probe-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   function write(relative,value){
@@ -101,9 +101,9 @@ test('route probe calls join in flight and reuse only matching sealed observatio
 });
 
 test('missing report suggestions resolve to actual evidence and distinguish physical hints from effective config',async t=>{
-  const {diagnosticSources,physicalHintSummary}=await import('../dsh-shell/eda/evidence-query.mjs');
-  const {resolveSessionEvidence}=await import('../dsh-shell/eda/session-evidence.mjs');
-  const {TEXT_EVIDENCE}=await import('../dsh-shell/eda/report-text.mjs');
+  const {diagnosticSources,physicalHintSummary}=await import('../../plugins/dsh/agent/src/evidence-query.mjs');
+  const {resolveSessionEvidence}=await import('../../plugins/dsh/agent/src/session-evidence.mjs');
+  const {TEXT_EVIDENCE}=await import('../../plugins/dsh/agent/src/report-text.mjs');
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'eda-sources-')),tag='owned';
   t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
   const job=path.join(workspace,'desktop/eda/.runtime/runs',tag),attempt=path.join(job,'attempt-02');
@@ -127,7 +127,7 @@ test('missing report suggestions resolve to actual evidence and distinguish phys
   fs.writeFileSync(path.join(job,'attempt-01',logs,'1_1_yosys_canonicalize.log'),'sealed synthesis');
   fs.writeFileSync(path.join(attempt,'checkpoint-reuse.json'),JSON.stringify({stage:'synthesis',source_attempt:1}));
   const missing='attempt-02/'+logs+'/1_1_yosys.log';
-  const {evidenceReference}=await import('../dsh-shell/eda/report-index.mjs');
+  const {evidenceReference}=await import('../../engine/runner/report-index.mjs');
   assert.throws(()=>resolveSessionEvidence(session,undefined,{evidenceId:evidenceReference(missing,tag).evidenceId}),
     err=>err.message.startsWith('EVIDENCE_NOT_FOUND:') && err.tag===tag && err.evidencePath===missing);
   const [original]=diagnosticSources(job,tag,2,missing);
@@ -136,8 +136,8 @@ test('missing report suggestions resolve to actual evidence and distinguish phys
 });
 
 test('synthesis decisions expose measured INIT coverage and mapped cells without copying the evidence',async t=>{
-  const {synthesisEvidence}=await import('../dsh-shell/eda/evidence-query.mjs');
-  const {noticeSnapshot}=await import('../dsh-shell/eda/decision-context.mjs');
+  const {synthesisEvidence}=await import('../../plugins/dsh/agent/src/evidence-query.mjs');
+  const {noticeSnapshot}=await import('../../plugins/dsh/agent/src/decision-context.mjs');
   const job=fs.mkdtempSync(path.join(os.tmpdir(),'eda-synth-'));
   t.after(()=>fs.rmSync(job,{recursive:true,force:true}));
   function write(name,body){
@@ -165,8 +165,8 @@ test('synthesis decisions expose measured INIT coverage and mapped cells without
 });
 
 test('ordinary congestion repairs preserve qualitative hypotheses; controlled comparisons require a measured target',async t=>{
-  const {repairHypothesis,compareRepairObservations}=await import('../dsh-shell/eda/repair-candidates.mjs');
-  const {evidenceReference}=await import('../dsh-shell/eda/report-index.mjs');
+  const {repairHypothesis,compareRepairObservations}=await import('../../plugins/dsh/agent/src/repair-candidates.mjs');
+  const {evidenceReference}=await import('../../engine/runner/report-index.mjs');
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'eda-hypothesis-')),tag='owned';
   t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
   const job=path.join(workspace,'desktop/eda/.runtime/runs',tag);

@@ -14,7 +14,7 @@ glob.sync = modernGlob.globSync
 glob.hasMagic = modernGlob.hasMagic`],
   ];
   for (const [relative, before, after] of patches) {
-    const target = path.join(desktop, 'node_modules', relative);
+    const target = path.join(desktop, '../node_modules', relative);
     if (relative.startsWith('rimraf/') && !fs.existsSync(target)) continue;
     const source = fs.readFileSync(target, 'utf8');
     if (source.includes(after)) continue;

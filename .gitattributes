@@ -26,7 +26,7 @@ toolchain/bootstrap.sha256 text eol=lf
 *.ico binary
 desktop/build/ubuntu-setup/* text eol=lf
 # The independent verifier checks this deck's signed byte identity.
-desktop/eda/platforms/nangate45/FreePDK45.lvs -text -eol whitespace=cr-at-eol
+engine/chipgo_engine/platforms/nangate45/FreePDK45.lvs -text -eol whitespace=cr-at-eol
 # Keep the pinned upstream license text and unified-diff context bytes intact.
 toolchain/klayout/*.patch -text -whitespace
 toolchain/klayout/COPYRIGHT -text -whitespace

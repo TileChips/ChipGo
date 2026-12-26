@@ -1,4 +1,4 @@
-// Deterministic stand-in for desktop/eda/harness_bridge.py used by
+// Deterministic stand-in for engine/chipgo_engine/harness_bridge.py used by
 // desktop/tests/dsh-host-tools.test.js. It speaks the same JSON-line protocol so
 // the durable supervisor/run manager can be exercised without WSL, Docker or a
 // real EDA flow. Set FAKE_ENGINE_ROOT to also write the classic run evidence

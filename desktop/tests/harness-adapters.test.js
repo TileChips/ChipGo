@@ -71,7 +71,7 @@ test('switching sessions while the sidebar opens releases once and still reports
 });
 
 test('project deletion keeps workspace and access guards, then opens only one dialog', () => {
-  const source = client('dsh-shell/workspace-client');
+  const source = client('src/workspace-client');
   const handler = source.match(/const requestWorkspaceDelete = [^]*?\n\s*};/);
   assert.ok(handler, 'workspace client must expose the delete handler');
   const window = new EventTarget();
@@ -144,9 +144,9 @@ test('plugin mentions search the displayed labels and retain the original packag
 });
 
 test('preset titles and guides come from ChipGO modes without overwriting custom presets', () => {
-  const {modes, defaultPreset, retiredPresets} = require('../dsh-shell/eda/agent-modes.cjs');
+  const {modes, defaultPreset, retiredPresets} = require('../../plugins/dsh/agent/src/agent-modes.cjs');
   const presets = clientExports(
-    'dsh-shell/agent-preset-client',
+    'src/agent-preset-client',
     'presetDisplayText,presetGuide,en,zh',
   );
   const custom = {id: 'custom', name: 'My mode', description: 'Custom description'};

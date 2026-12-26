@@ -15,7 +15,7 @@ test('source window supports keyboard navigation across workspaces, views and me
   fs.writeFileSync(path.join(project, 'demo.v'), 'module demo; endmodule\n');
   const env = {...process.env, EDA_STUDIO_TEST_DATA: profile, EDA_WORKSPACE: path.dirname(desktop), EDA_STUDIO_AUTO_LANDING: '1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], cwd: desktop, env});
+  const app = await electron.launch({args: [path.join(desktop, 'src/main.cjs')], cwd: desktop, env});
   try {
     const page = await app.firstWindow();
     const dir = path.join(profile, 'dsh-home/eda-agent-api');

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {EventEmitter} = require('node:events');
-const desktop = () => require('../dsh-shell/runtime/desktop-components.cjs');
+const desktop = () => require('../src/runtime/desktop-components.cjs');
 
 function instance(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-activation-'));
@@ -84,7 +84,7 @@ test('a live supervisor or unknown session migration defers a switch before muta
 });
 
 test('only the parent IPC release for this trial unlocks writes', () => {
-  const {installTrialGate} = require('../dsh-shell/runtime/trial-gate.cjs');
+  const {installTrialGate} = require('../src/runtime/trial-gate.cjs');
   const channel = new EventEmitter();
   const replies = [];
   channel.send = (m) => replies.push(m);
@@ -216,7 +216,7 @@ test('trial Host exits on a lost parent IPC channel before it can orphan the pro
   fs.writeFileSync(
     file,
     'require(' +
-      JSON.stringify(require.resolve('../dsh-shell/runtime/trial-gate.cjs')) +
+      JSON.stringify(require.resolve('../src/runtime/trial-gate.cjs')) +
       ");setInterval(()=>{},1000); process.send('ready');",
   );
   const child = fork(file, [], {env: {...process.env, CHIPGO_COMPONENT_TRIAL: 'trial'}});
@@ -231,7 +231,7 @@ test('trial Host exits on a lost parent IPC channel before it can orphan the pro
 });
 
 test('installer handoff stops writes until its own cancellation and cannot unlock a trial', () => {
-  const {installUpdateGate} = require('../dsh-shell/runtime/trial-gate.cjs');
+  const {installUpdateGate} = require('../src/runtime/trial-gate.cjs');
   const channel = new EventEmitter();
   const replies = [];
   channel.send = (m) => replies.push(m);
@@ -269,7 +269,7 @@ test('a trial that silently drops a prior task cannot commit', (t) => {
 
 test('the Host consumes its trial marker before spawning worker threads', async (t) => {
   const {fork} = require('node:child_process');
-  const gate = require.resolve('../dsh-shell/runtime/trial-gate.cjs');
+  const gate = require.resolve('../src/runtime/trial-gate.cjs');
   const file = path.join(instance(t), 'host.cjs');
   fs.writeFileSync(
     file,

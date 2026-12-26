@@ -11,7 +11,7 @@ test('main window integrates the caption with the workspace and native controls'
   const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-caption-'));
   const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(cwd),EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({cwd,env,args:[path.join(cwd,'dsh-shell/main.cjs')]});
+  const app=await electron.launch({cwd,env,args:[path.join(cwd,'src/main.cjs')]});
   let api;
   try {
     const page=await app.firstWindow();

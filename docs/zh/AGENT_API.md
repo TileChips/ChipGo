@@ -10,7 +10,7 @@
 
 ```bash
 npm run build:eda-client
-npx electron dsh-shell/main.cjs --api-only
+npx electron src/main.cjs --api-only
 ```
 
 如需使用自定义引擎，将 `EDA_WORKSPACE` 指向包含 `desktop/eda/engine.py` 的绝对根目录，或在应用中设置 EDA 工作区。环境变量优先。需要与桌面配置独立运行的开发或自动化任务可以用单独的配置目录。

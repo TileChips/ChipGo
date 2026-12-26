@@ -2,17 +2,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
 
-const shell = path.resolve(import.meta.dirname, '../dsh-shell');
-const output = path.resolve(shell, '../.runtime/chipgo-workbench');
+const workbench = path.resolve(import.meta.dirname, '../../plugins/dsh/workbench');
+const output = path.resolve(import.meta.dirname, '../.runtime/chipgo-workbench');
 
 function assets() {
   const files = new Map();
-  for (const file of ['package.json', 'lib/index.js', 'lib/client.js', 'lib/layout-window.js'])
-    files.set(file, fs.readFileSync(path.join(shell, 'eda-client', file)));
-  files.set('layout-window.css', fs.readFileSync(path.join(shell, 'layout-window.css')));
-  const html = fs.readFileSync(path.join(shell, 'layout-window.html'), 'utf8');
-  if (!html.includes('./eda-client/lib/layout-window.js')) throw Error('Review layout viewer entry');
-  files.set('layout-window.html', Buffer.from(html.replace('./eda-client/lib/', './lib/')));
+  for (const file of ['package.json', 'lib/index.js', 'lib/client.js', 'lib/layout-window.js', 'layout-window.css', 'layout-window.html'])
+    files.set(file, fs.readFileSync(path.join(workbench, file)));
+  if (!files.get('layout-window.html').includes('./lib/layout-window.js')) throw Error('Review layout viewer entry');
   return files;
 }
 

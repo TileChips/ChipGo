@@ -9,7 +9,7 @@ test('blank conversation stays centered inside the main pane',async()=>{
   const project=path.join(data,'TestDesign');fs.mkdirSync(project);
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),cwd:desktop,env});
+  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'src/main.cjs')]}),cwd:desktop,env});
   try{
     const page=await app.firstWindow(),errors=[];
     page.on('pageerror',error=>errors.push(error.message));

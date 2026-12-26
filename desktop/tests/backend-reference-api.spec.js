@@ -29,7 +29,7 @@ for(const simulator of ['iverilog','verilator']) test(`unlisted reference author
   fs.copyFileSync(path.join(fixture.task.workFolder,'adder.v'),path.join(project,'adder.v'));
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_ACCESS:'full-access'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs'),'--api-only'],cwd:desktop,env});
+  const app=await electron.launch({args:[path.join(desktop,'src/main.cjs'),'--api-only'],cwd:desktop,env});
   try{
     const dir=path.join(data,'dsh-home/eda-agent-api');
     await expect.poll(()=>fs.existsSync(path.join(dir,'connection.json')),{timeout:120000}).toBe(true);
@@ -126,7 +126,7 @@ for(const fails of [false,true]) test(`simple RTL simulation gates physical synt
   fs.writeFileSync(path.join(project,'chipgo-gate-smoke.json'),JSON.stringify({testbench:'gate-smoke.v',top:'tb',expected_checks:4,data_files:{'vectors.hex':'vectors.hex'}}));
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_ACCESS:'full-access'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs'),'--api-only'],cwd:desktop,env});
+  const app=await electron.launch({args:[path.join(desktop,'src/main.cjs'),'--api-only'],cwd:desktop,env});
   let cleanup=async()=>{};
   try{
     const dir=path.join(data,'dsh-home/eda-agent-api');
@@ -169,7 +169,7 @@ for(const fails of [false,true]) test(`simple RTL simulation gates physical synt
     expect(begun.taskIdentity.netlistVerificationStage).toBe('independent-signoff');
     expect(begun.taskIdentity.verificationBudget).toMatchObject({mode:'progress',minimumObservationSeconds:120});
     expect(begun.acceptancePreparation.required).toBe(false);
-    await wait(await call('eda_plan',{steps:require('../eda/flow-stages.json').stages}));
+    await wait(await call('eda_plan',{steps:require('../../engine/chipgo_engine/flow-stages.json').stages}));
     const functional=(await wait(await call('eda_functional'),'succeeded',180000)).result.value;
     expect(functional.passed,JSON.stringify(functional)).toBe(!fails);
     expect(functional.observed_checks).toBeNull();
@@ -201,7 +201,7 @@ for(const fails of [false,true]) test(`simple RTL simulation gates physical synt
       expect(receipt('synthesis-admission')).toMatchObject({
         passed:true,status:'mapped-interface-checked',boundary:{top:'arbitrary_adder',status:'checked'},
       });
-      const sequence=synthesis.flowSchema===2 ? require('../eda/flow-stages.json').stages : ['synthesis','floorplan','placement','route'];
+      const sequence=synthesis.flowSchema===2 ? require('../../engine/chipgo_engine/flow-stages.json').stages : ['synthesis','floorplan','placement','route'];
       for(let i=1;i<=sequence.indexOf('route');i++){
         const previous=sequence[i-1], stage=sequence[i];
         await review(previous,stage,previous+'-execution.json');

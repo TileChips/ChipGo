@@ -9,13 +9,13 @@ const root = path.dirname(desktop);
 test('EDA plugin builds and shares its brand between sidebar, hero and workbench', async () => {
   test.setTimeout(180000);
   execFileSync(process.execPath, ['scripts/build-eda-client.mjs', '--check'], {cwd: desktop});
-  const bundle = fs.readFileSync(path.join(desktop, 'dsh-shell/eda-client/lib/client.js'), 'utf8');
+  const bundle = fs.readFileSync(path.join(desktop, '../plugins/dsh/workbench/lib/client.js'), 'utf8');
   expect(bundle).toContain('window.__ModuleLoader__.load({');
   expect(bundle).toContain('id: "@agentic-eda/dsh-client-ui-eda"');
   const data = fs.mkdtempSync(path.join(desktop, '.runtime/dsh-client-plugin-'));
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '0'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], cwd: desktop, env});
+  const app = await electron.launch({args: [path.join(desktop, 'src/main.cjs')], cwd: desktop, env});
   try {
     const page = await app.firstWindow();
     const errors = [];
@@ -29,7 +29,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     expect(await page.locator('.eda-hero-brand .eda-brand-name').getAttribute('src')).toBe(await page.locator('.eda-brand-name').first().getAttribute('src'));
     const diagnostics = await page.evaluate(() => globalThis.__EDA_DSH_CLIENT__);
     await expect.poll(() => page.evaluate(() => globalThis.__EDA_DSH_CLIENT__?.bridge?.bridgeApi)).toBe(1);
-    const plugin = require('../dsh-shell/eda-client/package.json');
+    const plugin = require('../../plugins/dsh/workbench/package.json');
     expect(diagnostics).toMatchObject({active:true, package:plugin.name, version:plugin.version});
     expect(diagnostics.slots).toEqual(expect.arrayContaining(['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'shell.overlay']));
     expect(diagnostics.slots).not.toContain('sidebar.panellist');

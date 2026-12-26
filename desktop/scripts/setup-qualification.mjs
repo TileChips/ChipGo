@@ -6,8 +6,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
-import releaseSeries from '../harness/release-series.json' with {type:'json'};
-import toolchain from '../dsh-shell/setup/toolchain-manifest.cjs';
+import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
+import toolchain from '../src/setup/toolchain-manifest.cjs';
 import {installerName, QUALIFICATION, requireUbuntuSetupHost, setupBuildSelection, validSetupQualificationRun} from './verify-setup-release.mjs';
 
 const desktop = fileURLToPath(new URL('..', import.meta.url));

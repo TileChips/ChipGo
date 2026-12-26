@@ -11,7 +11,7 @@ test('Liquid Glass bends background edges while preserving content and frame geo
   fs.writeFileSync(path.join(project,'counter.v'),'module counter(input clk, output reg q); always @(posedge clk) q <= ~q; endmodule\n');
   fs.writeFileSync(path.join(desktop,'.runtime/liquid-glass-profile.txt'),data);
   const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});let api;
+  const app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});let api;
   try{
     const page=await app.firstWindow(),errors=[];page.on('pageerror',async e=>{errors.push(e.stack||e.message);console.log('PAGE_ERROR_RESOURCES',await page.evaluate(()=>performance.getEntriesByType('resource').map(e=>e.name).filter(name=>{try{new URL(name);return false;}catch{return true;}})).catch(()=>[]));});
     await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});

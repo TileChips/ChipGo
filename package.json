@@ -1,0 +1,43 @@
+{
+  "name": "chipgo",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": "^24.22.3"
+  },
+  "workspaces": [
+    "core",
+    "engine/runner",
+    "plugins/dsh/agent",
+    "plugins/dsh/workbench",
+    "desktop"
+  ],
+  "scripts": {
+    "dev": "npm start --workspace desktop",
+    "build": "npm run build:eda-client --workspace desktop",
+    "test": "npm run test:structure && npm run test:unit --workspace desktop",
+    "test:structure": "node --test tests/*.test.mjs core/tests/*.test.mjs",
+    "test:core": "npm test --workspace core",
+    "test:engine": "python engine/chipgo_engine/tests/run_suite.py",
+    "test:integration": "npm run test:integration --workspace desktop",
+    "test:e2e": "npm run test:ui --workspace desktop",
+    "check": "npm run test:structure && npm run check:source --workspace desktop",
+    "harness:check": "npm run harness:check --workspace desktop"
+  },
+  "overrides": {
+    "semver@>=7 <7.8.6": "7.8.6",
+    "glob@7.2.3": "14.0.6",
+    "cross-spawn@>=7.0.0 <7.1.2": "7.1.2",
+    "zod@>=4 <4.6.6": "4.6.7",
+    "undici@>=7 <8": "7.30.1",
+    "undici@>=8 <9": "8.12.2",
+    "@modelcontextprotocol/client@>=2 <2.3": "2.3.0",
+    "@modelcontextprotocol/server@>=2 <2.3": "2.3.0",
+    "fast-uri@>=3 <3.1.9": "3.1.9",
+    "fflate@>=0.8 <0.8.3": "0.8.3",
+    "undici@>=6 <7": "6.29.1",
+    "minimatch@>=7 <11.0.10": "11.0.10",
+    "tar@>=7 <8": "8.0.5",
+    "katex": "0.18.2"
+  }
+}

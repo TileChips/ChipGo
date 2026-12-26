@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "desktop/eda"))
+sys.path.insert(0, str(ROOT / "engine/chipgo_engine"))
 from toolchain import LOCK, OPENROAD, YOSYS, KLAYOUT
 CATALOG = ROOT / "toolchain/chipgo-manuals.json"
 
@@ -54,7 +54,7 @@ def main():
         if not version:
             raise ValueError("Unrecognized version from " + binary)
         docs[key]["version"] = version[1]
-    klayout_lock = json.loads((ROOT / "desktop/eda/lvs/klayout-lock.json").read_text())
+    klayout_lock = json.loads((ROOT / "engine/chipgo_engine/lvs/klayout-lock.json").read_text())
     docs["klayout"]["version"] = run(KLAYOUT, "-v").split()[1] + " · ChipGO LVS " + klayout_lock["version"]
 
     def reference(doc, key, zh, en, rows):

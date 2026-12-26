@@ -8,13 +8,13 @@ const path = require('node:path');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 test('the distributed engine excludes design sources and qualification requires external input', () => {
-  const files = require('../harness/engine-inventory.json');
+  const files = require('../../engine/runner/engine-inventory.json');
   for (const name of files) {
     assert.doesNotMatch(name, /\.(?:svh?|vh?|vhdl?|sdc|gds|def)(?:\.gz)?$/i);
     assert.notEqual(path.basename(name),'config.json');
   }
   const {spawnSync} = require('node:child_process');
-  const command = path.resolve(__dirname,'../eda/setup_sample.py');
+  const command = path.resolve(__dirname,'../../engine/chipgo_engine/setup_sample.py');
   const run = (...args) => spawnSync(process.platform === 'win32' ? 'python' : 'python3',
     ['-B',command,...args],{encoding:'utf8'});
   const missing = run('--output',os.tmpdir());

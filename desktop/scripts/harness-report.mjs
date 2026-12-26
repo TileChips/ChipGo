@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {clientOverrides, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
+import {installRoot, clientOverrides, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
@@ -22,7 +22,7 @@ export function inventory(pkg, hashes, clients) {
 
 export function report(root) {
   const pkg = read(root, 'package.json');
-  const lock = read(root, 'package-lock.json');
+  const lock = read(installRoot(root), 'package-lock.json');
   const locked = verifyHarnessTree(root, pkg, lock);
   const runtimeLocked = verifyRuntimeLock(root, pkg, lock);
   const clients = Array.from(clientOverrides(root).values(), (item) => item.name);
@@ -36,7 +36,7 @@ export function report(root) {
 
 function digest(root, file) {
   try {
-    const text = fs.readFileSync(path.join(root, 'node_modules/@deepseek-ai', file), 'utf8');
+    const text = fs.readFileSync(path.join(installRoot(root), 'node_modules/@deepseek-ai', file), 'utf8');
     return createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
   } catch (error) {
     if (error.code === 'ENOENT') return null;
@@ -58,7 +58,7 @@ export function adapterStatus(root, expected = read(root, 'scripts/client-adapte
 
 // Read candidate data only. Never import a candidate plugin or invoke its CLI.
 function snapshot(root, baseline) {
-  const lock = read(root, 'package-lock.json');
+  const lock = read(installRoot(root), 'package-lock.json');
   const versions = {};
   const fields = {};
   const files = new Set(baseline.files);
@@ -66,8 +66,8 @@ function snapshot(root, baseline) {
     const pkg = client.split('/')[1];
     files.add(pkg + '/lib/client.js');
     const manifest = 'node_modules/' + client + '/package.json';
-    fields[pkg + '/package.json#dsh.client'] = fs.existsSync(path.join(root, manifest))
-      ? (read(root, manifest).dsh?.client ?? null)
+    fields[pkg + '/package.json#dsh.client'] = fs.existsSync(path.join(installRoot(root), manifest))
+      ? (read(installRoot(root), manifest).dsh?.client ?? null)
       : null;
   }
   for (const file of files) fields[file] = digest(root, file);
@@ -122,7 +122,7 @@ export function compareInstallations(root, candidate) {
   };
   // Keep the file diff visible even when npm resolved duplicate Cordis services.
   try {
-    const lock = read(candidate, 'package-lock.json');
+    const lock = read(installRoot(candidate), 'package-lock.json');
     verifyHarnessTree(candidate, pkg, lock);
     verifyRuntimeLock(candidate, pkg, lock);
   } catch (error) {

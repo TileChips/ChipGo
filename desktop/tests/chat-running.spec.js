@@ -40,7 +40,7 @@ test('running chat shows a rotating wafer with localized elapsed time',async ({}
   for(const key of ['ELECTRON_RUN_AS_NODE','HTTP_PROXY','HTTPS_PROXY','NODE_USE_ENV_PROXY'])delete env[key];
   let api,app;
   try{
-    app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+    app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
     const page=await app.firstWindow();
     await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
     api=await connect(data);

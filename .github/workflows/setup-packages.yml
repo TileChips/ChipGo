@@ -25,13 +25,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: 'desktop/.nvmrc'
+          node-version-file: '.nvmrc'
       - id: matrix
         working-directory: desktop
         run: |
           matrix=$(node scripts/setup-qualification.mjs matrix)
           printf 'value=%s\n' "$matrix" >> "$GITHUB_OUTPUT"
-          node -p "'channel=' + require('./harness/release-series.json').channel" >> "$GITHUB_OUTPUT"
+          node -p "'channel=' + require('./src/runtime/release-series.json').channel" >> "$GITHUB_OUTPUT"
 
   build:
     needs: plan
@@ -53,13 +53,13 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: 'desktop/.nvmrc'
+          node-version-file: '.nvmrc'
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: npx --yes npm@11.17.0 ci
+      - run: npx --yes npm@11.17.0 --prefix .. ci
       - run: >-
           python -m pip download --require-hashes --no-deps --only-binary=:all:
           -r parser-requirements.txt --dest .runtime/parser-deps
@@ -128,7 +128,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: 'desktop/.nvmrc'
+          node-version-file: '.nvmrc'
       - uses: actions/download-artifact@v4
         with:
           name: chipgo-setup-${{ matrix.target }}-online
@@ -155,7 +155,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version-file: 'desktop/.nvmrc'
+          node-version-file: '.nvmrc'
       - uses: actions/download-artifact@v4
         with:
           pattern: setup-qualified-*

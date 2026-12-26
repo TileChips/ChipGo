@@ -2,10 +2,11 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const fontStack = require('../dsh-shell/font-stack.cjs');
+const fontStack = require('../src/font-stack.cjs');
 
-const readShellFile = name => fs.readFileSync(path.join(__dirname, '../dsh-shell', name), 'utf8');
-const theme = readShellFile('eda-client/src/theme.css');
+const readShellFile = name => fs.readFileSync(path.join(__dirname, '../src', name), 'utf8');
+const readWorkbenchFile = name => fs.readFileSync(path.resolve(__dirname, '../../plugins/dsh/workbench', name), 'utf8');
+const theme = readWorkbenchFile('src/theme.css');
 const normalize = stack => stack.replace(/[\s'"]/g, '');
 
 test('ChipGO uses the same system font stacks in the shell and standalone windows', () => {
@@ -16,7 +17,7 @@ test('ChipGO uses the same system font stacks in the shell and standalone window
   const sans = {
     shell: shellStack('--dsh-font-family-text-default'),
     startup: readShellFile('startup.html').match(/font-family:\s*([^;]+);/)?.[1],
-    layout: readShellFile('layout-window.css').match(/font:\s*13px\/1\.4\s+([^;]+);/)?.[1],
+    layout: readWorkbenchFile('layout-window.css').match(/font:\s*13px\/1\.4\s+([^;]+);/)?.[1],
   };
   for (const [surface, stack] of Object.entries(sans)) {
     assert.ok(stack, `${surface} defines a system font stack`);

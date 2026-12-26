@@ -3,9 +3,9 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
-import {setupInstallerName} from '../harness/setup-release-contract.mjs';
-import releaseSeries from '../harness/release-series.json' with {type:'json'};
-import security from '../dsh-shell/setup/toolchain-manifest.cjs';
+import {setupInstallerName} from '../src/runtime/setup-release-contract.mjs';
+import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
+import security from '../src/setup/toolchain-manifest.cjs';
 import {verifyInstallerToolchain} from './pack-toolchain.mjs';
 import {packageUbuntuDeb} from './package-ubuntu-deb.mjs';
 import {requireUbuntuSetupHost} from './verify-setup-release.mjs';
@@ -21,7 +21,7 @@ if (linux) await requireUbuntuSetupHost();
 const target = (mac ? 'macos' : 'linux')+'-'+process.arch;
 if (values['private-collaborators'] !== (releaseSeries.channel === 'private')) throw Error('Packaging channel differs from release source');
 const pkg = JSON.parse(fs.readFileSync(path.join(desktop,'package.json'),'utf8'));
-const electronDist = path.join(desktop,'node_modules','electron','dist');
+const electronDist = path.join(desktop,'../node_modules','electron','dist');
 const electronVersion = path.join(electronDist,'version');
 const installedElectron = fs.existsSync(electronVersion) &&
   fs.readFileSync(electronVersion,'utf8').trim() === pkg.devDependencies.electron;
@@ -50,7 +50,7 @@ fs.writeFileSync(configPath,JSON.stringify(config,null,2)+'\n');
 const run = (exe,args) => execFileSync(exe,args,{cwd:desktop,stdio:'inherit'});
 const node = args => run(process.execPath,args);
 node(['scripts/build-eda-client.mjs']);
-node(['node_modules/electron-builder/cli.js',mac?'--mac':'--linux','dir','--'+process.arch,'--publish','never','--config',configPath]);
+node(['../node_modules/electron-builder/cli.js',mac?'--mac':'--linux','dir','--'+process.arch,'--publish','never','--config',configPath]);
 
 const name = 'ChipGO.app';
 const app = mac ? path.join(config.directories.output,process.arch === 'arm64' ? 'mac-arm64' : 'mac',name) :

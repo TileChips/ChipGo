@@ -2,10 +2,10 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 test('built-in ORFS profiles share the execution contract and retain their confirmed digests',async()=>{
-  const {orfsCommandArgs,orfsProfileForPdk,resolveFlow}=await import('../harness/flow-profiles.mjs');
-  const {prepareDesign}=await import('../harness/design.mjs');
-  const {PDK_PLATFORMS}=await import('../harness/platforms.mjs');
-  const {renderSdc}=await import('../harness/sdc.mjs');
+  const {orfsCommandArgs,orfsProfileForPdk,resolveFlow}=await import('../../engine/runner/flow-profiles.mjs');
+  const {prepareDesign}=await import('../../engine/runner/design.mjs');
+  const {PDK_PLATFORMS}=await import('../../engine/runner/platforms.mjs');
+  const {renderSdc}=await import('../../engine/runner/sdc.mjs');
   const expected={nangate45:'dcd1a8e6ee947dc9cae7689b49d71584d3e0a72dfb0a45e9cb105b6c38065227',
     sky130hd:'bfb730311f682bcefd10256bf8b8ceccd4d323a6d40ba33566df0937d5b66edd'};
   const reference=resolveFlow();
@@ -36,7 +36,7 @@ test('built-in ORFS profiles share the execution contract and retain their confi
   } finally { fs.rmSync(project,{recursive:true,force:true}); }
 });
 test('optimization compares failed and cross-condition attempts within their own conversation',async()=>{
-  const {compareRuns}=await import('../dsh-shell/eda-client/src/run-comparison.mjs');
+  const {compareRuns}=await import('../../plugins/dsh/workbench/src/run-comparison.mjs');
   const analysis={requirementHash:'frozen',period:20,corners:['tt','ss'],image:'sha256:pinned',pdk:'nangate45',pdkRevision:'rev',library:'NangateOpenCellLibrary',activity:'default',powerMethod:'OpenSTA',powerCorner:'ff',coverage:'post-route'};
   const run=(id,area,power)=>({id,source:'dsh-durable',sessionId:'session-a',verdictPassed:true,attemptRows:[{n:1,metrics:{area,setup:1,hold:0.1},power:{totalW:power},analysis}]});
   const baseline=run('baseline',100,0.002),candidate=run('candidate',101,0.0019);
@@ -51,8 +51,8 @@ test('optimization compares failed and cross-condition attempts within their own
 });
 
 test('optimization stage evidence preserves zero, original fields, reuse and failed metrics',async()=>{
-  const {optimizationEvidence,optimizationStageFiles,optimizationCommands}=await import('../dsh-shell/eda/optimization-evidence.mjs');
-  const {compareStageMetric}=await import('../dsh-shell/eda-client/src/optimization-model.mjs');
+  const {optimizationEvidence,optimizationStageFiles,optimizationCommands}=await import('../../plugins/dsh/agent/src/optimization-evidence.mjs');
+  const {compareStageMetric}=await import('../../plugins/dsh/workbench/src/optimization-model.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-stage-qor-'));
   const a='attempt-02';
   const write=(rel,v)=>{const file=path.join(root,rel);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,typeof v==='string'?v:JSON.stringify(v));};
@@ -82,7 +82,7 @@ test('optimization stage evidence preserves zero, original fields, reuse and fai
 
 test('optimization preview binds exact edits and checkpoint to the current frozen attempt',async()=>{
   const {createHash}=require('node:crypto');
-  const {optimizationCatalog,previewOptimization,saveOptimizationRequest,readOptimizationRequest}=await import('../dsh-shell/eda/optimization-plan.mjs');
+  const {optimizationCatalog,previewOptimization,saveOptimizationRequest,readOptimizationRequest}=await import('../../plugins/dsh/agent/src/optimization-plan.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-opt-plan-'));
   const sessionDir=path.join(root,'session'),workspace=path.join(root,'workspace');
   const runId='run-optimization';
@@ -128,14 +128,14 @@ test('optimization preview binds exact edits and checkpoint to the current froze
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
 test('provisional timing does not turn a live flow into a final failure banner',async()=>{
-  const {statusBanner,stageStates}=await import('../dsh-shell/eda-client/src/format.mjs');
+  const {statusBanner,stageStates}=await import('../../plugins/dsh/workbench/src/format.mjs');
   const run={state:'running',metricsProvisional:true,currentStage:'route',metrics:{hold:-1}};
   assert.equal(statusBanner(run,null,[{severity:'error',title:'hold'}]).tone,'busy');
   assert.equal(stageStates(run).find(stage=>stage.key==='route').state,'active');
   assert.equal(stageStates(run).find(stage=>stage.key==='synthesis').state,'done');
 });
 test('engineering metrics keep finite corners when tool output contains Infinity',async()=>{
-  const {engineeringEvidence}=await import('../dsh-shell/eda/engineering-evidence.mjs');
+  const {engineeringEvidence}=await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-metrics-'));
   try{
     const dir=path.join(root,'attempt-01/input/runs/flow/final');fs.mkdirSync(dir,{recursive:true});
@@ -144,7 +144,7 @@ test('engineering metrics keep finite corners when tool output contains Infinity
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 test('the ledger deduplicates shared engine evidence while preserving distinct runs',async()=>{
-  const {optimizationRows}=await import('../dsh-shell/eda-client/src/optimization-model.mjs');
+  const {optimizationRows}=await import('../../plugins/dsh/workbench/src/optimization-model.mjs');
   const runs=[{id:'alias',tag:'physical-a',attemptRows:[{n:1}]},
     {id:'active',tag:'physical-a',attemptRows:[{n:1},{n:3},{n:2},{n:1}]},
     {id:'other',tag:'physical-b',attemptRows:[{n:1}]}];
@@ -154,7 +154,7 @@ test('the ledger deduplicates shared engine evidence while preserving distinct r
 });
 
 test('issue actions preserve both the STA corner and the owning marker report',async()=>{
-  const {timingIssueEvidence,markerIssueLocation}=await import('../dsh-shell/eda-client/src/physical-locations.mjs');
+  const {timingIssueEvidence,markerIssueLocation}=await import('../../plugins/dsh/workbench/src/physical-locations.mjs');
   const run={engineering:{paths:[{type:'max',corner:'ss',slack:-0.2,group:'clk',startpoint:'a',endpoint:'b',nets:['n']}],
     timing:[{corner:'ff',setup:-0.2,setupTns:-3,setupEndpoints:9},{corner:'ss',setup:-0.2,setupTns:-0.9,setupEndpoints:4}]}};
   const evidence=timingIssueEvidence(run,'setup',-0.2);
@@ -167,7 +167,7 @@ test('issue actions preserve both the STA corner and the owning marker report',a
   assert.equal(markerIssueLocation(markers,{id:'antenna'}),null);
 });
 test('new desktop API validates published enums, fields and geometry before dispatch',()=>{
-  const contract=require('../dsh-shell/eda/desktop-contract.cjs');
+  const contract=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
   assert.deepEqual(contract.methods.filter(name=>!contract.schemas[name]),[]);
   assert.throws(()=>contract.validate('read-workbench-file',{path:'file',preview:'false'}));
   assert.throws(()=>contract.validate('workbench-action',{action:'detail-open'}));
@@ -191,7 +191,7 @@ test('new desktop API validates published enums, fields and geometry before disp
 });
 
 test('API and task launcher share mission construction and project containment',async()=>{
-  const {missionPayload}=await import('../dsh-shell/eda-client/src/mission-request.mjs');
+  const {missionPayload}=await import('../../plugins/dsh/workbench/src/mission-request.mjs');
   const run={id:'run-owned',evidenceDir:'run'},task={version:4};
   const payload=missionPayload('ppa',{cwd:'D:/design',files:['D:/design/top.v'],details:'keep clk',run,task,sessionId:'session-a'});
   assert.equal(payload.sessionId,'session-a');assert.match(payload.prompt,/run-owned/);assert.match(payload.prompt,/v4/);assert.match(payload.prompt,/task_propose/);
@@ -202,7 +202,7 @@ test('API and task launcher share mission construction and project containment',
 });
 
 test('artifact preview bounds large files, preserves UTF-8 and reports missing/binary data',()=>{
-  const {readTextPreview}=require('../dsh-shell/text-preview.cjs');
+  const {readTextPreview}=require('../src/text-preview.cjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-preview-'));
   try {
     const file=path.join(dir,'large.def');
@@ -217,13 +217,13 @@ test('artifact preview bounds large files, preserves UTF-8 and reports missing/b
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
 test('delivery bookmarks resolve to the overview without a duplicate page',async()=>{
-  const {canonicalWorkbenchTab,workbenchTabs}=await import('../dsh-shell/eda-client/src/workbench-navigation.mjs');
+  const {canonicalWorkbenchTab,workbenchTabs}=await import('../../plugins/dsh/workbench/src/workbench-navigation.mjs');
   assert.equal(canonicalWorkbenchTab('delivery'),'overview');
   assert.equal(workbenchTabs.includes('delivery'),false);
   assert.equal(canonicalWorkbenchTab('issues'),'issues');
 });
 test('copied critical paths merge within a corner and retain both evidence links',async()=>{
-  const {uniqueTimingPaths}=await import('../dsh-shell/eda-client/src/physical-locations.mjs');
+  const {uniqueTimingPaths}=await import('../../plugins/dsh/workbench/src/physical-locations.mjs');
   const path={startpoint:'a/Q',endpoint:'b/D',group:'clk',type:'max',slack:1,arrival:'3',required:'4'};
   const rows=[{...path,reportPath:'flow/max_ff_1v8/checks.rpt'},{...path,reportPath:'power/max_ff_1v8/checks.rpt'},{...path,reportPath:'flow/max_ss_1v6/checks.rpt'}];
   const merged=uniqueTimingPaths(rows);
@@ -233,7 +233,7 @@ test('copied critical paths merge within a corner and retain both evidence links
   assert.equal(uniqueTimingPaths([{...path,reportPath:'a.rpt'},{...path,reportPath:'b.rpt'}]).length,2);
 });
 test('layout zoom keeps the cursor anchor stationary and pan has no image-edge clamp',async()=>{
-  const {zoomLayout,panLayout,fitLayout}=await import('../dsh-shell/eda-client/src/layout-view.mjs');
+  const {zoomLayout,panLayout,fitLayout}=await import('../../plugins/dsh/workbench/src/layout-view.mjs');
   const before={zoom:2,x:30,y:-20},anchor={x:120,y:60};
   const next=zoomLayout(before,8,anchor);
   assert.equal((anchor.x-before.x)/before.zoom,(anchor.x-next.x)/next.zoom);
@@ -245,7 +245,7 @@ test('layout zoom keeps the cursor anchor stationary and pan has no image-edge c
 });
 
 test('interactive zoom reaches the same physical scale across die sizes and database units',async()=>{
-  const {fitLayout,layoutCoordinates,layoutScale,maxLayoutZoom,zoomLayout}=await import('../dsh-shell/eda-client/src/layout-view.mjs');
+  const {fitLayout,layoutCoordinates,layoutScale,maxLayoutZoom,zoomLayout}=await import('../../plugins/dsh/workbench/src/layout-view.mjs');
   for(const [microns,units] of [[20,1000],[20_000,2000]]){
     const model={die:[0,0,microns*units,microns*units],units};
     for(const size of [{width:340,height:280},{width:1160,height:780}]){
@@ -260,9 +260,9 @@ test('interactive zoom reaches the same physical scale across die sizes and data
   }
 });
 test('launcher options reach the frozen task policy and can require approval for reruns',async()=>{
-  const {missionPayload}=await import('../dsh-shell/eda-client/src/mission-request.mjs');
-  const {applyLauncherOptions}=await import('../harness/execution-policy.mjs');
-  const {confirmPhysicalRerun}=await import('../dsh-shell/eda/tool-registration.mjs');
+  const {missionPayload}=await import('../../plugins/dsh/workbench/src/mission-request.mjs');
+  const {applyLauncherOptions}=await import('../../core/src/policy/execution-policy.mjs');
+  const {confirmPhysicalRerun}=await import('../../plugins/dsh/agent/src/tool-registration.mjs');
   const {prompt}=missionPayload('rtl',{cwd:'D:/design',spec:{pdk:'nangate45',periodNs:'5',maxArea:'500',utilization:'58',maxAttempts:'3',maxMinutes:'20',acceptance:'functional-and-physical',confirmRerun:true}});
   const definition={execution:{physical_locks:{CORE_MARGIN:4}}};
   assert.equal(applyLauncherOptions(definition,prompt),'nangate45');
@@ -279,7 +279,7 @@ test('launcher options reach the frozen task policy and can require approval for
 });
 
 test('ChipGO selects current metadata and still admits frozen benchmark inputs',async()=>{
-  const {projectMetadataName}=await import('../harness/project-metadata.mjs');
+  const {projectMetadataName}=await import('../../engine/runner/project-metadata.mjs');
   for(const kind of ['input','evaluation-input','flow']){
     const current=`chipgo-${kind}.json`, legacy=`chipmind-${kind}.json`;
     const files=new Set();
@@ -290,14 +290,14 @@ test('ChipGO selects current metadata and still admits frozen benchmark inputs',
     files.add(current);
     assert.equal(select(),current);
   }
-  const {canonicalPreset}=require('../dsh-shell/eda/agent-modes.cjs');
+  const {canonicalPreset}=require('../../plugins/dsh/agent/src/agent-modes.cjs');
   for(const mode of ['frontend','backend','closure'])
     assert.equal(canonicalPreset('chipmind-'+mode),'chipgo-'+mode);
   assert.equal(canonicalPreset('chipmind-custom'),'chipmind-custom');
 });
 
 test('built-in manual display uses ChipGO without rewriting the signed catalog',()=>{
-  const library=require('../dsh-shell/manual-library.cjs');
+  const library=require('../src/manual-library.cjs');
   const bytes=fs.readFileSync(path.join(__dirname,'../../toolchain',library.asset));
   const docs=library.decodeBundle(bytes);
   const copy=JSON.stringify(docs);

@@ -5,8 +5,8 @@ const os=require('node:os');
 const path=require('node:path');
 
 test('strict early verification is frozen into admitted input without changing the functional contract',async()=>{
-  const {createVersion,enforceRequirements}=await import('../harness/task.mjs');
-  const {prepareDesign}=await import('../harness/design.mjs');
+  const {createVersion,enforceRequirements}=await import('../../engine/runner/task.mjs');
+  const {prepareDesign}=await import('../../engine/runner/design.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-policy-'));
   try{
     const source=path.join(root,'source');fs.mkdirSync(source);
@@ -30,7 +30,7 @@ test('strict early verification is frozen into admitted input without changing t
 });
 
 test('new task defaults to renewable verification while historical policies stay frozen', async()=>{
-  const {verificationPolicy}=await import('../harness/verification-policy.mjs');
+  const {verificationPolicy}=await import('../../core/src/policy/verification-policy.mjs');
   assert.equal(verificationPolicy(),'progress-adaptive-post-route');
   for(const previous of ['pre-pnr','rtl-simulation-before-synthesis','post-route','adaptive-pre-pnr','progress-adaptive-pre-pnr']) {
     assert.equal(verificationPolicy(undefined,previous),previous);
@@ -39,9 +39,9 @@ test('new task defaults to renewable verification while historical policies stay
 });
 
 test('unchanged budget stop is recognized before start and ignores changed verifier or receipt',async()=>{
-  const {unchangedVerificationStop}=await import('../dsh-shell/eda/verification-recovery.mjs');
-  const {digest}=await import('../harness/project.mjs');
-  const {continuation}=await import('../harness/recovery.mjs');
+  const {unchangedVerificationStop}=await import('../../plugins/dsh/agent/src/verification-recovery.mjs');
+  const {digest}=await import('../../engine/runner/project.mjs');
+  const {continuation}=await import('../../engine/runner/recovery.mjs');
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-verification-recovery-'));
   try{
     const put=(rel,content)=>{const file=path.join(workspace,rel);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,typeof content==='string'?content:JSON.stringify(content));return file;};

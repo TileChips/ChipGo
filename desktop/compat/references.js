@@ -1,6 +1,6 @@
 const path=require('node:path'),{pathToFileURL}=require('node:url');
 // References are immutable attachments, not live links or new user instructions.
-async function referenceTools(base,folder){const {ProjectTools,confined}=await import(pathToFileURL(path.join(base,'harness/project.mjs')).href);return {tools:new ProjectTools({projectFolder:folder}),confined};}
+async function referenceTools(base,folder){const {ProjectTools,confined}=await import(pathToFileURL(path.join(base,'../engine/runner/project.mjs')).href);return {tools:new ProjectTools({projectFolder:folder}),confined};}
 async function candidates({store,id,folder,base,query=''}){
   store.session(id);if(typeof query!=='string'||query.length>300)throw Error('Reference query too long');
   const {tools}=await referenceTools(base,folder);

@@ -12,7 +12,7 @@ test('Chinese and English UI use the system font across ChipGO surfaces', async 
   fs.mkdirSync(project);
   const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const launch = () => electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')], cwd:desktop, env});
+  const launch = () => electron.launch({args:[path.join(desktop, 'src/main.cjs')], cwd:desktop, env});
   let app = await launch();
   let api;
   try {
@@ -110,7 +110,7 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
   fs.writeFileSync(path.join(project, 'sources.f'), 'chip.v\n');
   const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args:[path.join(desktop, 'dsh-shell/main.cjs')], cwd:desktop, env});
+  const app = await electron.launch({args:[path.join(desktop, 'src/main.cjs')], cwd:desktop, env});
   try {
     const page = await app.firstWindow();
     const errors = []; page.on('pageerror', error => errors.push(error.message));

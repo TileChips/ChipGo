@@ -54,7 +54,7 @@ test('collapsed sidebar centers its icons without clipping and hides the version
   test.setTimeout(180000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'sidebar-collapse-'));
   const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
   let api;
   try{
     const page=await app.firstWindow();

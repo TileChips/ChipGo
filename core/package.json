@@ -1,0 +1,21 @@
+{
+  "name": "@chipgo/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./api": "./src/api.mjs",
+    "./commands": "./src/commands.mjs",
+    "./policy/*": "./src/policy/*.mjs"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "ajv": "8.20.0"
+  },
+  "scripts": {
+    "test": "node scripts/check-package.mjs && node --test tests/*.test.mjs"
+  }
+}

@@ -3,9 +3,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {readHistoryRoots, sessionEvidenceWorkspace} = require('../dsh-shell/workbench-evidence.cjs');
-const {createWorkbenchProjection} = require('../dsh-shell/eda/workbench-projection.cjs');
-const {restoreWorkbenchSession,restoreManagedHistory} = require('../dsh-shell/restore-workbench-session.cjs');
+const {readHistoryRoots, sessionEvidenceWorkspace} = require('../src/workbench-evidence.cjs');
+const {createWorkbenchProjection} = require('../../plugins/dsh/agent/src/workbench-projection.cjs');
+const {restoreWorkbenchSession,restoreManagedHistory} = require('../src/restore-workbench-session.cjs');
 
 test('a completed session keeps its task and run after switching source checkouts', async t => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-evidence-'));
@@ -100,7 +100,7 @@ test('restoration publishes complete evidence, preserves originals and rejects l
 });
 
 test('managed upgrades rebase past runs into the new version and retain current session state', async t => {
-  const {stageEngine,markRuntimeReady,managedHistoryWorkspaces} = require('../dsh-shell/setup/managed-runtime.cjs');
+  const {stageEngine,markRuntimeReady,managedHistoryWorkspaces} = require('../src/setup/managed-runtime.cjs');
   const base = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-upgrade-evidence-'));
   t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const resources=path.join(base,'resources'), userData=path.join(base,'profile'), dshHome=path.join(userData,'dsh-home');
@@ -109,13 +109,13 @@ test('managed upgrades rebase past runs into the new version and retain current 
     fs.writeFileSync(file,JSON.stringify(value));
   };
   const image = 'sha256:'+'1'.repeat(64), sim = 'sha256:'+'2'.repeat(64);
-  for (const name of require('../harness/engine-inventory.json'))
+  for (const name of require('../../engine/runner/engine-inventory.json'))
     write(path.join(resources,'eda-engine','desktop','eda',name),{});
   write(path.join(resources,'eda-engine','desktop','eda','orfs-lock.json'),{image_id:image,simulation_image_id:sim});
   const version = version => {
     const root = fs.realpathSync(stageEngine(resources,userData,version));
     fs.mkdirSync(path.join(root,'desktop','eda','.runtime'),{recursive:true});
-    markRuntimeReady({version,userData,controller:require('../dsh-shell/setup/controller.json').id,report:{passed:true,image_id:image,simulation_image_id:sim,native_lvs:'KLayout'}});
+    markRuntimeReady({version,userData,controller:require('../../engine/runner/controller.json').id,report:{passed:true,image_id:image,simulation_image_id:sim,native_lvs:'KLayout'}});
     return root;
   };
   const old = version('1.10.11'), current = version('1.10.12');

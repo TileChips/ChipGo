@@ -1,4 +1,4 @@
-// Unit tests for EDA workspace auto-detection (desktop/dsh-shell/workspace-detect.cjs).
+// Unit tests for EDA workspace auto-detection (desktop/src/workspace-detect.cjs).
 //
 // Every fixture lives under os.tmpdir(); the real profile and checkouts are never touched.
 const {test} = require('node:test');
@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const detect = require('../dsh-shell/workspace-detect.cjs');
+const detect = require('../src/workspace-detect.cjs');
 
 const tmp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 
@@ -45,7 +45,7 @@ function writeRegistry(file, rows) {
 test('environment-backed projects expose only their primary folder and keep legacy workspace paths readable', () => {
   scratch('eda-wsdetect-env-', root => {
     const {workspaceDomainSpec: spec} = require('@deepseek-ai/dsh-workspace');
-    const profile = require('../dsh-shell/profile.cjs');
+    const profile = require('../src/profile.cjs');
     const file = detect.workspaceRegistryFile(path.join(root, 'dsh-home'));
     profile.repairStorage(root);
     const registry = JSON.parse(fs.readFileSync(file, 'utf8'));

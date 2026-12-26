@@ -26,10 +26,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version-file: desktop/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
-      - run: npm ci --ignore-scripts --no-audit --no-fund
+          cache-dependency-path: package-lock.json
+      - run: npm --prefix .. ci --ignore-scripts --no-audit --no-fund
       - id: pick
         env:
           DSH_CANDIDATE: ${{ inputs.version }}
@@ -55,23 +55,23 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version-file: desktop/.nvmrc
+          node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: desktop/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Check the unmodified baseline
         run: |
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix .. ci --ignore-scripts --no-audit --no-fund
           npm run harness:check
       - name: Resolve candidate in a disposable source copy
         run: |
           mkdir "$RUNNER_TEMP/candidate"
           git -C .. archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
           cd "$RUNNER_TEMP/candidate/desktop"
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix .. ci --ignore-scripts --no-audit --no-fund
           npm run harness:pin -- "$CANDIDATE_VERSION"
           npm install --prefix runtime/dsh --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          npm ci --ignore-scripts --no-audit --no-fund
+          npm --prefix .. install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm --prefix .. ci --ignore-scripts --no-audit --no-fund
       - name: Report changes before any build or adapter refresh
         run: |
           candidate="$RUNNER_TEMP/candidate/desktop"

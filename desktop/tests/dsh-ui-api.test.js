@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 test('conversation presentation accepts bounded view/scroll actions only',()=>{
-  const {validate,presentationMethods}=require('../dsh-shell/eda/desktop-contract.cjs');
+  const {validate,presentationMethods}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
   assert.ok(presentationMethods.includes('conversation-action'));
   validate('conversation-action',{action:'view',view:'trajectory'});
   validate('conversation-action',{action:'scroll',position:'middle'});
@@ -15,7 +15,7 @@ test('conversation presentation accepts bounded view/scroll actions only',()=>{
 });
 
 test('native result persistence retries transient Windows locks without repeating the action', async t => {
-  const {createNativeApi} = require('../dsh-shell/native-api.cjs');
+  const {createNativeApi} = require('../src/native-api.cjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-native-lock-'));
   t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
   const original = fs.renameSync;
@@ -37,7 +37,7 @@ test('native result persistence retries transient Windows locks without repeatin
 });
 
 test('native jobs yield through prolonged Windows locks and publish the original result once', async t => {
-  const {createNativeApi} = require('../dsh-shell/native-api.cjs');
+  const {createNativeApi} = require('../src/native-api.cjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-native-poll-'));
   t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
   const id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
@@ -65,7 +65,7 @@ test('native jobs yield through prolonged Windows locks and publish the original
 });
 
 test('a locked queued job cannot run during restart recovery', async t => {
-  const {createNativeApi} = require('../dsh-shell/native-api.cjs');
+  const {createNativeApi} = require('../src/native-api.cjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-native-restart-'));
   t.after(() => fs.rmSync(directory, {recursive:true, force:true}));
   const id = 'ffffffff-ffff-ffff-ffff-ffffffffffff';
@@ -90,7 +90,7 @@ test('a locked queued job cannot run during restart recovery', async t => {
 });
 
 async function fixture(t) {
-  const {createUiApi} = await import('../dsh-shell/eda/ui-api.mjs');
+  const {createUiApi} = await import('../../plugins/dsh/agent/src/ui-api.mjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-ui-api-'));
   const abort = new AbortController();
   let calls = 0;
@@ -205,7 +205,7 @@ test('bidirectional streams deliver input, end cleanly and enforce backpressure'
   assert.throws(() => api.input(next.id, {value: 'x'.repeat(1024 * 1024)}), {code: 'UPLINK_FULL'});
 });
 test('native bridge admits only named actions and persists failure and restart outcomes', async (t) => {
-  const {createNativeApi} = require('../dsh-shell/native-api.cjs');
+  const {createNativeApi} = require('../src/native-api.cjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-native-api-'));
   t.after(() => fs.rmSync(directory, {recursive: true, force: true}));
   const old = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
@@ -244,7 +244,7 @@ test('native bridge admits only named actions and persists failure and restart o
 });
 
 test('desktop view actions accept only supported editors, layout targets and sections',()=>{
-  const {validate}=require('../dsh-shell/eda/desktop-contract.cjs');
+  const {validate}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
   for(const editor of ['runtime','directory','external','storage','panels'])validate('settings-open',{section:'general',editor});
   validate('workbench-action',{action:'select-open',control:'page'});
   validate('capture',{target:'layout'});

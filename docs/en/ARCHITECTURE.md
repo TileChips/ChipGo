@@ -16,6 +16,8 @@ Reports and artifacts
 Independent verification and workbench
 ```
 
+For package entry points, dependency rules and test commands, see the [code map](../../ARCHITECTURE.md).
+
 ## Application and execution boundaries
 
 Electron starts a local DeepSeek Harness Host with a separate Node runtime. The Host supplies planning, skills, questions, and trajectories. The EDA plugin scopes files and tools to the conversation. A durable supervisor executes admitted calls. Recovery reads the same run records and rechecks frozen inputs, stage receipts, and checkpoints.

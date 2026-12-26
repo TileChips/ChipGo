@@ -2,10 +2,10 @@
 
 [中文产品文档](../README.zh.md) · [English product guide](../README.md) · [Architecture](../docs/en/ARCHITECTURE.md) · [Agent API](../docs/en/AGENT_API.md)
 
-From this directory, install dependencies, download the pinned PDF parser and start the source workbench.
+From this directory, install workspace dependencies in the repository root, download the pinned PDF parser and start the source workbench.
 
 ```powershell
-npm.cmd ci
+npm.cmd --prefix .. ci
 python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
 npm.cmd start
 ```

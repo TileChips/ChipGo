@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const connect=require('./helpers/native-api.cjs');
-const {readWorkspaceRegistry,workspaceRegistryFile}=require('../dsh-shell/workspace-detect.cjs');
+const {readWorkspaceRegistry,workspaceRegistryFile}=require('../src/workspace-detect.cjs');
 
 test('fresh profiles include example and keep the default conversation directory configurable',async()=>{
   test.setTimeout(180000);
@@ -13,7 +13,7 @@ test('fresh profiles include example and keep the default conversation directory
   fs.writeFileSync(path.join(data,'settings.json'),JSON.stringify({useProjectKey:false}));
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  let app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  let app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
   let api;
   try {
     const page=await app.firstWindow();
@@ -35,7 +35,7 @@ test('fresh profiles include example and keep the default conversation directory
     expect(fs.existsSync(path.join(pico,'.chipgo'))).toBe(false);
     const config=JSON.parse(fs.readFileSync(path.join(pico,'orfs.json'),'utf8'));
     expect(config).toEqual(require('../examples/projects/'+require('../examples/starter.json').project+'/orfs.json'));
-    const {needsPowerPreflight}=await import('../harness/power-preflight.mjs');
+    const {needsPowerPreflight}=await import('../../engine/runner/power-preflight.mjs');
     expect(needsPowerPreflight(pico)).toBe(false);
     const created=await api.request('/v1/ui/call',{endpoint:'session/create',args:{request:{workspaceId:sample.id}}});
     expect(created.ok,JSON.stringify(created.value)).toBe(true);
@@ -93,7 +93,7 @@ test('fresh profiles include example and keep the default conversation directory
     await call('workspace/delete',{workspaceId:sample.id});
     api.close();
     await app.close();
-    app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+    app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
     const reopened=await app.firstWindow();
     await expect(reopened.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:90000});
     api=await connect(data);
@@ -122,7 +122,7 @@ test('a reused profile with only the default workspace gets example once',async(
   }));
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};
   delete env.ELECTRON_RUN_AS_NODE;
-  const launch=()=>electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const launch=()=>electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
   let app=await launch();
   let api;
   try {

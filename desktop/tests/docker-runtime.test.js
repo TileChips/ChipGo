@@ -1,11 +1,11 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {ensureDocker,findDocker,installDesktop}=require('../dsh-shell/setup/docker-desktop.cjs');
-const {requireImage}=require('../dsh-shell/setup/docker-runtime.cjs');
-const {environmentCommand}=require('../dsh-shell/environment-command.cjs');
-const {containerPath}=require('../dsh-shell/docker-command.cjs');
-const lock=require('../dsh-shell/setup/controller.json');
+const {ensureDocker,findDocker,installDesktop}=require('../src/setup/docker-desktop.cjs');
+const {requireImage}=require('../src/setup/docker-runtime.cjs');
+const {environmentCommand}=require('../../engine/runner/environment-command.cjs');
+const {containerPath}=require('../../engine/runner/docker-command.cjs');
+const lock=require('../../engine/runner/controller.json');
 
 test('reuse a running Linux engine and refuse remote or Windows containers',async()=>{
   const find=()=>({cli:'/example/docker'});
@@ -116,7 +116,7 @@ test('controller and tool pulls require an exact image identity and amd64 platfo
 });
 
 test('Linux adapters use Docker capacity for admission and recovery, native adapters retain host checks',async t=>{
-  const {adapterMemory}=await import('../dsh-shell/eda/preflight.mjs');
+  const {adapterMemory}=await import('../../plugins/dsh/agent/src/preflight.mjs');
   const session={id:'fixture'};
   const calls=[];
   const options={flow:{runtime:'linux'},session,env:{CHIPGO_DOCKER_CONTROLLER:lock.id},
@@ -138,10 +138,10 @@ test('Linux adapters use Docker capacity for admission and recovery, native adap
 });
 
 test('classic and containerd stores resolve pinned IDs offline and preserve the platform', async()=>{
-  const pins=require('../eda/docker-identities.json');
-  const {localImageId}=require('../dsh-shell/setup/image-identity.cjs');
+  const pins=require('../../engine/chipgo_engine/docker-identities.json');
+  const {localImageId}=require('../src/setup/image-identity.cjs');
   const images=[{id:lock.id,ref:'controller@'+lock.digest},
-    ...require('../dsh-shell/setup/registry.cjs').runtimeImages(require('../eda/orfs-lock.json'))];
+    ...require('../src/setup/registry.cjs').runtimeImages(require('../../engine/chipgo_engine/orfs-lock.json'))];
   for (const kind of ['index','manifest','config']) {
     const ids={};
     for (const {id,ref} of images) {
@@ -175,7 +175,7 @@ test('classic and containerd stores resolve pinned IDs offline and preserve the 
 });
 
 test('reject unpinned IDs, wrong platforms and dangling local Docker references',async()=>{
-  const {config}=require('../eda/docker-identities.json')[lock.id];
+  const {config}=require('../../engine/chipgo_engine/docker-identities.json')[lock.id];
   const ref='example@'+lock.digest;
   const unknown='sha256:'+'f'.repeat(64);
   for (const [actual,platform,dangling] of [[unknown,'linux/amd64'],[config,'linux/arm64'],[config,'linux/amd64',true]]) {
@@ -186,12 +186,12 @@ test('reject unpinned IDs, wrong platforms and dangling local Docker references'
     };
     await assert.rejects(requireImage(cli,ref,lock.id),/identity mismatch/);
   }
-  const {localImageId}=require('../dsh-shell/setup/image-identity.cjs');
+  const {localImageId}=require('../src/setup/image-identity.cjs');
   assert.throws(()=>localImageId(lock.id,{CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[lock.id]:unknown})}),/Unrecognized/);
 });
 
 test('different engine builds never share an execution directory', () => {
-  const {engineRelease} = require('../dsh-shell/setup/engine-release.cjs');
+  const {engineRelease} = require('../../engine/runner/engine-release.cjs');
   const version = '1.0.0';
   const dir = sha256 => engineRelease('root',{version,sha256});
   const sha256 = 'a'.repeat(64);
@@ -202,13 +202,13 @@ test('different engine builds never share an execution directory', () => {
 });
 
 test('a parked Docker worker reuses only its own checked tool and simulation IDs', async()=>{
-  const {pinDocker,supervisorEnv}=await import('../dsh-shell/setup/run-engine.mjs');
-  const ids=require('../eda/docker-identities.json');
-  const {image_id:tool,simulation_image_id:sim}=require('../eda/orfs-lock.json');
+  const {pinDocker,supervisorEnv}=await import('../../engine/runner/run-engine.mjs');
+  const ids=require('../../engine/chipgo_engine/docker-identities.json');
+  const {image_id:tool,simulation_image_id:sim}=require('../../engine/chipgo_engine/orfs-lock.json');
   const components={imageId:tool,simulationImageId:sim};
   const initial={DOCKER_HOST:'unix:///test.sock', CHIPGO_DOCKER_CONTROLLER:lock.id,
     CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[tool]:ids[tool].config,[sim]:ids[sim].manifest,extra:'unexpected'})};
-  const config={engineSnapshot:path.resolve(__dirname,'../eda'),components,begin:{}};
+  const config={engineSnapshot:path.resolve(__dirname,'../../engine/chipgo_engine'),components,begin:{}};
   config.docker=pinDocker(config,initial);
   const changed={...initial,CHIPGO_DOCKER_IMAGE_IDS:'{}'};
   const restored=supervisorEnv(config,changed);
@@ -221,7 +221,7 @@ test('a parked Docker worker reuses only its own checked tool and simulation IDs
 });
 
 test('managed rootless Docker state follows the instance and signed toolchain across shell upgrades',()=>{
-  const {rootlessRuntime,linuxSocket}=require('../dsh-shell/setup/managed-runtime.cjs');
+  const {rootlessRuntime,linuxSocket}=require('../src/setup/managed-runtime.cjs');
   const instance=path.resolve('instance');
   const runtime={sha256:'a'.repeat(64)};
   const first=rootlessRuntime(instance,{...runtime,version:'1.0.0'});

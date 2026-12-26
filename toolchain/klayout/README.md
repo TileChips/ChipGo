@@ -5,17 +5,17 @@ on KLayout 0.30.12, commit `e71272c3b178105bd2a2f25af54673a7af7ed60d`, with
 `batched-parent-connections.patch`. The patch groups parent cluster updates so
 `LayoutToNetlist::link_nets` can reuse its connection traversal. LVS still
 performs device extraction, circuit comparison, and must-connect checks.
-[LVS runtime lock](../../desktop/eda/lvs/klayout-lock.json)
+[LVS runtime lock](../../engine/chipgo_engine/lvs/klayout-lock.json)
 
 ChipGO 的 LVS 使用运行时锁文件指定的 KLayout 构建。该构建基于上述提交，
 通过补丁批量更新父级连接，减少重复扫描。晶体管提取、电路比对和 must-connect
-检查仍然生效。[LVS 运行时锁文件](../../desktop/eda/lvs/klayout-lock.json)
+检查仍然生效。[LVS 运行时锁文件](../../engine/chipgo_engine/lvs/klayout-lock.json)
 
 Build on Ubuntu with a C++ compiler, Ruby/Python development headers and Qt5
 development packages (`ruby-dev python3-dev qttools5-dev libqt5svg5-dev
 qtmultimedia5-dev`). Run `bash build.sh /absolute/new/build-directory`.
 Build output is `bin-release`. The executable, libraries, plugins and symlinks
-are pinned in `desktop/eda/lvs/klayout-lock.json`. Place the pinned bundle in
+are pinned in `engine/chipgo_engine/lvs/klayout-lock.json`. Place the pinned bundle in
 `desktop/eda/.runtime/toolchain/klayout` or set `CHIPGO_KLAYOUT_ROOT` to its
 directory. A different build
 requires an explicit lock update and new regression evidence. Never silently

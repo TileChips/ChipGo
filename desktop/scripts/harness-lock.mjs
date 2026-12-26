@@ -2,6 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import semver from 'semver';
 
+// A checkout uses the workspace lock. Standalone inspection targets carry their own.
+export function installRoot(directory) {
+  return path.basename(path.resolve(directory)) === 'desktop' &&
+    !fs.existsSync(path.join(directory, 'package-lock.json'))
+    ? path.resolve(directory, '..') : directory;
+}
+
 const harness = /^@deepseek-ai\/dsh(?:-[^/]+)?$/;
 const cordis = /^@deepseek-ai\/cordis(?:-[^/]+)?$/;
 export const managed = (name) => harness.test(name) || cordis.test(name);
@@ -32,9 +39,9 @@ export function verifyRuntimeLock(directory, shell, shellLock) {
 
 export function clientOverrides(directory) {
   const clients = new Map();
-  for (const folder of fs.readdirSync(path.join(directory, 'dsh-shell'))) {
+  for (const folder of fs.readdirSync(path.join(directory, 'src'))) {
     if (!folder.endsWith('-client')) continue;
-    const file = `dsh-shell/${folder}/package.json`;
+    const file = `src/${folder}/package.json`;
     const local = JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8'));
     if (local.name.startsWith('@deepseek-ai/')) clients.set(file, local);
   }
@@ -45,7 +52,8 @@ export function clientOverrides(directory) {
 // the unpacked runtime against one dependency graph, including peer ranges.
 export function verifyHarnessTree(directory, manifest, lock, {production = false} = {}) {
   const target = manifest.dependencies?.['@deepseek-ai/dsh'] ?? manifest.devDependencies?.['@deepseek-ai/dsh'];
-  const roots = lock.packages[''];
+  const roots = lock.packages.desktop ?? lock.packages[''];
+  const install = production ? directory : installRoot(directory);
   for (const group of ['dependencies', 'devDependencies']) {
     for (const [name, pin] of Object.entries(manifest[group] ?? {})) {
       if (!managed(name)) continue;
@@ -84,7 +92,7 @@ export function verifyHarnessTree(directory, manifest, lock, {production = false
     }
     if (harness.test(name)) count++;
     if (production && pkg.dev) continue;
-    const file = path.join(directory, location, 'package.json');
+    const file = path.join(install, location, 'package.json');
     if (!fs.existsSync(file)) {
       if (pkg.optional) continue;
       throw Error('Missing required Harness dependency: ' + location);

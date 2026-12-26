@@ -4,8 +4,8 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const C=require('./core');
 const ID=/^[a-zA-Z0-9_-]{1,80}$/;
-const {exclusion} = require('../harness/input-policy.cjs');
-const {readFileWithin} = require('../harness/file-bytes.cjs');
+const {exclusion} = require('../../engine/runner/input-policy.cjs');
+const {readFileWithin} = require('../../engine/runner/file-bytes.cjs');
 const stamp=()=>new Date().toISOString();
 function title(value){if(typeof value!=='string'||!value.trim()||value.length>100)throw Error('Name must contain 1–100 characters');return value.trim();}
 class StudioStore {

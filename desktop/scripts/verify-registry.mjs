@@ -2,12 +2,12 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import registry from '../dsh-shell/setup/registry.cjs';
-import security from '../dsh-shell/setup/toolchain-manifest.cjs';
-import releaseSeries from '../harness/release-series.json' with {type:'json'};
-import controller from '../dsh-shell/setup/controller.json' with {type:'json'};
-import identities from '../eda/docker-identities.json' with {type:'json'};
-import lock from '../eda/orfs-lock.json' with {type:'json'};
+import registry from '../src/setup/registry.cjs';
+import security from '../src/setup/toolchain-manifest.cjs';
+import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
+import controller from '../../engine/runner/controller.json' with {type:'json'};
+import identities from '../../engine/chipgo_engine/docker-identities.json' with {type:'json'};
+import lock from '../../engine/chipgo_engine/orfs-lock.json' with {type:'json'};
 
 export async function verifyRegistry(directory) {
   const seen=new Set();

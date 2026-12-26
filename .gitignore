@@ -18,9 +18,9 @@ id_ed25519
 id_ecdsa
 id_dsa
 *.pem
-!desktop/dsh-shell/release-public-key.pem
-!desktop/dsh-shell/setup/preview-public-key.pem
-!desktop/dsh-shell/setup/stable-public-key.pem
+!desktop/src/release-public-key.pem
+!desktop/src/setup/preview-public-key.pem
+!desktop/src/setup/stable-public-key.pem
 *.key
 # Dependencies, sessions, PDKs and generated artifacts
 node_modules/
@@ -57,14 +57,14 @@ final/
 playwright-report/
 test-results/
 # Reproducible client outputs
-desktop/dsh-shell/eda-client/lib/client.js
-desktop/dsh-shell/agent-preset-client/lib/client.js
-desktop/dsh-shell/workspace-client/lib/
-desktop/dsh-shell/model-selection-client/lib/
-desktop/dsh-shell/eda-client/lib/layout-window.js
-desktop/dsh-shell/trajectory-client/lib/client.js
-desktop/dsh-shell/terminal-client/lib/
-desktop/dsh-shell/preload.bundle.cjs
+plugins/dsh/workbench/lib/client.js
+desktop/src/agent-preset-client/lib/client.js
+desktop/src/workspace-client/lib/
+desktop/src/model-selection-client/lib/
+plugins/dsh/workbench/lib/layout-window.js
+desktop/src/trajectory-client/lib/client.js
+desktop/src/terminal-client/lib/
+desktop/src/preload.bundle.cjs
 # Local editor/OS state
 .vscode/
 .idea/
@@ -128,3 +128,7 @@ desktop/eda/evidence/
 !/docs/images/chipgo-home-*.png
 !/docs/images/chipgo-highlights-*.gif
 !/docs/images/chipgo-pico-*.png
+
+# Local build leftovers from pre-workspace checkouts
+/desktop/dsh-shell/*-client/lib/
+/desktop/dsh-shell/preload.bundle.cjs

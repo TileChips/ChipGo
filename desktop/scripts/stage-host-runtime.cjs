@@ -31,7 +31,7 @@ module.exports = async context => {
   if (process.env.EDA_CROSS_MACOS === '1' && context.electronPlatformName === 'darwin' && process.platform === 'linux') {
     if (!['x64','arm64'].includes(arch)) throw Error('Unsupported macOS cross-build architecture');
     stageRuntime({platform:'darwin', arch, packaging:true});
-    const version = fs.readFileSync(path.join(__dirname,'../.nvmrc'),'utf8').trim();
+    const version = fs.readFileSync(path.join(__dirname,'../../.nvmrc'),'utf8').trim();
     const name = `node-v${version}-darwin-${arch}`;
     const cache = path.join(context.packager.projectDir,'.runtime/node-downloads');
     fs.mkdirSync(cache,{recursive:true});

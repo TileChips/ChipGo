@@ -45,7 +45,7 @@ To package both targets on Windows 11 x64, install Git, Node.js 24.24.0, Python 
 docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
 docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
 docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
-python3 desktop/eda/doctor.py --managed-setup
+python3 engine/chipgo_engine/doctor.py --managed-setup
 ```
 
 The simulation image includes Verilator 5.040 for timed HDL and C++ testbenches, plus Icarus Verilog and vvp 13.0. Use the published digest for a matching runtime. A local build from `toolchain/simulation.Dockerfile` can produce a different digest.

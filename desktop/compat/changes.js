@@ -1,4 +1,4 @@
-const {exclusion} = require('../harness/input-policy.cjs');
+const {exclusion} = require('../../engine/runner/input-policy.cjs');
 // Read-only comparisons of actual saved images. Never substitute today's text
 // for a historical after-image unless its recorded hash matches.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),C=require('./core');

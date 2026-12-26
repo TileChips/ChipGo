@@ -12,11 +12,11 @@ const {
   managedHistoryWorkspaces,
   readReceipt,
   runtimeDirectory,
-} = require('../dsh-shell/setup/managed-runtime.cjs');
-const {requireImage} = require('../dsh-shell/setup/docker-runtime.cjs');
-const {runtimeImages} = require('../dsh-shell/setup/registry.cjs');
-const {id: controller} = require('../dsh-shell/setup/controller.json');
-const lock = require('../eda/orfs-lock.json');
+} = require('../src/setup/managed-runtime.cjs');
+const {requireImage} = require('../src/setup/docker-runtime.cjs');
+const {runtimeImages} = require('../src/setup/registry.cjs');
+const {id: controller} = require('../../engine/runner/controller.json');
+const lock = require('../../engine/chipgo_engine/orfs-lock.json');
 const previous = {...lock, simulation_image_id: 'sha256:' + 'c'.repeat(64)};
 const oldVersion = '0.0.1';
 const {version} = require('../package.json');
@@ -27,7 +27,7 @@ function setup(t, platform) {
   const userData = path.join(base, 'data');
   const resources = path.join(base, 'resources');
   const engine = path.join(resources, 'eda-engine', 'desktop', 'eda');
-  for (const file of require('../harness/engine-inventory.json')) {
+  for (const file of require('../../engine/runner/engine-inventory.json')) {
     fs.mkdirSync(path.dirname(path.join(engine, file)), {recursive: true});
     fs.writeFileSync(path.join(engine, file), file);
   }
@@ -127,12 +127,12 @@ test('an old receipt cannot reactivate a retired image or a replaced controller'
 });
 
 function engineFixture(t) {
-  const {packagedEngine} = require('../dsh-shell/setup/engine-release.cjs');
+  const {packagedEngine} = require('../../engine/runner/engine-release.cjs');
   const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-engine-')));
   t.after(() => fs.rmSync(base,{recursive:true,force:true}));
   const resources = path.join(base,'resources'), userData = path.join(base,'instance');
   const source = path.join(resources,'eda-engine');
-  for (const name of require('../harness/engine-inventory.json')) {
+  for (const name of require('../../engine/runner/engine-inventory.json')) {
     const file = path.join(source,'desktop','eda',name);
     fs.mkdirSync(path.dirname(file),{recursive:true});
     fs.writeFileSync(file,name === 'orfs-lock.json' ? JSON.stringify(lock) : name);
@@ -140,7 +140,7 @@ function engineFixture(t) {
   const marker = path.join(resources,'eda-setup','engine-release.json');
   fs.mkdirSync(path.dirname(marker));
   function approve() {
-    const ref = {...require('../dsh-shell/setup/engine-version.json'), ...engineIdentity(source)};
+    const ref = {...require('../../engine/runner/engine-version.json'), ...engineIdentity(source)};
     fs.writeFileSync(marker,JSON.stringify(ref));
     assert.deepEqual(packagedEngine(resources),ref);
     return ref;
@@ -152,7 +152,7 @@ function engineFixture(t) {
 }
 
 test('the approved engine is immutable across shell upgrades and rejects replacement before staging', t => {
-  const {engineRelease} = require('../dsh-shell/setup/engine-release.cjs');
+  const {engineRelease} = require('../../engine/runner/engine-release.cjs');
   const {source,userData,resources,approve,ready} = engineFixture(t);
   const first = approve();
   const script = path.join('desktop','eda','engine.py');
@@ -187,8 +187,8 @@ test('the approved engine is immutable across shell upgrades and rejects replace
 });
 
 test('restarting the host and switching engines preserves parked workers and their evidence', async t => {
-  const {SessionStore} = await import('../dsh-shell/eda/state.mjs');
-  const runs = await import('../dsh-shell/eda/runs.mjs');
+  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const runs = await import('../../plugins/dsh/agent/src/runs.mjs');
   const {base,source,userData,resources,approve,ready} = engineFixture(t);
   const cwd = path.join(base,'project');
   fs.mkdirSync(cwd);
@@ -271,7 +271,7 @@ for line in sys.stdin:
 });
 
 test('only the current instance can supply a historical release or runtime',async t => {
-  const {selectEngine,runComponents} = await import('../dsh-shell/setup/run-engine.mjs');
+  const {selectEngine,runComponents} = await import('../../engine/runner/run-engine.mjs');
   const {source,userData,resources,approve,ready,base} = engineFixture(t);
   const technology = {pdk:'nangate45'};
   fs.writeFileSync(path.join(source,'desktop/eda/platforms/nangate45/lock.json'),'{}');
@@ -309,8 +309,8 @@ test('only the current instance can supply a historical release or runtime',asyn
 });
 
 test('first managed upgrade fences legacy conversations instead of creating empty replacement state',async t=>{
-  const {SessionStore} = await import('../dsh-shell/eda/state.mjs');
-  const {createApiAdapter} = await import('../dsh-shell/eda/api-host.mjs');
+  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {createApiAdapter} = await import('../../plugins/dsh/agent/src/api-host.mjs');
   const {base,resources,userData,approve,ready} = engineFixture(t);
   const cwd = path.join(base,'project');
   fs.mkdirSync(cwd);

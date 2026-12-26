@@ -83,7 +83,7 @@ test('full UI API uses live Harness projects, sessions, events and native action
   const app = await electron.launch({
     ...(process.env.EDA_TEST_EXE
       ? {executablePath: process.env.EDA_TEST_EXE, args: packagedArgs}
-      : {args: [path.join(desktop, 'dsh-shell/main.cjs'), '--api-only']}),
+      : {args: [path.join(desktop, 'src/main.cjs'), '--api-only']}),
     env,
   });
   try {

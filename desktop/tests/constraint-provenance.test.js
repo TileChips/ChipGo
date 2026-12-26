@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 test('constraint provenance uses snapshot hashes, not file names or frozen labels', async () => {
-  const {constraintProvenance} = await import('../harness/constraint-provenance.mjs');
+  const {constraintProvenance} = await import('../../core/src/policy/constraint-provenance.mjs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-sdc-'));
   try {
     const text = '# Frozen upstream constraint\ncreate_clock -period 20 [get_ports clk]\n';

@@ -1,4 +1,4 @@
-// Tests for the host EDA client read-model projection (desktop/dsh-shell/eda/read-model.mjs).
+// Tests for the host EDA client read-model projection (plugins/dsh/agent/src/read-model.mjs).
 //
 // Every fixture below is a throw-away temp directory that mimics real on-disk
 // evidence: engine run dirs with attempt artifacts plus durable supervisor run
@@ -12,7 +12,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 
 const desktop = path.resolve(__dirname, '..');
-const readModelUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/read-model.mjs')).href;
+const readModelUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/read-model.mjs')).href;
 
 const workspaces = [];
 let readModelPromise = null;
@@ -411,7 +411,7 @@ test('registered live and historical QoR read stage receipts even with conflicti
     assert.equal(row.verdictPassed,null);
   }
   assert.equal(live.logTail.text,'registered log');
-  const {optimizationStageFiles}=await import('../dsh-shell/eda/optimization-evidence.mjs');
+  const {optimizationStageFiles}=await import('../../plugins/dsh/agent/src/optimization-evidence.mjs');
   assert.deepEqual(optimizationStageFiles(runDir(workspace,tag),'attempt-01','route').map(r=>r.path),
     ['attempt-01/route-execution.json','attempt-01/steps/route/0-sta/tool.log']);
   assert.equal(history.analysis.pdk,'other');
@@ -422,7 +422,7 @@ test('registered live and historical QoR read stage receipts even with conflicti
 });
 
 test('independent adapter checks use required corners and never borrow native checks for a shared PDK',async()=>{
-  const {overviewAcceptanceChecks}=await import('../dsh-shell/eda-client/src/format.mjs');
+  const {overviewAcceptanceChecks}=await import('../../plugins/dsh/workbench/src/format.mjs');
   const workspace=makeWorkspace('adapter-acceptance'),tag='dsh-independent-adapter';
   const run=durableRun(workspace,{tag});
   const file=path.join(run,'run.json');
@@ -515,8 +515,8 @@ test('legacy idle closure is lifecycle only; missing acceptance stays unknown an
     assert.equal(row.verdictPassed, passed);
     assert.equal(row.summary.functionalPass, passed);
     assert.equal(row.summary.physicalPass, passed);
-    const {issuesFor,runLabel} = await import('../dsh-shell/eda-client/src/design-model.mjs');
-    const {flowPresentation} = await import('../dsh-shell/eda-client/src/format.mjs');
+    const {issuesFor,runLabel} = await import('../../plugins/dsh/workbench/src/design-model.mjs');
+    const {flowPresentation} = await import('../../plugins/dsh/workbench/src/format.mjs');
     assert.equal(issuesFor(row).some(i=>i.id==='execution'), false);
     assert.equal(issuesFor(row).some(i=>i.id==='functional'), passed===false);
     if (passed===null) {

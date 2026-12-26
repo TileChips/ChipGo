@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 test('operator project listing resolves the main folder of each live workspace environment', async () => {
-  const {createApiAdapter} = await import('../dsh-shell/eda/api-host.mjs');
+  const {createApiAdapter} = await import('../../plugins/dsh/agent/src/api-host.mjs');
   const directory = path.join(os.tmpdir(), 'project');
   const project = {id: 'w', title: 'Project', defaultEnvironmentId: 'env', sessionIds: ['s']};
   const workspaceRegistry = {
@@ -20,7 +20,7 @@ test('operator project listing resolves the main folder of each live workspace e
 });
 
 test('operator reattachment restores current and historical ChipGO modes through the preset service', async () => {
-  const {createApiAdapter} = await import('../dsh-shell/eda/api-host.mjs');
+  const {createApiAdapter} = await import('../../plugins/dsh/agent/src/api-host.mjs');
   const agentCtx = {};
   const presets = new Map([
     ['existing', 'chipgo-backend'],
@@ -60,7 +60,7 @@ test('operator reattachment restores current and historical ChipGO modes through
 });
 
 async function fixture(t) {
-  const {startAgentApi} = await import('../dsh-shell/eda/agent-api.mjs');
+  const {startAgentApi} = await import('../../plugins/dsh/agent/src/agent-api.mjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-api-'));
   let executions = 0;
   const adapter = {
@@ -149,7 +149,7 @@ async function fixture(t) {
   };
 }
 test('replaces a stale discovery record before binding the local API', async (t) => {
-  const {startAgentApi} = await import('../dsh-shell/eda/agent-api.mjs');
+  const {startAgentApi} = await import('../../plugins/dsh/agent/src/agent-api.mjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-api-stale-'));
   fs.mkdirSync(directory, {recursive: true});
   fs.writeFileSync(
@@ -180,11 +180,11 @@ test('replaces a stale discovery record before binding the local API', async (t)
   assert.equal(discovery.pid, process.pid);
   if (process.platform === 'win32') {
     assert.notEqual(fs.readFileSync(operatorFile,'utf8'), oldCredential);
-    assert.equal(require('../dsh-shell/eda/windows-api-acl.cjs').protectWindowsApiDirectory(directory), false);
+    assert.equal(require('../../plugins/dsh/agent/src/windows-api-acl.cjs').protectWindowsApiDirectory(directory), false);
   }
 });
 test('recovers a Windows lock whose PID was reused and preserves a live owner', {skip:process.platform!=='win32'}, async t => {
-  const {startAgentApi}=await import('../dsh-shell/eda/agent-api.mjs');
+  const {startAgentApi}=await import('../../plugins/dsh/agent/src/agent-api.mjs');
   const directory=fs.mkdtempSync(path.join(os.tmpdir(),'eda-api-reused-pid-'));
   const lock=path.join(directory,'server.lock');
   fs.writeFileSync(lock,String(process.pid));
@@ -332,7 +332,7 @@ test('session creation retries are stable within a profile and isolated across p
     f.request('sessions', {cwd: process.cwd()}, {'Idempotency-Key': 'same-client-key'});
   const first = await create(a);
   assert.equal(
-    require('../dsh-shell/session-store.cjs').SESSION_ID_PATTERN.test(first.body.id),
+    require('../src/session-store.cjs').SESSION_ID_PATTERN.test(first.body.id),
     true,
     'API sessions must support native deletion and trajectory export',
   );
@@ -351,7 +351,7 @@ test('session creation retries are stable within a profile and isolated across p
 });
 
 test('Unix credential restoration rotates exposed tokens and rejects linked credentials', {skip:process.platform==='win32'}, async t=>{
-  const {startAgentApi}=await import('../dsh-shell/eda/agent-api.mjs');
+  const {startAgentApi}=await import('../../plugins/dsh/agent/src/agent-api.mjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'eda-restored-api-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   const names=['token','approval-token','operator-token'];
@@ -370,7 +370,7 @@ test('Unix credential restoration rotates exposed tokens and rejects linked cred
 });
 
 test('Unix API reports which writable parent blocks credential discovery', {skip:process.platform==='win32'}, async (t) => {
-  const {startAgentApi} = await import('../dsh-shell/eda/agent-api.mjs');
+  const {startAgentApi} = await import('../../plugins/dsh/agent/src/agent-api.mjs');
   const parent = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eda-api-parent-')));
   t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
   const directory = path.join(parent, 'eda-agent-api');

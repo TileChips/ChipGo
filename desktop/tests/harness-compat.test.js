@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-if (!process.env.CHIPGO_STOCK_PROBE) require('../dsh-shell/runtime/bindings.cjs').bindRuntime();
+if (!process.env.CHIPGO_STOCK_PROBE) require('../src/runtime/bindings.cjs').bindRuntime();
 
 function temporaryWorkspace(t) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-harness-')));
@@ -72,8 +72,8 @@ async function harness() {
 test('ChipGO prompt filters stay local and the DSH operator executes one tool once', async (t) => {
   const {renderPrompt} = await import('@deepseek-ai/dsh-system-prompt');
   const {createScope} = await import('@deepseek-ai/dsh-scope');
-  const {installConfirmationGuard} = await import('../dsh-shell/eda/confirmation.mjs');
-  const {toolSchemas, executeTool} = await import('../dsh-shell/eda/harness-runtime.mjs');
+  const {installConfirmationGuard} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
+  const {toolSchemas, executeTool} = await import('../../plugins/dsh/agent/src/harness-runtime.mjs');
   const {ctx, tools, calls, prompt, register} = await harness();
   register('eda_hello');
   register('project_run');
@@ -150,7 +150,7 @@ function startTurn(agent) {
 }
 
 async function guardedHarness(t) {
-  const {installConfirmationGuard} = await import('../dsh-shell/eda/confirmation.mjs');
+  const {installConfirmationGuard} = await import('../../plugins/dsh/agent/src/confirmation.mjs');
   const fixture = await liveHarness(t);
   const {ctx, register, create} = fixture;
   register('project_run');
@@ -201,7 +201,7 @@ test('chipgo prompt isolation', async (t) => {
 });
 
 test('chipgo execution guard', async (t) => {
-  const {executeTool} = await import('../dsh-shell/eda/harness-runtime.mjs');
+  const {executeTool} = await import('../../plugins/dsh/agent/src/harness-runtime.mjs');
   const {tools, calls, draft, readOnly, approved, closure} = await guardedHarness(t);
   const run = (agent, name, args = {}) =>
     executeTool(tools, {
@@ -241,7 +241,7 @@ test('chipgo workspace stop', async (t) => {
   const {DomainFacility} = await import('@deepseek-ai/dsh-storage-domain');
   const {JsonStorageBackend} = await import('@deepseek-ai/dsh-storage-json');
   const {WorkspaceRegistry} = await import('@deepseek-ai/dsh-workspace');
-  const {installWorkspaceDeletion} = await import('../dsh-shell/eda/workspace-deletion.mjs');
+  const {installWorkspaceDeletion} = await import('../../plugins/dsh/agent/src/workspace-deletion.mjs');
   const {ctx, create, workspace} = await liveHarness(t);
   const home = path.join(workspace, 'dsh-home');
   const agent = await create('session-stop-fixture');
@@ -294,7 +294,7 @@ test('chipgo workspace stop', async (t) => {
 });
 
 test('workspace stop awaits each session once and rejects malformed batches before touching agents', async (t) => {
-  const {installWorkspaceDeletion} = await import('../dsh-shell/eda/workspace-deletion.mjs');
+  const {installWorkspaceDeletion} = await import('../../plugins/dsh/agent/src/workspace-deletion.mjs');
   const workspace = temporaryWorkspace(t);
   const events = new Map();
   const flushed = [];

@@ -1,4 +1,4 @@
-// Pure-node tests for relocatable profile storage (desktop/dsh-shell/data-dir.cjs).
+// Pure-node tests for relocatable profile storage (desktop/src/data-dir.cjs).
 //
 // Every fixture lives under os.tmpdir(); the real %APPDATA% profile is never touched.
 // A leading UTF-8 BOM is treated as hostile input throughout: reads must tolerate it and
@@ -8,7 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const dataDir = require('../dsh-shell/data-dir.cjs');
+const dataDir = require('../src/data-dir.cjs');
 
 const {POINTER_FILE, DEFAULT_SUBDIR} = dataDir;
 const BOM = '\uFEFF';

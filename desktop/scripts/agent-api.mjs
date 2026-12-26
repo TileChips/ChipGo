@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
-import {fetchLocalApi, requestTimeoutMs} from '../dsh-shell/api-connection.cjs';
+import {fetchLocalApi, requestTimeoutMs} from '../src/api-connection.cjs';
 import {discoverConnection} from './agent-api-discovery.mjs';
 
 const {values} = parseArgs({

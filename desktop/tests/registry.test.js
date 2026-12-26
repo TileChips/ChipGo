@@ -2,9 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {Readable} = require('node:stream');
 const {gzipSync} = require('node:zlib');
-const {payloadBytes,runtimeImages,registry} = require('../dsh-shell/setup/registry.cjs');
-const {requireImage} = require('../dsh-shell/setup/docker-runtime.cjs');
-const {matchesImage} = require('../dsh-shell/setup/image-identity.cjs');
+const {payloadBytes,runtimeImages,registry} = require('../src/setup/registry.cjs');
+const {requireImage} = require('../src/setup/docker-runtime.cjs');
+const {matchesImage} = require('../src/setup/image-identity.cjs');
 
 test('bootstrap unpacks a signed-size payload across tar record boundaries',async () => {
   const data = Buffer.alloc(9600,97);
@@ -49,13 +49,13 @@ test('custom registry manifest digests remain distinct from local image IDs on a
 });
 
 test('toolchain rejects unsafe paths and keeps original evidence names for changed report keys',async()=>{
-  const {validate}=require('../harness/toolchain.cjs');
-  const base=require('../eda/orfs-lock.json');
+  const {validate}=require('../../engine/runner/toolchain.cjs');
+  const base=require('../../engine/chipgo_engine/orfs-lock.json');
   for (const patch of [{root:'/tmp/../other'},{tools:{openroad:'/opt/bin/$(bad)'}},{targets:{route:'--eval'}},
     {reports:{route:'../route.json'}},{scripts:{'scripts/route.tcl':'../other'}},{metricKeys:{a:'x',b:'x'}},
     {image_id:'unstable'}, {lvsBundleSha256:'../untrusted'}, {arch:'typo'}])
     assert.throws(()=>validate({...base,...patch}),/Invalid ORFS/);
-  const {orfsReports}=await import('../dsh-shell/eda/orfs-reports.mjs');
+  const {orfsReports}=await import('../../plugins/dsh/agent/src/orfs-reports.mjs');
   const binding=orfsReports({toolchain:{lock:validate({...base,reports:{finish:'timing.json'},
     metricKeys:{finish__timing__setup__ws:'new_wns'}})}});
   assert.equal(binding.file('6_report.json'),'timing.json');
@@ -72,10 +72,10 @@ test('standalone cloud bootstrap and Dockerfile are current with the release pro
 });
 
 test('task locks include simulator identity and survive target selection without a registry reread',async()=>{
-  const {resolveTaskFlow,retargetOrfs,resolveFlow}=await import('../harness/flow-profiles.mjs');
+  const {resolveTaskFlow,retargetOrfs,resolveFlow}=await import('../../engine/runner/flow-profiles.mjs');
   const local=resolveTaskFlow('orfs',{mode:'local'});
   assert.equal(local.toolchain.id,'bundled');
-  assert.deepEqual(local.toolchain.lock,require('../eda/orfs-lock.json'));
+  assert.deepEqual(local.toolchain.lock,require('../../engine/chipgo_engine/orfs-lock.json'));
   assert.notEqual(local.digest,resolveFlow('orfs',null,{mode:'local'}).digest);
   const remote=retargetOrfs(local,{mode:'ssh',host:'lab',root:'/tmp/chipgo'});
   assert.notEqual(remote.digest,local.digest);

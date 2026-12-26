@@ -1,7 +1,7 @@
 // Product operations use the built-in API; Playwright only observes the DOM.
 const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
-const flowDefinition=require('../eda/flow-stages.json');
+const flowDefinition=require('../../engine/chipgo_engine/flow-stages.json');
 const desktop=path.resolve(__dirname,'..');
 async function sampleSidebarMotion(page, change) {
   await page.evaluate(()=>{
@@ -338,7 +338,7 @@ async function withConversationFixture(run, {secondSession = false, execution = 
     ]));
   }
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_AUTO_LANDING:'1'};delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
   const runId='run-'+crypto.randomUUID();
   const tag='SYNTHETIC-EXECUTION-'+crypto.randomUUID();
   const runtime=path.join(desktop,'eda','.runtime');
@@ -496,7 +496,7 @@ function seedLayoutGeometry(attemptDir, verdict, chunked=false, die=[0,0,20000,2
   };
   const identity={
     geometry:'layout.odb',sha256:sha(odb),congestion:null,congestionSha256:null,overflow:null,overflowSha256:null,
-    exporter:sha(path.join(desktop,'eda/export_layout_view.py')),image:JSON.parse(fs.readFileSync(path.join(desktop,'eda/orfs-lock.json'),'utf8')).image,
+    exporter:sha(path.join(desktop,'../engine/chipgo_engine/export_layout_view.py')),image:JSON.parse(fs.readFileSync(path.join(desktop,'../engine/chipgo_engine/orfs-lock.json'),'utf8')).image,
   };
   const gzip=(target,data)=>fs.writeFileSync(target,require('node:zlib').gzipSync(JSON.stringify(data)));
   if (chunked) {
@@ -1002,7 +1002,7 @@ test('File viewer navigates long evidence, keeps file tabs and adds a source chi
     const taskDir=path.join(sessionDir,'task'),workFolder=path.join(taskDir,'work-v1');
     fs.mkdirSync(workFolder,{recursive:true});
     fs.writeFileSync(path.join(taskDir,'task.json'),JSON.stringify({version:1,sourceFolder:project,workFolder}));
-    const {ProjectTools,digest}=await import('../harness/project.mjs');
+    const {ProjectTools,digest}=await import('../../engine/runner/project.mjs');
     const workingFile=path.join(workFolder,file);
     fs.copyFileSync(path.join(project,file),workingFile);
     const modified=fs.readFileSync(workingFile,'utf8').replace('// RTL source 2106','logic added_by_agent;');
@@ -1346,7 +1346,7 @@ test('Workbench distinguishes physical violation totals from issue groups', asyn
 test('Runtime tool JSON uses the code viewer typeface in both languages',async()=>{
   test.setTimeout(120000);
   await withConversationFixture(async({page,native,data,engineDir,sessionId,runId})=>{
-    const tool_identity={image_id:require('../eda/orfs-lock.json').image_id,platform:'nangate45',library:'NangateOpenCellLibrary'};
+    const tool_identity={image_id:require('../../engine/chipgo_engine/orfs-lock.json').image_id,platform:'nangate45',library:'NangateOpenCellLibrary'};
     fs.writeFileSync(path.join(engineDir,'manifest.json'),JSON.stringify({tool_identity}));
     const inputs=path.join(engineDir,'attempt-02','input');
     fs.mkdirSync(inputs,{recursive:true});
@@ -1729,7 +1729,7 @@ test('Runtime environment check runs on the Host and exports the repair evidence
     expect(saved.path).toBe(savedPath);
     expect(fs.readFileSync(savedPath,'utf8')).toBe(exported.content);
     expect((await native('environment-check',{action:'read',sessionId:secondId})).report).toBeNull();
-    const {environmentReport}=await import('../dsh-shell/eda/environment-report.mjs');
+    const {environmentReport}=await import('../../plugins/dsh/agent/src/environment-report.mjs');
     const healthyChecks=report.checks.map(row=>({...row,status:'pass',detail:'Synthetic check passed',remediation:undefined}));
     const publishChecks=async checks=>{
       const fixture=environmentReport({at:new Date().toISOString(),checks},{...report.runtime,flow:{id:report.runtime.flowProfile}});

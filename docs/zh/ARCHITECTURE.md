@@ -16,6 +16,26 @@ DeepSeek Harness 对话与 ChipGO EDA 插件
 独立验收与工作台
 ```
 
+## 源码地图
+
+ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
+
+| 想修改的功能 | 入口 | 职责 |
+| --- | --- | --- |
+| 窗口、设置、凭据与更新 | [desktop/src/main.cjs](../../desktop/src/main.cjs) | Electron 启动受管 DSH，向工作台提供原生桥 |
+| 工作台、面板与版图窗口 | [plugins/dsh/workbench](../../plugins/dsh/workbench/) | React 界面、DSH 客户端插件和版图查看器 |
+| 智能体工具、会话与任务授权 | [plugins/dsh/agent](../../plugins/dsh/agent/) | 把 DSH 请求绑定到已确认的任务和工作区 |
+| 设计状态、优化策略、预算和验证规则 | [core](../../core/) | 通过 `@chipgo/core` 公开接口供插件和 Runner 使用 |
+| 任务准入、调度、取消与恢复 | [engine/runner](../../engine/runner/) | 管理执行快照和独立 Supervisor 进程 |
+| 综合、布局布线、仿真和验收 | [engine/chipgo_engine](../../engine/chipgo_engine/) | Python 引擎、工艺平台、工具调用与独立验证 |
+| 镜像与工具链清单 | [toolchain](../../toolchain/) | 固定工具版本、镜像和发布资源 |
+
+在仓库根目录执行 `npm ci`。按[源码启动说明](../../README.zh.md#从源码启动桌面应用)准备解析组件后，执行 `npm run dev`。`npm run test:structure` 检查模块边界，`npm run test:core` 独立打包并验证 Core，`npm run check` 运行源码检查。
+
+开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。用户自装 DSH 的社区插件仍在规划中，现有插件依赖部分桌面服务。详见 [Harness 升级](HARNESS_UPGRADE.md)。
+
+`desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和证据。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。已有任务恢复时仍要核对执行快照和组件摘要。
+
 ## 应用与执行边界
 
 Electron 启动使用独立 Node 运行时的本机 DeepSeek Harness Host。Host 向会话提供规划、技能、问答及轨迹，EDA 插件按会话隔离项目文件和工具操作。工具调用经准入后交由持久执行器处理。恢复时读取同一份运行记录，继续核对冻结输入、阶段收据与检查点。
@@ -56,7 +76,7 @@ Electron 启动使用独立 Node 运行时的本机 DeepSeek Harness Host。Host
 
 ## 单智能体设计状态
 
-Host 在内置 ORFS 任务确认和输入准入后启用 `desktop/agent-core`。同一个智能体通过 `design_summary`、`design_metrics` 和设计图谱查询工具读取当前设计、时序路径、拥塞和版图证据。签核时提取设计图谱，优先使用综合 JSON，在可用时从 Yosys 映射网表补充 RTL 来源。时钟分析只覆盖时序报告展开的分支。后台导出的版图和分层拥塞数据可能稍后到达，缺失数据不能当作零值或验收结论。
+Host 在内置 ORFS 任务确认和输入准入后启用 `core`。同一个智能体通过 `design_summary`、`design_metrics` 和设计图谱查询工具读取当前设计、时序路径、拥塞和版图证据。签核时提取设计图谱，优先使用综合 JSON，在可用时从 Yosys 映射网表补充 RTL 来源。时钟分析只覆盖时序报告展开的分支。后台导出的版图和分层拥塞数据可能稍后到达，缺失数据不能当作零值或验收结论。
 
 SQLite 和追加日志按会话、任务版本和需求摘要隔离。智能体可通过 `design_summary` 查询预算和反馈，工作台按选定的交付记录展示产物。
 

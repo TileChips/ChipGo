@@ -13,7 +13,7 @@ const examples = {
     '/mnt/d/工程/版图/top.v', '/data/local-checkout/chip/top.v', '/workspace/测试/top.v',
     'D:/design/top.v', 'D:/design', 'C:/Users/'],
   'docs/zh/AGENT_API.md': ['D:/design', 'D:/designs/my-design', 'D:/design/top.v'],
-  'desktop/eda/tests/test_stage_artifacts.py': ['D:/runs/dsh-example'],
+  'engine/chipgo_engine/tests/test_stage_artifacts.py': ['D:/runs/dsh-example'],
   'desktop/tests/agent-api-discovery.test.js': ['Q:/ChipGO 测试应用', 'Q:/Windows'],
   'desktop/tests/chipgo-api.spec.js': ['D:/benchmark/clock-mirror'],
   'desktop/tests/chipgo-regression.test.js': ['D:/design', 'D:/design/top.v', 'D:/design/../secret', 'D:/design2/top.v'],
@@ -34,7 +34,7 @@ const examples = {
 
 function isExample(relative, candidate) {
   const normalized = candidate.replace(/^(?:\\){2,}/, '//').replace(/\\+/g, '/');
-  if (relative === 'desktop/eda/tests/test_design_boundary.py' && /^\\{2}(?:pe|enable)/.test(candidate)) return true;
+  if (relative === 'engine/chipgo_engine/tests/test_design_boundary.py' && /^\\{2}(?:pe|enable)/.test(candidate)) return true;
   if (relative === 'desktop/tests/dsh-host-tools.test.js' && candidate === String.raw`\\nendmodule\\n`) return true;
   return examples[relative]?.includes(normalized);
 }

@@ -2,7 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import series from '../harness/release-series.json' with {type:'json'};
+import series from '../src/runtime/release-series.json' with {type:'json'};
 import {checkReleaseDocuments} from './release-source.mjs';
 import pkg from '../package.json' with {type:'json'};
 
@@ -17,6 +17,6 @@ if (!identity || identity === '-' || !(process.env.APPLE_KEYCHAIN_PROFILE || pro
 }
 const run = args => execFileSync(process.execPath,args,{cwd,stdio:'inherit'});
 run(['scripts/build-eda-client.mjs']);
-run(['node_modules/electron-builder/cli.js','--mac','dmg','--arm64','--publish','never',
+run(['../node_modules/electron-builder/cli.js','--mac','dmg','--arm64','--publish','never',
   '-c.mac.identity='+identity,'-c.forceCodeSigning=true','-c.mac.notarize=true']);
 run(['scripts/verify-package.mjs',path.join(pkg.build.directories.output,'mac-arm64','ChipGO.app'),'--public']);

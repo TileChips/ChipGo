@@ -9,7 +9,7 @@ const {validateAnswer} = require('../compat/questions');
 
 test('secondary display keeps automated windows noninteractive through hotplug and resize', () => {
   const {EventEmitter} = require('node:events');
-  const {showSecondary} = require('../dsh-shell/test-display.cjs');
+  const {showSecondary} = require('../src/test-display.cjs');
   const makeDisplay = (id, x, width) => {
     const bounds = {x, y: 0, width, height: 900};
     return {id, bounds, workArea: bounds};

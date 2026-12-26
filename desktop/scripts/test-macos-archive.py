@@ -57,7 +57,7 @@ class MacArchiveTests(unittest.TestCase):
 
     def test_cached_electron_requires_the_pinned_checksum(self):
         desktop = self.root/'desktop'
-        package = desktop/'node_modules/electron'; package.mkdir(parents=True)
+        package = desktop.parent/'node_modules/electron'; package.mkdir(parents=True)
         (package/'package.json').write_text(json.dumps({'version':'1.2.3'}))
         cache = self.root/'cache/key'; cache.mkdir(parents=True)
         name = 'electron-v1.2.3-darwin-arm64.zip'

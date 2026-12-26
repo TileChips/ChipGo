@@ -1,10 +1,10 @@
 // Use the same Linux execution path as the Host (native or Docker).
 const {execFileSync,spawnSync} = require('node:child_process');
-const {environmentCommand,toolEnvironment} = require('../dsh-shell/environment-command.cjs');
-const pins = require('../eda/orfs-lock.json');
+const {environmentCommand,toolEnvironment} = require('../../engine/runner/environment-command.cjs');
+const pins = require('../../engine/chipgo_engine/orfs-lock.json');
 const command = args => environmentCommand(args,'Ubuntu');
 function containerReason() {
-  const id = require('../dsh-shell/setup/image-identity.cjs').localImageId(pins.simulation_image_id);
+  const id = require('../src/setup/image-identity.cjs').localImageId(pins.simulation_image_id);
   if (process.platform === 'darwin' && !process.env.CHIPGO_DOCKER_CONTROLLER) return 'Requires a Docker controller';
   const {executable,args} = command(['docker','image','inspect','--format','{{.Id}}',id]);
   const probe = spawnSync(executable,args,{env:toolEnvironment(),timeout:15000,encoding:'utf8'});
@@ -27,4 +27,4 @@ exports.run = (argv,options) => {
   const {executable,args} = environmentCommand(argv,null,process.platform,process.env,{project});
   return execFileSync(executable,args,{env:toolEnvironment(),...options});
 };
-exports.linuxPath = file => require('../dsh-shell/docker-command.cjs').containerPath(file);
+exports.linuxPath = file => require('../../engine/runner/docker-command.cjs').containerPath(file);

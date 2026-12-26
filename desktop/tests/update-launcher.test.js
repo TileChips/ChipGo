@@ -1,8 +1,8 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
-const {launchWindowsInstaller} = require('../dsh-shell/update-launcher.cjs');
-const {readConversationDrafts, restoreConversationDrafts} = require('../dsh-shell/conversation-drafts.cjs');
+const {launchWindowsInstaller} = require('../src/update-launcher.cjs');
+const {readConversationDrafts, restoreConversationDrafts} = require('../src/conversation-drafts.cjs');
 
 test('an update carries DSH drafts to a new origin and retains saved fields there', () => {
   function origin(entries = []) {
@@ -71,7 +71,7 @@ test('synchronous spawn failures are rejected', async () => {
 });
 
 test('a crash during trial preserves the last healthy component set', () => {
-  const {transition} = require('../dsh-shell/runtime/activation.cjs');
+  const {transition} = require('../src/runtime/activation.cjs');
   const s = {active:'A',pending:'B',phase:'staged'};
   const trial = transition(s,'begin');
   assert.equal(trial.active,'A');
@@ -87,7 +87,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
-const {openActivation} = require('../dsh-shell/runtime/activation.cjs');
+const {openActivation} = require('../src/runtime/activation.cjs');
 
 function temporaryInstance(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-activation-'));

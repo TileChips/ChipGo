@@ -3,7 +3,7 @@ const fs = require('node:fs'),
   path = require('node:path'),
   crypto = require('node:crypto');
 const desktop = path.resolve(__dirname, '..');
-const platforms = Object.entries(require('../harness/platform-registry.cjs'));
+const platforms = Object.entries(require('../../engine/runner/platform-registry.cjs'));
 for (const profile of [
   ...platforms.map(([, technology]) => technology.profile),
   'script-demo',
@@ -118,7 +118,7 @@ for (const profile of [
     }
     delete env.ELECTRON_RUN_AS_NODE;
     const app = await electron.launch({
-      args: [path.join(desktop, 'dsh-shell/main.cjs'), ...(builtin || profile === 'script-ssh-demo' ? [] : ['--api-only'])],
+      args: [path.join(desktop, 'src/main.cjs'), ...(builtin || profile === 'script-ssh-demo' ? [] : ['--api-only'])],
       cwd: desktop,
       env,
     });
@@ -233,7 +233,7 @@ for (const profile of [
       expect(run.runId, JSON.stringify(run).slice(0, 700)).toBeTruthy();
       let previous = 'input',
         evidence = 'attempt-01/input-lock.json';
-      const phases = [...require('../eda/flow-stages.json').stages, 'verify'];
+      const phases = [...require('../../engine/chipgo_engine/flow-stages.json').stages, 'verify'];
       let base;
       for (const stage of phases) {
         if (stage === 'route' && profile === 'script-alternate' && process.env.CHIPGO_TEST_NATIVE === '1') {
@@ -334,7 +334,7 @@ for (const profile of [
             const command = execFileSync('ps', ['-ww', '-p', String(child), '-o', 'pgid=,command='], {encoding: 'utf8'}).trim();
             expect(child).toBeGreaterThan(1);
             expect(command.split(/\s+/, 1)[0]).toBe(String(child));
-            expect(command).toContain(path.join(desktop, 'dsh-shell', 'eda', 'supervisor.mjs'));
+            expect(command).toContain(path.join(desktop, '../engine/runner/supervisor.mjs'));
             expect(command.endsWith('/' + run.runId + '/supervisor.json')).toBe(true);
             process.kill(-child, 'SIGKILL');
           }
@@ -417,7 +417,7 @@ for (const profile of [
           }
           if (builtin || profile === 'script-ssh-demo') {
             const work = path.join(desktop, 'eda/.runtime/runs', run.tag, 'attempt-01');
-            const ctsCalls = require('../eda/flow-stages.json').stages.flatMap((stage) => {
+            const ctsCalls = require('../../engine/chipgo_engine/flow-stages.json').stages.flatMap((stage) => {
               const log = path.join(work, stage + '.log');
               return fs.existsSync(log)
                 ? fs
@@ -485,7 +485,7 @@ for (const profile of [
               await expect(rows).toHaveCount(7);
               expect(
                 await rows.evaluateAll((items) => items.map((item) => item.dataset.edaStage)),
-              ).toEqual(require('../eda/flow-stages.json').stages);
+              ).toEqual(require('../../engine/chipgo_engine/flow-stages.json').stages);
               await expect(rows.nth(3).locator('.eda-stage-record-detail')).toHaveText(
                 locale === 'zh' ? '构建时钟树并优化偏斜' : 'Build and balance the clock tree',
               );

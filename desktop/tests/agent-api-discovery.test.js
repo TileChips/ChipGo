@@ -6,13 +6,13 @@ const {execFile} = require('node:child_process');
 const {promisify} = require('node:util');
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {writePointer} = require('../dsh-shell/data-dir.cjs');
+const {writePointer} = require('../src/data-dir.cjs');
 
 const run = promisify(execFile);
 const cli = path.join(__dirname, '../scripts/agent-api.mjs');
 
 test('global and session checks share the desktop deadline without changing reads or cancellation', async t => {
-  const {fetchLocalApi} = require('../dsh-shell/api-connection.cjs');
+  const {fetchLocalApi} = require('../src/api-connection.cjs');
   const selected = {url: new URL('http://127.0.0.1:8080')};
   t.mock.method(globalThis, 'fetch', async (_, {signal}) => signal);
   t.mock.method(AbortSignal, 'timeout', ms => ms);
@@ -28,7 +28,7 @@ test('global and session checks share the desktop deadline without changing read
 });
 
 test('native clients bind credentials and requests to the discovered local API', async t => {
-  const {readConnection, fetchLocalApi} = require('../dsh-shell/api-connection.cjs');
+  const {readConnection, fetchLocalApi} = require('../src/api-connection.cjs');
   const root = fixture(t);
   const file = path.join(root, 'connection.json');
   const record = {apiVersion: 1, pid: 1, url: 'https://example.invalid', tokenFile: 'unused'};
@@ -73,7 +73,7 @@ async function host(t, profile, pid, hostPid = pid, acceptToken = true) {
 }
 
 test('startup checks its own Host and allows one slow health response without replay', async t => {
-  const {checkHostConnection} = require('../dsh-shell/api-connection.cjs');
+  const {checkHostConnection} = require('../src/api-connection.cjs');
   const file = await host(t, fixture(t), process.pid);
   const send = globalThis.fetch;
   const probe = t.mock.method(globalThis, 'fetch', async (url, options) => {

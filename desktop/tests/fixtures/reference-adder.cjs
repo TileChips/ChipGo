@@ -1,9 +1,9 @@
 const fs=require('node:fs');
 const path=require('node:path');
 exports.build=async function(root){
-  const {createVersion}=await import('../../harness/task.mjs');
-  const {prepareReference,registerReference}=await import('../../harness/reference-workflow.mjs');
-  const {prepareDesign}=await import('../../harness/design.mjs');
+  const {createVersion}=await import('../../../engine/runner/task.mjs');
+  const {prepareReference,registerReference}=await import('../../../engine/runner/reference-workflow.mjs');
+  const {prepareDesign}=await import('../../../engine/runner/design.mjs');
   const source=path.join(root,'source');fs.mkdirSync(source,{recursive:true});
   fs.writeFileSync(path.join(source,'adder.v'),'module arbitrary_adder(input clk,input [7:0] a,b,output [7:0] q); assign q=a+b; endmodule\n');
   const vault=path.join(root,'vault');
@@ -32,7 +32,7 @@ endmodule
 `);
   fs.writeFileSync(path.join(ref,'preflight.json'),JSON.stringify({negative_controls:[{id:'output-stuck-one',failure_marker:'OUTPUT_MISMATCH',force:{signal:'dut.q[0]',value:"1'b1"}}]}));
   const registered=registerReference(vault,'acceptance-reference');
-  const {taskState,enforceRequirements}=await import('../../harness/task.mjs');
+  const {taskState,enforceRequirements}=await import('../../../engine/runner/task.mjs');
   const current=taskState(vault);
   const admission=prepareDesign({projectFolder:current.workFolder,reference:current.acceptance,traceDir:path.join(root,'trace')},
     {sources:['adder.v'],top:'arbitrary_adder',clock:'clk',period:20});

@@ -3,8 +3,8 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {readStableSetupPublicKey} from '../dsh-shell/setup/toolchain-manifest.cjs';
-import releaseSeries from '../harness/release-series.json' with {type:'json'};
+import {readStableSetupPublicKey} from '../src/setup/toolchain-manifest.cjs';
+import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
 import {INTEGRITY, setupReleaseInventory} from './verify-setup-release.mjs';
 
 const [directory,keyFile,distribution,...extra] = process.argv.slice(2);

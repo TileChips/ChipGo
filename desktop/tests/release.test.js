@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 
 test('an individually valid UI digest cannot be mixed into another set', () => {
-  const {matchSet} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {matchSet} = require('../src/runtime/compatibility.cjs');
   const components = Object.fromEntries(['shell','runtime','host','client','core','engine']
     .map(id => [id,{version:'1.0.0',size:100,sha256:'a'.repeat(64)}]));
   const a = {id:'A',target:'darwin-arm64',channel:'stable',components,
@@ -19,7 +19,7 @@ test('an individually valid UI digest cannot be mixed into another set', () => {
 
 test('installer manifest measures all six components and rejects changes after first launch', async t => {
   const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
-  const {verifyBundledSet, digestComponent} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {verifyBundledSet, digestComponent} = require('../src/runtime/compatibility.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-bundle-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const resources = path.join(root, 'resources');
@@ -32,9 +32,9 @@ test('installer manifest measures all six components and rejects changes after f
   const image = 'sha256:'+'a'.repeat(64);
   const target = {platform:'win32',arch:'x64'};
   write('app.asar','shell');
-  write('app.asar.unpacked/dsh-shell/host.cjs','host');
-  write('app.asar.unpacked/dsh-shell/eda/supervisor.mjs','supervisor');
-  write('app.asar.unpacked/agent-core/package.json',{version:'1.2.3'});
+  write('app.asar.unpacked/desktop/src/host.cjs','host');
+  write('app.asar.unpacked/engine/runner/supervisor.mjs','supervisor');
+  write('app.asar.unpacked/node_modules/@chipgo/core/package.json',{version:'1.2.3'});
   write('chipgo-workbench/package.json',{version:'0.3.0',chipgo:{bridgeApi:1}});
   write('chipgo-workbench/lib/client.js','client');
   write('host-runtime/runtime.json',{...target,version:'24.24.0',nativeAbi:137});
@@ -114,7 +114,7 @@ test('installer manifest measures all six components and rejects changes after f
 });
 
 test('component digest binds names, lengths and permissions independently of the staging directory', () => {
-  const {digestComponent} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {digestComponent} = require('../src/runtime/compatibility.cjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-digest-'));
   try {
     const first = path.join(root,'a'), second = path.join(root,'b');
@@ -151,7 +151,7 @@ test('staging filters runtime logs while preserving native Windows executables',
 
 test('NSIS includes its original elevation helper before the immutable resource inventory', async t => {
   const {stageInstallerHelper} = require('../scripts/stage-desktop.cjs');
-  const {componentOwner} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {componentOwner} = require('../src/runtime/compatibility.cjs');
   const {build} = require('../package.json');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-installer-helper-'));
   t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
@@ -278,7 +278,7 @@ test('engine staging includes the SRAM LVS runtime files', async (t) => {
 });
 
 test('publisher signatures bind package name, size, hash and version before update launch',()=>{
-  const integrity=require('../dsh-shell/update-integrity.cjs');
+  const integrity=require('../src/update-integrity.cjs');
   const {privateKey,publicKey}=crypto.generateKeyPairSync('ed25519');
   const asset={name:'ChipGO-1.1.0.exe',size:100,sha256:'a'.repeat(64)};
   const payload=integrity.payload({schemaVersion:1,version:'1.1.0',assets:[asset]});
@@ -299,7 +299,7 @@ test('public one-line downloads require a signed stable installer for exactly th
   const payload = {schemaVersion:2, channel:'public', version:'2.0.1', assets:[asset]};
   const manifest = {...payload,signature:crypto.sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
   assert.deepEqual(stableInstaller(manifest,'2.0.1','linux-x64',publicKey),asset);
-  const {bindSetupRelease} = require('../dsh-shell/update-integrity.cjs');
+  const {bindSetupRelease} = require('../src/update-integrity.cjs');
   const release = {version:'2.0.1',assets:{windows:[],macos:[],linux:[asset]}};
   assert.equal(bindSetupRelease(release,manifest,publicKey),release);
   assert.throws(() => bindSetupRelease({...release,assets:{...release.assets,linux:[{...asset,size:101}]}},manifest,publicKey), /does not match/);
@@ -383,7 +383,7 @@ test('Mach-O validation distinguishes Windows/Linux, thin targets and universal 
 test('packaging excludes runtime logs without removing native helpers', () => {
   const config = require('../package.json').build;
   const {getNodeModuleFileMatcher} = require('app-builder-lib/out/fileMatcher');
-  const {included} = require('../harness/runtime-files.cjs');
+  const {included} = require('../src/runtime/runtime-files.cjs');
   const root = path.resolve(__dirname, '..');
   const accept = getNodeModuleFileMatcher(root, root, value => value, config.win,
     {config, debugLogger: {isEnabled: false}}).createFilter();
@@ -397,13 +397,14 @@ test('packaging excludes runtime logs without removing native helpers', () => {
 
 test('packaged supervisor entries stay in app.asar.unpacked', () => {
   const packageJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
-  const files = packageJson.build?.files || [];
+  const files = packageJson.build?.extraResources || [];
   const unpack = packageJson.build?.asarUnpack || [];
-  assert.ok(files.includes('dsh-shell/**/*'));
-  assert.ok(unpack.includes('dsh-shell/**/*'));
+  assert.ok(files.some(set => set.from === '..' && set.to === 'app.asar.unpacked' &&
+    ['desktop/src/**/*', 'engine/runner/**/*', 'plugins/dsh/agent/src/**/*'].every(f => set.filter.includes(f))));
+  assert.ok(unpack.includes('node_modules/**/*'));
   const verifier = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'verify-package.mjs'), 'utf8');
-  assert.match(verifier, /dsh-shell\/main\.cjs/);
-  assert.match(verifier, /dsh-shell\/host-bootstrap\.cjs/);
+  assert.match(verifier, /desktop\/src\/main\.cjs/);
+  assert.match(verifier, /desktop\/src\/host-bootstrap\.cjs/);
 });
 
 test('native host runtime staging can reuse a validated cached Node license offline', () => {
@@ -414,23 +415,27 @@ test('native host runtime staging can reuse a validated cached Node license offl
 
 
 test('Host fingerprint covers admission modules and is independent of directory location', async t => {
-  const {hostFingerprint} = await import('../dsh-shell/eda/host-fingerprint.mjs');
+  const {hostFingerprint} = await import('../../plugins/dsh/agent/src/host-fingerprint.mjs');
   const os = require('node:os');
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-host-fingerprint-'));
   t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
-  const source = path.resolve(__dirname, '..');
-  for (const file of ['dsh-shell/eda', 'harness', 'agent-core', 'dsh-shell/appearance.cjs',
-    'dsh-shell/docker-command.cjs', 'dsh-shell/setup', 'dsh-shell/runtime/trial-gate.cjs', 'eda/docker-identities.json',
-    'dsh-shell/environment-command.cjs', 'dsh-shell/manual-library.cjs', 'dsh-shell/project-files.cjs',
-    'dsh-shell/session-store.cjs', 'dsh-shell/text-preview.cjs', 'eda/evidence-protocol.json', 'eda/flow-stages.json', 'eda/flow-providers.json',
-    'eda/implementation-parameters.json', 'eda/orfs-lock.json', 'eda/platforms']) {
+  const source = path.resolve(__dirname, '../..');
+  for (const file of ['plugins/dsh/agent', 'engine/runner', 'core/src', 'core/package.json', 'desktop/src/appearance.cjs',
+    'desktop/src/setup', 'desktop/src/runtime/trial-gate.cjs', 'engine/chipgo_engine/docker-identities.json',
+    'desktop/src/manual-library.cjs', 'desktop/src/project-files.cjs',
+    'desktop/src/session-store.cjs', 'desktop/src/text-preview.cjs', 'engine/chipgo_engine/evidence-protocol.json', 'engine/chipgo_engine/flow-stages.json', 'engine/chipgo_engine/flow-providers.json',
+    'engine/chipgo_engine/implementation-parameters.json', 'engine/chipgo_engine/orfs-lock.json', 'engine/chipgo_engine/platforms']) {
     fs.mkdirSync(path.dirname(path.join(parent, file)), {recursive:true});
     fs.cpSync(path.join(source, file), path.join(parent, file), {recursive:true});
   }
   const original = hostFingerprint();
   assert.equal(hostFingerprint(parent), original);
-  for (const name of ['dsh-shell/eda/tool-registration.mjs', 'dsh-shell/docker-command.cjs', 'dsh-shell/runtime/trial-gate.cjs',
-      'dsh-shell/setup/image-identity.cjs', 'dsh-shell/setup/controller.json', 'eda/docker-identities.json']) {
+  const scope = path.join(parent, 'node_modules/@chipgo');
+  fs.mkdirSync(scope, {recursive: true});
+  fs.renameSync(path.join(parent, 'core'), path.join(scope, 'core'));
+  assert.equal(hostFingerprint(parent), original);
+  for (const name of ['plugins/dsh/agent/src/tool-registration.mjs', 'engine/runner/docker-command.cjs', 'desktop/src/runtime/trial-gate.cjs',
+      'desktop/src/setup/image-identity.cjs', 'engine/runner/controller.json', 'engine/chipgo_engine/docker-identities.json']) {
     const target = path.join(parent, name);
     fs.appendFileSync(target, '\n');
     assert.notEqual(hostFingerprint(parent), original, name);
@@ -440,11 +445,11 @@ test('Host fingerprint covers admission modules and is independent of directory 
 
 test('the public series authenticates all three installers independently of the application version', async () => {
   const {generateKeyPairSync,sign} = require('node:crypto');
-  const {verifySetupAsset,bindSetupRelease} = require('../dsh-shell/update-integrity.cjs');
+  const {verifySetupAsset,bindSetupRelease} = require('../src/update-integrity.cjs');
   const {stableInstaller} = await import('../scripts/download-stable.mjs');
-  const {isNewerVersion,parseRelease} = await import('../dsh-shell/eda-client/src/update-core.mjs');
+  const {isNewerVersion,parseRelease} = await import('../../plugins/dsh/workbench/src/update-core.mjs');
   const {setupBuildSelection,validSetupQualificationRun} = await import('../scripts/verify-setup-release.mjs');
-  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../harness/setup-release-contract.mjs');
+  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../src/runtime/setup-release-contract.mjs');
   const version = '0.0.2';
   assert.equal(isNewerVersion(version,'0.0.1'),true);
   assert.equal(isNewerVersion('0.0.1','1.10.15'),false);
@@ -512,7 +517,7 @@ test('release policy rejects a private marker or incorrect default repository in
   const {verifyDistribution}=await import('../scripts/verify-distribution.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-dist-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const file=path.join(root,'app.asar.unpacked/harness/repositories.json');
+  const file=path.join(root,'app.asar.unpacked/desktop/harness/repositories.json');
   fs.mkdirSync(path.dirname(file),{recursive:true});
   const repos=require('../harness/repositories.json');
   fs.writeFileSync(file,JSON.stringify(repos));
@@ -527,7 +532,7 @@ test('release policy rejects a private marker or incorrect default repository in
 });
 
 test('both READMEs use main for the one-line installers and link to the latest stable release', async () => {
-  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../harness/setup-release-contract.mjs');
+  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../src/runtime/setup-release-contract.mjs');
   const {version,build} = require('../package.json');
   const {publicRelease} = require('../harness/repositories.json');
   assert.equal(build.productName,'ChipGO');
@@ -552,7 +557,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     assert.equal(crypto.createHash('sha256').update(fs.readFileSync(path.resolve(__dirname,'../..',file))).digest('hex'),expected,file);
     return [file,expected];
   }));
-  const series=require('../harness/release-series.json');
+  const series=require('../src/runtime/release-series.json');
   const helperCommit = 'eb3708ef7b9ce4db050e063deb7be77751958af6';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
@@ -560,7 +565,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
   }
   const manifest=JSON.parse(read('toolchain/manifests/toolchain-linux-x64.json'));
   const deploy=read('toolchain/cloud/deploy.sh');
-  const pins=require('../eda/orfs-lock.json');
+  const pins=require('../../engine/chipgo_engine/orfs-lock.json');
   assert.equal(series.toolchainManifestVersion,manifest.appVersion);
   assert.equal(series.toolchainManifestVersion,JSON.parse(read('toolchain/manifests/toolchain-windows-x64.json')).appVersion);
   assert.match(series.toolchainVersion,/^\d+\.\d+\.\d+$/);
@@ -574,8 +579,8 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
 });
 
 test('the public v0.1.0 inventory key is scoped to this version and matches the bootstrap', async () => {
-  const {installerPublicKey} = require('../dsh-shell/update-integrity.cjs');
-  const {readStableSetupPublicKey} = require('../dsh-shell/setup/toolchain-manifest.cjs');
+  const {installerPublicKey} = require('../src/update-integrity.cjs');
+  const {readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
   const stable = readStableSetupPublicKey();
   const first = installerPublicKey('0.1.0', 'public');
   assert.equal(crypto.createPublicKey(first).asymmetricKeyType, 'ed25519');
@@ -588,7 +593,7 @@ test('the public v0.1.0 inventory key is scoped to this version and matches the 
   const bootstrap = fs.readFileSync(path.join(__dirname, '../scripts/download-stable.mjs'), 'utf8');
   assert.ok(bootstrap.includes(first));
   assert.ok(bootstrap.includes(privateKey));
-  const {pickReleaseAssets} = await import('../dsh-shell/eda-client/src/update-core.mjs');
+  const {pickReleaseAssets} = await import('../../plugins/dsh/workbench/src/update-core.mjs');
   const name = 'ChipGO-0.1.0-macOS-arm64.dmg';
   const url = 'https://github.com/TileChips/ChipGo/releases/download/v0.1.0/' + name;
   const assets = pickReleaseAssets([{name, browser_download_url:url}], '0.1.0', 3);

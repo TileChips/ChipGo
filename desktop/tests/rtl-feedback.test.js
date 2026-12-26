@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
 test('RTL handoff rejects unchanged or renamed RTL, preserves contract, and records a new candidate',async t=>{
-  const {admitRtlRevision,rtlHashes}=await import('../harness/rtl-feedback.mjs');
+  const {admitRtlRevision,rtlHashes}=await import('../../engine/runner/rtl-feedback.mjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'rtl-feedback-'));
   t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
   fs.mkdirSync(path.join(dir,'src'));fs.writeFileSync(path.join(dir,'src/top.v'),'module top; endmodule');
@@ -26,8 +26,8 @@ test('RTL handoff rejects unchanged or renamed RTL, preserves contract, and reco
 });
 
 test('frontend feedback survives compact tool output and recovery directs RTL edits',async()=>{
-  const {compactAdvanceResult}=await import('../dsh-shell/eda/advance-result.mjs');
-  const {continuation}=await import('../harness/recovery.mjs');
+  const {compactAdvanceResult}=await import('../../plugins/dsh/agent/src/advance-result.mjs');
+  const {continuation}=await import('../../engine/runner/recovery.mjs');
   const frontend_feedback={status:'rtl_revision_required',reason:'persistent_high_fanout_source'};
   const state={failed:true,frontend_feedback};
   assert.deepEqual(compactAdvanceResult({state},'run','tag').state.frontend_feedback,frontend_feedback);
