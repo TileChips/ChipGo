@@ -81,7 +81,8 @@ class WorkerTests(unittest.TestCase):
 
     def test_cli_warning_before_ready_does_not_force_a_fallback(self):
         def launch(argv, **kwargs):
-            warning = 'import sys; print("WARNING: swap limit unavailable", file=sys.stderr); '
+            # Docker attaches to the Linux controller's byte stream even on Windows.
+            warning = r'import sys; sys.stdout.reconfigure(newline="\n"); print("WARNING: swap limit unavailable", file=sys.stderr); '
             return self.popen([sys.executable, '-u', '-c', warning + argv[-1]], **kwargs)
         self.launch.side_effect = launch
         self.assertEqual(self.run_stage()['argv'][:2], ['docker', 'exec'])
