@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {clientOverrides, verifyHarnessTree} from './harness-lock.mjs';
+import {clientOverrides, managed, verifyHarnessTree} from './harness-lock.mjs';
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
@@ -69,8 +69,10 @@ function snapshot(root, baseline) {
   }
   for (const file of files) fields[file] = digest(root, file);
   for (const [location, entry] of Object.entries(lock.packages)) {
+    // Preserve the installation path of a duplicate service, but never count
+    // unrelated dependencies just because a DSH package owns their directory.
+    if (!managed(location.split('node_modules/').at(-1))) continue;
     const name = location.slice('node_modules/'.length);
-    if (!/^@deepseek-ai\/(?:dsh|cordis)(?:-|$)/.test(name)) continue;
     versions[name] = entry.version;
     if (name !== '@deepseek-ai/dsh' && !name.startsWith('@deepseek-ai/cordis')) continue;
     for (const key of ['bin', 'engines', 'peerDependencies', 'integrity']) {
@@ -95,27 +97,34 @@ export function compareInstallations(root, candidate) {
   const adapters = read(root, 'scripts/client-adapters.json');
   if (adapterStatus(candidate, adapters).adapted.length)
     throw Error('Refusing an adapted candidate. Reinstall dependencies before comparison.');
-  verifyHarnessTree(
-    candidate,
-    read(candidate, 'package.json'),
-    read(candidate, 'package-lock.json'),
-  );
   const a = snapshot(root, baseline);
+  for (const [key, field] of Object.entries(a.fields)) {
+    if (field === null) throw Error('Incomplete baseline: ' + key);
+  }
   const b = snapshot(candidate, baseline);
   const target = b.versions['@deepseek-ai/dsh'];
-  if (!target || target !== read(candidate, 'package.json').dependencies['@deepseek-ai/dsh'])
+  const pkg = read(candidate, 'package.json');
+  if (!target || target !== pkg.dependencies['@deepseek-ai/dsh'])
     throw Error('Invalid candidate Harness lock');
   const missing = Object.keys(b.fields)
     .filter((key) => b.fields[key] === null)
     .sort();
   const changed = compare(a.fields, b.fields).filter((key) => b.fields[key] !== null);
-  return {
+  const result = {
     baseline: baseline.dsh,
     candidate: target,
     changed,
     versions: compare(a.versions, b.versions),
     missing,
   };
+  // Keep the file diff visible even when npm resolved duplicate Cordis services.
+  try {
+    verifyHarnessTree(candidate, pkg, read(candidate, 'package-lock.json'));
+  } catch (error) {
+    if (error.code || error instanceof SyntaxError) throw error;
+    result.validationError = error.message;
+  }
+  return result;
 }
 
 if (import.meta.main) {
@@ -128,6 +137,6 @@ if (import.meta.main) {
   } else if (args.length === 2 && args[0] === '--compare' && path.isAbsolute(args[1])) {
     const result = compareInstallations(root, args[1]);
     console.log(JSON.stringify(result, null, 2));
-    if (result.missing.length) process.exitCode = 1;
+    if (result.missing.length || result.validationError) process.exitCode = 1;
   } else throw Error('Use npm run harness:report [-- --compare <absolute desktop path>]');
 }

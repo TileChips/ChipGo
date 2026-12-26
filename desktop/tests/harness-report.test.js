@@ -104,10 +104,33 @@ test('comparison classifies changes, missing files and untrusted baselines', asy
     name: '@deepseek-ai/dsh',
     version: '1.1.1',
   });
-  assert.throws(
-    () => compareInstallations(b.root, a.root),
+  assert.match(
+    compareInstallations(b.root, a.root).validationError,
     /Unexpected installed Harness dependency/,
   );
+});
+
+test('a dependency conflict preserves the upstream diff and an incomplete baseline blocks it', async (t) => {
+  const {compareInstallations} = await import('../scripts/harness-report.mjs');
+  const a = installFixture(t);
+  const b = installFixture(t, '1.0.1');
+  const lock = JSON.parse(fs.readFileSync(path.join(b.root, 'package-lock.json'), 'utf8'));
+  lock.packages['node_modules/@deepseek-ai/dsh'].dependencies = {
+    '@deepseek-ai/cordis-plugin-timer': '1.3.2',
+  };
+  lock.packages['node_modules/@deepseek-ai/dsh/node_modules/zod'] = {version: '1.0.1'};
+  lock.packages['node_modules/helper/node_modules/@deepseek-ai/cordis-plugin-timer'] = {
+    version: '1.3.2',
+  };
+  b.write('package-lock.json', lock);
+  b.write(b.entry, 'changed');
+  const result = compareInstallations(a.root, b.root);
+  assert.match(result.validationError, /requires @deepseek-ai\/cordis-plugin-timer/);
+  assert.ok(result.versions.includes('helper/node_modules/@deepseek-ai/cordis-plugin-timer'));
+  assert.ok(!result.versions.some((name) => name.includes('zod')));
+  assert.deepEqual(result.changed, [b.file]);
+  fs.unlinkSync(path.join(a.root, 'node_modules', a.client, 'lib/client.js'));
+  assert.throws(() => compareInstallations(a.root, b.root), /Incomplete baseline/);
 });
 
 test('comparison inspects the original upstream client declarations and bundles', async (t) => {
@@ -128,4 +151,34 @@ test('comparison inspects the original upstream client declarations and bundles'
     'dsh-client-ui-test/package.json#dsh.client',
   ]);
   assert.doesNotMatch(JSON.stringify(result), /new client source|new-service/);
+});
+
+test('watcher selects one newer version per channel, checks manual pins and rejects broken data', async () => {
+  const {candidates} = await import('../scripts/harness-candidates.mjs');
+  const versions = ['0.3.0', '0.4.0-alpha.2', '0.4.0-alpha.10', '0.4.0', '0.4.1'];
+  assert.deepEqual(candidates('0.4.0-alpha.1', versions), ['0.4.1', '0.4.0-alpha.10']);
+  assert.deepEqual(candidates('0.4.1', versions), []);
+  assert.deepEqual(candidates('0.4.1', versions, '0.4.1'), ['0.4.1']);
+  assert.throws(() => candidates('0.4.1', []), /registry/);
+  assert.throws(() => candidates('0.4.1', ['bad']), /registry/);
+  for (const input of ['latest', 'v0.4.1', '1.2.3', '0.3.0; echo oops'])
+    assert.throws(() => candidates('0.4.1', versions, input), /published version/);
+});
+
+test('candidate verification runs read-only without approving or publishing changes', () => {
+  const {parse} = require('yaml');
+  const file = path.join(__dirname, '../../.github/workflows/harness-watch.yml');
+  const workflow = parse(fs.readFileSync(file, 'utf8'));
+  assert.deepEqual(workflow.permissions, {contents: 'read'});
+  assert.ok(workflow.on.schedule.length);
+  assert.ok(workflow.on.workflow_dispatch);
+  for (const job of Object.values(workflow.jobs)) {
+    assert.equal(job.permissions, undefined);
+    for (const step of job.steps) {
+      if (step.uses?.startsWith('actions/checkout'))
+        assert.equal(step.with['persist-credentials'], false);
+      if (step.run)
+        assert.doesNotMatch(step.run, /harness:review|npm publish|git push|\$\{\{.*inputs/);
+    }
+  }
 });

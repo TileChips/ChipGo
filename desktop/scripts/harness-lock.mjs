@@ -4,7 +4,7 @@ import semver from 'semver';
 
 const harness = /^@deepseek-ai\/dsh(?:-[^/]+)?$/;
 const cordis = /^@deepseek-ai\/cordis(?:-[^/]+)?$/;
-const managed = (name) => harness.test(name) || cordis.test(name);
+export const managed = (name) => harness.test(name) || cordis.test(name);
 
 export function clientOverrides(directory) {
   const clients = new Map();

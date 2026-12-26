@@ -1,0 +1,93 @@
+name: Desktop Harness compatibility
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact published DSH version (empty selects newer stable and prerelease builds)
+        type: string
+        required: false
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: desktop
+    shell: bash
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      versions: ${{ steps.pick.outputs.versions }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: desktop/.nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - id: pick
+        env:
+          DSH_CANDIDATE: ${{ inputs.version }}
+        run: |
+          versions=$(npm view @deepseek-ai/dsh versions --json | node scripts/harness-candidates.mjs)
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "DSH candidates: $versions" >> "$GITHUB_STEP_SUMMARY"
+  compare:
+    needs: discover
+    if: needs.discover.outputs.versions != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.discover.outputs.versions) }}
+    env:
+      CANDIDATE_VERSION: ${{ matrix.version }}
+      npm_config_ignore_scripts: 'true'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: desktop/.nvmrc
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - name: Check the unmodified baseline
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run harness:check
+      - name: Resolve candidate in a disposable source copy
+        run: |
+          mkdir "$RUNNER_TEMP/candidate"
+          git -C .. archive HEAD | tar -x -C "$RUNNER_TEMP/candidate"
+          cd "$RUNNER_TEMP/candidate/desktop"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run harness:pin -- "$CANDIDATE_VERSION"
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Report changes before any build or adapter refresh
+        run: |
+          candidate="$RUNNER_TEMP/candidate/desktop"
+          npm run --silent harness:report -- --compare "$candidate" | tee "$RUNNER_TEMP/report.json"
+          node scripts/harness-version.mjs --check-install "$candidate"
+          (cd "$candidate" && npm ls --all)
+      - name: Record review inputs
+        if: always()
+        run: |
+          {
+            echo "### DSH $CANDIDATE_VERSION"
+            echo 'Manual review required before any upgrade.'
+            if test -s "$RUNNER_TEMP/report.json"; then
+              echo '```json'
+              cat "$RUNNER_TEMP/report.json"
+              echo '```'
+            else
+              echo 'No comparison available. Inspect the dependency and validation logs.'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

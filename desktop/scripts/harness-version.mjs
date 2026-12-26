@@ -4,14 +4,16 @@ import {fileURLToPath} from 'node:url';
 import semver from 'semver';
 import {clientOverrides, verifyHarnessTree} from './harness-lock.mjs';
 
-const desktop = fileURLToPath(new URL('../', import.meta.url));
+const args = process.argv.slice(2);
+// A trusted checkout can validate another installation without executing its scripts.
+const inspect = args[0] === '--check-install' && args.length === 2 && path.isAbsolute(args[1]);
+const desktop = inspect ? args[1] : fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => JSON.parse(fs.readFileSync(path.join(desktop, file), 'utf8'));
 const manifest = read('package.json');
 const version = manifest.dependencies['@deepseek-ai/dsh'];
-const args = process.argv.slice(2);
 const pin = args[0] === '--pin';
 const target = pin ? args[1] : version;
-if (semver.valid(target) !== target || !target || args.length !== (pin ? 2 : 0))
+if (semver.valid(target) !== target || !target || args.length !== (pin || inspect ? 2 : 0))
   throw Error('Use npm run harness:pin -- <exact-version> or npm run harness:check');
 if (!semver.satisfies(process.version, manifest.engines.node))
   throw Error('Use Node ' + fs.readFileSync(path.join(desktop, '.nvmrc'), 'utf8').trim());
