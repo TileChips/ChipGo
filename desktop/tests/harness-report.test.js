@@ -41,3 +41,91 @@ test('report refuses a stale root lock before checking installed packages', asyn
   );
   assert.throws(() => report(root), /locked Harness dependency/);
 });
+
+function installFixture(t, version = '1.0.0') {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-report-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const write = (file, value) => {
+    const dest = path.join(root, file);
+    fs.mkdirSync(path.dirname(dest), {recursive: true});
+    fs.writeFileSync(dest, typeof value === 'string' ? value : JSON.stringify(value));
+  };
+  const client = '@deepseek-ai/dsh-client-ui-test';
+  const cli = '@deepseek-ai/dsh';
+  const manifest = {dependencies: {[cli]: version}};
+  const packages = {'': manifest};
+  for (const name of [cli, client]) {
+    packages['node_modules/' + name] = {version, integrity: 'sha512-test'};
+    write('node_modules/' + name + '/package.json', {name, version, dsh: {client: {inject: []}}});
+  }
+  write('package.json', manifest);
+  write('package-lock.json', {packages});
+  write('dsh-shell/example-client/package.json', {name: client});
+  write('node_modules/' + client + '/lib/client.js', 'client');
+  const digest = (data) => require('node:crypto').createHash('sha256').update(data).digest('hex');
+  const file = 'dsh/lib/bin.js';
+  write('scripts/client-adapters.json', {
+    [file]: {source: digest('stock\n'), adapted: digest('modified')},
+  });
+  const entry = 'node_modules/@deepseek-ai/' + file;
+  write(entry, 'stock\r\n');
+  return {root, write, entry, file, client};
+}
+
+test('comparison classifies changes, missing files and untrusted baselines', async (t) => {
+  const {compareInstallations, adapterStatus} = await import('../scripts/harness-report.mjs');
+  const a = installFixture(t);
+  const b = installFixture(t);
+  assert.deepEqual(adapterStatus(a.root), {
+    source: [a.file],
+    adapted: [],
+    unknown: [],
+    missing: [],
+  });
+  assert.deepEqual(compareInstallations(a.root, b.root), {
+    baseline: '1.0.0',
+    candidate: '1.0.0',
+    changed: [],
+    versions: [],
+    missing: [],
+  });
+  b.write(b.entry, 'changed');
+  assert.deepEqual(compareInstallations(a.root, b.root).changed, [b.file]);
+  assert.deepEqual(adapterStatus(b.root).unknown, [b.file]);
+  fs.unlinkSync(path.join(b.root, b.entry));
+  assert.deepEqual(compareInstallations(a.root, b.root).missing, [b.file]);
+  a.write(a.entry, 'modified');
+  assert.deepEqual(adapterStatus(a.root).adapted, [a.file]);
+  assert.throws(() => compareInstallations(a.root, b.root), /clean baseline/);
+  b.write(b.entry, 'stock\n');
+  assert.throws(() => compareInstallations(b.root, a.root), /adapted candidate/);
+  a.write(a.entry, 'stock\n');
+  a.write('node_modules/@deepseek-ai/dsh/package.json', {
+    name: '@deepseek-ai/dsh',
+    version: '1.1.1',
+  });
+  assert.throws(
+    () => compareInstallations(b.root, a.root),
+    /Unexpected installed Harness dependency/,
+  );
+});
+
+test('comparison inspects the original upstream client declarations and bundles', async (t) => {
+  const {compareInstallations} = await import('../scripts/harness-report.mjs');
+  const a = installFixture(t);
+  const b = installFixture(t, '1.0.1');
+  b.write('node_modules/' + b.client + '/package.json', {
+    name: b.client,
+    version: '1.0.1',
+    dsh: {client: {inject: ['new-service']}},
+  });
+  b.write('node_modules/' + b.client + '/lib/client.js', 'new client source');
+  const result = compareInstallations(a.root, b.root);
+  assert.equal(result.candidate, '1.0.1');
+  assert.ok(result.versions.includes('@deepseek-ai/dsh'));
+  assert.deepEqual(result.changed, [
+    'dsh-client-ui-test/lib/client.js',
+    'dsh-client-ui-test/package.json#dsh.client',
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /new client source|new-service/);
+});
