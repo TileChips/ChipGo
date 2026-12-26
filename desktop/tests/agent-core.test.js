@@ -53,6 +53,14 @@ test('a summary cannot survive task replacement during authorization or a read',
   }
 });
 
+test('the core public entry loads independently of desktop packages', () => {
+  const result = require('node:child_process').spawnSync(
+    process.execPath,
+    ['scripts/check-core-boundary.mjs'],
+    {cwd: path.resolve(__dirname, '..'), encoding: 'utf8'},
+  );
+  assert.equal(result.status, 0, result.stderr);
+});
 async function temp(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-core-'));
   t.after(() => fs.rmSync(dir, {recursive: true, force: true}));

@@ -11,6 +11,7 @@
   "scripts": {
     "toolchain:check": "node --env-file-if-exists=.env.source scripts/check-toolchain.mjs",
     "toolchain:sync": "node scripts/sync-toolchain.mjs",
+    "core:check": "node scripts/check-core-boundary.mjs",
     "harness:check": "node scripts/harness-version.mjs",
     "harness:report": "node scripts/harness-report.mjs",
     "harness:probe": "node scripts/probe-clean-harness.mjs",
@@ -114,6 +115,8 @@
     "files": [
       "examples/starter.json",
       "agent-core/**/*",
+      "!agent-core/package-lock.json",
+      "!agent-core/node_modules/**/*",
       "harness/**/*",
       "!harness/{plugin,session-server,adapter,questions,access-review}.mjs",
       "eda/platforms/**/*.json",

@@ -194,6 +194,12 @@ function verify(relative) {
 }
 verify('harness');
 verify('agent-core');
+const coreLock = JSON.parse(fs.readFileSync(path.join(desktop,'agent-core/package-lock.json')));
+for (const [dir, entry] of Object.entries(coreLock.packages)) {
+  if (!dir) continue;
+  const pkg = JSON.parse(fs.readFileSync(path.join(unpacked, dir, 'package.json')));
+  if (pkg.version !== entry.version) throw Error('Unexpected Core dependency version: '+dir);
+}
 for (const name of ['skills.js','compat','eda/references','adaptation','.runtime','.env','.git']) {
   if (fs.existsSync(path.join(unpacked,name))) throw Error('Unexpected packaged data: '+name);
 }

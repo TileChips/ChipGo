@@ -29,11 +29,26 @@ node scripts/harness-version.mjs --check-install "$CANDIDATE"
 | Node | `.nvmrc` | 打包时写入 `host-runtime`，校验平台、架构与二进制摘要 |
 | DSH CLI 和 Cordis | `runtime/dsh/package.json` 和同目录锁文件 | `npm run stage:dsh`，强制重建用 `npm run stage:dsh -- --rebuild` |
 | 工作台 | `dsh-shell/eda-client/package.json` | `npm run build:workbench` 单独生成插件及版图查看器 |
+| ChipGO Core | `agent-core/package.json` 和同目录锁文件 | `npm run core:check` 在临时目录安装私有包，检查导入、读权限、契约和 SQLite 重启 |
+| EDA Engine | `dsh-shell/setup/engine-version.json`、`harness/engine-inventory.json` | 打包阶段生成 `eda-setup/engine-release.json`，`scripts/verify-package.mjs` 校验内置引擎及镜像身份 |
 | 桌面组合 | `package.json`、预加载桥和受管 Profile | `npm run build:eda-client -- --verify-clean`，构建前后比较开发依赖 `@deepseek-ai` 下所有文件及 SHA-256 |
 
 源码从 `.runtime/dsh-runtime`、`.runtime/chipgo-workbench` 加载，打包后两者分别位于 `resources/dsh-runtime`、`resources/chipgo-workbench`。Host、后台任务和桌面进程通过 `dsh-shell/runtime/bindings.cjs` 将 ChipGO 模块的 DSH 和 Cordis 导入限定在受管运行时。打包时使用独立锁重新生成生产树，验证服务实例一致，防止依赖退回到开发目录。`receipt.json` 记录构建输入摘要及 `adapted` 标记。当前仍需受审阅的兼容适配和五个客户端覆盖。
 
 工作台与 Shell 使用第 1 版原生桥。`chipgo.ui.disabledPanels` 仅允许隐藏 `metrics` 和 `run-details`，在设置里可以恢复默认。无兼容桥时隐藏本地文件选择、安装和凭据操作。面板显示选项不参与工具授权。独立构建用于组合验证，已签名的桌面安装包仍按整套发布和回退，禁止手动替换签名包内的文件。
+
+## Core 和引擎的升级边界
+
+`@chipgo/core` 的公开入口、`./api` 和 `./commands` 不依赖 DSH 或 Electron。契约使用 Ajv，更新依赖时需同步桌面端和 Core 的锁文件。`npm run check:source` 会通过单元测试运行独立打包检查。更新 DSH 后，重点验证下列两个接口。
+
+- `dsh-shell/eda/core-binding.mjs` 从已确认且通过准入的任务读取会话身份、版本和需求摘要。检查 `design_summary` 的分页、预算和分析员只读权限。用户确认后、准入前仍需拒绝读取。
+- `dsh-shell/eda/run-port.mjs` 绑定运行操作和 Host 保存的审批事实。`experiment_fork` 沿用现有幂等键。并发重试只能启动一次。Supervisor 就绪后、发送 `begin` 前再次检查审批、预算和取消信号。丢失响应时先查询 `eda_operation`。
+
+安装版在各自数据目录的 `eda-environment/engines/<version>/<sha256>` 保留核验过的引擎，当前工作区固定在 `eda-environment/workspace`。引擎版本和应用版本分别维护。相同版本下不同文件摘要对应不同目录。升级时不要覆盖引擎目录，也不要移动旧任务的运行目录。源码版继续使用自己的工作区。
+
+新任务的 `run.json` 保存 `components`，记录引擎、Supervisor、流程、镜像、工具链和 PDK 身份。恢复使用原运行的执行快照，并检查当前 Supervisor 和原记录是否匹配。Docker 本地镜像映射只在相同端点按原快照复核后使用。Linux 托管的 rootless Docker 按实例和已签名工具链的摘要定位套接字与容器数据，单独升级桌面端不会切换端点。原引擎缺失、快照变化或 Supervisor 不兼容时，先恢复匹配的组件。不要把运行记录指向新引擎。
+
+旧安装按应用版本保存的历史会话保留原位置。在新托管工作区中，已核验的旧会话返回 `LEGACY_SESSION_READ_ONLY`，工作台可以查看既有证据和已生成的预览。无法确认来源时返回 `LEGACY_ENGINE_UNAVAILABLE`。新任务请新建会话。缺少组件身份的旧检查点不能作为新任务的执行快照。
 
 ## 桌面端的隔离和恢复
 
