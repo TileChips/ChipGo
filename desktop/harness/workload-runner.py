@@ -39,10 +39,9 @@ def main():
         includes = ['-I'+str(resolve(name)) for name in config.get('VERILOG_INCLUDE_DIRS', [])]
         simulator = run(work, out, 'rtl', scope, period, [*includes, *map(str,sources)],
                         list(map(str,models)), str(folder/'tb.sv'), workload, 1800)
+        # run() already checks the exit status, failure markers and WORKLOAD_PASS.
+        # Keep the log intact for capture boundaries, including annotated receipts.
         lines = (out/'simulation.log').read_text(errors='replace')
-        if not any(row.split()[:1] == ['WORKLOAD_PASS'] for row in lines.splitlines()) or any(
-                row.startswith(('WORKLOAD_FAIL','FATAL:','ERROR:')) for row in lines.splitlines()):
-            raise ValueError('Power workload failed. See out/simulation.log')
         wave = work/'window.vcd'
         window = export_window(work/'power.vcd',wave,lines)
         activity = clock_activity(wave,scope,config['CLOCK_PORT'],period,window['vcd_tick_ns'])

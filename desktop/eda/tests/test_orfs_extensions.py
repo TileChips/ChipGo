@@ -73,7 +73,7 @@ class SimulationPolicy(unittest.TestCase):
             options({'simulation':{'power':'verilator','four_state':True}},'rtl')
 
     def test_only_compilation_or_stall_allows_fallback(self):
-        for reason in ('compile','stall','assertion','failed','missing_pass','stalled_failure','explicit'):
+        for reason in ('compile','stall','assertion','failed','missing_pass','false_prefix','mixed','stalled_failure','explicit'):
             with self.subTest(reason=reason), tempfile.TemporaryDirectory() as tmp:
                 out = Path(tmp)
                 runtime = out/'workload'
@@ -94,9 +94,15 @@ class SimulationPolicy(unittest.TestCase):
                             return 'stall' if reason=='stalled_failure' else 0
                         if reason=='missing_pass':
                             return 0
+                        if reason=='false_prefix':
+                            log.write_text('WORKLOAD_PASSING\n')
+                            return 0
+                        if reason=='mixed':
+                            log.write_text('WORKLOAD_PASS: done\nWORKLOAD_FAIL: mismatch\n')
+                            return 0
                         if reason=='stall':
                             return 'stall'
-                    log.write_text('WORKLOAD_PASS\n')
+                    log.write_text('WORKLOAD_PASS: checks complete\n' if reason=='compile' else 'WORKLOAD_PASS\n')
                     (cwd/'power.vcd').write_text('wave')
                     return 0
                 mode = {'simulation':{'power':'iverilog'}} if reason=='explicit' else {}
