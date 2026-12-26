@@ -2,7 +2,7 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const {engineFiles, verifyStagedInventory} = require('../harness/engine-inventory.cjs');
 
-module.exports = async ({appOutDir,packager,electronPlatformName}) => {
+module.exports = async ({appOutDir,packager}) => {
   const source = path.join(packager.projectDir,'eda');
   const target = path.join(packager.getResourcesDir(appOutDir),'eda-engine','desktop','eda');
   for (const name of engineFiles(source)) {

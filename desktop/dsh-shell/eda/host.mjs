@@ -1,24 +1,17 @@
 import {installCollaboration} from './collaboration.mjs';
 // ChipGO host plugin for the official DSH web profile.
 //
-// The shell boots the official `dsh web` UI with an isolated DSH_HOME/profile.
-// This Cordis plugin binds the ChipGO checkout as a durable DSH workspace
-// and ports the classic EDA tool surface into the official host registry:
+// The desktop starts DSH with an isolated profile. Each conversation keeps a
+// separate EDA state directory and work copy, identified by the agent and its
+// working directory. The local toolchain runs in pinned Docker containers.
 //
-//   * Session context is derived from the official Cordis tool execution
-//     (`exec.agent.id` + the Session working-directory service/header), so the
-//     multi-session web UI keeps one isolated EDA state directory per Session.
-//   * Project/EDA execution reuses desktop/harness modules unchanged (frozen
-//     inputs, independent verifier, work copies); the pinned Python engine and
-//     its WSL/Docker isolation are untouched.
-//   * RTL2GDSII flows run in a detached supervisor child process with
-//     disk-persisted status/attempts/heartbeat, so a turn or host restart can
-//     reattach and report the real state (never a fabricated completion).
+// A detached supervisor records the flow state, attempts and heartbeat on disk
+// so a new turn or restarted host can reattach to the same run.
 import fs from 'node:fs';
 import path from 'node:path';
 import {hostFingerprint} from './host-fingerprint.mjs';
 import {defineTool} from '@deepseek-ai/dsh-tools';
-import {resolveWorkspace, configuredDistro, readClassicPrefs, SessionStore, appendLog, HOST_SCHEMA} from './state.mjs';
+import {resolveWorkspace, configuredDistro, readClassicPrefs, SessionStore, appendLog, HOST_SCHEMA, PLUGIN_ID} from './state.mjs';
 import {registerEdaTools} from './tools.mjs';
 import {installWorkspaceDeletion} from './workspace-deletion.mjs';
 import {installConfirmationGuard} from './confirmation.mjs';
@@ -32,12 +25,12 @@ import {installQuestionAttribution} from './task-evaluation.mjs';
 import modeConfig from './agent-modes.cjs';
 import {installPresetCompatibility} from './agent-mode-policy.mjs';
 
-export const name = 'eda-studio';
+export const name = PLUGIN_ID;
 // `userQuestions` backs both the requirement-confirmation dialog and the permission
 // dialog for mutating EDA tools. It must be injected explicitly: Cordis does not
 // expose undeclared services, and its absence broke `task_propose` with
 // "cannot get property userQuestions without inject".
-export const inject = ['tools', 'skills', 'workspaceRegistry', 'userQuestions', 'agents', 'sessions', 'sessionPersistence', 'sessionProjections', 'agentPresets', 'connection', 'typert', 'typertGateway', 'permissionPresets', 'llm', 'agentTeams', 'subagents'];
+export const inject = ['tools', 'skills', 'workspaceRegistry', 'userQuestions', 'agents', 'sessions', 'sessionPersistence', 'agentPresets', 'connection', 'typert', 'typertGateway', 'permissionPresets', 'llm', 'agentTeams', 'subagents'];
 
 export async function apply(ctx) {
   ctx.effect(() => installPresetCompatibility(ctx.agentPresets), 'chipgo: retired preset compatibility');
@@ -66,8 +59,8 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
     // successful (no tools) instead of failing the whole profile load.
     return;
   }
-  // WSL distro preference comes from the shell settings file when present; the
-  // shell's own settings surface stays the single configuration source.
+  // Keep the saved distro field for existing provider records. The desktop
+  // configures the local Docker controller independently of that label.
   const prefs = readClassicPrefs();
   const distro = configuredDistro() || (typeof prefs.distro === 'string' && prefs.distro) || 'Ubuntu';
   const store = new SessionStore({workspace, distro});
@@ -98,7 +91,7 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
     output: {schema: {type: 'json'}, render: (_args, value) => [{type: 'text', text: JSON.stringify(value)}]},
     async execute() {
       return {
-        plugin: 'eda-studio', schema: HOST_SCHEMA, workspace,
+        plugin: PLUGIN_ID, schema: HOST_SCHEMA, workspace,
         runtimeRoot: path.join(workspace, 'desktop/eda/.runtime/dsh'),
         runtimeRootExists: fs.existsSync(path.join(workspace, 'desktop/eda/.runtime/dsh')),
         engine: fs.existsSync(path.join(workspace, 'desktop/eda/engine.py')),
@@ -115,8 +108,9 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
 
   // Startup/reattach refresh of the client read-model projection. It is bounded
   // and atomic, and it copies acceptance values from disk evidence only.
-  void refreshClientState({workspace, pluginVersion: '0.2.0', log}).catch(() => {});
-  const refreshTimer = setInterval(() => { void refreshClientState({workspace, pluginVersion: '0.2.0', log}).catch(() => {}); }, 15000);
+  const refresh = () => { void refreshClientState({workspace, log}).catch(() => {}); };
+  refresh();
+  const refreshTimer = setInterval(refresh, 15000);
   refreshTimer.unref?.();
   log(`[plugin] client projection: ${CLIENT_STATE_RELATIVE}`);
 

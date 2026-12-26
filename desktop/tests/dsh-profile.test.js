@@ -199,6 +199,7 @@ test('gateway base URL strips the Chat Completions suffix and keeps API prefixes
 test('provider selection keeps the official DeepSeek route unless the endpoint is custom',()=>{
   delete process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER;
   assert.equal(profile.isCustomProvider(defaultPrefs),false);
+  assert.equal(profile.isCustomProvider({endpoint: defaultPrefs.endpoint.toUpperCase() + '/'}),false);
   assert.equal(profile.isCustomProvider({...defaultPrefs,endpoint:'https://gateway.example.com/v1/chat/completions'}),true);
   assert.equal(profile.isCustomProvider({...defaultPrefs,endpoint:'https://api.deepseek.com/chat/completions'}),false);
   process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER='1';
@@ -415,7 +416,7 @@ test('a qualified managed engine is used only when there is no explicit override
     }));
     const workspace = stageEngine(resources, userData, version);
     assert.equal(profile.resolveWorkspace({}, app), null);
-    markRuntimeReady({userData, version, report:{
+    markRuntimeReady({userData, version, controller:require('../dsh-shell/setup/controller.json').id, report:{
       passed:true, image_id:imageId, simulation_image_id:simulationImageId, native_lvs:'KLayout fixture',
     }});
     assert.equal(profile.resolveWorkspace({}, app), fs.realpathSync(workspace));

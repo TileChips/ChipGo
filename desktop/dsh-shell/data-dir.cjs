@@ -456,6 +456,14 @@ function applyMigration(base, current, automatic) {
   return {from:current,to:target,...result};
 }
 
+// NSIS moves only the directory under the application. A profile selected
+// elsewhere may have newer projects and must never receive the portable copy.
+function restoreInstallerProfile(app, platform = process.platform) {
+  const target = defaultDataDir(app, platform);
+  if (!target) return false;
+  return restoreUpdateBackup(path.dirname(target) + '.user-data-backup', target);
+}
+
 /** Restore the installer backup without deleting any directory linked from it. */
 function restoreUpdateBackup(backup, target) {
   const from = directoryArgument(backup);
@@ -465,7 +473,10 @@ function restoreUpdateBackup(backup, target) {
   }
   const marker = path.join(from, '.restore-pending');
   if (!fs.existsSync(marker)) return false;
-  if (!fs.lstatSync(from).isDirectory()) throw Error('Update backup must be a real directory');
+  if (!fs.lstatSync(from).isDirectory() || !fs.lstatSync(marker).isFile() ||
+      (entryExists(to) && !fs.lstatSync(to).isDirectory())) {
+    throw Error('Update recovery requires real profile directories and a regular marker file');
+  }
 
   checkDestination(from,to);
   const entries = fs.readdirSync(from).filter(name => name !== '.restore-pending');
@@ -507,6 +518,7 @@ module.exports = {
   planMigration,
   migrateProfile,
   restoreUpdateBackup,
+  restoreInstallerProfile,
   scheduleMigration,
   applyMigration,
   resolveDataDir,

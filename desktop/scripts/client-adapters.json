@@ -1,11 +1,11 @@
 {
   "dsh-system-prompt/lib/index.js": {
-    "source": "8b77eb8261320dcdc956b2e0be7164892bd37a2ea9707df1bb3e731fdb01c16f",
-    "adapted": "9d8a93538abe607c1af6857ca83aa6b4af99cfef79c094952beeb9948d3c7986"
+    "source": "556fe17b5079a1b2a4f69a6fc9fece7fb3b3ad4c7f9d7d1e4946bd4365aac600",
+    "adapted": "ddcb86e591b7fba44cc5a9cd80e0f892e8eaffcfe0b49a4d5593f05a0e5b7b08"
   },
   "dsh-api-workspace-controller/lib/index.js": {
-    "source": "0170cd253078bc7f7e2be75b4bd07e188b939b8699113e78b778ad6c2cfa8387",
-    "adapted": "44e72529f8fed68599d8931212442209d5ddf65b30721968a89f9a399b8124f3"
+    "source": "6ab21c176586473de03a08e855e85eb1d8497927fc94b5f18ee8630911d401d0",
+    "adapted": "9bda754ba6e71512b9404155f2f6a151c97dd0937e88117d4d3402c1f7e70fa0"
   },
   "dsh-client-ui-theme/lib/index.js": {
     "source": "1adf59906ab10e91765d96f3e42268b0b7669f921c4baf4021a3057894cf3000",
@@ -16,39 +16,39 @@
     "adapted": "cdc381261e381f50edc89d6f8ff8c2adf9564a4d5cc191fb7f487d899e14ee62"
   },
   "dsh-client-ui-theme/lib/client.js": {
-    "source": "ddd34109c3a032fde8fef4ce24a6e02cb01f045650ec9f55cd68ce305e646c2e",
-    "adapted": "31824523f333a44e0b927192d0425d51a2818e1b5930a685f6f8d786bf43eaf0"
+    "source": "102d429040b0e666e1fa596cd92f5487a9438ae10cc07901fc017751d258d04d",
+    "adapted": "e42dac51621714e10e62717e4844b27bcd5424a75f3d48a4555f8c2de874c954"
   },
   "dsh-client-ui-chat/lib/client.js": {
-    "source": "e5d7810390247698b94119560f46708b095d2c3901925c7118b583634f322e7a",
-    "adapted": "7da8c974103e8a9aac33b7986b685f1621036fc493973dda4dfa7c9f7c55eefb"
+    "source": "e60b18e60ff588cc374791e76ee329b238c4450b43a3af5adf6bf211eac410d5",
+    "adapted": "638b524e8d7db2e2e20698ea4cdd6f895a39fefa3504e05b5fdabc185d5d01e3"
   },
   "dsh-client-ui-settings-account/lib/client.js": {
-    "source": "b91b311e1964ce0617c94e93696e20810ceaf2d05075674acc1d9e6fa3a57c3b",
-    "adapted": "66fff0279d7ac84d3d18612a70f33e7147586a81ddbc020db365abb5095b50c0"
+    "source": "d0e9759ea389cf52cef2342bf46616f4876af887a351c74a7e638c14f63ebc85",
+    "adapted": "d9e131815038273a9853a4c88f0638fb0faa5f6c8bb856916ea3481f14c2d077"
   },
   "dsh-client-ui-settings-general/lib/client.js": {
-    "source": "afb63b125e136bdba40356e7c833b3158fb0b6f4f034d3a0835527f390e6ecc6",
-    "adapted": "e81088e04b94359a340e0624c9bffbb184624b25c4757c0f360ab482edba9f6c"
+    "source": "8042c600929f5aa94bd5459f9c439b5bcf18051bbb53f43b8fa15553fda79b38",
+    "adapted": "77d37cadeca860bebc4e6d827624f797294e32e8bf6837452688d31d09d70d95"
   },
   "dsh-client-ui-plugin-manager/lib/client.js": {
-    "source": "9d75c17b7d3f36420020fa755d2a3d8d0d114db11eefaba7ac974dca90bfe56d",
-    "adapted": "f86cc984b9f0e84136a9794c6d08c6334ff4466a65d882ebca3bc8c9ddec07f9"
+    "source": "a8826653bc6ef8dbe2afc98b4741fb6848f2891f35407eb163786d3516cd5caa",
+    "adapted": "35dea09f8ba0b5a1b984b6fe27714b8e6f3c52c19badf6c94c4a7c283b9ab990"
   },
   "dsh-client-ui-deliverables/lib/client.js": {
-    "source": "26ca972fad8cf9c4f5d49d2387e5aeb8ec40faaedf58080c089989ed7847f822",
-    "adapted": "6a2d4b3495883a064c2ebf9ebb74e03bb41e71c8547840003f4a0d3f4b2093f1"
+    "source": "abafcb6cd7154263373ee657e35b089ea45690c4c9faad1c4d7b4899a73a37cb",
+    "adapted": "99b7d384854d85647dd0aa0b984ab691e4b13d1d637bfb88e7d08de46c263966"
   },
   "dsh-client-ui-schedule/lib/client.js": {
-    "source": "c76488af806f3792aff4ae518a9a042be3b85fb45c55a594c10164732cb4483f",
-    "adapted": "9b8c21474f896425843dd0ad6b94e401b6c3b75a4b520997f345b0cf3e5a3d4a"
+    "source": "2bf331263fd8b37954d706434e902cf74ad02438d7e16ee72cd9d88c8153e823",
+    "adapted": "3002a4a6b2e1c7d892d74987c3c544adcdaad0d68859d5c6bb21c621eaf9ccca"
   },
   "dsh-client-ui-settings-models/lib/client.js": {
-    "source": "2ce084454c66530ad564bade4c693019b9d42c0e9d54fe8f0941a22189518644",
-    "adapted": "e3ee49fb6b55d73a290821f62b2d8f8343109cd41e06c6441167a19b671d80e4"
+    "source": "879797b8f653772a618412e65f7590e98bc1d470b03894f8ed25a4d8ae106fc3",
+    "adapted": "9ff157b361e2ebd3ce54983fb744520ff42aaa8e1f092ee7942548066e29b5a5"
   },
   "dsh-client-ui-sidebar-right/lib/client.js": {
-    "source": "b4baf455b355797c03b7dd9a42c29d6515500f27f1541e2ad3dd97eaf401de01",
-    "adapted": "f40cc36c020f2607655d0c0b35389d7c031b9516c63cb6616c044955ba292adb"
+    "source": "245ba7bc5c9c80ba0204d7c3b13dd1cef4b5ae062769a34b39397ce8f99ee8cb",
+    "adapted": "8ac7aa2b9c3838deb222b4ddbcd57389f9771b1f4bb488fc21380de801825bb6"
   }
 }

@@ -8,6 +8,15 @@ function removeRegion(source, start, end) {
   return source.slice(0, first) + source.slice(last);
 }
 
+// Normalized locale tables contain string literals or paragraphs joined by a delimiter.
+function removeRetiredCopy(text) {
+  const retired = modeConfig.retiredPresets.map(id => id[0].toUpperCase() + id.slice(1)).join('|');
+  const keys = '(?:guide|preset)(?:' + retired + ')\\w+|creatorDraft|createPlugin\\w*';
+  const literal = /"(?:[^"\\\n]|\\.)*"/.source;
+  const paragraphs = String.raw`\[${literal}(?:, ${literal})*\]\.join\(${literal}\)`;
+  return text.replace(new RegExp(`, "?(?:${keys})"?: (?:${literal}|${paragraphs})`, 'g'), '');
+}
+
 export function compileChipGOPresets(desktopDir) {
   const {bundle, output, licensed} = readPinnedClient(desktopDir, 'agent-preset-client');
   const keys = Object.fromEntries(Object.keys(modeConfig.modes).map(id =>
@@ -34,7 +43,9 @@ export function compileChipGOPresets(desktopDir) {
   const guides = Object.entries(keys).map(([id, key]) => [id,{
     name:key.name, intro:key.description, explanation:key.description, usage:`${id}.usage`,
   }]);
-  text = replaceOne(text, text.match(/const guides = .*?new Map\(\[\["standard".*?\]\);/)[0],
+  const upstreamGuides = text.match(/const guides = .*?new Map\(\[\["standard".*?\]\);/)?.[0];
+  if (!upstreamGuides) throw Error('Missing DSH preset guides');
+  text = replaceOne(text, upstreamGuides,
     `const guides = new Map([["standard",{name:"presetStandardName",intro:"guideStandardIntro",explanation:"guideStandardExplanation",usage:"guideStandardUsage"}],...${JSON.stringify(guides)}]);`);
   text = removeRegion(text, 'scope.slots.inject("plugins.add.actions"', '\n    });');
   text = replaceOne(text, `const startCreatorDraft = () => {
@@ -53,8 +64,10 @@ export function compileChipGOPresets(desktopDir) {
   text = removeRegion(text, 'const creator = startCreatorDraft', 'return (0, react_jsx_runtime.jsxs)("section",');
   text = replaceOne(text, 'makeDefault, startCreatorDraft, close: closeSettings, useDeveloperTools, t',
     'makeDefault, useDeveloperTools, t');
-  text = replaceOne(text, 'const entry = builtIn ? null : creatorButton;', 'const entry = null;');
-  text = text.replace(/^\t{3}(?:creatorDraft|createPlugin\w*):[^\n]*\n/gm, '');
+  text = replaceOne(text, 'const entry = builtIn ? null : creatorButton;', '');
+  text = replaceOne(text, 'if (rows.length === 0 && entry === null)', 'if (rows.length === 0)');
+  text = replaceOne(text, '}) }), entry] }, String(builtIn));', '}) })] }, String(builtIn));');
+  text = removeRetiredCopy(text);
   // Keep the template control beside the mode even before a workspace is selected.
   text = replaceOne(text, 'inject: seatInjected', 'children: {"chipgo.hero.promptTemplates": {kind:"single", scope:"session-maybe"}}, inject: seatInjected');
   text = replaceOne(text, 'function AgentPresetSeat({ sessionId,', 'function AgentPresetSeat({ renderSlot, sessionId,');

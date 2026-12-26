@@ -6,7 +6,7 @@
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Button, Input, Modal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {useViewOption} from './view-options.js';
-import {ColumnLabel, EvidenceEmpty, StageLedger, SectionHeading, TableRegion} from './surfaces.jsx';
+import {ColumnLabel, EvidenceEmpty, RunStatusSurface, StageLedger, SectionHeading, TableRegion} from './surfaces.jsx';
 import {DetailButton} from './details.jsx';
 import {TimingPathDetail} from './timing-details.jsx';
 import {RoutingConvergence} from './routing-convergence.jsx';
@@ -18,6 +18,7 @@ import {tr, lz} from './i18n.js';
 import {
   acceptanceDetailsMissing,
   flowPresentation,
+  remoteStatusUnconfirmed,
   designInputKindLabel,
   finite,
   fmt,
@@ -237,6 +238,9 @@ export function FlowConsole({run, logTail, onOpenRunDir, onOpenLog, onOpenLogLin
   const activityNote=run?.lifecycleNote || run?.lastError;
   return (
     <div className="eda-stack" data-eda-flow data-eda-flow-state={status.state}>
+      {remoteStatusUnconfirmed(run) && (
+        <RunStatusSurface role="status" tone={status.tone} title={status.title} detail={status.detail}/>
+      )}
       {children}
       {run?.modelDecision && <Card title={lz('阶段决策','Stage decision')} icon={IconFlow} data-eda-stage-decision>
         <p className="eda-hint eda-flow-decision-source">{[
@@ -962,14 +966,13 @@ function DirectorySettingField({id, label, hint, value, onChange, onChoose, disa
 
 export function SettingsPanel() {
   const [state, setState] = useState({status: 'loading', settings: null});
-  const [form, setForm] = useState({distro: '', workspace: '', defaultWorkspace: ''});
+  const [form, setForm] = useState({workspace: '', defaultWorkspace: ''});
   const [errors, setErrors] = useState({});
   const [note, setNote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [editor, setEditor] = useState(null);
   const [restartPending, setRestartPending] = useState(false);
-  const runtimeUnchanged = (form.distro || '').trim() === (state.settings?.distro || '') &&
-    (form.workspace || '').trim() === (state.settings?.workspace || '');
+  const runtimeUnchanged = (form.workspace || '').trim() === (state.settings?.workspace || '');
   const language = tr('__lang', 'en');
   // Transient messages can include host-localized validation text. Drop stale
   // messages on a language switch while retaining the user's unsaved fields.
@@ -979,7 +982,7 @@ export function SettingsPanel() {
   }, [language]);
   const apply = settings => {
     if (!settings) return;
-    setForm(current => ({...current, distro: settings.distro || '', workspace: settings.workspace || '', defaultWorkspace: settings.defaultWorkspace || '',externalEditor:settings.externalEditor??'VS Code'}));
+    setForm(current => ({...current, workspace: settings.workspace || '', defaultWorkspace: settings.defaultWorkspace || '',externalEditor:settings.externalEditor??'VS Code'}));
   };
   useEffect(() => {
     let alive = true;

@@ -141,7 +141,16 @@ export function StageLedger({rows, acceptance=false, breathing=false, ...props})
       record.toggleAttribute('data-eda-compact-ledger', cramped);
       delete record.dataset.edaMeasureColumns;
     };
-    const observer = new ResizeObserver(checkFit);
+    // The compact layout changes the observed card's height. Defer the
+    // write until the next frame so it cannot re-enter the resize delivery.
+    let frame;
+    const observer = new ResizeObserver(() => {
+      if (frame !== undefined || record.clientWidth === lastWidth) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        checkFit();
+      });
+    });
     observer.observe(record);
     const onFontsLoaded = () => {
       lastWidth = undefined;
@@ -151,6 +160,7 @@ export function StageLedger({rows, acceptance=false, breathing=false, ...props})
     checkFit();
     return () => {
       observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
       document.fonts.removeEventListener('loadingdone', onFontsLoaded);
     };
   }, [content]);

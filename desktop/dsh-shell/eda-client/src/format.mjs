@@ -244,9 +244,13 @@ export function statusBadgeLabel(state) {
     todo:lz('待执行','Pending'), unknown:lz('未评估','Not evaluated')})[state] ?? lz('未评估','Not evaluated');
 }
 
+export function remoteStatusUnconfirmed(run) {
+  return ['disconnected','unknown','cancel_pending'].includes(run?.remoteExecution?.state);
+}
+
 export function runBadgeState(run) {
   const state = normalizeRunState(run);
-  if (['TEST_ONLY','INCOMPLETE','INVALID_BENCHMARK'].includes(run?.resultStatus) || ['unknown','disconnected'].includes(run?.remoteExecution?.state)) return 'unknown';
+  if (['TEST_ONLY','INCOMPLETE','INVALID_BENCHMARK'].includes(run?.resultStatus) || remoteStatusUnconfirmed(run)) return 'unknown';
   if (run?.verdictPassed === true) return 'pass';
   if (['running','starting','cancelling'].includes(state)) return 'active';
   if (['queued','idle','paused','blocked','waiting','waiting-for-user','waiting_for_user'].includes(state)) return 'todo';
@@ -288,7 +292,7 @@ export function flowPresentation(run) {
   const state=normalizeRunState(run), title=runLabel(run);
   const result=(action,label,detail)=>({state,title,action,label,detail,tone:runTone(run)});
   if (!run) return result('none',lz('等待运行','Waiting for a run'),lz('先建立并确认设计任务。','Create and confirm a design task first.'));
-  if (['disconnected','unknown','cancel_pending'].includes(run.remoteExecution?.state)) {
+  if (remoteStatusUnconfirmed(run)) {
     const pending=run.remoteExecution.state==='cancel_pending';
     return {...result(pending?'none':'stop',pending?lz('等待确认','Waiting for confirmation'):lz('请求停止','Request stop'),
       [run.remoteExecution.target,run.remoteExecution.adapter].filter(Boolean).join(lz('，', ', '))),tone:'warn'};
@@ -695,7 +699,7 @@ export function projectedEvidenceEntries(run) {
 export const isJsonEvidence = fileName => /\.jsonl?$/i.test(fileName);
 
 /** Unified issue list with category and evidence guidance for the violation center. */
-export function issueList(run, task = null) {
+export function issueList(run) {
   if (!run) return [];
   const issues = [];
   const add = (id, category, title, severity, detail, extra = {}) => issues.push({id, category, title, severity, detail, ...extra});
@@ -895,7 +899,7 @@ export function statusBanner(run, task, issues) {
       action: 'start',
     };
   }
-  if (run.preparingAttempt || run.reviewing) {
+  if (remoteStatusUnconfirmed(run) || run.preparingAttempt || run.reviewing) {
     const status = flowPresentation(run);
     return {tone:status.tone,title:status.title,detail:status.detail,action:'flow'};
   }

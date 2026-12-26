@@ -2,6 +2,7 @@
 
 ## 本机双版本与源码启动
 
+- macOS 自动化界面测试使用独立的 `EDA_STUDIO_TEST_DATA` 目录，并为测试进程设置 `CHIPGO_TEST_DISPLAY=secondary`。主窗口和版图窗口只在副屏后台展示，不抢占焦点。没有副屏时保持隐藏，不在主屏弹窗。不要全局设置测试变量。
 - 源码测试版从当前仓库的 `desktop/` 执行 `npm start`，使用 Node.js 24.24.0（24.x 最低 24.22.3）。启动脚本先构建客户端，再读取本机的 `desktop/.env.source`。正式版通过安装包安装，从应用程序目录打开。不要用源码构建覆盖已安装的正式版。
 - 本机可在 `desktop/` 执行 `export PATH="$PWD/.runtime/source-node/bin:$PATH"` 使用源码版独立的 Node 和 npm，仅对当前 Shell 生效。如果本机 Shell 找不到 npm，且依赖已经安装，可在 `desktop/` 将 `.runtime/host-runtime` 加入当前进程的 PATH，再执行 `node scripts/build-eda-client.mjs && node --env-file=.env.source node_modules/electron/cli.js .`。启动前确认 Node 版本和环境文件均有效。
 - 在本机的 `.env.source` 中将 `EDA_WORKSPACE` 设为当前仓库的绝对根目录，目录中必须有 `desktop/eda/engine.py`。使用本机 Docker 的 Linux 容器。启动时会自动检查 Docker 并准备固定摘要的镜像，不需要单独设置虚拟机。检查父进程中同名变量是否覆盖本地配置。不要全局导出这些变量或提交本机配置、密钥与令牌。

@@ -48,7 +48,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
           .resume({
             resumeSessionId: id,
             setup: async (agentCtx, agent) => {
-              const recorded = ctx.sessionProjections?.stateOf(agent.session,'agentPreset');
+              const recorded = agentModes.canonicalPreset(ctx.agentPresets.presetForSession(agent.session));
               if (Object.hasOwn(agentModes.modes, recorded)) await ctx.agentPresets.mount(agentCtx, recorded);
             },
             agentOptions: (() => {
@@ -61,10 +61,12 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
       );
     return attachments.get(id);
   }
-  const projectRows = () =>
-    ctx.workspaceRegistry
-      .list()
-      .map((p) => ({id: p.id, path: p.path, title: p.title, sessionIds: [...p.sessionIds]}));
+  const projectRows = () => ctx.workspaceRegistry.list().map((workspace) => ({
+    id: workspace.id,
+    path: ctx.workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId),
+    title: workspace.title,
+    sessionIds: [...workspace.sessionIds],
+  }));
   async function session(id) {
     if (deleted(id)) throw apiError(410, 'SESSION_DELETED', 'This conversation has been deleted');
     const live = ctx.agents.get(id);

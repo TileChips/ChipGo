@@ -8,7 +8,7 @@ import environment from '../dsh-shell/environment-command.cjs';
 export const toolEnvironment = environment.toolEnvironment;
 export const environmentCommand = environment.environmentCommand;
 
-export function wsl(distro,args){return new Promise((resolve,reject)=>{const bounded=['python3','-c',`import subprocess,sys,os,signal
+function runStagingCommand(distro,args){return new Promise((resolve,reject)=>{const bounded=['python3','-c',`import subprocess,sys,os,signal
 p=subprocess.Popen(sys.argv[1:],start_new_session=True)
 try:r=p.wait(timeout=85)
 except subprocess.TimeoutExpired:
@@ -39,7 +39,7 @@ export async function stageDirectory(root,spec,previous=null){
     for(const f of input.files){hashes[f.path]=digestFile(f.absolute);const to=path.join(dir,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(f.absolute,to);if(digestFile(to)!==hashes[f.path]||digestFile(f.absolute)!==hashes[f.path])throw Error('Input changed during copy: '+f.path);}
     const manifest=path.join(base,path.basename(dir)+'.json');fs.writeFileSync(manifest,JSON.stringify(hashes));
     let linux;
-    try{linux=await linuxPath(dir,spec.provider.distro);await wsl(spec.provider.distro,['python3','-c','import sys,json,pathlib,hashlib\nr=pathlib.Path(sys.argv[1]);m=json.load(open(sys.argv[2]))\nfor p,h in m.items():\n assert hashlib.sha256((r/p).read_bytes()).hexdigest()==h, "Container input hash mismatch: "+p',linux,await linuxPath(manifest,spec.provider.distro)]);}finally{fs.rmSync(manifest,{force:true});}
+    try{linux=await linuxPath(dir,spec.provider.distro);await runStagingCommand(spec.provider.distro,['python3','-c','import sys,json,pathlib,hashlib\nr=pathlib.Path(sys.argv[1]);m=json.load(open(sys.argv[2]))\nfor p,h in m.items():\n assert hashlib.sha256((r/p).read_bytes()).hexdigest()==h, "Container input hash mismatch: "+p',linux,await linuxPath(manifest,spec.provider.distro)]);}finally{fs.rmSync(manifest,{force:true});}
     return {dir,linux,hashes,root,coverage:input.coverage,dispose(){fs.rmSync(dir,{recursive:true,force:true});}};
   }catch(e){fs.rmSync(dir,{recursive:true,force:true});throw e;}
 }

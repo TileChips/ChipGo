@@ -2,8 +2,8 @@ import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {environmentCommand, linuxPath} from '../../harness/transport.mjs';
 
-// Execute a fixed read-only probe, never a PowerShell pipeline. stderr is kept
-// separately: WSL's UTF-16 proxy warning must not replace the child's exit code.
+// Keep Docker and launcher diagnostics separate from the probe's JSON.
+// Accept UTF-16 stderr from Windows and rely on the child exit status.
 export function probeCommand(command, {signal, timeoutMs = 45000} = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(command.executable, command.args, {windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'], signal});

@@ -6,7 +6,7 @@ const productName = 'ChipGO';
 // upstream clients. Package names, API keys, CSS and user session data stay opaque.
 export function productCopy(value) {
   return typeof value === 'string'
-    ? value.replace(/(?<![\w/\\@.-])(?:DeepSeek Harness|ChipMind(?: Desktop)?|ChipGO(?: Desktop)?|DSH|Harness)(?![\w/\\-])(?: Agent\b)?/g, 'ChipGO')
+    ? value.replace(/(?<![\w/\\@.-])(?:DeepSeek Harness|ChipGO(?: Desktop)?|DSH|Harness)(?![\w/\\-])(?: Agent\b)?/g, 'ChipGO')
     : value;
 }
 
@@ -44,6 +44,7 @@ export function brandClientCopy(source,name) {
         result=result.replace(/function chipgoDisplayText\(value\) \{[^}]*\}\s*/,'')
           .replace(anchor,()=>helper+'\n\t\t'+anchor)
           .replace(/(?<!chipgoDisplayText\()resolveText\(((?:row|pkg)\.meta\.(?:title|description))\)/g,'chipgoDisplayText(resolveText($1))')
+          .replace(/(?<!chipgoDisplayText\()deps\.resolveText\(bundle\.meta\.(?:title|description)\)/g,'chipgoDisplayText($&)')
           .replace(': error.diagnostic;',': chipgoDisplayText(error.diagnostic);')
           .replace('t("message.failure.auth") : message;', 't("message.failure.auth") : chipgoDisplayText(message);');
       }
@@ -66,7 +67,7 @@ export function adaptClientBrand(desktop,check) {
     adapt(file,source=>source.replaceAll('发消息或创建任务, / 调用指令, @ 文件或对话','发消息或创建任务，/ 调用指令，@ 文件或对话').replace(/`([^`$\\\n]+)`/g,(literal,value)=>'`'+productCopy(value)+'`'));
   }
   const dist=path.join(packages,'dsh-web-frontend/dist');
-  adapt(path.join(dist,'index.html'),s=>s.replace(/<title>(?:DeepSeek Harness|ChipMind(?: Agent)?|ChipGO)<\/title>/,`<title>${productName}</title>`));
+  adapt(path.join(dist,'index.html'),s=>s.replace(/<title>(?:DeepSeek Harness|ChipGO)<\/title>/,`<title>${productName}</title>`));
   adapt(path.join(dist,'manifest.webmanifest'),source=>{
     const manifest=JSON.parse(source);
     manifest.icons=['favicon.svg','favicon-dark.svg'].map(src=>({src,sizes:'any',type:'image/svg+xml'}));

@@ -99,7 +99,7 @@ test('local snapshot hash is checked against original bytes and acceptance polic
   fs.mkdirSync(source);
   fs.writeFileSync(path.join(source,'design.v'),'module design; endmodule');
   const snapshot=projectSnapshot(source);
-  const draft=ensureTask(vault,source,'',{physicalOnly:true});
+  const draft=ensureTask(vault,source,'');
   assert.equal(taskSource(draft).sha256,snapshot.sha256);
   const definition={functionalSpec:'spec',acceptance:'functional-and-physical',benchmark:{kind:'local-snapshot',sha256:snapshot.sha256}};
   assert.throws(()=>confirmRequirements(vault,{...definition,benchmark:{...definition.benchmark,sha256:'a'.repeat(64)}}),/SNAPSHOT_HASH_MISMATCH/);

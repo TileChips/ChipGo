@@ -7,7 +7,7 @@
 .eda-workbench .eda-grid { gap: var(--cm-section-gap); align-items: start; }
 .eda-workbench .eda-card { padding: var(--cm-pad-block) var(--cm-pad-inline); min-width: 0; }
 .eda-workbench .eda-card-head { margin-bottom: var(--cm-field-gap); }
-.eda-workbench .eda-card-title, .eda-workbench .eda-card-head h2, .eda-workbench .eda-card-head h3,
+.eda-workbench .eda-card-head h2, .eda-workbench .eda-card-head h3,
 .eda-workbench .eda-card > h3 { font-family: var(--eda-font-sans); font-size: var(--eda-type-section); font-weight: 600; line-height: var(--eda-leading-16); }
 .eda-workbench .eda-page-head { margin-bottom: 12px; }
 .eda-workbench .eda-page-head h2 { font-size: var(--eda-type-20); font-weight: 600; }
@@ -15,18 +15,15 @@
 .eda-workbench .eda-card-note, .eda-workbench .eda-hint,
 .eda-workbench .eda-empty, .eda-workbench .eda-field > span,
 .eda-workbench .eda-input, .eda-workbench .eda-textarea,
-.eda-workbench .eda-defs dt, .eda-workbench .eda-defs dd,
-.eda-workbench .eda-flow-desc, .eda-workbench .eda-memory-text,
-.eda-workbench .eda-suggestion p {
+.eda-workbench .eda-defs dt, .eda-workbench .eda-defs dd {
   font-size: var(--eda-type-14); line-height: 1.5;
 }
 .eda-workbench .eda-defs dt, .eda-workbench .eda-field > span,
 .eda-workbench .eda-kpi-label { color: var(--eda-text); font-weight: 600; }
 .eda-workbench .eda-defs dd { overflow-wrap: anywhere; }
 .eda-workbench .eda-defs > div { padding-block: 7px; }
-.eda-workbench .eda-file-name, .eda-workbench .eda-artifact-path,
-.eda-workbench .eda-memory-text, .eda-workbench .eda-log,
-.eda-workbench .eda-path, .eda-workbench .eda-code {
+.eda-workbench .eda-file-name, .eda-workbench .eda-artifact-path, .eda-workbench .eda-log,
+.eda-workbench .eda-path {
   font-size: var(--eda-type-14); line-height: 1.5;
 }
 .eda-workbench .eda-file-name, .eda-workbench .eda-artifact-path {
@@ -34,10 +31,8 @@
 }
 .eda-workbench .eda-file-row { box-sizing: border-box; min-block-size: var(--cm-row-min); padding-block: var(--cm-row-padding); }
 .eda-workbench .eda-file-meta, .eda-workbench .eda-artifact-size,
-.eda-workbench .eda-memory-meta, .eda-workbench .eda-memory-head time,
-.eda-workbench .eda-card-header-extra,
-.eda-workbench .eda-pill, .eda-workbench .eda-stage-label,
-.eda-workbench .eda-workbench-status, .eda-workbench .eda-wb-chip {
+.eda-workbench .eda-pill,
+.eda-workbench .eda-workbench-status {
   font-size: var(--eda-type-13); line-height: 1.5;
 }
 .eda-workbench .eda-kpi { min-height: 92px; padding: 12px 14px; gap: 5px; }
@@ -47,7 +42,6 @@
 .eda-workbench .eda-status-body p { font-size: var(--eda-type-14); }
 .eda-workbench .eda-empty { min-height: 56px; padding: 12px 0; box-sizing: border-box; }
 .eda-workbench .eda-empty strong { color: var(--eda-text); font-weight: 600; }
-.eda-workbench .eda-stage-rail { padding-block: 10px; }
 .eda-workbench details > summary {
   font-family: var(--eda-font-sans); font-size: var(--eda-type-14); font-weight: 600; color: var(--eda-text); cursor: pointer;
 }
@@ -55,27 +49,24 @@
 .eda-workbench details.eda-card > summary { padding: 0; }
 .eda-workbench pre { font-size: var(--eda-type-14); white-space: pre; overflow-wrap: normal; word-break: normal; max-width: 100%; min-width: 0; overflow: auto; box-sizing: border-box; }
 .eda-workbench .eda-btn-sm { font-size: var(--eda-type-13); }
-.eda-workbench .eda-flow-head strong, .eda-workbench .eda-gate-label,
 .eda-workbench .eda-activity-name { font-size: var(--eda-type-14); }
 .eda-workbench .eda-activity-time, .eda-workbench .eda-activity-status,
 .eda-workbench .eda-card-extra { font-size: var(--eda-type-13); }
 .eda-workbench .eda-activity-item { grid-template-columns: max-content minmax(0, 1fr) auto; column-gap: 12px; }
 .eda-workbench .eda-activity-time { white-space: nowrap; }
-.eda-workbench .eda-stage-label { font-size: var(--eda-type-14); }
 .eda-workbench .eda-wb-tab { font-size: var(--eda-type-14); }
 .eda-workbench .eda-mode-card { padding: 14px 28px; min-height: 100px; }
 .eda-workbench .eda-mode-card strong { font-size: var(--eda-type-16); }
 .eda-workbench .eda-mode-top { font-size: var(--eda-type-13); }
 /* Rectangular controls share a 1:2 vertical/horizontal inset rhythm. */
-.eda-workbench .eda-btn, .eda-workbench .eda-button,
-.eda-workbench .eda-btn-sm, .eda-workbench .eda-button-sm,
+.eda-workbench .eda-btn,
+.eda-workbench .eda-btn-sm,
 .eda-workbench .eda-context-select-trigger, .eda-workbench .eda-segmented button {
   box-sizing: border-box; height: auto; min-height: 36px;
   padding: 7px 14px; line-height: 20px; border-radius: var(--eda-radius);
 }
 .eda-workbench .eda-input, .eda-workbench select.eda-input { min-height: 36px; padding: 7px 14px; line-height: 20px; }
-.eda-workbench .eda-pill, .eda-workbench .eda-wb-chip, .eda-workbench .eda-cat-chip,
-.eda-workbench .eda-wb-runtime {
+.eda-workbench .eda-pill {
   box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center;
   gap: 6px; height: auto; min-height: 36px; padding: 7px 14px; line-height: 20px;
 }
@@ -110,11 +101,6 @@
 .eda-spec-directory > .eda-path { min-width: 0; }
 .eda-spec-directory > .eda-btn { flex: none; margin-inline-start: auto; }
 .eda-workbench .eda-file-list:focus-visible, .eda-scroll-region:focus-visible { outline: var(--eda-focus); outline-offset: 2px; }
-.eda-rail-scroll { overflow-x: auto; max-width: 100%; padding-block: 4px; }
-.eda-gate-caption { font-size: var(--eda-type-13); line-height: 20px; }
-.eda-gate-caption.is-pass { color: var(--eda-ok-text); }
-.eda-gate-caption.is-fail { color: var(--eda-bad-text); }
-.eda-gate-caption.is-waived { color: var(--eda-warn-text); }
 .eda-workbench .eda-kpi { justify-content: center; }
 .eda-workbench .eda-card-head { align-items: center; }
 .eda-workbench .eda-card-head-icon { display: inline-flex; align-items: center; justify-content: center; align-self: center; flex: none; }
@@ -122,12 +108,11 @@
 
 /* A shared continuous-corner profile, with ordinary rounded corners as fallback.
    State dots, flow nodes and chart marks retain their circular geometry. */
-.eda-workbench :is(.eda-card,.eda-kpi,.eda-btn,.eda-button,.eda-input,.eda-textarea,
+.eda-workbench :is(.eda-card,.eda-kpi,.eda-btn,.eda-input,.eda-textarea,
   .eda-context-select-trigger,.eda-context-select-menu,.eda-context-select-option,
-  .eda-mode-card,.eda-status-banner,.eda-status-icon,.eda-wb-chip,.eda-wb-runtime,
-  .eda-pill,.eda-cat-chip,.eda-wb-tab-count,.eda-gate,.eda-file-row,.eda-subpanel,
-  .eda-log,.eda-log-empty,.eda-delta,.eda-suggestion,
-  .eda-suggestion-index,.eda-layout-frame,.eda-artifact,.eda-issue-icon,.eda-segmented),
+  .eda-mode-card,.eda-status-banner,.eda-status-icon,
+  .eda-pill,.eda-wb-tab-count,.eda-file-row,
+  .eda-log,.eda-log-empty,.eda-layout-frame,.eda-artifact,.eda-issue-icon,.eda-segmented),
 .eda-context-select-menu, .eda-task-dialog, .eda-modal, .eda-detail-dialog {
   border-radius: var(--eda-radius);
   corner-shape: superellipse(1.25);
@@ -144,7 +129,6 @@
 .eda-detail-body { min-width: 0; overflow-wrap: anywhere; }
 .eda-detail-body .eda-defs { grid-template-columns: minmax(0,1fr); margin-top: 0; }
 .eda-detail-body :is(dt,dd,pre,p) { font-size: var(--eda-type-14); line-height: 1.5; }
-.eda-detail-body .eda-suggestion strong { font-size: var(--eda-type-14); }
 .eda-detail-body dd { overflow-wrap: anywhere; }
 .eda-detail-dialog .eda-btn {
   min-height: 36px; padding: 7px 14px; line-height: 20px; border-radius: var(--eda-radius); corner-shape: superellipse(1.25);
@@ -184,13 +168,6 @@
 .eda-artifact-preview { margin: 12px 0 0; padding: 12px; max-height: 320px; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: auto; white-space: pre; overflow-wrap: normal; word-break: normal; border-radius: var(--eda-radius); background: var(--eda-surface-sunken); }
 .eda-artifact-layout { margin-top: 12px; padding: 12px; background: var(--eda-palette-black); border-radius: var(--eda-radius); corner-shape: superellipse(1.25); text-align: center; }
 .eda-artifact-layout img { display: block; width: 100%; max-height: 320px; object-fit: contain; }
-
-/* One connector between the five node centres, independent of label wrapping. */
-.eda-workbench .eda-stages { --eda-stage-size: 30px; position: relative; gap: 0; }
-.eda-workbench .eda-stages::before { content: ''; position: absolute; left: var(--eda-rail-edge, 10%); right: var(--eda-rail-edge, 10%); top: calc(var(--eda-stage-size) / 2 - 1px); height: 2px; background: var(--eda-accent); }
-.eda-workbench .eda-stage { padding: 0 4px; }
-.eda-workbench .eda-stage::before { display: none; }
-.eda-workbench .eda-stage-dot { box-sizing: border-box; width: var(--eda-stage-size); height: var(--eda-stage-size); }
 
 .eda-workbench .eda-spec-inputs-card { display: flex; flex-direction: column; }
 .eda-spec-inputs-card .eda-design-inputs { flex: 1; min-height: 0; }
@@ -349,26 +326,8 @@
   min-width: 0;
   min-height: 0;
 }
-.eda-report-tools { padding: 10px 14px 6px; flex-wrap: wrap; gap: 6px; }
-.eda-report-tools > input { flex: 1 1 150px; min-width: 0; }
-.eda-file-viewer .eda-file-match { padding-inline: 6px; }
-.eda-file-match-prev { rotate: 180deg; }
-.eda-report-severity { width: 9rem; }
-.eda-file-viewer-tools, .eda-file-jump {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.eda-file-viewer-tools { padding: 0 14px 8px; border-bottom: 1px solid var(--eda-border-soft); }
-.eda-file-jump > input { width: 6rem; min-width: 0; }
-.eda-file-viewer :is(.eda-report-tools,.eda-file-viewer-tools) .eda-input {
-  min-height: 32px;
-  padding-block: 4px;
-}
 .eda-file-viewer .eda-report-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
 .eda-file-viewer mark { color: inherit; border-radius: var(--eda-radius-sm); background: var(--eda-warn-soft); }
-.eda-report-pages { align-items: center; flex-wrap: wrap; gap: 8px; }
 .eda-report-line { display: grid; grid-template-columns: 6ch minmax(0,1fr); gap: 8px; padding: 2px 6px; }
 .eda-report-line > span { text-align: end; color: var(--eda-text-3); user-select: none; font-variant-numeric: tabular-nums; }
 .eda-report-line code { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -413,17 +372,9 @@
 
 /* Operate: decisions first, evidence with less elevation. */
 .eda-workbench .eda-page-head { margin-bottom: 0; }
-.eda-workbench .eda-condition-summary,
-.eda-workbench .eda-comparison-conditions p { margin: 6px 0 10px; color: var(--eda-text-2); font-size: var(--eda-type-14); line-height: 1.5; overflow-wrap: anywhere; }
-.eda-comparison-identity { overflow-wrap: anywhere; }
-.eda-comparison-conditions { margin-block: 10px; }
-.eda-comparison-conditions[data-eda-condition-status="different"] { padding: 10px 12px; background: var(--eda-warn-soft); color: var(--eda-warn-text); border-radius: var(--eda-radius); }
-.eda-comparison-conditions ul { padding-left: 20px; margin-block: 6px; }
-.eda-comparison-conditions li { overflow-wrap: anywhere; }
+.eda-workbench .eda-condition-summary { margin: 6px 0 10px; color: var(--eda-text-2); font-size: var(--eda-type-14); line-height: 1.5; overflow-wrap: anywhere; }
 .eda-flow-actions, .eda-issue-acceptance-link { margin-block-start: 10px; }
 .eda-workbench .eda-flow-evidence > .eda-card { border: 0; box-shadow: none; background: var(--eda-surface-sunken); }
-.eda-workbench .eda-inline-suggestions { justify-content: flex-end; }
-.eda-inline-suggestions > .eda-detail-trigger { margin: 0; }
 @container (max-width: 760px) {
   .eda-workbench .eda-wb-header { gap: 8px; }
 }
@@ -555,7 +506,6 @@
 .eda-stage-record-row:is(.is-active,.is-blocked) .eda-stage-progress-track { stroke: color-mix(in srgb, var(--eda-accent) 30%, var(--eda-surface)); }
 .eda-stage-progress-fill { stroke: var(--cm-info, var(--eda-accent)); }
 .eda-stage-progress-value { color: var(--eda-accent-text); font-variant-numeric: tabular-nums; }
-.eda-stage-record-dash { width: 8px; height: 1px; background: currentColor; }
 .eda-stage-record-detail { min-width: 0; color: var(--eda-studio-muted); font-size: var(--eda-type-13); line-height: 20px; overflow-wrap: anywhere; }
 .eda-stage-record-row.is-active .eda-stage-record-state { color: var(--eda-accent-text); font-weight: 600; }
 .eda-stage-record-row.is-failed .eda-stage-record-state,
@@ -612,15 +562,12 @@
 /* Semantic colour stays on the result, the current state and its next action. */
 .eda-workbench .eda-stage-record-row:is(.is-done,.is-pass) .eda-stage-record-state,
 .eda-workbench .eda-status-banner.is-ok .eda-status-body h3 { color: var(--eda-ok-text); }
-.eda-workbench .eda-pill-ok { color: var(--eda-ok-text); background: var(--eda-ok-soft); border-color: color-mix(in srgb, var(--eda-ok) 30%, transparent); }
 .eda-workbench .eda-status-banner.is-bad .eda-status-body h3,
 .eda-workbench .eda-issue-row.is-error .eda-issue-body > strong { color: var(--eda-bad-text); }
 .eda-workbench .eda-status-banner.is-warn .eda-status-body h3,
 .eda-workbench .eda-status-banner.is-busy .eda-status-body h3,
 .eda-workbench .eda-wb-tab[aria-selected="true"] { color: var(--eda-accent-text); }
 .eda-workbench .eda-wb-tab[aria-selected="true"] { border-bottom-color: var(--eda-accent); }
-.eda-workbench .eda-qor-header-actions { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px 12px; }
-.eda-workbench .eda-qor-header-actions > .eda-detail-trigger { margin: 0; color: var(--eda-accent-text); }
 @container (max-width: 900px) {
   .eda-workbench .eda-status-banner { display: grid; grid-template-columns: 24px minmax(0,1fr); gap: 10px 12px; }
   .eda-workbench .eda-status-banner > .eda-status-body { grid-column: 2; }
@@ -663,7 +610,6 @@ body[data-ds-dark-theme] :is(.eda-input-code, .eda-file-viewer .eda-report-lines
   --eda-syntax-token-constant: #8bd8b8;
   --eda-syntax-token-function: #9cc9ff;
 }
-.eda-single-attempt { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
 .eda-path-group { margin: 14px 0 8px; font-size: var(--eda-type-14); }
 .eda-task-dialog { overflow: hidden; }
 .eda-task-dialog > form { display: flex; flex-direction: column; max-height: calc(100dvh - 88px); min-height: 0; }
@@ -681,6 +627,6 @@ body[data-ds-dark-theme] :is(.eda-input-code, .eda-file-viewer .eda-report-lines
   font-variant-ligatures: none;
   tab-size: 4;
 }
-.eda-constraint-view code, .eda-constraint-checks code, .eda-report-scroll .eda-opt-source-field code {
+.eda-constraint-view code, .eda-constraint-checks code {
   font-family: var(--eda-font-mono);
 }

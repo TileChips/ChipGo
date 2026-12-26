@@ -7,6 +7,32 @@ const path = require('node:path');
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
+test('the distributed engine excludes design sources and qualification requires external input', () => {
+  const files = require('../harness/engine-inventory.json');
+  for (const name of files) {
+    assert.doesNotMatch(name, /\.(?:svh?|vh?|vhdl?|sdc|gds|def)(?:\.gz)?$/i);
+    assert.notEqual(path.basename(name),'config.json');
+  }
+  const {spawnSync} = require('node:child_process');
+  const command = path.resolve(__dirname,'../eda/setup_sample.py');
+  const run = (...args) => spawnSync(process.platform === 'win32' ? 'python' : 'python3',
+    ['-B',command,...args],{encoding:'utf8'});
+  const missing = run('--output',os.tmpdir());
+  assert.equal(missing.status,2,missing.stderr);
+  assert.match(missing.stderr,/--input-dir/);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-qualification-input-'));
+  try {
+    const out = path.join(root,'attempt');
+    const args = ['--input-dir',root,'--output',out];
+    assert.match(run(...args).stderr,/config\.json/);
+    fs.writeFileSync(path.join(root,'config.json'),'{}');
+    assert.match(run(...args).stderr,/outside the input project/);
+    assert.equal(fs.existsSync(out),false);
+  } finally {
+    fs.rmSync(root,{recursive:true,force:true});
+  }
+});
+
 test('qualification verifies GDS, DRC and LVS files inside the sample attempt', async t => {
   const {readSampleEvidence} = await import('../scripts/setup-qualification.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-qualification-'));

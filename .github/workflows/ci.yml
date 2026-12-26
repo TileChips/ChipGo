@@ -68,8 +68,7 @@ jobs:
           node-version-file: 'desktop/.nvmrc'
       - run: node --test tests/toolchain-setup.test.js
       - run: python eda/tests/run_suite.py --require-iverilog
-      # The transport and process tests execute Linux commands. Hosted Windows
-      # runners have no Ubuntu WSL distribution registered.
+      # Exercise Linux path handling and process behavior on a native Linux runner.
       - run: npx --yes npm@11.17.0 ci
       - name: Run all agent core scenarios with Linux path handling
         run: node --test tests/agent-core.test.js

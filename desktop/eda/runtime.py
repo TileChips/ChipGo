@@ -1,4 +1,4 @@
-"""WSL worker for the native desktop. Controls scoped EDA jobs; no model or API-key handling."""
+"""Run scoped desktop EDA jobs in the Linux worker without model credentials."""
 import json
 import os
 from pathlib import Path

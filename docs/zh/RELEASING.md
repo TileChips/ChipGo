@@ -24,8 +24,10 @@
 
 三个平台升级后均应运行环境自检，并确认保存的工程和会话仍可打开。涉及安装或升级的贡献应记录目标平台、实测结果及观察到的限制。[EDA 环境](EDA_ENVIRONMENT.md) · [贡献指南（英文）](../CONTRIBUTING.md)
 
+如果已安装 v0.1.0，请保存工作，备份项目和会话，退出 ChipGO，再运行一次安装命令。本次构建沿用相同版本号，应用内不会弹出更新提示。
+
 ## 准备新版本
 
-公开源码应从已审查的完整提交导出，使用 `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>`。仅在组织仓库创建对应版本的标签。发布前核对授权、维护者身份与镜像归属。如需发布公证版 macOS 应用，请使用 Developer ID 签名并通过 Gatekeeper 检查。v0.1.0 使用临时签名。
+公开源码应从已审查的完整提交导出，使用 `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>`。仅在组织仓库创建对应版本的标签。发布前核对授权、维护者身份与镜像归属。macOS 应用采用临时签名，未经 Apple 公证。Windows 与 Ubuntu 安装包通过发行说明中的签名清单验证。
 
 一行命令从 `main` 分支获取安装脚本。脚本从指定提交下载辅助程序并校验其 SHA-256，再由辅助程序查询最新稳定版。需要时，脚本会下载并校验临时 Node.js 运行环境。若 GitHub API 返回 403 或 429，脚本改从最新发行页读取签名清单，仍会校验签名、大小和 SHA-256。执行前可从可信的源码快照查阅[引导文件摘要](../../toolchain/bootstrap.sha256)，按 Git 中的 LF 换行核对下载内容。

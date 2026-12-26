@@ -2,6 +2,42 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 
+test('Harness verification rejects stale and incompatible runtime dependencies', async t => {
+  const {verifyHarnessTree} = await import('../scripts/harness-lock.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-harness-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const harness = '@deepseek-ai/dsh', cordis = '@deepseek-ai/cordis-plugin-group';
+  const pins = require('../package.json').dependencies;
+  const manifest = {dependencies:{[harness]:pins[harness], [cordis]:pins[cordis]}};
+  const tree = {'':manifest};
+  const put = (name,version) => {
+    const dir = path.join(root,'node_modules',name);
+    fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,'package.json'),JSON.stringify({name,version}));
+  };
+  for (const [name,version] of Object.entries(manifest.dependencies)) {
+    tree['node_modules/'+name] = {version,integrity:'test'};
+    put(name,version);
+  }
+  const check = () => verifyHarnessTree(root,manifest,{packages:tree},{production:true});
+  const pkg = tree['node_modules/'+harness];
+  pkg.peerDependencies = {[cordis]:pins[cordis]};
+  assert.equal(check(),1);
+  tree['node_modules/transitive'] = {version:'1.0.0',resolved:'transitive/-/transitive-0.9.0.tgz'};
+  assert.throws(check,/Tarball version differs/);
+  delete tree['node_modules/transitive'];
+  pkg.peerDependencies[cordis] = '<0.0.0';
+  assert.throws(check,/requires @deepseek-ai\/cordis/);
+  pkg.peerDependencies[cordis] = pins[cordis];
+  put(harness,'0.0.0');
+  assert.throws(check,/Unexpected installed/);
+  fs.unlinkSync(path.join(root,'node_modules',harness,'package.json'));
+  assert.throws(check,/Missing required/);
+  put(harness,pins[harness]);
+  tree['node_modules/nested/node_modules/'+cordis] = tree['node_modules/'+cordis];
+  assert.throws(check,/Unexpected lock entry/);
+});
+
 test('NSIS header and sidebar match the current ChipGO vector masters', async () => {
   const {installerArtwork} = await import('../scripts/installer-artwork.mjs');
   const artwork = await installerArtwork();
@@ -167,6 +203,7 @@ test('Host fingerprint covers admission modules and is independent of directory 
   t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
   const source = path.resolve(__dirname, '..');
   for (const file of ['dsh-shell/eda', 'harness', 'agent-core', 'dsh-shell/appearance.cjs',
+    'dsh-shell/docker-command.cjs', 'dsh-shell/setup', 'eda/docker-identities.json',
     'dsh-shell/environment-command.cjs', 'dsh-shell/manual-library.cjs', 'dsh-shell/project-files.cjs',
     'dsh-shell/session-store.cjs', 'dsh-shell/text-preview.cjs', 'eda/evidence-protocol.json', 'eda/flow-stages.json', 'eda/flow-providers.json',
     'eda/implementation-parameters.json', 'eda/orfs-lock.json', 'eda/platforms']) {
@@ -175,8 +212,13 @@ test('Host fingerprint covers admission modules and is independent of directory 
   }
   const original = hostFingerprint();
   assert.equal(hostFingerprint(parent), original);
-  fs.appendFileSync(path.join(parent, 'dsh-shell/eda/tool-registration.mjs'), '\n// changed admission behavior');
-  assert.notEqual(hostFingerprint(parent), original);
+  for (const name of ['dsh-shell/eda/tool-registration.mjs', 'dsh-shell/docker-command.cjs',
+      'dsh-shell/setup/image-identity.cjs', 'dsh-shell/setup/controller.json', 'eda/docker-identities.json']) {
+    const target = path.join(parent, name);
+    fs.appendFileSync(target, '\n');
+    assert.notEqual(hostFingerprint(parent), original, name);
+    fs.copyFileSync(path.join(source, name), target);
+  }
 });
 
 test('the public series authenticates all three installers independently of the application version', async () => {

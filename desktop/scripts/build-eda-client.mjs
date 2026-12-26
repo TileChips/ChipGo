@@ -24,7 +24,6 @@
 import fs from 'node:fs';
 import {adaptHarness} from './harness-adapters.mjs';
 import path from 'node:path';
-import {Script} from 'node:vm';
 import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import platforms from '../harness/platform-registry.cjs';
@@ -167,11 +166,11 @@ function writeIfChanged(file, text) {
   return true;
 }
 
-// The workspace menu owns its dialog locally. Hand the request to ChipGO
-// before opening it, with the upstream dialog as a fallback.
+// Keep the workspace and access checks in requestWorkspaceDelete. Offer the
+// validated request to ChipGO before falling back to the upstream dialog.
 function compileWorkspaceDelete() {
   const {bundle,output,licensed}=readPinnedClient(desktopDir,'workspace-client');
-  const anchor='requestWorkspaceAction(workspaceId, displayTitle2, "delete");';
+  const anchor='workspaceActionRequest.set({ action: "delete", workspaceId, displayTitle: displayTitle2 });';
   return output(licensed(replaceOne(bundle,anchor,`if (window.dispatchEvent(new CustomEvent("chipgo-request-project-delete", {
     cancelable:true,detail:{workspaceId,title:displayTitle2}
   }))) ${anchor}`)));

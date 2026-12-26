@@ -3,8 +3,8 @@
 // These tests load desktop/dsh-shell/eda/host.mjs with a stub Cordis context and
 // exercise the pure/read-only tools plus the durable run manager. The durable
 // supervisor is a real detached child process, but it is pointed at
-// tests/fixtures/dsh/fake-bridge.mjs so no Electron, network, WSL, Docker or
-// real EDA flow is involved.
+// tests/fixtures/dsh/fake-bridge.mjs. The tests require no Electron, network
+// access, Docker daemon or real EDA flow.
 const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -13,6 +13,7 @@ const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 
 const desktop = path.resolve(__dirname, '..');
+const hostPlugin = require('../dsh-shell/eda/package.json');
 const fakeBridge = path.join(desktop, 'tests/fixtures/dsh/fake-bridge.mjs');
 const hostModuleUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/host.mjs')).href;
 const runsModuleUrl = pathToFileURL(path.join(desktop, 'dsh-shell/eda/runs.mjs')).href;
@@ -372,6 +373,7 @@ test('registers the full EDA tool inventory with definitions', () => {
 test('eda_hello binds the calling DSH Session to an isolated state dir', async () => {
   const hello = await call(mainTools, 'eda_hello', {}, sessionA);
   assert.equal(hello.plugin, 'eda-studio');
+  assert.equal(hello.pluginVersion, hostPlugin.version);
   assert.equal(hello.sessionId, 'session-a');
   assert.equal(hello.workspace, fs.realpathSync(mainWorkspace));
   assert.equal(hello.engine, true);
@@ -924,6 +926,7 @@ test('client read-model projection is bounded, atomic and copies real evidence',
   assert.ok(parsed.totals.runs >= 2 && parsed.totals.shown <= MAX_RUNS);
   // Bounded and side-effect free: no temp files left behind.
   const small = buildClientState({workspace: durableWorkspace, maxRuns: 1});
+  assert.equal(small.pluginVersion, hostPlugin.version);
   assert.equal(small.runs.length, 1);
   assert.equal(small.totals.shown, 1);
   const leftovers = fs.readdirSync(path.dirname(file)).filter(name => name.startsWith('dsh-client-state.json.') && name.endsWith('.tmp'));

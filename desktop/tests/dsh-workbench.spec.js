@@ -16,6 +16,7 @@ const path = require('node:path');
 
 const desktop = path.resolve(__dirname, '..');
 const root = path.resolve(desktop, '..');
+const {version} = require('../package.json');
 const evidenceDir = path.join(desktop, 'evidence');
 const TAB_IDS = ['overview', 'issues', 'flow', 'ppa', 'spec', 'history'];
 
@@ -32,11 +33,10 @@ async function resetScroll(page) {
   });
 }
 
-/** Screenshot into desktop/evidence with the 0.13.0 release prefix. */
 async function shot(page, name) {
   await resetScroll(page);
   await page.waitForTimeout(120);
-  const file = path.join(evidenceDir, `workbench-0.13.0-${name}.png`);
+  const file = path.join(evidenceDir, `workbench-${version}-${name}.png`);
   await page.screenshot({path: file});
   return file;
 }
@@ -44,12 +44,12 @@ async function shot(page, name) {
 test('workbench: 6 tabs, general settings, spec studio real write, design inputs, compact overflow', async () => {
   test.setTimeout(300000);
   fs.mkdirSync(evidenceDir, {recursive: true});
-  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'workbench-0.13-'));
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-workbench-'));
   const project = path.join(data, 'mac-probe');
   fs.mkdirSync(project, {recursive: true});
   const rtlFile = path.join(project, 'probe_top.v');
   fs.writeFileSync(rtlFile, [
-    '// synthetic regression fixture for the 0.13.0 workbench spec (not a real design)',
+    '// synthetic regression fixture for the workbench spec (not a real design)',
     'module probe_top(input clk, input rst_n, output reg q);',
     '  always @(posedge clk) q <= rst_n ? ~q : 1\'b0;',
     'endmodule',
@@ -214,7 +214,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
     await page.locator('[data-eda-spec-field="top"]').fill('probe_top');
     await page.locator('[data-eda-spec-field="periodNs"]').fill('5');
     await page.locator('[data-eda-spec-field="functionalSpec"]').fill(
-      'SPEC-REGRESSION-0.13.0: 合成回归输入，仅用于验证规格式样写入与界面展示，不代表真实设计。',
+      'SPEC-REGRESSION: 合成回归输入，仅用于验证规格式样写入与界面展示，不代表真实设计。',
     );
     await page.locator('[data-eda-spec-field="interfaceSpec"]').fill('clk / rst_n / q');
     await page.locator('[data-eda-spec-field="sources"]').fill('probe_top.v');
@@ -230,7 +230,7 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
     expect(specDocument.top).toBe('probe_top');
     expect(specDocument.periodNs).toBe(5);
     expect(specDocument.clock).toBe('clk');
-    expect(String(specDocument.functionalSpec)).toContain('SPEC-REGRESSION-0.13.0');
+    expect(String(specDocument.functionalSpec)).toContain('SPEC-REGRESSION');
     expect(typeof specDocument.createdAt).toBe('string');
     expect(typeof specDocument.updatedAt).toBe('string');
     // The repo checkout must not receive a spec file during this run.
@@ -291,10 +291,10 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
     }, TAB_IDS);
     const specBytes = fs.statSync(specFile).size;
     const facts = {
-      generatedBy: 'desktop/tests/dsh-workbench-0.13.spec.js',
+      generatedBy: path.relative(root, __filename).split(path.sep).join('/'),
       fixture: false,
       note: 'Real DSH shell boot with an isolated EDA_STUDIO_TEST_DATA profile; no model or EDA job requests. The spec file under test is written into a temporary project directory, never the repository checkout.',
-      release: '0.13.0',
+      release: version,
       app: appFacts,
       profile: data,
       project,
@@ -341,9 +341,9 @@ test('workbench: 6 tabs, general settings, spec studio real write, design inputs
       consoleErrors,
       screenshots: [...Object.values(tabShots), specStudioShot, specSavedShot, compactShot],
     };
-    const factsFile = path.join(evidenceDir, 'workbench-0.13.0-facts.json');
+    const factsFile = path.join(evidenceDir, `workbench-${version}-facts.json`);
     fs.writeFileSync(factsFile, JSON.stringify(facts, null, 2) + '\n');
-    console.log('Workbench 0.13.0 evidence:', evidenceDir);
+    console.log(`Workbench ${version} evidence:`, evidenceDir);
   } finally {
     await app.close();
   }

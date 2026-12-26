@@ -1,10 +1,4 @@
-// Read-only EDA run summary through the official Host workspace-files Remote.
-//
-// There is no EDA-specific Remote API yet (see desktop/evidence/DSH-CLIENT-PLUGIN-NOTES.md).
-// The documented read-only path that needs no host change is `ctx.remote.workspaceFiles`,
-// the browser face of @deepseek-ai/dsh-api-workspace-files: file reads accept an
-// absolute path, so the classic run index is readable without a custom Remote, a native
-// file dialog, or any write capability.
+// Read run metadata through the session-scoped workspaceFiles service.
 
 import {tr} from './i18n.js';
 
@@ -28,7 +22,7 @@ function failureOf(error) {
   if (!error || typeof error !== 'object') return {code: 'unknown', message: String(error ?? tr('wbpanel.unknown.error', 'Unknown error'))};
   return {
     code: typeof error.code === 'string' ? error.code : 'unknown',
-   message: typeof error.message === 'string' ? error.message : tr('wbpanel.unknown.error', 'Unknown error'),
+    message: typeof error.message === 'string' ? error.message : tr('wbpanel.unknown.error', 'Unknown error'),
   };
 }
 
@@ -58,7 +52,8 @@ function newestFirst(rows) {
  * line page (limit is capped by the Host's maxLines), so multi-page files are
  * joined page by page instead of requesting an oversized window.
  */
-export async function readWholeJson(files, sessionId, filePath, signal) {  const chunks = [];
+export async function readWholeJson(files, sessionId, filePath, signal) {
+  const chunks = [];
   let offset = 1;
   for (let pageIndex = 0; pageIndex < 12; pageIndex++) {
     const page = unwrap(await files.read(sessionId, filePath, {offset, limit: 4000}, signal));
@@ -76,7 +71,6 @@ export async function readWholeJson(files, sessionId, filePath, signal) {  const
 function pickProjected(live) {
   const out = {};
   for (const key of ['state', 'stale', 'benchmark', 'currentStage', 'attempts', 'verdictPassed', 'resultStatus', 'metrics', 'physicalDetails', 'gdsPath', 'layoutPath', 'summary', 'power', 'artifacts', 'tag', 'source', 'evidenceDir', 'sessionId', 'sessionStateDir', 'live', 'heartbeatAt', 'lastError', 'updatedAt', 'title',
-    // 0.13.0 evidence projection: attempts, supervisor actions, report index and log tail.
     'attemptRows', 'actions', 'activity', 'lifecycleNote', 'startedAt', 'completedAt', 'reportFiles', 'logTailPath', 'latestLogPath', 'logTail', 'externalVerdict',
     'verificationPolicy', 'implementationPlatform', 'lvsPass', 'tokenUsage', 'modelCalls', 'overviewMetrics', 'stageDirectories', 'sshHostUsage','remoteExecution']) {
     if (live[key] !== undefined) out[key] = live[key];

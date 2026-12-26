@@ -238,7 +238,7 @@ test('implementation assertions catch the actual 50/55 versus default 30/40 mist
   );
   for (const expected of [{}, [], {FP_CORE_UTIL: NaN}, {bad: 30}])
     assert.throws(() => f.check(f.admitted, expected));
-  f.check(f.admitted, {FP_CORE_UTIL: 30}, {maintainerAcceptance: true});
+  f.check(f.admitted, {FP_CORE_UTIL: 30});
 });
 
 test('marker syntax is checked during real verification, not as an admission blocker', async (t) => {

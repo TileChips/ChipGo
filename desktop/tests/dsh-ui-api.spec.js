@@ -76,9 +76,13 @@ test('full UI API uses live Harness projects, sessions, events and native action
   delete env.ELECTRON_RUN_AS_NODE;
   for (const key of ['HTTP_PROXY', 'HTTPS_PROXY', 'NODE_USE_ENV_PROXY']) delete env[key];
   env.NO_PROXY = '127.0.0.1,localhost';
+  // Playwright supplies a mock keychain for source Electron, but skips its loader
+  // when executablePath points at a packaged app. Keep fixture keys out of login.
+  const packagedArgs = ['--api-only'];
+  if (process.platform === 'darwin') packagedArgs.push('--use-mock-keychain');
   const app = await electron.launch({
     ...(process.env.EDA_TEST_EXE
-      ? {executablePath: process.env.EDA_TEST_EXE, args: ['--api-only']}
+      ? {executablePath: process.env.EDA_TEST_EXE, args: packagedArgs}
       : {args: [path.join(desktop, 'dsh-shell/main.cjs'), '--api-only']}),
     env,
   });

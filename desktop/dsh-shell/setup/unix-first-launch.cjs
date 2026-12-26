@@ -1,53 +1,8 @@
-const {execFile} = require('node:child_process');
 const fs = require('node:fs/promises');
 const {constants} = require('node:fs');
 const path = require('node:path');
-const {promisify} = require('node:util');
 const {setTimeout:delay} = require('node:timers/promises');
-const {stageToolchain} = require('./stage-toolchain.cjs');
-const manuals = require('../manual-library.cjs');
-const {SETUP_COMPONENTS, verifySetupToolchain} = require('./toolchain-manifest.cjs');
-const {stageEngine,markRuntimeReady,runtimeDirectory,unixRuntimeEnvironment,linuxSocket} = require('./managed-runtime.cjs');
-const {loadUbuntuToolchain} = require('./linux-rootless.cjs');
-
-const exec = promisify(execFile);
-const COMPONENTS = {
-  darwin:SETUP_COMPONENTS['macos-x64'],
-  linux:SETUP_COMPONENTS['linux-x64'],
-};
-
-async function unixSetupRequest(resources, baseUserData, platform = process.platform, arch = process.arch, argv = process.argv) {
-  if (!COMPONENTS[platform] || (platform === 'linux' ? arch !== 'x64' : !['x64','arm64'].includes(arch))) return null;
-  const setup = path.join(resources,'eda-setup');
-  let mode;
-  try {mode = (await fs.readFile(path.join(setup,'mode.txt'),'utf8')).trim();}
-  catch (error) {if (error.code === 'ENOENT') return null; throw error;}
-  if (!['online','offline'].includes(mode)) throw new Error('Invalid built-in setup mode');
-  const target = (platform === 'darwin' ? 'macos' : 'linux')+'-'+arch;
-  const file = path.join(setup,'toolchain-'+target+'.json');
-  const stat = await fs.lstat(file);
-  if (!stat.isFile() || stat.size > 8 * 1024 ** 2) throw new Error('Invalid installation manifest');
-  let volumeDir = null;
-  if (mode === 'offline' && platform === 'linux') {
-    volumeDir = path.join(setup,'offline-volumes');
-    const embedded = await fs.lstat(volumeDir).catch(error => {
-      if (error.code === 'ENOENT') throw new Error('The Ubuntu offline package is missing its embedded volumes');
-      throw error;
-    });
-    if (!embedded.isDirectory()) throw new Error('Invalid embedded Ubuntu toolchain directory');
-  } else if (mode === 'offline') {
-    const marker = path.join(baseUserData,'eda-setup','volumes.txt');
-    const prefix = '--chipgo-setup-volumes=';
-    const passed = argv.find(value => value.startsWith(prefix))?.slice(prefix.length);
-    volumeDir = passed ?? (await fs.readFile(marker,'utf8')).replace(/\r?\n$/,'');
-    if (!path.isAbsolute(volumeDir) || /[\u0000-\u001f]/.test(volumeDir)) throw new Error('Offline install source is not available');
-    if (passed) {
-      await fs.mkdir(path.dirname(marker),{recursive:true,mode:0o700});
-      await fs.writeFile(marker,volumeDir+'\n',{mode:0o600});
-    }
-  }
-  return {mode,volumeDir,target,manifest:JSON.parse(await fs.readFile(file,'utf8'))};
-}
+const {linuxSocket} = require('./managed-runtime.cjs');
 
 async function runtimeExecutable(root,relative) {
   const resolved = await fs.realpath(path.join(root,relative));
@@ -105,8 +60,13 @@ async function installUbuntuDependencies(component,mode,run) {
   await run('/usr/bin/pkexec',['/usr/bin/python3',...args],options);
 }
 
-async function startUbuntuEngine({root,tools,userData,version,env},run) {
+async function startUbuntuEngine({root,tools,userData,version},run) {
   const socket = linuxSocket(userData,version);
+  const env = {
+    PATH:[path.join(tools,'bin'),process.env.PATH].filter(Boolean).join(path.delimiter),
+    DOCKER_HOST:'unix://'+socket,
+    DOCKER_CONTEXT:'',
+  };
   const config = path.join(root,'docker-daemon.json');
   const state = path.join(root,'rootless-state');
   const unitName = path.basename(socket,'.sock')+'.service';
@@ -134,69 +94,29 @@ async function startUbuntuEngine({root,tools,userData,version,env},run) {
   await run('/usr/bin/systemctl',['--user','enable','--now',unitName],options);
   const docker = path.join(tools,'bin','docker');
   for (let attempt = 0; attempt < 30; attempt++) {
-    try {await run(docker,['info','--format','{{.ServerVersion}}'],{...options,timeout:4000}); return {socket,docker};}
-    catch (error) {if (attempt === 29) throw error; await delay(600);}
-  }
-}
-
-async function runUnixSetup({appVersion, toolchainVersion = appVersion, resources, userData, target, manifest, mode, volumeDir,
-  publicKey, platform = process.platform, arch = process.arch, userHome, onProgress, onStage = () => {}},run = exec) {
-  const expected = (platform === 'darwin' ? 'macos' : platform)+'-'+arch;
-  if (!COMPONENTS[platform] || target !== expected) throw new Error('Installer does not match this platform');
-  const payload = verifySetupToolchain(manifest,{publicKey,appVersion:toolchainVersion,target});
-  const root = runtimeDirectory(userData,appVersion);
-  const cacheDir = path.join(root,'downloads');
-  const args = {manifest,publicKey,appVersion:toolchainVersion,target,cacheDir,mode,volumeDir,onProgress};
-  const withManuals=payload.components.some(manuals.isManual);
-  const fromRegistry = platform==='linux' && mode==='online';
-  const names = withManuals ? [...COMPONENTS[platform],manuals.asset] : COMPONENTS[platform];
-  const staged = await stageToolchain(manifest,{...args,fromRegistry,
-    componentNames:names.filter(name=>!fromRegistry || name!=='orfs-images.tar')});
-  onStage('unix-unpack');
-  if (withManuals) await manuals.installBundle(staged.find(row=>row.name===manuals.asset).path,userData,appVersion);
-  const component = name => ({
-    ...payload.components.find(value => value.name === name),
-    file:staged.find(value => value.name === name).path,
-  });
-  const engineDir = stageEngine(resources,userData,appVersion);
-  const engine = path.join(engineDir,'desktop','eda');
-  const lock = JSON.parse(await fs.readFile(path.join(engine,'orfs-lock.json'),'utf8'));
-  const env = unixRuntimeEnvironment(userData,appVersion,platform,userHome);
-  const runtime = component(COMPONENTS[platform][0]);
-  let report;
-  if (platform === 'darwin') {
-    const tools = await extractTools({root,archive:runtime.file,sha256:runtime.sha256,programs:['bin/limactl']},run);
-    const guest = component('lima-guest.qcow2');
-    onStage('runtime');
-    ({report} = await require('./macos-lima.cjs').provisionMacRuntime({arch,engineDir,guestImage:guest.file,guestSha256:guest.sha256,
-      imageArchive:component('orfs-images.tar').file,lock,
-      limactl:path.join(tools,'bin','limactl'),home:env.CHIPGO_LIMA_HOME,instance:env.CHIPGO_LIMA_INSTANCE,onStage},run));
-  } else {
-    const programs = ['bin/docker','bin/dockerd-rootless.sh','bin/python3','klayout/klayout'];
-    const tools = await extractTools({root,archive:runtime.file,sha256:runtime.sha256,programs},run);
-    const deps = component('ubuntu-system-debs.tar');
-    const marker = path.join(root,'ubuntu-deps-sha256');
-    const installed = await fs.readFile(marker,'utf8').catch(error => {
-      if (error.code === 'ENOENT') return '';
-      throw error;
+    // A user service must never redirect bootstrap to another Docker context.
+    const stat = await fs.lstat(socket).catch(error => {
+      if (error.code !== 'ENOENT') throw error;
+      return null;
     });
-    if (installed.trim() !== deps.sha256) {
-      onStage('ubuntu-dependencies');
-      await installUbuntuDependencies(deps,mode,run);
-      await fs.writeFile(marker,deps.sha256+'\n',{mode:0o600});
+    if (stat && (!stat.isSocket() || stat.uid !== process.getuid())) {
+      throw new Error('Managed Docker socket must be owned by the desktop user');
     }
-    onStage('runtime');
-    const {socket,docker} = await startUbuntuEngine({root,tools,userData,version:appVersion,env},run);
-    onStage('images');
-    await loadUbuntuToolchain({...args,version:appVersion,socket,docker,lock},run);
-    onStage('verify');
-    const probe = await run(path.join(tools,'bin','python3'),[path.join(engine,'doctor.py'),'--managed-setup'],{
-      env:{...process.env,...env},timeout:120000,maxBuffer:256 * 1024,
-    });
-    report = JSON.parse(probe.stdout);
+    let info;
+    try {
+      if (!stat) throw new Error('Managed Docker socket is not ready');
+      info = await run(docker,['--host','unix://'+socket,'info','--format','{{json .SecurityOptions}}'],{...options,timeout:4000});
+    } catch (error) {
+      if (attempt === 29) throw error;
+      await delay(600);
+      continue;
+    }
+    const security = JSON.parse(info.stdout);
+    if (!Array.isArray(security) || !security.includes('name=rootless')) {
+      throw new Error('Expected the managed rootless Docker engine');
+    }
+    return {socket,docker};
   }
-  markRuntimeReady({userData,version:appVersion,platform,arch,report});
-  return report;
 }
 
-module.exports = {extractTools,runUnixSetup,unixSetupRequest,installUbuntuDependencies,startUbuntuEngine};
+module.exports = {extractTools,installUbuntuDependencies,startUbuntuEngine};

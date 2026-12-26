@@ -4,6 +4,61 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+test('operator project listing resolves the main folder of each live workspace environment', async () => {
+  const {createApiAdapter} = await import('../dsh-shell/eda/api-host.mjs');
+  const directory = path.join(os.tmpdir(), 'project');
+  const project = {id: 'w', title: 'Project', defaultEnvironmentId: 'env', sessionIds: ['s']};
+  const workspaceRegistry = {
+    list: () => [project],
+    environments: {mainDirectory: (id) => {
+      assert.equal(id, 'env');
+      return directory;
+    }},
+  };
+  const adapter = createApiAdapter({ctx: {workspaceRegistry}, store: {}, toolsInventory: []});
+  assert.deepEqual(adapter.projects(), [{id: 'w', path: directory, title: 'Project', sessionIds: ['s']}]);
+});
+
+test('operator reattachment restores current and historical ChipGO modes through the preset service', async () => {
+  const {createApiAdapter} = await import('../dsh-shell/eda/api-host.mjs');
+  const agentCtx = {};
+  const presets = new Map([
+    ['existing', 'chipgo-backend'],
+    ['historical', 'chipmind-frontend'],
+    ['foreign', 'custom'],
+    ['unrecorded', null],
+  ]);
+  const mounts = [];
+  const ctx = {
+    workspaceRegistry: {archivedSessionIds: []},
+    agentDefaultModel: {currentSelection: () => ({provider: 'test', model: 'test'})},
+    agentPresets: {
+      presetForSession: (session) => presets.get(session.id),
+      mount: (context, preset) => {
+        assert.equal(context, agentCtx);
+        mounts.push(preset);
+      },
+    },
+    agents: {
+      get: () => undefined,
+      async resume({resumeSessionId, setup}) {
+        const agent = {
+          session: {id: resumeSessionId},
+          runMaintenance: (task) => task(new AbortController().signal),
+        };
+        await setup(agentCtx, agent);
+        return {agent};
+      },
+    },
+  };
+  const adapter = createApiAdapter({ctx, store: {}, toolsInventory: []});
+  for (const sessionId of presets.keys()) {
+    const signal = AbortSignal.abort();
+    await assert.rejects(adapter.execute({sessionId, signal}), {name: 'AbortError'});
+  }
+  assert.deepEqual(mounts, ['chipgo-backend', 'chipgo-frontend']);
+});
+
 async function fixture(t) {
   const {startAgentApi} = await import('../dsh-shell/eda/agent-api.mjs');
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-api-'));

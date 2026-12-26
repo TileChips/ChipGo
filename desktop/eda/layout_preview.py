@@ -33,7 +33,7 @@ def preview_lock(file):
     with file.open('a+b') as lock:
         try:
             import fcntl
-        except ImportError:  # Windows unit tests; real EDA runs in WSL.
+        except ImportError:  # Windows test hosts do not provide fcntl.
             import msvcrt
             # Windows allows locking past EOF. Writing a sentinel before
             # acquisition races a process that already holds the byte lock.

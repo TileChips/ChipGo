@@ -1,14 +1,22 @@
 // All application actions go through the authenticated HTTP API. Playwright
-// only launches the source app and observes the rendered page for assertions.
+// launches the selected build and observes the rendered page for assertions.
 const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const desktop=path.resolve(__dirname,'..');
+
+function launchChipGO(data) {
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
+  delete env.ELECTRON_RUN_AS_NODE;
+  const target=env.EDA_TEST_EXE
+    ? {executablePath:env.EDA_TEST_EXE,args:[]}
+    : {args:[path.join(desktop,'dsh-shell/main.cjs')]};
+  return electron.launch({...target,cwd:desktop,env});
+}
+
 test('SSH execution settings use the operator API and fit the bilingual workbench',async({},testInfo)=>{
   test.setTimeout(150000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-ssh-ui-'));
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
-  delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app=await launchChipGO(data);
   try {
     const page=await app.firstWindow();
     const directory=path.join(data,'dsh-home/eda-agent-api');
@@ -92,9 +100,7 @@ test('SSH deferred evidence appears in the bilingual Flow workbench',async({},te
   test.setTimeout(150000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-ssh-evidence-ui-'));
   const project=path.join(data,'design');fs.mkdirSync(project);
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
-  delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app=await launchChipGO(data);
   const fixture=[];
   try {
     const page=await app.firstWindow();
@@ -213,9 +219,7 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
   const systemVerilog='module counter(input logic clk);\n  always_ff @(posedge clk) $display("<input>");\nendmodule\n' + '// ' + 'signal_name '.repeat(100) + '\n';
   fs.writeFileSync(path.join(project,'counter.sv'),systemVerilog);
   fs.writeFileSync(path.join(project,'info.yaml'),'name: SYNTHETIC_INPUT_PREVIEW\nclock: 20\n');
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
-  delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'dsh-shell/main.cjs')]}),cwd:desktop,env});
+  const app=await launchChipGO(data);
   try{
     const page=await app.firstWindow(),errors=[];page.on('pageerror',error=>errors.push(error.message));
     const directory=path.join(data,'dsh-home/eda-agent-api');
@@ -1005,7 +1009,7 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
   }finally{await app.close();}
 });
 
-test('task contract and budget work through the source Host API',async()=>{
+test('task contract and budget work through the Host API',async()=>{
   test.setTimeout(process.env.CHIPGO_TEST_REAL_ORFS === '1' ? 900000 : 240000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-contract-api-'));
   const project=path.join(data,'design');
@@ -1013,9 +1017,7 @@ test('task contract and budget work through the source Host API',async()=>{
   fs.writeFileSync(path.join(project,'chip.v'),'module chip(input clk, output q); assign q=clk; endmodule\n');
   const origin={source:'D:\\benchmark\\clock-mirror',revision:'sha256:fixture'};
   fs.writeFileSync(path.join(project,'chipgo-evaluation-input.json'),JSON.stringify(origin));
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
-  delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app=await launchChipGO(data);
   try {
     const page=await app.firstWindow();
     const directory=path.join(data,'dsh-home/eda-agent-api'), discovery=path.join(directory,'connection.json');
@@ -1180,9 +1182,7 @@ test('physical signoff stages and scope in both languages',async()=>{
   const data=fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-physical-ui-')));
   const project=path.join(data,'design');fs.mkdirSync(project);
   fs.writeFileSync(path.join(project,'fixture.v'),'module ui_fixture(input clk); endmodule');
-  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_AUTO_LANDING:'1'};
-  delete env.ELECTRON_RUN_AS_NODE;
-  const app=await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')],cwd:desktop,env});
+  const app=await launchChipGO(data);
   try{
     const page=await app.firstWindow();
     const directory=path.join(data,'dsh-home/eda-agent-api');

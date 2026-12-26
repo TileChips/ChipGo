@@ -21,16 +21,23 @@ async function observeSidebarTransition(page, toggle, side) {
         resolve(frames);
       };
       const timeout = setTimeout(finish, 1500);
+      const sample = () => {
+        frames.push({width:column.getBoundingClientRect().width, filter:getComputedStyle(lens, '::before').backdropFilter,
+          moving:frame.hasAttribute('data-eda-frame-resizing')});
+      };
       frame.addEventListener('transitionrun', event => {
         if (!isGrid(event)) return;
         const read = () => {
-          frames.push({width:column.getBoundingClientRect().width, filter:getComputedStyle(lens, '::before').backdropFilter,
-            moving:frame.hasAttribute('data-eda-frame-resizing')});
+          sample();
           raf = requestAnimationFrame(read);
         };
-        raf = requestAnimationFrame(read);
+        read();
       }, options);
-      frame.addEventListener('transitionend', event => { if (isGrid(event)) finish(); }, options);
+      frame.addEventListener('transitionend', event => {
+        if (!isGrid(event)) return;
+        sample();
+        finish();
+      }, options);
     });
   }, side);
   await toggle();
@@ -52,21 +59,28 @@ test('collapsed sidebar centers its icons without clipping and hides the version
   try{
     const page=await app.firstWindow();
     await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:15000});
     api=await require('./helpers/native-api.cjs')(data);
     const native=async(m,a={})=>{const r=await api.native(m,a);return r.value??r;};
     await native('dismiss-dialog');
     const results=[];
+    const settleRail=()=>page.locator('.pI_x6G_frame').evaluate(async frame=>{
+      const animations=frame.getAnimations({subtree:true}).filter(animation=>
+        (animation.effect?.target===frame || animation.effect?.target?.closest('.pI_x6G_sidebarCol')) &&
+        Number.isFinite(animation.effect?.getTiming().iterations));
+      await Promise.allSettled(animations.map(animation=>animation.finished));
+    });
     for(const locale of ['zh','en'])for(const colorScheme of ['light','dark'])for(const [width,zoomFactor] of [[1440,1],[840,1],[1000,1.25]]){
       await native('set-locale',{locale});
       await native('set-appearance',{theme:'glacier',colorScheme});
       await native('set-window',{width,height:860,zoomFactor,focus:true});
-      await page.waitForTimeout(350); // Let Harness finish its responsive rail transition.
+      await settleRail();
       // Narrow windows may already have collapsed the rail responsively.
       if(!await page.locator('.hHd-Xa_root').evaluate(e=>e.classList.contains('hHd-Xa_collapsed')))await native('sidebar-toggle');
       await expect(page.locator('.hHd-Xa_root')).toHaveClass(/hHd-Xa_collapsed/);
-      await page.waitForTimeout(300);
       await native('dismiss-dialog');
       await expect(page.locator('[role="dialog"]')).toHaveCount(0);
+      await settleRail();
       const facts=await page.locator('.pI_x6G_sidebarCol').evaluate(panel=>{
         const p=panel.getBoundingClientRect();
         const icons=[...panel.querySelectorAll('svg,img')].map(e=>({node:e,r:e.getBoundingClientRect()})).filter(({r})=>r.width>0&&r.height>0).map(({node,r})=>({tag:node.tagName,owner:node.closest('button')?.getAttribute('aria-label'),left:r.left,right:r.right,top:r.top,bottom:r.bottom,offset:r.left+r.width/2-(p.left+p.width/2),hit:panel.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2))}));
@@ -82,13 +96,13 @@ test('collapsed sidebar centers its icons without clipping and hides the version
         expect(icon.right).toBeLessThanOrEqual(facts.right);
         expect(icon.top).toBeGreaterThanOrEqual(facts.top);
         expect(icon.bottom).toBeLessThanOrEqual(facts.bottom);
-        expect(icon.hit).toBe(true);
+        expect(icon.hit,JSON.stringify(icon)).toBe(true);
       }
       expect(facts.gap).toBeCloseTo(10,0);expect(facts.overflow).toBe(false);
       await expect(page.locator('.eda-sidebar-version')).not.toBeVisible();
       await native('sidebar-toggle');
       await expect(page.locator('.hHd-Xa_root')).not.toHaveClass(/hHd-Xa_collapsed/);
-      await page.waitForTimeout(300);
+      await settleRail();
       if(width===1440)await expect(page.locator('.eda-sidebar-version')).toBeVisible();
     }
     await native('set-window',{width:1440,height:900,zoomFactor:1,focus:true});

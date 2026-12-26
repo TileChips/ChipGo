@@ -22,7 +22,7 @@ npm run toolchain:check -- --registry "$CHIPGO_TOOLCHAIN_REGISTRY" --profile lab
 
 桌面端从启动进程继承该变量，未设置时读取应用数据目录下的 `eda-environment/toolchains.json`。macOS 源码版的数据目录为 `~/Library/Application Support/ChipGO-Source`。也可只在源码版的 `desktop/.env.source` 指定注册表路径。保留名称 `bundled` 由应用管理。
 
-1. 提前在执行机的 Docker 中安装候选镜像。在对应的 Linux、Lima 或 WSL 环境用 `docker image inspect REF --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}'` 读取标识。将 `image` 写为仓库名加 `@sha256:…`，`simulation_image` 写为带标签的名称。分别填入 `image_id`、`simulation_image_id` 的完整本地 ID 以及共同的 `architecture`。仓库摘要与镜像 ID 可能不同。运行按 ID 选镜像，禁止自动拉取。
+1. 提前在执行机的 Docker 中安装候选镜像。使用同一 Docker 引擎运行 `docker image inspect REF --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}'` 读取标识。将 `image` 写为仓库名加 `@sha256:…`，`simulation_image` 写为带标签的名称。分别填入 `image_id`、`simulation_image_id` 的完整本地 ID 以及共同的 `architecture`。仓库摘要与镜像 ID 可能不同。运行按 ID 选镜像，禁止自动拉取。
 2. 调整下表中有变化的字段，重新执行自检。另两个内置流程名为 `orfs-sky130hd` 和 `orfs-gf180`。远端检查追加 `--host SSH别名 --root /绝对路径`，工具链必须在远端可用。
 3. 在设计工程根目录的 `chipgo-flow.json` 中写入 `{"flowProfile":"orfs","toolchain":"lab"}`，新建并确认任务。确认前会探测所选环境。新任务记录配置快照和摘要，修改注册表不会改变已确认任务。保留旧镜像、PDK 和 LVS 运行库供历史任务使用。切换版本时开启新任务并重新验证，避免跨版本复用 ODB。
 

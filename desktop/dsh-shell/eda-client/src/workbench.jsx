@@ -704,7 +704,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
   const requirement = requirementSummary(task);
   // Not memoized: the labels inside are localized at call time, so a locale switch must
   // rebuild them on the next render instead of serving stale-language rows.
-  const issues = issueList(run, task);
+  const issues = issueList(run);
   const physicalViolations = physicalViolationCount(run);
   const hasBlockingIssues = issues.some(issue => issue.severity === 'error');
   const issueBadgeDescription = physicalViolations > 0 ? violationCountLabel(physicalViolations, {physical:true})

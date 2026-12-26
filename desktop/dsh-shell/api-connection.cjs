@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const {readJsonSafe} = require('./data-dir.cjs');
+const requestTimeoutMs = 30_000;
 
 function readConnection(file) {
   const connection = readJsonSafe(file);
@@ -23,10 +24,37 @@ function localApiUrl(selected, route) {
   return url;
 }
 
-function fetchLocalApi(selected, route, options = {}) {
-  return fetch(localApiUrl(selected, route), {
+function fetchLocalApi(selected, route, {timeoutMs, ...options} = {}) {
+  const url = localApiUrl(selected, route);
+  // The Docker, image, toolchain and PDK probes each have their own deadlines.
+  // A session-scoped run needs the same budget as a global environment check.
+  if (url.pathname === '/v1/ui/environment-check' && options.method?.toUpperCase() === 'POST') {
+    timeoutMs = 6 * 60_000;
+  }
+  if (timeoutMs != null) options.signal ??= AbortSignal.timeout(timeoutMs);
+  return fetch(url, {
     ...options, headers: {...selected.headers, ...options.headers}, redirect: 'error',
   });
+}
+
+// A busy Host can publish its endpoint before the event loop can answer.
+// Do not send credentials to a previous process or restart the new Host
+// because its first authenticated health response took more than a second.
+async function checkHostConnection(file, {pid, timeoutMs = requestTimeoutMs} = {}) {
+  try {
+    const selected = readConnection(file);
+    if (pid != null && selected.connection.pid !== pid) return null;
+    const response = await fetchLocalApi(selected, '/v1/health', {timeoutMs});
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    const health = await response.json();
+    if (health?.apiVersion === selected.connection.apiVersion && health.hostPid === selected.connection.pid) return selected;
+  } catch {
+    // Discovery records can disappear or be replaced during a Host restart.
+  }
+  return null;
 }
 
 function postLocalApiJson(selected, route, {headers,body,signal}) {
@@ -47,4 +75,4 @@ function postLocalApiJson(selected, route, {headers,body,signal}) {
   });
 }
 
-module.exports = {readConnection, localApiUrl, fetchLocalApi, postLocalApiJson};
+module.exports = {readConnection, localApiUrl, fetchLocalApi, postLocalApiJson, checkHostConnection, requestTimeoutMs};

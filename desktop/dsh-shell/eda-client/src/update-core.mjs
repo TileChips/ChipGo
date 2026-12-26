@@ -22,7 +22,7 @@ export const NOTES_EXCERPT_LIMIT = 1200;
 
 /**
  * Normalize a release tag/build version to numeric components for safe comparison.
- * @param {unknown} value - tag such as `v0.18.18` or `0.18.18-beta.1`.
+ * @param {unknown} value - a release tag or prerelease build version.
  * @returns {number[]|null} `[major, minor, patch]`, or null when not numeric.
  */
 export function versionParts(value) {
@@ -42,7 +42,7 @@ export function isNewerVersion(candidate, current) {
     /^v?\d+\.\d+\.\d+-[a-z0-9.-]+$/i.test(String(current).trim());
 }
 
-/** Display form of a tag/build version: `v0.18.18` -> `0.18.18`. */
+/** Remove a leading v when displaying a version tag. */
 export function versionLabel(value) {
   const text = String(value || '').trim();
   return /^v\d/i.test(text) ? text.slice(1) : text;

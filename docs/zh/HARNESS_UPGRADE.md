@@ -9,20 +9,25 @@ ChipGO 的 EDA 工具、执行状态、审批、故障恢复和工作台由项�
 ```sh
 # 全新副本先按原锁文件安装升级脚本所需的依赖
 npm ci --ignore-scripts
-npm run harness:pin -- 0.3.0-rc.4
+npm run harness:pin -- 0.4.0-alpha.1
 npm install --package-lock-only --ignore-scripts
 npm ci --ignore-scripts
 node node_modules/electron/install.js
 npm run harness:check
 ```
 
-pin 同步直接依赖、本地覆盖包的版本及第三方声明。应审查锁文件的传递依赖变化、许可证和新增插件。check 核对锁文件中的 DSH 版本与完整性字段、实际安装的 DSH 包和本地客户端清单。若上游客户端声明改变，逐项核对注入服务、插槽和能力，再同步本地声明。不要只更新版本号绕过检查。
+`harness:pin` 同步直接依赖、本地覆盖包的版本及第三方声明。解析锁文件前先核对目标版的依赖图，移除确实不再使用的上游包，按目标依赖调整 Cordis 的精确版本。若 npm 仍沿用旧的对等依赖，在临时副本里只重建相关包的锁定记录，核对差异后重新执行 `npm ci` 和 `npm ls --all`。不要强制忽略依赖冲突。
+
+`harness:check` 核对实际安装、锁文件、Node 版本要求、Cordis 和 DSH 的依赖范围、五个本地客户端声明。上游客户端声明改变时，逐项核对注入服务、插槽和能力，再同步本地声明。检查新增插件是否改变工具授权、工作目录或已有模式。`verify-package.mjs` 还会核对安装包中的生产依赖、适配文件摘要和 Host 运行文件集合。
+
+当前版本中，`dsh-hmr` 注入的服务为 `timer`。需锁定提供该名称的 `@deepseek-ai/cordis-plugin-timer`，并通过新建配置和重启测试确认 Host 无待激活插件。仅核对 npm 对等依赖范围无法识别服务名称变更。
 
 ## 适配与复核
 
 - dsh-shell/profile.cjs 负责插件组成与显式本地覆盖路径。确认工作区、轨迹、终端、模型选择和智能体预设仍加载本地覆盖。
 - dsh-shell/eda/harness-runtime.mjs 负责单次工具请求与批处理、对外 schema 的转换。另查 api-host、confirmation、tools 里的会话写入、工具权限、取消和恢复。
-- scripts/harness-adapters.mjs 集中声明依赖文件适配，覆盖提示词组装、工作区、主题、聊天、设置和快捷键等。rc.4 将工具列表移出提示词变换流程，需检查按会话过滤的结果是否仍用于模型请求。执行授权另外由工具守卫检查。
+- scripts/harness-adapters.mjs 集中声明依赖文件适配，覆盖提示词组装、工作区、主题、聊天、设置和快捷键等。用 tests/harness-adapters.test.js 核对项目删除、插件检索与模式文案，用 tests/harness-compat.test.js 确认按会话筛选的工具列表用于模型请求，工具守卫继续检查实际执行权限。
+- 工作区路径由默认环境解析。验证旧记录和新记录分别能找到同一项目，目录授权仍限于已选工作区。核对请求结束、取消、模型错误与会话恢复事件。
 - 用 `tests/eda-collaboration.spec.js` 验证真实 DSH 的 Agent Team 看板、两种委派、只读工具、报告回传和预算归集。升级时复核 `subagent/start` 的触发顺序、`rootOf`、会话头、模型请求和用量事件。`tests/dsh-confirmation.test.js` 覆盖越权、旧委派、只读运行查询和交付预留。
 - 客户端入口、设置服务及布局变更要分别检查源码与实际渲染。核对 scripts/build-dsh-keyboard.mjs、build-client-brand.mjs、build-dsh-agent-presets.mjs 和 dsh-shell/eda-client/src/。
 

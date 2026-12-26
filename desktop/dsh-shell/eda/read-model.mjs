@@ -17,7 +17,7 @@ import {isBuiltinOrfs} from '../../harness/flow-profiles.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {Worker} from 'node:worker_threads';
-import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot} from './state.mjs';
+import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot, PLUGIN_VERSION} from './state.mjs';
 import {pidAlive, HEARTBEAT_STALE_MS} from './runs.mjs';
 import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from './result-state.mjs';
 import {externalBindings, externalProjectRow} from './external.mjs';
@@ -1326,7 +1326,7 @@ function listSessions(workspace) {
  * Rows are bounded to the newest `MAX_RUNS` by recorded update time; acceptance
  * values come from the evidence files verbatim.
  */
-export function buildClientState({workspace, pluginVersion = '0.2.0', now = Date.now(), maxRuns = MAX_RUNS, sessionId, cwd, detailRunId, progressOnly = false} = {}) {
+export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now = Date.now(), maxRuns = MAX_RUNS, sessionId, cwd, detailRunId, progressOnly = false} = {}) {
   const sessions = listSessions(workspace);
   // Desktop reads need this project's evidence, not every test or unrelated
   // design in the checkout. Select the scope before parsing reports/STA paths.
@@ -1450,7 +1450,7 @@ export function writeClientState({workspace, pluginVersion}) {
 }
 
 /** Refresh now (serialized per workspace so two callers cannot interleave). */
-export function refreshClientState({workspace, pluginVersion = '0.2.0', log = null} = {}) {
+export function refreshClientState({workspace, pluginVersion = PLUGIN_VERSION, log = null} = {}) {
   // A refresh requested after a completed stage must see its newly written receipt.
   // Coalesce concurrent callers into one follow-up scan after the in-flight scan.
   if(refreshChains.has(workspace)){
@@ -1479,7 +1479,7 @@ export function refreshClientState({workspace, pluginVersion = '0.2.0', log = nu
 }
 
 /** Debounced refresh for tool-call hot paths; never blocks the tool result. */
-export function scheduleClientStateRefresh({workspace, pluginVersion = '0.2.0', log = null, delay = 300} = {}) {
+export function scheduleClientStateRefresh({workspace, pluginVersion = PLUGIN_VERSION, log = null, delay = 300} = {}) {
   if (!workspace) return;
   const existing = scheduled.get(workspace);
   if (existing) clearTimeout(existing.timer);

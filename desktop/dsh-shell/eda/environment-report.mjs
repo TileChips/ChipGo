@@ -18,7 +18,7 @@ function diagnosticText(value,limit=2000) {
     .slice(0,limit);
 }
 
-export function environmentReport(record,{platform=process.platform,distro,flow}={}) {
+export function environmentReport(record,{platform=process.platform,flow}={}) {
   const checks=(record.checks || []).filter(check=>statuses.has(check.status)).slice(0,24).map(check=>({
     id:diagnosticText(check.id,80), label:diagnosticText(check.label,100), status:check.status,
     detail:diagnosticText(check.detail,1600), ...(check.remediation?{remediation:diagnosticText(check.remediation,800)}:{}),
@@ -59,7 +59,7 @@ export function createEnvironmentChecks({workspace,distro,log,collect=collectPre
       if(!record)record=flow?.adapters
         ? (await write({workspace,sessionDir:path.join(dir,'environment-check'),distro,flow})).record
         : await collect({workspace,distro,flow,deep:true,inspectRuntime:true});
-      const report=environmentReport(record,{distro,flow});
+      const report=environmentReport(record,{flow});
       atomicJsonWrite(path.join(dir,filename),report);
       log?.(`[environment-check] ${report.status} checks=${report.checks.length}`);
       return report;

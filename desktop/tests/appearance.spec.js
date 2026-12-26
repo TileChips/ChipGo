@@ -128,6 +128,8 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
       }
     };
     await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
+    await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:15000});
+    await native('model-setup',{action:'dismiss'});
     await native('dismiss-dialog');
     const workspace=(await rpc('workspace/create',{request:{path:project}})).workspace;
     const session=(await rpc('session/create',{request:{workspaceId:workspace.workspaceId}}));

@@ -59,6 +59,13 @@ test('fresh profiles include example and keep the default conversation directory
     const {sessionId}=await call('session/create',{workspaceId:legacy.workspaceId});
     await native('navigate',{panel:'chat',sessionId});
     await expect(workspaceChip).toHaveText('默认工作区');
+    await native('navigate',{panel:'workbench',sessionId,tab:'overview'});
+    const headerTitle=page.locator('.eda-wb-header .eda-surface-title');
+    await expect(headerTitle).toHaveText('新会话');
+    await native('set-locale',{locale:'en'});
+    await expect(headerTitle).toHaveText('New Session');
+    await native('set-locale',{locale:'zh'});
+    await native('navigate',{panel:'chat',sessionId});
     expect((await api.request('/v1/sessions/'+sessionId)).cwd).toBe(fs.realpathSync(legacyFolder));
     await native('save-settings',{defaultWorkspace:''});
     for(const [locale,width] of [['zh',1440],['en',960]]){

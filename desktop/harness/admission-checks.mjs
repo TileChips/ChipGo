@@ -1,5 +1,5 @@
 
-export function checkDesignAdmission(admitted, expected, {maintainerAcceptance = false} = {}) {
+export function checkDesignAdmission(admitted, expected) {
   if (expected !== undefined) {
     if (
       !expected ||

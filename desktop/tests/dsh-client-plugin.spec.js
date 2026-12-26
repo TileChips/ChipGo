@@ -28,7 +28,8 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     await expect(page.locator('.eda-hero-brand .eda-brand-name')).toHaveAttribute('alt','ChipGO');
     expect(await page.locator('.eda-hero-brand .eda-brand-name').getAttribute('src')).toBe(await page.locator('.eda-brand-name').first().getAttribute('src'));
     const diagnostics = await page.evaluate(() => globalThis.__EDA_DSH_CLIENT__);
-    expect(diagnostics.active).toBe(true);
+    const plugin = require('../dsh-shell/eda-client/package.json');
+    expect(diagnostics).toMatchObject({active:true, package:plugin.name, version:plugin.version});
     expect(diagnostics.slots).toEqual(expect.arrayContaining(['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'shell.overlay']));
     expect(diagnostics.slots).not.toContain('sidebar.panellist');
     expect(diagnostics.slots).not.toContain('conversation.input.dock');

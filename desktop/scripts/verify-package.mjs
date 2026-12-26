@@ -1,4 +1,6 @@
 import {verifyDistribution} from './verify-distribution.mjs';
+import {verifyHarnessTree} from './harness-lock.mjs';
+import adapterHashes from './client-adapters.json' with {type:'json'};
 import {platformFiles} from '../harness/platform-files.mjs';
 import platforms from '../harness/platform-registry.cjs';
 import runtimeFiles from '../harness/runtime-files.cjs';
@@ -90,11 +92,19 @@ if (cross) {
   if (!macho.machoArchitectures(fs.readFileSync(path.join(modules,`node-pty/prebuilds/darwin-${expectedArch}/pty.node`))).includes(expectedArch)) throw Error('Wrong node-pty architecture');
 }
 if (!fs.readFileSync(path.join(runtimeDir,'LICENSE'),'utf8').includes('Node.js')) throw Error('Missing Node runtime license');
-// npm auto-installs peerDependencies in a checkout but electron-builder only packages the
-// production dependency closure, so a peer-only DSH package silently disappears from the
-// installer and the packaged Host exits with ERR_MODULE_NOT_FOUND (found in 0.18.18).
-// Every peer of a packaged @deepseek-ai package must therefore be packaged as well.
+if (expectedPlatform === 'win32') {
+  for (const file of ['LICENSE.txt','COPYING']) {
+    if (!fs.statSync(path.join(runtimeDir,'7zip',file)).size) throw Error('Missing 7-Zip notice: '+file);
+  }
+}
+verifyHarnessTree(unpacked, metadata, JSON.parse(fs.readFileSync(path.join(desktop,'package-lock.json'))), {production:true});
 const deepseekModules = path.join(unpacked, 'node_modules', '@deepseek-ai');
+for (const [name, {adapted}] of Object.entries(adapterHashes)) {
+  const text = fs.readFileSync(path.join(deepseekModules,name),'utf8').replaceAll('\r\n','\n');
+  if (createHash('sha256').update(text).digest('hex') !== adapted)
+    throw Error('Packaged Harness adapter differs from reviewed output: '+name);
+}
+// electron-builder can omit a peer that npm installed only in the checkout.
 const missingPeers = new Set();
 if (fs.existsSync(deepseekModules)) {
   for (const entry of fs.readdirSync(deepseekModules, {withFileTypes: true})) {
@@ -124,9 +134,11 @@ for (const required of ['dsh-shell/main.cjs', 'dsh-shell/host-bootstrap.cjs', 'd
 // Check the actual archive as well as the unpacked files. An exclusion in
 // asarUnpack alone would still leak sources in app.asar.
 const archive = createRequire(import.meta.url)('@electron/asar').listPackage(path.join(resources,'app.asar'));
+const managedSource = /^(?:dsh-shell|harness|agent-core)\//;
 for (const raw of archive) {
   const name = raw.split(path.sep).join('/').replace(/^\//,'');
-  if (!runtimeFiles.included(name) || /^(?:\.runtime|dsh-home|eda-agent-api|\.git|\.env)(?:\/|$)/.test(name)) {
+  if (!runtimeFiles.included(name) || (managedSource.test(name) && !fs.existsSync(path.join(desktop,name))) ||
+      /^(?:\.runtime|dsh-home|eda-agent-api|\.git|\.env)(?:\/|$)/.test(name)) {
     throw Error('Unexpected file in application archive: '+name);
   }
 }
@@ -142,6 +154,15 @@ if (!cross && expectedPlatform === 'darwin') {
 let checked = 0;
 function verify(relative) {
   const source = path.join(desktop, relative);
+  const packagedDir = path.join(unpacked, relative);
+  if (fs.existsSync(packagedDir)) {
+    for (const entry of fs.readdirSync(packagedDir,{withFileTypes:true})) {
+      const name = path.join(relative,entry.name);
+      if (entry.isSymbolicLink() || !fs.existsSync(path.join(desktop,name))) {
+        throw Error('Stale or linked packaged source: '+name);
+      }
+    }
+  }
   for (const entry of fs.readdirSync(source, {withFileTypes: true})) {
     if (entry.name === 'node_modules' || entry.name === '__pycache__' ||
         entry.name.startsWith('.') || entry.name.endsWith('.pyc')) continue;

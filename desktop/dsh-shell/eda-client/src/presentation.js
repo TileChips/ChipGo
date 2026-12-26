@@ -12,6 +12,7 @@ import {rightbarMode} from './rightbar-layout.js';
 import {selectToolCatalog} from './trajectory-tool-list.jsx';
 import {readTurnChange} from './turn-files.jsx';
 import {tutorialHint} from './pico-tutorial.jsx';
+import {sameSessionId} from './session-id.mjs';
 let controller=null;
 let updateController=null;
 export function registerUpdateController(value){updateController=value;return ()=>{if(updateController===value)updateController=null;};}
@@ -327,6 +328,10 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     if(method==='navigate'){
       const request=++navigationSequence;
       const revision=navigation.getRevision();
+      if(args.sessionId && (!args.panel || args.panel==='chat' || args.panel==='workbench')){
+        args={...args,sessionId:await navigation.resolveSessionId(args.sessionId)};
+        if(disposed || request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
+      }
       closeWorkbenchDetail();
       closeWorkbenchSelect();
       if(args.panel==='chat'){
@@ -353,7 +358,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       const cached=ctx.layout.panelInfo.getSnapshot().activePanelId!=='eda-workbench' ? loadData.peek?.(selection) : null;
       const next=cached || await loadData(selection);
       if(request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
-      if(args.sessionId && String(next.sessionId||'').replace(/^session-/,'')!==String(args.sessionId).replace(/^session-/,''))throw Error('Session is not visible');
+      if(args.sessionId && !sameSessionId(next.sessionId,args.sessionId))throw Error('Session is not visible');
       if(args.runId && next.selectedRunId!==args.runId)throw Error('Run is not owned by the selected session');
       if(!openWorkbench(next.sessionId))throw Error('Workbench navigation failed');
       const live=await workbench(next.sessionId || null);

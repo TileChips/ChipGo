@@ -266,15 +266,15 @@ test('boot overlay copy follows html[lang] and can refresh after activation', ()
 
 test('setup stage labels follow the locale and follow progress across the splash and Host', () => {
   const splash = new FakeDocument('zh-CN');
-  runScript(overlay.bootOverlayScript({stage:'offline-files', progress:8}), splash);
+  runScript(overlay.bootOverlayScript({stage:'online-files', progress:8}), splash);
   const meter = splash.getElementById('eda-boot-progress');
   const label = splash.getElementById('eda-boot-stage');
-  assert.equal(label.textContent, '正在读取并校验离线工具链文件');
-  runScript(overlay.startupProgressScript(22, 'offline-files'), splash);
+  assert.equal(label.textContent, '正在下载并校验工具链文件');
+  runScript(overlay.startupProgressScript(22, 'online-files'), splash);
   assert.equal(meter.getAttribute('aria-valuenow'), '22');
-  assert.equal(label.textContent, '正在读取并校验离线工具链文件');
+  assert.equal(label.textContent, '正在下载并校验工具链文件');
   runScript(overlay.startupProgressScript(61, 'images'), splash);
-  runScript(overlay.startupProgressScript(22, 'offline-files'), splash);
+  runScript(overlay.startupProgressScript(22, 'online-files'), splash);
   assert.equal(meter.getAttribute('aria-valuenow'), '61');
   assert.equal(meter.getAttribute('aria-valuetext'), '正在加载 EDA 容器镜像, 61%');
   assert.equal(label.textContent, '正在加载 EDA 容器镜像');

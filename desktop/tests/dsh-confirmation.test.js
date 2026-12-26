@@ -4,6 +4,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+const extraHostTools = ['list_host', 'change_host', 'enter_worktree', 'exit_worktree', 'cua', 'cua_run_code'];
+
 async function fixture(t) {
   const {Context} = await import('@deepseek-ai/cordis');
   const {ToolRuntime, defineTool} = await import('@deepseek-ai/dsh-tools');
@@ -26,7 +28,7 @@ async function fixture(t) {
   let answer = {answers: [{selected: ['Confirm and run']}]};
   const ui = {ask: async request => { questions++; return typeof answer === 'function' ? answer(request) : answer; }};
   registerEdaTools({ctx: {tools: runtime, userQuestions: ui}, store, pluginSha: 'fixture'});
-  for (const name of ['pwsh', 'bash', 'write', 'workflow', 'subagent', 'mcp_unknown_execute', 'read', 'job_output']) {
+  for (const name of ['pwsh', 'bash', 'write', ...extraHostTools, 'subagent', 'mcp_unknown_execute', 'read', 'job_output']) {
     runtime.register(defineTool({name, description: 'fixture capability', parameters: {},
       output: {schema: {type: 'json'}, render: () => []}, execute: () => {executions++; return {ran:true};}}));
   }
@@ -35,8 +37,26 @@ async function fixture(t) {
   const call = (name, args = {}, owner = agent, extra = {}) => executeTool(runtime, {name, arguments: args, agent: owner,
     callId: 'fixture-' + name + '-' + ++ordinal, signal: new AbortController().signal, ...extra});
   t.after(async () => { dispose(); store.dispose(); await new Promise(r => setTimeout(r, 200)); fs.rmSync(root, {recursive:true, force:true, maxRetries:5, retryDelay:100}); });
-  return {root, store, agent, call, executions: () => executions, questions: () => questions, answer: value => {answer = value;}};
+  return {root, store, agent, call, runtime, executions: () => executions, questions: () => questions, answer: value => {answer = value;}};
 }
+
+test('the EDA session follows local directory moves without inheriting host defaults or remote paths', async t => {
+  const {executionContext} = await import('../dsh-shell/eda/state.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-local-session-'));
+  t.after(() => fs.rmSync(root, {recursive: true, force: true}));
+  const moved = path.join(root, 'moved');
+  fs.mkdirSync(moved);
+  const agent = {id: 'session', session: {header: {cwd: root}}};
+  assert.equal(executionContext({agent}).cwd, fs.realpathSync(root));
+  const directory = {get: () => moved, host: () => undefined};
+  agent.ctx = {get: (name) => name === 'workingDirectory' ? directory : undefined};
+  assert.equal(executionContext({agent}).cwd, fs.realpathSync(moved));
+  directory.host = () => ({id: 'other-host', cwd: moved});
+  assert.throws(() => executionContext({agent}), /SESSION_ISOLATION_REQUIRED/);
+  directory.host = () => undefined;
+  delete agent.session.header.cwd;
+  assert.throws(() => executionContext({agent}), /SESSION_ISOLATION_REQUIRED/);
+});
 
 test('Standard admits the selected backend design before creating a work copy and reuses a complete layout', async t => {
   const f=await fixture(t);
@@ -103,7 +123,7 @@ test('real host guard denies all execution routes before confirmation, including
   const f = await fixture(t);
   const {confirmationReason} = await import('../dsh-shell/eda/confirmation.mjs');
   assert.match(confirmationReason(f.store,{name:'run_code',agent:f.agent}),/TASK_CONFIRMATION_REQUIRED/);
-  for (const name of ['pwsh', 'bash', 'write', 'workflow', 'subagent', 'mcp_unknown_execute', 'project_run', 'eda_begin']) {
+  for (const name of ['pwsh', 'bash', 'write', ...extraHostTools, 'subagent', 'mcp_unknown_execute', 'project_run', 'eda_begin']) {
     const result = await f.call(name, {}, f.agent, {parent: Symbol('ptc-parent')});
     assert.equal(result.isError, true, name);
     assert.match(JSON.stringify(result.content), /TASK_CONFIRMATION_REQUIRED/, name);
@@ -215,6 +235,46 @@ test('host reads and unknown executors cannot leak session caches even after ful
   }
   assert.equal((await f.call('project_search',{query:'SECRET'})).isError,false);
   assert.equal(f.executions(),0);
+});
+
+test('project_run omits platform selection, accepts saved calls and rejects host execution', async t => {
+  const f = await fixture(t);
+  const {parameters} = f.runtime.get('project_run', f.agent);
+  assert.ok(parameters.properties.program);
+  assert.equal(Object.hasOwn(parameters.properties, 'platform'), false);
+  const task = await f.call('task_propose', {definition: {functionalSpec: 'isolated task', interfaceSpec: 'clk', period: 10}});
+  assert.equal(task.value.confirmed, true);
+  const session = f.store.forExec({agent: f.agent});
+  const run = t.mock.method(session.projectOrThrow(), 'run', async () => ({code: 0}));
+  const args = {program: 'probe', args: ['--version']};
+  for (const request of [args, {...args, platform: 'wsl'}]) {
+    const result = await f.call('project_run', request);
+    assert.equal(result.isError, false, JSON.stringify(result.content));
+  }
+  const denied = await f.call('project_run', {...args, platform: 'windows'});
+  assert.equal(denied.isError, true);
+  assert.match(JSON.stringify(denied.content), /PROJECT_WORK_COPY_REQUIRED/);
+  assert.equal(run.mock.callCount(), 2);
+  for (const {arguments: [forwarded]} of run.mock.calls) {
+    assert.equal(forwarded.program, args.program);
+    assert.equal(Object.hasOwn(forwarded, 'platform'), false);
+  }
+});
+
+test('a native batch keeps project access but cannot switch hosts or open an unscoped tool after confirmation', async t => {
+  const f = await fixture(t);
+  await f.call('task_propose', {definition: {functionalSpec: 'isolated task', interfaceSpec: 'clk', period: 10}});
+  const names = ['eda_hello', ...extraHostTools, 'eda_workspace_info'];
+  const calls = names.map((name, index) => ({type: 'tool-call', id: 'batch-' + index, name, arguments: '{}'}));
+  const {results} = await f.runtime.execute({agent: f.agent, calls, signal: new AbortController().signal});
+  assert.equal(results.length, names.length);
+  for (const [index, {callId, result}] of results.entries()) {
+    const name = names[index];
+    assert.equal(callId, calls[index].id);
+    assert.equal(result.isError, extraHostTools.includes(name), name);
+    if (result.isError) assert.match(JSON.stringify(result.content), /SESSION_ISOLATION_REQUIRED/, name);
+  }
+  assert.equal(f.executions(), 0);
 });
 
 test('automatic skill reads require an owned execution and a bundled catalog entry', async () => {

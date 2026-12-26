@@ -53,11 +53,7 @@ function chat(source) {
     ],
   ]) {
     const entry = (text) => JSON.stringify(key) + ': ' + JSON.stringify(text);
-    if (!bundle.includes(entry(newText))) {
-      const prior = newText.replace('ChipGO 正在', '正在').replace('ChipGO is thinking', 'Thinking');
-      const previous = [prior, oldText].find((text) => bundle.includes(entry(text)));
-      bundle = replaceOne(bundle, entry(previous ?? oldText), entry(newText));
-    }
+    bundle = replaceOne(bundle, entry(oldText), entry(newText));
   }
   bundle = region(
     bundle,
@@ -139,6 +135,10 @@ function desktopSurfaces(patch) {
       .replace(/^.*ctx\.slots\.inject\("settings.onboarding".*$/gm, '');
   });
   patch('sidebar-right', (source) => {
+    // DSH rejects ready when a view releases its own reference mid-open.
+    // Only a view that still owns its reference can fail to open.
+    const openingError = 'console.error("Sidebar Session opening failed:", error);';
+    source = replaceOne(source, openingError, 'if (!this.disposed) ' + openingError);
     // Let the product reader own close and fullscreen shortcuts when it has focus.
     const focused = 'const target = sidebar.focusedTarget(element);';
     const readerCommand = `const reader=element?.closest("[data-eda-file-sidebar]");
@@ -233,7 +233,7 @@ export function adaptHarness(desktop, {check, refresh}) {
       throw Error('Review DSH adapter output: ' + filename);
   };
   const patch = (name, edit) => adapt('dsh-client-ui-' + name, 'client', edit);
-  // rc.4 separates the schema list from the presentation waterfall. Expose
+  // DSH separates the schema list from the presentation waterfall. Expose
   // this step's detached schemas to ChipGO while preserving native execution,
   // declaration identity checks and the independent tools.guard policy.
   adapt('dsh-system-prompt', 'index', (source) => {
@@ -277,7 +277,14 @@ export function adaptHarness(desktop, {check, refresh}) {
   }
   patch('settings-account', account);
   patch('settings-general', settingsNavigation);
-  patch('plugin-manager', (source) => source);
+  // Keep lookup by package and original translations, plus the labels shown in @ mentions.
+  patch('plugin-manager', (source) =>
+    replaceOne(
+      source,
+      'search: [bundle.name, ...localizedValues(bundle.meta?.title),',
+      'search: [bundle.name, title, description ?? "", ...localizedValues(bundle.meta?.title),',
+    ),
+  );
   desktopSurfaces(patch);
   if (refresh)
     fs.writeFileSync(

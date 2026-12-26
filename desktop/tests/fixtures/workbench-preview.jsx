@@ -2,7 +2,7 @@
 //
 // This file exists only so the redesigned EDA workbench can be rendered and
 // screenshotted from a plain HTML page without the official DSH host, a model
-// request, WSL or any EDA tool. Every number, path, log line and record below is
+// request, Docker or any EDA tool. Every number, path, log line and record below is
 // invented for layout QA. It must never be quoted as a real run result, acceptance
 // verdict or benchmark: the fixture is marked `fixture: true`, the preview page
 // shows a synthetic-data watermark in the layout image, and the mock bridge below
@@ -14,24 +14,21 @@
 // no real timers/randomness, fixed timestamps and a frozen Date.now().
 //
 // URL parameters supported by the initial load:
-//   ?tab=<overview|issues|flow|ppa|spec|delivery|history|settings>
+//   ?tab=<overview|spec|flow|issues|ppa|history>
 //   ?theme=<light|dark>
 //   ?width=<px>            (informational; the capture script sizes the window)
 //
 // The capture script switches tabs/themes through window.__PREVIEW__.apply().
 import React from 'react';
+import {version as appVersion} from '../../package.json';
 import {createRoot} from 'react-dom/client';
+import {zh} from '../../dsh-shell/eda-client/src/locales.js';
+import {setEdaTranslator} from '../../dsh-shell/eda-client/src/i18n.js';
 import {EdaWorkbenchPage} from '../../dsh-shell/eda-client/src/workbench.jsx';
 import {createConversationExecutionFeed} from '../../dsh-shell/eda-client/src/execution-conversation.jsx';
-import surfaceCss from '../../dsh-shell/eda-client/src/surface-layout.css';
-import executionCss from '../../dsh-shell/eda-client/src/execution.css';
-// theme.css owns the --eda-* design tokens; client.css/workbench.css own surfaces.
-// All three are always imported so the preview keeps working while the Lead edits
-// the plugin's CSS split.
-import themeCss from '../../dsh-shell/eda-client/src/theme.css';
-import clientCss from '../../dsh-shell/eda-client/src/client.css';
-import workbenchCss from '../../dsh-shell/eda-client/src/workbench.css';
-import readabilityCss from '../../dsh-shell/eda-client/src/readability.css';
+import {installIconSprite} from '@deepseek-ai/dsh-client-ui-theme/src/client/icon-sprite.ts';
+import {clientStyles} from '../../dsh-shell/eda-client/src/client-styles.js';
+import {defaultDensity, defaultTheme} from '../../dsh-shell/appearance.cjs';
 
 /* ------------------------------------------------------------------------- */
 /* Synthetic fixture constants (never real paths, metrics or verdicts)        */
@@ -40,7 +37,7 @@ import readabilityCss from '../../dsh-shell/eda-client/src/readability.css';
 const FIXTURE_NOW = Date.parse('2026-10-20T10:00:00.000Z');
 const WORKSPACE = 'D:/ChipGO-preview';
 const PROJECT_DIR = `${WORKSPACE}/projects/dut`;
-const SESSION_ID = 'session-preview-mac';
+const SESSION_ID = 'session-preview';
 const RUN_FAILED = 'run-20261020-031';
 const RUN_PASSED = 'run-20261020-030';
 const RUN_RUNNING = 'run-20261020-032';
@@ -60,13 +57,13 @@ const SYNTHETIC_SPEC = {
   periodNs: 5,
   reset: 'rst_n',
   pdk: 'Nangate45',
-  sources: ['rtl/dut.v', 'rtl/mac_accumulator.v'],
+  sources: ['rtl/dut.v', 'rtl/helper.v'],
   testbench: 'tb/tb_dut.v',
   targets: {maxAreaUm2: 20000, maxPowerMw: 10, clockPeriodNs: 5},
   functionalSpec:
-    '合成预览规格：支持 ready/valid 反压的双通道定点 MAC 数据通路，保持满吞吐、输入输出顺序与定点精度。本段文字仅用于界面排版检查，不代表真实设计。',
+    '合成预览规格，用于检查较长说明在不同宽度下的换行与可读性。本段文字只用于界面排版检查。',
   interfaceSpec:
-    '合成预览接口：clk、rst_n；输入 operand_a[15:0]、operand_b[15:0]、ready；输出 result[31:0]、valid。',
+    '合成预览接口，用于检查输入和输出字段的显示。',
   acceptanceNotes: '合成预览：验收以维护者固定测试台为准；本文件不会写入磁盘。',
   notes: 'EDA 工作台视觉预览的合成数据。',
   createdAt: '2026-10-20T07:40:00.000Z',
@@ -78,7 +75,7 @@ const specState = {spec: {...SYNTHETIC_SPEC}, savedAt: '2026-10-20T09:02:00.000Z
 
 const DESIGN_INPUTS = [
   {name: 'dut.v', relPath: 'rtl/dut.v', kind: 'rtl', bytes: 6144},
-  {name: 'mac_accumulator.v', relPath: 'rtl/mac_accumulator.v', kind: 'rtl', bytes: 4096},
+  {name: 'helper.v', relPath: 'rtl/helper.v', kind: 'rtl', bytes: 4096},
   {name: 'tb_dut.v', relPath: 'tb/tb_dut.v', kind: 'testbench', bytes: 3072},
   {name: 'dut.sdc', relPath: 'constraints/dut.sdc', kind: 'constraint', bytes: 1024},
   {name: 'config.json', relPath: 'config/config.json', kind: 'config', bytes: 512},
@@ -126,7 +123,7 @@ const RUNS = [
   {
     id: RUN_RUNNING,
     sessionId: SESSION_ID,
-    title: 'MAC 反压路径 PPA 优化（合成预览）',
+    title: '指标优化（合成预览）',
     state: 'running',
     currentStage: 'route',
     attempts: 1,
@@ -162,7 +159,7 @@ const RUNS = [
   {
     id: RUN_FAILED,
     sessionId: SESSION_ID,
-    title: '带反压的 MAC 数据通路（合成预览）',
+    title: '待检查任务（合成预览）',
     state: 'failed',
     currentStage: 'signoff',
     attempts: 3,
@@ -203,7 +200,7 @@ const RUNS = [
   {
     id: RUN_PASSED,
     sessionId: SESSION_ID,
-    title: 'MAC 数据通路基线（合成预览）',
+    title: '基线任务（合成预览）',
     state: 'completed',
     currentStage: 'verify',
     attempts: 1,
@@ -252,7 +249,7 @@ const RUNS = [
 const SESSION = {
   id: SESSION_ID,
   cwd: PROJECT_DIR,
-  title: 'MAC 数据通路（合成预览）',
+  title: '任务（合成预览）',
   taskVersion: 2,
   fixture: true,
 };
@@ -280,15 +277,15 @@ const TASK = {
       acceptance: {source: 'maintainer', test: 'tb_dut', notes: '合成预览：固定维护者测试台。'},
       definition: {
         functionalSpec:
-          '合成预览：支持 ready/valid 反压的双通道定点 MAC 数据通路；保持满吞吐、输入输出顺序与定点精度。所有指标均为排版用示例值。',
-        interfaceSpec: '合成预览接口：clk / rst_n / operand_a[15:0] / operand_b[15:0] / ready / result[31:0] / valid。',
+          SYNTHETIC_SPEC.functionalSpec,
+        interfaceSpec: SYNTHETIC_SPEC.interfaceSpec,
         limits: {max_area: 20000, max_power_mw: 10},
       },
     },
     definition: {
       functionalSpec:
-        '合成预览：支持 ready/valid 反压的双通道定点 MAC 数据通路；保持满吞吐、输入输出顺序与定点精度。所有指标均为排版用示例值。',
-      interfaceSpec: '合成预览接口：clk / rst_n / operand_a[15:0] / operand_b[15:0] / ready / result[31:0] / valid。',
+        SYNTHETIC_SPEC.functionalSpec,
+      interfaceSpec: SYNTHETIC_SPEC.interfaceSpec,
       limits: {max_area: 20000, max_power_mw: 10},
     },
     fixture: true,
@@ -318,7 +315,7 @@ const MEMORY_RECORDS = [
     kind: 'repair',
     taskVersion: 2,
     at: '2026-10-20T09:24:00.000Z',
-    text: '合成预览记录：缩短 MAC 关键路径的布线层跳变，天线违例从 4 项降到 2 项（示例值）。',
+    text: '合成预览记录：天线违例从 4 项降到 2 项（示例值）。',
     evidence: ['signoff/antenna.rpt'],
     run: RUN_FAILED,
   },
@@ -376,9 +373,9 @@ const PREFLIGHT = {
   data: {
     passed: false,
     at: '2026-10-20T08:40:00.000Z',
-    distro: 'Ubuntu-22.04',
+    runtime: {engine: 'docker'},
     checks: [
-      {id: 'wsl', label: 'WSL 运行环境', status: 'pass', detail: 'Ubuntu-22.04（合成预览）'},
+      {id: 'docker', label: 'Docker 运行环境', status: 'pass', detail: 'Linux amd64（合成预览）'},
       {id: 'disk', label: '磁盘空间', status: 'pass', detail: '剩余 42 GiB（示例值）'},
       {id: 'pdk', label: '工艺库', status: 'pass', detail: 'Nangate45（合成预览）'},
       {id: 'klayout', label: 'KLayout 版图预览', status: 'warn', detail: '版本未固定，预览图可能不一致（示例）'},
@@ -479,7 +476,7 @@ function syntheticLayoutPng() {
 
 const BOOTSTRAP = {
   mode: 'dsh',
-  version: '0.13.0-preview',
+  version: `${appVersion}-preview`,
   workspace: WORKSPACE,
   hostMode: 'official-web',
   provider: 'deepseek',
@@ -497,13 +494,12 @@ function installMockBridge() {
     getBootstrap: async () => ({...BOOTSTRAP}),
     getSettings: async () => ({
       ok: true,
-      settings: {distro: 'Ubuntu-22.04', workspace: WORKSPACE, providerMode: 'deepseek', model: 'deepseek-v4-preview'},
+      settings: {workspace: WORKSPACE, providerMode: 'deepseek', model: 'deepseek-v4-preview'},
     }),
     saveSettings: async incoming => ({
       ok: true,
       errors: {},
       settings: {
-        distro: incoming?.distro || 'Ubuntu-22.04',
         workspace: incoming?.workspace || WORKSPACE,
         providerMode: 'deepseek',
         model: 'deepseek-v4-preview',
@@ -608,7 +604,7 @@ function buildData() {
     layout: {status: 'ok', path: `${FAILED_EVIDENCE}/attempt-03/layout.png`, bytes: layoutBytes},
     designInputs: {status: 'ok', cwd: PROJECT_DIR, entries: DESIGN_INPUTS.map(entry => ({...entry}))},
     spec: {status: 'ok', path: SPEC_PATH, spec: {...specState.spec}, bytes: 2048, sha256: specState.sha256, mtime: specState.savedAt},
-    preflight: {status: 'ok', data: {passed: false, at: PREFLIGHT.data.at, distro: PREFLIGHT.data.distro, checks: PREFLIGHT.data.checks.map(check => ({...check}))}},
+    preflight: {status: 'ok', data: {passed: false, at: PREFLIGHT.data.at, runtime: PREFLIGHT.data.runtime, checks: PREFLIGHT.data.checks.map(check => ({...check}))}},
     logTail: {status: 'ok', path: `${FAILED_EVIDENCE}/attempt-03/route.log`, text: LOG_TAIL},
     readReportFile: async relPath => ({
       path: `${WORKSPACE}/${FAILED_EVIDENCE}/attempt-03/${relPath}`,
@@ -621,7 +617,6 @@ function buildData() {
 /** Stable loader identity: WorkbenchPageBody re-runs its effect when this changes. */
 const loadData = async () => buildData();
 const prepareTask = async () => ({ok: true, fixture: true});
-const openConversation = () => {};
 /** Static surface navigation: the preview always shows the synthetic session. */
 const previewNavigationSnapshot = {view: 'workbench', sessionId: SESSION_ID, title: 'dut'};
 const navigation = {
@@ -639,7 +634,6 @@ const params = new URLSearchParams(window.location.search);
 const config = {
   tab: params.get('tab') || null,
   theme: params.get('theme') === 'dark' ? 'dark' : 'light',
-  width: Number.parseInt(params.get('width') || '', 10) || null,
 };
 
 // Determinism: the fixture is a static snapshot; freeze the wall clock so relative
@@ -856,6 +850,8 @@ function audit() {
     if (!visible(element)) continue;
     if (element === workbench) continue;
     const style = getComputedStyle(element);
+    // Accessibility-only progress labels are deliberately hidden visually.
+    if (style.clipPath === 'inset(50%)' && element.clientWidth === 1 && element.clientHeight === 1) continue;
     const clipX = /(hidden|clip)/.test(style.overflowX) && element.scrollWidth > element.clientWidth + 2 && element.clientWidth > 0;
     const clipY = /(hidden|clip)/.test(style.overflowY) && element.scrollHeight > element.clientHeight + 2 && element.clientHeight > 0;
     if (!clipX && !clipY) continue;
@@ -973,11 +969,16 @@ async function waitForReady() {
 }
 
 installMockBridge();
+const translate = key => zh[key] ?? key;
+setEdaTranslator(translate);
 setTheme(config.theme);
+document.body.dataset.edaAppearance = defaultTheme;
+document.body.dataset.edaDensity = defaultDensity;
+installIconSprite({effect: mount => mount(), on() {}});
 
 const style = document.createElement('style');
 style.dataset.pluginCss = 'chipgo-workbench-preview';
-style.textContent = [themeCss, clientCss, workbenchCss, surfaceCss, readabilityCss, executionCss].join('\n');
+style.textContent = clientStyles;
 document.head.append(style);
 
 // Preview-only page framing: the workbench owns its own scroll container, so the
@@ -994,30 +995,32 @@ document.head.append(previewStyle);
 const root = createRoot(document.getElementById('root'));
 root.render(
   React.createElement(EdaWorkbenchPage, {
-    t: typeof window.__EDA_PREVIEW_T__ === 'function' ? window.__EDA_PREVIEW_T__ : key => key,
+    t: translate,
     loadData,
     prepareTask,
-    openConversation,
     navigation,
     executionFeed: createConversationExecutionFeed(navigation, () => ''),
-    initialTab: config.tab || undefined,
   })
 );
 
-let readyPromise = null;
-
-async function apply(next = {}) {
-  if (next.theme === 'dark' || next.theme === 'light') setTheme(next.theme);
-  if (readyPromise === null) readyPromise = waitForReady();
-  await readyPromise;
-  if (next.fullPage !== undefined) setFullPage(Boolean(next.fullPage));
-  const requested = next.tab ? sameId(next.tab) : null;
+async function selectTab(requested) {
   const available = tabIds();
   if (requested && requested !== selectedTab() && available.includes(requested)) {
     const button = tabButtons().find(item => (item.getAttribute('data-eda-tab') || (item.id || '').replace(/^eda-tab-/, '')) === requested);
     button?.click();
     await settle();
   }
+  return available;
+}
+
+const readyPromise = waitForReady().then(() => selectTab(config.tab));
+
+async function apply(next = {}) {
+  if (next.theme === 'dark' || next.theme === 'light') setTheme(next.theme);
+  await readyPromise;
+  if (next.fullPage !== undefined) setFullPage(Boolean(next.fullPage));
+  const requested = next.tab ? sameId(next.tab) : null;
+  const available = await selectTab(requested);
   resetScroll();
   await settle();
   const measured = measureContent();
@@ -1046,7 +1049,6 @@ window.__PREVIEW__ = {
   measure: measureContent,
   audit,
   whenReady: async () => {
-    if (readyPromise === null) readyPromise = waitForReady();
     await readyPromise;
     return {status: workbenchStatus(), tabs: tabIds(), selected: selectedTab(), theme: document.body.dataset.dsDarkTheme === '1' ? 'dark' : 'light'};
   },

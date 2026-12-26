@@ -13,7 +13,7 @@
 
 ## 复验与发布
 
-- 在装有锁定仿真镜像的 Linux、Ubuntu WSL 或托管 Lima 环境运行 `EDA_STUDIO_REQUIRE_DOCKER_TESTS=1 npm run test:integration`。Lima 需要在已挂载的源码副本中运行，并使用桌面运行时的 Lima 环境变量。该模式下缺少 Docker 镜像会导致测试失败。历史 `picorv32_cpu` 夹具和内置 `picorv32` 的验收合同不同。
+- 将 `EDA_WORKSPACE` 指向源码根目录。在本机 Docker 控制器和固定镜像就绪后，从 `desktop/` 运行 `EDA_STUDIO_REQUIRE_DOCKER_TESTS=1 npm run test:integration`。该模式要求工具链可用，缺少镜像时会报错。
 - 仿真镜像包含支持 HDL 延时与 C++ 驱动的 Verilator 5.040，以及 Icarus Verilog 和 vvp 13.0。
 - 为公开候选准备独立源码快照。在 `harness/release-series.json` 将 `channel` 设为 `public`，同步应用版本、锁文件和双语文档。验收文档须包含 `<!-- chipgo-channel: public -->`。私测构建使用 `private`。
 - macOS 测试包使用 `npm run dist:macos:arm64`。正式签名机配置 Developer ID、`CSC_NAME` 和 Apple 公证凭据后执行 `npm run dist:macos:release`。验收必须使用通过正式签名检查的安装包。

@@ -10,6 +10,7 @@ const desktop = fileURLToPath(new URL('../../', import.meta.url));
 export function hostFingerprint(root = desktop, profile) {
   const files = [
     'dsh-shell/appearance.cjs',
+    'dsh-shell/docker-command.cjs',
     'dsh-shell/environment-command.cjs',
     'dsh-shell/manual-library.cjs',
     'dsh-shell/project-files.cjs',
@@ -20,7 +21,14 @@ export function hostFingerprint(root = desktop, profile) {
     'eda/flow-providers.json',
     ...(profile?.adapters
       ? []
-      : ['eda/implementation-parameters.json', 'eda/orfs-lock.json', ...platformFiles]),
+      : [
+          'dsh-shell/setup/controller.json',
+          'dsh-shell/setup/image-identity.cjs',
+          'eda/docker-identities.json',
+          'eda/implementation-parameters.json',
+          'eda/orfs-lock.json',
+          ...platformFiles,
+        ]),
   ];
 
   function collect(directory) {

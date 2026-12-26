@@ -50,7 +50,7 @@ export function apply(ctx){
   const prepareWorkspace=(relative='')=>{
     if(!spec.taskDir)return null;
     let task=taskState(spec.taskDir);
-    if(!task){const source=confined(project.root,relative);if(!fs.statSync(source).isDirectory())throw Error('Scope must be a directory');task=ensureTask(spec.taskDir,source,'',{physicalOnly:true});}
+    if(!task){const source=confined(project.root,relative);if(!fs.statSync(source).isDirectory())throw Error('Scope must be a directory');task=ensureTask(spec.taskDir,source,'');}
     spec.projectFolder=task.workFolder;project.root=fs.realpathSync(task.workFolder);notify('studio.workspace',{workFolder:task.workFolder});return task;
   };
   // A resumed turn must read the same implementation that previous tools edited.
@@ -77,7 +77,7 @@ export function apply(ctx){
       fs.writeFileSync(path.join(admitted.dir,'config.json'),JSON.stringify(admitted.config,null,2));
     }
     const intent=implementationIntent(project.root,args.design,admitted.config,args.expected_config);
-    checkDesignAdmission(admitted,intent.expected,{maintainerAcceptance:verificationPolicy!==PHYSICAL_POLICY&&Boolean(task?.acceptance)});
+    checkDesignAdmission(admitted,intent.expected);
     fs.writeFileSync(path.join(admitted.dir,'implementation-intent.json'),JSON.stringify({...intent,excludedExecutables:admitted.excludedExecutables},null,2));
     const constraintRepair=previous?constraintRecovery(taskState(spec.taskDir),previous,[...ownedRuns].map(tag=>path.join(spec.workspace,'desktop/eda/.runtime/runs',tag))):null;
     const taskIdentity=spec.taskDir?enforceRequirements(spec.taskDir,admitted,{constraintRepair,verificationPolicy,
@@ -97,7 +97,7 @@ export function apply(ctx){
     const requests=pending=new Map();
     bridge.stdin.on('error',()=>{});bridge.stderr.on('data',b=>fs.appendFileSync(path.join(admissionTrace,'bridge.log'),b));
     const lines=readline.createInterface({input:bridge.stdout});lines.on('line',line=>{let result;try{result=JSON.parse(line);}catch{return;}const p=requests.get(result.id);if(!p)return;requests.delete(result.id);result.error?p.reject(Error(result.error)):p.resolve(result.result);});
-    bridge.once('error',error=>{for(const p of requests.values())p.reject(Error('Docker failed to start'));requests.clear();});
+    bridge.once('error',()=>{for(const p of requests.values())p.reject(Error('Docker failed to start'));requests.clear();});
     bridge.once('close',code=>{for(const p of requests.values())p.reject(Error('EDA executor exited: '+code));requests.clear();});
     let result;try{result=await req('begin',{tag,benchmark:admitted.name,input_dir:inputDir,attempts:budget.remaining,timeout:spec.timeout,scenario:spec.scenario,
       verificationPolicy,flowProfile,interfaceLock,interfaceHistory:[...ownedRuns],
@@ -172,7 +172,7 @@ export function apply(ctx){
     register('project_write','Create or replace a UTF-8 project file. Existing files use the last read/write hash in this session, or an explicit expected_sha256. Before-images and hashes are recorded for undo.',{path:{type:'string',required:true},text:{type:'string',required:true},expected_sha256:{type:'string'}},args=>{prepareWorkspace();return project.write(args);});
     register('project_edit','Replace one exact text occurrence after reading the file. expected_sha256 defaults to the last read/write hash. Records a restorable before-image.',{path:{type:'string',required:true},old_text:{type:'string',required:true},new_text:{type:'string',required:true},expected_sha256:{type:'string'}},args=>{prepareWorkspace();return project.edit(args);});
     register('eda_sdc_prepare','Generate portable single-clock constraints for the selected ORFS PDK; return PNR/signoff config paths.',{constraints:{type:'json',required:true},directory:{type:'string'},expected_sha256:{type:'json'}},args=>{prepareWorkspace();return prepareSdc(project,taskState(spec.taskDir).definition,args);});
-    register('project_run','Run a program with separate argv in the pinned, networkless project-only container at /project. Prefer project_write for multiline scripts, then invoke python3 on the saved path. Shell scripts require real newlines, never literal backslash-n. Each call has a fresh ephemeral /tmp: store persistent outputs under /project and compile/simulate in one call or use project paths. Host Windows execution is unavailable for tasks. Preserve command exit status; read both status and logs.',{program:{type:'string',required:true},args:{type:'array',items:{type:'string'}},platform:{type:'string',enum:spec.taskDir?['wsl']:['wsl','windows']},timeout:{type:'integer'},retry_reason:{type:'string'},expected_failure:{type:'json'}},args=>{prepareWorkspace();return project.run(args);});
+    register('project_run','Run a program with separate argv in the pinned, networkless project-only container at /project. Prefer project_write for multiline scripts, then invoke python3 on the saved path. Shell scripts require real newlines, never literal backslash-n. Each call has a fresh ephemeral /tmp: store persistent outputs under /project and compile/simulate in one call or use project paths. Host Windows execution is unavailable for tasks. Preserve command exit status; read both status and logs.',{program:{type:'string',required:true},args:{type:'array',items:{type:'string'}},platform:{type:'string',enum:spec.taskDir?['linux']:['linux','windows']},timeout:{type:'integer'},retry_reason:{type:'string'},expected_failure:{type:'json'}},args=>{prepareWorkspace();return project.run(args);});
     register('eda_begin','Start confirmed RTL-to-GDSII physical acceptance. Supply config or sources/top/clock/period. Historical recovery retains its original policy.',{design:{type:'json',required:true},expected_config:{type:'json'},verification_policy:{type:'string'},recovery_reason:{type:'string'}},begin);
     register('eda_state','Inspect the current implementation, stage, metrics and evidence.',{},()=>req('state'));
     register('eda_plan','Optionally persist a five-step plan. New physical runs can use the engine plan.',{steps:{type:'array',items:{type:'string'},required:true}},args=>req('plan',args));

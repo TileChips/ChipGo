@@ -1,4 +1,4 @@
-// Presentation helpers for the 0.13.0 design workbench: honest unknown handling,
+// Presentation helpers for the design workbench: honest unknown handling,
 // attempt/QoR derivation, violation grouping, acceptance gates and status banners.
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
@@ -131,6 +131,24 @@ test('a failed run is never labelled accepted', async () => {
   assert.equal(runLabel({state: 'completed', verdictPassed: true}), '验收通过');
   assert.equal(runLabel({state: 'running', stale: true}), '已中断');
   assert.equal(runTone({state: 'running'}), 'busy');
+});
+
+test('overview and flow warn until the remote job confirms its outcome', async () => {
+  const {flowPresentation, statusBanner, runBadgeState} = await load();
+  for (const [state, text, action] of [
+    ['disconnected', '远端状态待确认', 'stop'],
+    ['unknown', '缺少终态回执', 'stop'],
+    ['cancel_pending', '等待远端确认停止', 'none'],
+  ]) {
+    const run = {state: 'running', remoteExecution: {state}};
+    const flow = flowPresentation(run);
+    assert.ok(flow.title.includes(text));
+    assert.equal(flow.action, action);
+    assert.equal(runBadgeState(run), 'unknown');
+    assert.deepEqual(statusBanner(run, null, []), {
+      title: flow.title, detail: flow.detail, tone: 'warn', action: 'flow',
+    });
+  }
 });
 
 test('the workbench shows preparation while the retry restores its inputs', async () => {
@@ -394,12 +412,12 @@ test('physical violation totals and issue groups use distinct counts', async () 
 test('preflight summary distinguishes ready, attention and blocked', async () => {
   const {preflightSummary} = await load();
   assert.equal(preflightSummary({status: 'missing'}).status, 'unknown');
-  const ready = preflightSummary({status: 'ok', data: {passed: true, checks: [{id: 'wsl', status: 'pass'}]}});
+  const ready = preflightSummary({status: 'ok', data: {passed: true, checks: [{id: 'docker', status: 'pass'}]}});
   assert.equal(ready.status, 'ready');
   assert.equal(ready.passed, true);
   const attention = preflightSummary({status: 'ok', data: {checks: [{id: 'image', status: 'skip'}]}});
   assert.equal(attention.status, 'attention');
-  const blocked = preflightSummary({status: 'ok', data: {checks: [{id: 'wsl', status: 'fail', remediation: 'start docker'}]}});
+  const blocked = preflightSummary({status: 'ok', data: {checks: [{id: 'docker', status: 'fail', remediation: 'start docker'}]}});
   assert.equal(blocked.status, 'blocked');
   assert.equal(blocked.failed[0].remediation, 'start docker');
 });

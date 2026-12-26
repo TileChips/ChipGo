@@ -93,7 +93,6 @@ details[open] > .eda-opt-disclosure > svg { transform: none; }
 .eda-opt-file-row button { min-width: 0; display: inline-flex; align-items: center; gap: 7px; }
 .eda-opt-file-row :is(svg, small) { flex: none; color: var(--eda-text-2); }
 .eda-opt-file-row button span, .eda-opt-commands li code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.eda-opt-source-field { overflow-wrap: anywhere; }
 .eda-report-scroll mark[data-eda-opt-source-field] { background: var(--eda-accent-soft-strong); color: inherit; }
 
 .eda-opt-axis-controls { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-block: 8px; }

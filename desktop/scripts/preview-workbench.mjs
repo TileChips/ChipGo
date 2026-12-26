@@ -22,22 +22,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
+import {workbenchTabs as ALL_TABS} from '../dsh-shell/eda-client/src/workbench-navigation.mjs';
 
+const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const desktopDir = path.resolve(scriptDir, '..');
+const primitiveClient = require.resolve('@deepseek-ai/dsh-client-ui-primitives/client');
 const fixtureEntry = path.join(desktopDir, 'tests/fixtures/workbench-preview.jsx');
-const themeCssSource = path.join(desktopDir, 'node_modules/@deepseek-ai/dsh-client-ui-theme/lib/client.js');
-const repoFallbackThemeCss = path.join(desktopDir, 'ui/harness-official.css');
+const themeEntry = path.join(desktopDir, 'node_modules/@deepseek-ai/dsh-client-ui-theme/src/client/styles.ts');
 const defaultOutDir = path.join(desktopDir, '.runtime/preview-workbench');
 
-/** Tabs the redesigned workbench is specified to expose. */
-const ALL_TABS = ['overview', 'issues', 'flow', 'ppa', 'spec', 'delivery', 'history', 'settings'];
 const DEFAULT_SIZES = ['1440x940', '1200x900', '1000x780', '720x900'];
 const DEFAULT_THEMES = ['light', 'dark'];
 
-const require = createRequire(import.meta.url);
 
 function log(message) {
   process.stderr.write(`[preview-workbench] ${message}\n`);
@@ -125,52 +124,22 @@ function parseArgs(argv) {
   return options;
 }
 
-/** Read a `var name = "..."` JSON string literal out of a bundled official client module. */
-function extractCssVar(text, varName) {
-  const marker = `var ${varName} = "`;
-  const start = text.indexOf(marker);
-  if (start < 0) return null;
-  let index = start + marker.length;
-  let raw = '';
-  while (index < text.length) {
-    const char = text[index];
-    if (char === '\\') {
-      raw += text[index] + text[index + 1];
-      index += 2;
-      continue;
-    }
-    if (char === '"') break;
-    raw += char;
-    index += 1;
+/** Follow the installed theme's stylesheet imports in their declared order. */
+async function officialThemeCss() {
+  const result = await build({
+    entryPoints: [themeEntry],
+    absWorkingDir: desktopDir,
+    outfile: 'theme.js',
+    bundle: true,
+    write: false,
+    platform: 'browser',
+    loader: {'.woff2': 'dataurl'},
+  });
+  const css = result.outputFiles.find(file => file.path.endsWith('.css'))?.text;
+  if (!css?.includes('--dsw-alias-label-primary:') || !css.includes('body[data-ds-dark-theme]')) {
+    throw new Error('已安装的 DSH 主题缺少工作台明暗色令牌');
   }
-  try {
-    return JSON.parse(`"${raw}"`);
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Official DSH theme tokens for both light and dark. The installed client theme
- * package ships the authoritative token CSS as bundled string variables; the repo's
- * pinned `ui/harness-official.css` is the fallback. Keeping the real tokens (not a
- * hand-written approximation) is what makes the dark-theme screenshots meaningful.
- */
-function officialThemeCss() {
-  try {
-    const text = fs.readFileSync(themeCssSource, 'utf8');
-    const parts = ['base_css_default', 'design_platform_css_default', 'focus_css_default', 'scrollbar_css_default']
-      .map(name => extractCssVar(text, name))
-      .filter(part => typeof part === 'string' && part.includes('--dsw-alias-'));
-    const css = parts.join('\n');
-    if (css.includes('--dsw-alias-label-primary') && css.includes('body[data-ds-dark-theme]')) {
-      return {css, source: path.relative(desktopDir, themeCssSource).replaceAll('\\', '/')};
-    }
-  } catch {}
-  const fallback = fs.readFileSync(repoFallbackThemeCss, 'utf8');
-  const cut = fallback.indexOf('.Y0dWHa_'); // first trajectory-module class in the pinned sheet
-  const css = cut > 0 ? fallback.slice(0, cut) : fallback;
-  return {css, source: path.relative(desktopDir, repoFallbackThemeCss).replaceAll('\\', '/')};
+  return {css, source: path.relative(desktopDir, themeEntry).split(path.sep).join('/')};
 }
 
 /** esbuild-compile the fixture entry into one self-contained IIFE. */
@@ -187,11 +156,22 @@ async function bundlePreview(outDir) {
       format: 'iife',
       target: ['chrome120'],
       jsx: 'automatic',
-      loader: {'.css': 'text'},
+      loader: {'.css': 'text', '.svg': 'dataurl'},
       charset: 'utf8',
       legalComments: 'none',
       logLevel: 'silent',
-      define: {'process.env.NODE_ENV': '"production"'},
+      plugins: [{
+        name: 'workbench-preview-controls',
+        setup(builder) {
+          const controls = path.join(path.dirname(fixtureEntry), 'workbench-primitives.cjs');
+          builder.onResolve({filter: /^@deepseek-ai\/dsh-client-ui-primitives(?:\/client)?$/}, args =>
+            args.importer === controls ? undefined : {path: controls});
+        },
+      }],
+      define: {
+        'process.env.NODE_ENV': '"production"',
+        PREVIEW_PRIMITIVE_ASSETS: JSON.stringify(pathToFileURL(path.join(path.dirname(primitiveClient), 'assets') + path.sep).href),
+      },
     });
   } catch (error) {
     // Report the exact esbuild diagnostic; never patch product source from here.
@@ -286,7 +266,7 @@ function delay(ms) {
 /** Pixel statistics prove a screenshot is actually rendered instead of blank. */
 function imageStats(image) {
   const size = image.getSize();
-  const bitmap = image.getBitmap();
+  const bitmap = image.toBitmap();
   const stats = {
     width: size.width,
     height: size.height,
@@ -346,16 +326,18 @@ function classifyConsole(args) {
   return {level: level === 3 ? 'error' : level === 2 ? 'warning' : 'info', message: String(args[2] || '')};
 }
 
+if (process.platform === 'darwin') app.setActivationPolicy('accessory');
 app.commandLine.appendSwitch('force-device-scale-factor', '1');
 app.disableHardwareAcceleration();
 
 app.whenReady().then(async () => {
-  const firstSize = config.sizes[0] || {width: 1440, height: 940};
+  const firstSize = config.combinations[0];
   const win = new BrowserWindow({
     width: firstSize.width,
     height: firstSize.height,
     useContentSize: true,
     show: false,
+    focusable: false,
     frame: false,
     backgroundColor: '#ffffff',
     webPreferences: {
@@ -628,7 +610,7 @@ async function main() {
   const bundleBytes = await bundlePreview(outDir);
   log(`preview.js ${(bundleBytes / 1024).toFixed(1)} KiB`);
 
-  const theme = officialThemeCss();
+  const theme = await officialThemeCss();
   log(`官方主题 token 来源：${theme.source}`);
   writeIndexHtml(outDir, theme);
   writeMainCjs(outDir);

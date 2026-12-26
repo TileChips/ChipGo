@@ -1,18 +1,7 @@
-// ChipGO browser half for the official DeepSeek Harness web client.
-//
-// This is the `exports["./client"]` entry the official client-module loader materializes.
-// The product intentionally exposes one EDA workbench surface; legacy panel and
-// composer-dock contributions are not registered.
-import themeCss from './theme.css';
+// DeepSeek Harness loads the ChipGO workbench through the package's ./client entry.
+import manifest from '../package.json' with {type:'json'};
 import React from 'react';
-import css from './client.css';
-import workbenchCss from './workbench.css';
-import readabilityCss from './readability.css';
-import glassCss from './glass.css';
-import liquidGlassCss from './liquid-glass.css';
-import surfaceCss from './surface-layout.css';
-import rightbarCss from './rightbar-layout.css';
-import chipgoUiCss from './chipgo-ui.css';
+import {clientStyles} from './client-styles.js';
 import {installRightbarLayout} from './rightbar-layout.js';
 import {createSurfaceNavigation, WORKBENCH_ID} from './surface-navigation.mjs';
 import {ConversationLeading, createConversationExecutionFeed, EdaToolCallCard, TrajectoryPhaseBands} from './execution-conversation.jsx';
@@ -40,27 +29,13 @@ import {FeedbackLink, openFeedback, SettingsLauncher} from './settings-feedback.
 import {SettingsPanel} from './panels.jsx';
 import {installPresentation,openSourceFromChat,openTaskFromSurface,openTutorialTab} from './presentation.js';
 import {createPicoTutorial, PicoTutorial} from './pico-tutorial.jsx';
-import picoTutorialCss from './pico-tutorial.css';
 import {installKeyboard} from './keyboard.js';
-import keyboardCss from './keyboard.css';
-import executionCss from './execution.css';
-import glassRefineCss from './glass-refine.css';
-import optimizationCss from './optimization.css';
-import unifyCss from './glass-unify.css';
-import chartCss from './chart.css';
-import tablesCss from './tables.css';
-import fileReaderCss from './file-reader.css';
 import {TurnFiles} from './turn-files.jsx';
-import manualCss from './manual-library.css';
 import {
   EdaWorkbenchPage,
   createWorkbenchLoader,
 } from './workbench.jsx';
 
-/** npm package identity: must match package.json `name` and package.json `dsh.client`. */
-const PACKAGE = '@agentic-eda/dsh-client-ui-eda';
-/** Reported in diagnostics and the plugin header. */
-const VERSION = '0.6.0';
 /** Locale namespace owned by this plugin. */
 const NS = 'eda';
 
@@ -70,13 +45,13 @@ const NS = 'eda';
  */
 function injectStyles() {
   if (typeof document === 'undefined') return;
-  const tagId = `${PACKAGE}/client.css`;
+  const tagId = `${manifest.name}/client.css`;
   const selector = `style[data-plugin-css=${JSON.stringify(tagId)}]`;
   if (document.querySelector(selector) !== null) return;
   const tag = document.createElement('style');
-  tag.dataset.plugin = PACKAGE;
+  tag.dataset.plugin = manifest.name;
   tag.dataset.pluginCss = tagId;
-  tag.textContent = themeCss+'\n'+css+'\n'+workbenchCss+'\n'+readabilityCss+'\n'+glassCss+'\n'+liquidGlassCss+'\n'+surfaceCss+'\n'+rightbarCss+'\n'+chipgoUiCss+'\n'+keyboardCss+'\n'+executionCss+'\n'+glassRefineCss+'\n'+optimizationCss+'\n'+unifyCss+'\n'+fileReaderCss+'\n'+chartCss+'\n'+tablesCss+'\n'+manualCss+'\n'+picoTutorialCss;
+  tag.textContent = clientStyles;
   document.head.appendChild(tag);
 }
 injectStyles();
@@ -88,8 +63,8 @@ injectStyles();
 export function publishDiagnostics(extra) {
   globalThis.__EDA_DSH_CLIENT__ = {
     active: true,
-    version: VERSION,
-    package: PACKAGE,
+    version: manifest.version,
+    package: manifest.name,
     slots: ['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'conversation.header.leading', 'conversation.session.header.actions', 'sidebar.workspaces.session.menu.item', 'sidebar.workspaces.session.row.action', 'shell.overlay'],
     ...extra,
   };
@@ -103,7 +78,7 @@ export const name = 'eda-client';
  * The workbench uses the optional Remote when available and falls back to native
  * projections. The right sidebar service owns session tools and their focus.
  */
-export const inject = ['slots', 'layout', 'locale', 'remote', 'uiWorkspace', 'workspaces', 'sessions', 'uiSession','uiSession.sessionStatus', 'conversation', 'theme', 'shortcuts', 'sidebarRight', 'inputTriggers', 'uiConversation'];
+export const inject = ['slots', 'layout', 'locale', 'remote', 'uiWorkspace', 'workspaces', 'sessions', 'uiSession', 'uiSession:sessionStatus', 'conversation', 'theme', 'shortcuts', 'sidebarRight', 'inputTriggers', 'uiConversation'];
 
 export function apply(ctx) {
   const t = ctx.locale.bind(NS);
@@ -267,7 +242,7 @@ export function apply(ctx) {
     locale: NS,
   }, SettingsPanel)), 'eda-client: settings item');
   if (modelSetup) {
-    ctx.inject(['remote.models'], scope => modelSetup.start(scope.remote.models));
+    ctx.inject(['remote:models'], scope => modelSetup.start(scope.remote.models));
   }
 
   // Read-only public release check shared by the sidebar footer entry and the in-app
@@ -293,7 +268,7 @@ export function apply(ctx) {
   }, updateNotice.Dialog)), 'eda-client: update notice dialog');
 
   let workspaceFiles;
-  ctx.inject(['remote', 'remote.workspaceFiles'], scoped => {
+  ctx.inject(['remote', 'remote:workspaceFiles'], scoped => {
     workspaceFiles = scoped.remote.workspaceFiles;
     return () => { workspaceFiles = undefined; };
   });

@@ -4,6 +4,14 @@
   --eda-tab-control-height: 34px;
   --eda-tab-strip-height: calc(var(--eda-tab-control-height) + 8px);
 }
+body {
+  --eda-main-inset: var(--cm-space-frame) var(--cm-space-frame) var(--cm-space-frame) 0;
+}
+/* A drawer overlays the main view and no longer supplies its leading gutter.
+   Split the existing horizontal space evenly to preserve the content width. */
+.pI_x6G_frame[data-sidebar-drawer] {
+  --eda-main-inset: var(--cm-space-frame) calc(var(--cm-space-frame) / 2);
+}
 html:has(.pI_x6G_frame) {
   overflow: hidden;
   scrollbar-gutter: auto;
@@ -105,7 +113,7 @@ body .wSkVaW_root:where(:not([data-phase="hero"])) {
   box-sizing: border-box;
   min-height: 0;
   container: chipgo-conversation / inline-size;
-  padding: var(--cm-space-frame, 10px) var(--cm-space-frame, 10px) var(--cm-space-frame, 10px) 0;
+  padding: var(--eda-main-inset);
   gap: var(--cm-space-frame, 10px);
   background: transparent;
   overflow: hidden;

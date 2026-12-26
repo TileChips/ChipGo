@@ -1,6 +1,44 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const model=()=>import('../dsh-shell/eda-client/src/design-model.mjs');
+test('navigation waits for both initial catalogs and resolves only visible session identities',async()=>{
+  const {createSurfaceNavigation}=await import('../dsh-shell/eda-client/src/surface-navigation.mjs');
+  const store=()=>{
+    const listeners=new Set();
+    let value={phase:'pending'};
+    return {
+      getSnapshot:()=>value, size:()=>listeners.size,
+      subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn);},
+      publish(snapshot){value={phase:'ready',...snapshot};for(const fn of listeners)fn();},
+    };
+  };
+  const sessions=store(),workspaces=store(),selection=store(),panelInfo=store();
+  selection.publish({sessionId:'session-kept'});
+  panelInfo.publish({activePanelId:null});
+  const navigation=createSurfaceNavigation({
+    sessions:{list:sessions},workspaces:{list:workspaces},uiWorkspace:{selection},layout:{panelInfo},
+    slots:{hostFace:()=>({scope:()=>null}),entriesOfSlot:()=>[]},locale:{bind:()=>key=>key},
+  });
+  const stop=navigation.start();
+  const initial=navigation.getRevision();
+  const subscribed=workspaces.size();
+  assert.equal(navigation.getSnapshot().sessionId,null);
+  const resolved=navigation.resolveSessionId('session-kept');
+  const hidden=assert.rejects(navigation.resolveSessionId('archived'),/not visible/);
+  sessions.publish({byId:{kept:{id:'kept'},other:{id:'other'},archived:{id:'archived'},removed:{id:'removed',deleted:true}}});
+  assert.equal(workspaces.size(),subscribed+2);
+  workspaces.publish({archivedSessionIds:['session-archived']});
+  assert.equal(await resolved,'kept');
+  assert.equal(navigation.getSnapshot().sessionId,'kept');
+  assert.equal(navigation.getRevision(),initial);
+  selection.publish({sessionId:'other'});
+  assert.ok(navigation.getRevision()>initial);
+  await hidden;
+  await assert.rejects(navigation.resolveSessionId('removed'),/not visible/);
+  await assert.rejects(navigation.resolveSessionId('unknown'),/not visible/);
+  stop();
+  assert.equal(sessions.size()+workspaces.size(),0);
+});
 test('task drafts follow the selected language and preserve tool calls and project data',async()=>{
   const {taskPrompt}=await model();
   const {setEdaTranslator}=await import('../dsh-shell/eda-client/src/i18n.js');

@@ -4,6 +4,23 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
+
+// Use the same checked toolset as electron-builder. Only its notices stay on
+// disk after installation. The extractor itself lives in the NSIS temp folder.
+async function stageWindowsExtractor(projectDir) {
+  const {getPath7za} = require('app-builder-lib/out/toolsets/7zip');
+  const extractor = await getPath7za();
+  const toolset = path.resolve(path.dirname(extractor), '..');
+  const staging = path.join(projectDir, '.runtime', 'nsis');
+  const notices = path.join(projectDir, '.runtime', 'host-runtime', '7zip');
+  fs.mkdirSync(staging, {recursive:true});
+  fs.mkdirSync(notices, {recursive:true});
+  for (const file of ['LICENSE.txt', 'COPYING']) {
+    fs.copyFileSync(path.join(toolset, file), path.join(notices, file));
+  }
+  fs.copyFileSync(extractor, path.join(staging, '7za.exe'));
+}
+
 module.exports = async context => {
   const arch = {0:'ia32',1:'x64',2:'arm',3:'arm64'}[context.arch];
   if (process.env.EDA_CROSS_MACOS === '1' && context.electronPlatformName === 'darwin' && process.platform === 'linux') {
@@ -38,6 +55,7 @@ module.exports = async context => {
   }
   if (process.versions.electron || !require('semver').satisfies(process.versions.node,require('../package.json').engines.node) || context.electronPlatformName !== process.platform || arch !== process.arch)
     throw Error('Host runtime packaging requires the supported native Node 24 runtime on the target architecture');
+  if (process.platform === 'win32') await stageWindowsExtractor(context.packager.projectDir);
   const dest = path.join(context.packager.projectDir, '.runtime/host-runtime');
   fs.mkdirSync(dest, {recursive:true});
   const binary = path.join(dest, process.platform === 'win32' ? 'node.exe' : 'node');

@@ -3,10 +3,12 @@ import {visibleSessionCatalog} from './session-choices.mjs';
 import {sameSessionId} from './session-id.mjs';
 
 export const WORKBENCH_ID = 'eda-workbench';
+const navigationTimeoutMs = 12000;
 
 export function createSurfaceNavigation(ctx) {
   const selection = ctx.uiWorkspace.selection;
   const panel = ctx.layout.panelInfo;
+  const workspaceText = ctx.locale.bind('workspace');
   const listeners = new Set();
   let snapshot = {view: 'chat', sessionId: null, title: ''};
   let headerStore = null;
@@ -23,6 +25,31 @@ export function createSurfaceNavigation(ctx) {
     return visibleSessionCatalog(ctx.sessions.list.getSnapshot(),
       ctx.workspaces.list.getSnapshot().archivedSessionIds || [], getDeletedSessionIds())
       .find(row => sameSessionId(row.id, id)) || null;
+  }
+
+  // The workbench can mount before the first Host catalog arrives. A pending
+  // snapshot is not an empty profile, and archived entries must stay hidden.
+  async function resolveSessionId(id) {
+    const stores = [ctx.sessions.list, ctx.workspaces.list];
+    const pending = () => stores.some(store => store.getSnapshot().phase === 'pending');
+    if (pending()) {
+      await new Promise((resolve, reject) => {
+        const off = [];
+        const finish = error => {
+          clearTimeout(timer);
+          for (const stop of off) stop();
+          if (error) reject(error);
+          else resolve();
+        };
+        const timer = setTimeout(() => finish(Error('Session catalog is not ready')), navigationTimeoutMs);
+        const check = () => { if (!pending()) finish(); };
+        for (const store of stores) off.push(store.subscribe(check));
+        check();
+      });
+    }
+    const row = visibleSession(id);
+    if (!row) throw Error('Session is not visible');
+    return row.id;
   }
 
   function header(sessionId) {
@@ -42,7 +69,8 @@ export function createSurfaceNavigation(ctx) {
       previousPanel = panelId;
       if (pendingSession === undefined && !openingWorkbench) request++;
     }
-    const selected = visibleSession(selection?.getSnapshot().sessionId);
+    const selectedId = selection?.getSnapshot().sessionId;
+    const selected = visibleSession(selectedId);
     const row = workbench ? visibleSession(getActiveSession()) : selected;
     const sessionId = row?.id || null;
     const bound = workbench ? null : header(sessionId);
@@ -51,11 +79,14 @@ export function createSurfaceNavigation(ctx) {
       headerStore = bound?.store;
       offHeader = headerStore?.subscribe(observe);
     }
-    if (!workbench && sessionId !== previousSession) {
-      previousSession = sessionId;
-      if (pendingSession === undefined || (sessionId && !sameSessionId(pendingSession, sessionId))) {
+    // Remember the restored selection during bootstrap without publishing it
+    // as visible. Hydrating that same row must not supersede a navigation.
+    const identity = ctx.sessions.list.getSnapshot().phase === 'pending' ? selectedId ?? null : sessionId;
+    if (!workbench && identity !== previousSession && !sameSessionId(identity, previousSession)) {
+      previousSession = identity;
+      if (pendingSession === undefined || (identity && !sameSessionId(pendingSession, identity))) {
         pendingSession = undefined;
-        resetChat = !!sessionId;
+        resetChat = !!identity;
         request++;
       }
     }
@@ -64,7 +95,10 @@ export function createSurfaceNavigation(ctx) {
       bound.select('chat');
     }
     const view = workbench ? 'workbench' : bound?.store.getSnapshot().view || 'chat';
-    const title = row?.displayTitle || row?.title || '';
+    // Use the sidebar's session labels. A blank session's displayTitle can
+    // contain the working directory, which is not its conversation title.
+    const title = !row ? '' : row.blank ? workspaceText('session.new')
+      : row.title?.trim() || workspaceText('session.untitled');
     if (view !== snapshot.view || sessionId !== snapshot.sessionId || title !== snapshot.title) {
       snapshot = {view, sessionId, title};
       for (const listener of listeners) listener();
@@ -74,7 +108,7 @@ export function createSurfaceNavigation(ctx) {
 
   function start() {
     const scope = ctx.slots.hostFace().scope('session')?.current;
-    const stores = [selection, panel, ctx.sessions.list, ctx.workspaces.list, scope].filter(store => store?.subscribe);
+    const stores = [selection, panel, ctx.sessions.list, ctx.workspaces.list, ctx.locale, scope].filter(store => store?.subscribe);
     const off = stores.map(store => store.subscribe(observe));
     off.push(subscribeActiveSession(observe));
     observe();
@@ -111,7 +145,7 @@ export function createSurfaceNavigation(ctx) {
         ctx.uiWorkspace.openSession(row.id);
       }
       if (row) {
-        const deadline = Date.now() + 12000;
+        const deadline = Date.now() + navigationTimeoutMs;
         let bound;
         while (revision === request && Date.now() < deadline && !(bound = header(row.id))) {
           await new Promise(resolve => setTimeout(resolve, 40));
@@ -137,6 +171,6 @@ export function createSurfaceNavigation(ctx) {
     entry.inject(binding.key, store.actions).openView('trajectory', {kind:'tool-call',callId,tab});
   }
 
-  return {start, openWorkbench, select, openToolCall, isHistoryLocationVisible:id=>!id || !!visibleSession(id), getSnapshot: () => snapshot, getRevision: () => request,
+  return {start, openWorkbench, select, openToolCall, resolveSessionId, isHistoryLocationVisible:id=>!id || !!visibleSession(id), getSnapshot: () => snapshot, getRevision: () => request,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); }};
 }

@@ -4,7 +4,7 @@ const {BrowserWindow,ipcMain} = require('electron');
 const PNG_HEADER = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
 const COMMANDS = new Set(['zoom-in', 'zoom-out', 'zoom-max', 'fit']);
 
-function createLayoutWindow({getParent, appearance, icon, text, resolveEvidence}) {
+function createLayoutWindow({getParent, appearance, icon, text, resolveEvidence, showWindow}) {
   let viewer, loaded, chunkSource, revision=0;
   ipcMain.handle('layout-viewer:read-chunk',async(event,sourceRevision,index,offset)=>{
     if (!chunkSource || sourceRevision!==revision || event.sender!==viewer?.webContents || event.senderFrame!==event.sender.mainFrame ||
@@ -88,8 +88,7 @@ function createLayoutWindow({getParent, appearance, icon, text, resolveEvidence}
     window.webContents.send('layout-viewer:preview', {
       locale, context: typeof preview.context==='string' ? preview.context.slice(0,512) : '', dark: appearance().dark, ...(validModel ? {inspection,sourceRevision:++revision,hasGeometryFile:!!source} : {bytes}),
     });
-    window.show();
-    window.focus();
+    showWindow(window);
     return {open: true};
   };
 }

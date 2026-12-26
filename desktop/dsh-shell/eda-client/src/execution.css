@@ -277,7 +277,6 @@
   color: var(--eda-text-2);
 }
 .eda-execution-call-detail > strong { color: var(--eda-text); font-weight: 600; }
-.eda-execution-reason { min-width: 0; overflow-wrap: anywhere; }
 .eda-execution-value {
   padding: 0 7px;
   border: 1px solid var(--eda-border);

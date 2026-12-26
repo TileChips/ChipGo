@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
+import {verifyHarnessTree} from './harness-lock.mjs';
 
 const desktop = fileURLToPath(new URL('../', import.meta.url));
 const read = (file) => JSON.parse(fs.readFileSync(path.join(desktop, file), 'utf8'));
@@ -52,19 +53,7 @@ if (pin) {
   );
 } else {
   const lock = read('package-lock.json');
-  let count = 0;
-  for (const [location, pkg] of Object.entries(lock.packages)) {
-    if (!/node_modules\/@deepseek-ai\/dsh(?:-[^/]+)?$/.test(location)) continue;
-    if (pkg.version !== target || !pkg.integrity) throw Error('Unexpected lock entry: ' + location);
-    const installed = path.join(desktop, location, 'package.json');
-    if (fs.existsSync(installed)) {
-      if (read(location + '/package.json').version !== target)
-        throw Error('Mixed installed Harness versions: ' + location);
-    } else if (!pkg.optional) {
-      throw Error('Missing required Harness dependency: ' + location);
-    }
-    count++;
-  }
+  const count = verifyHarnessTree(desktop, manifest, lock);
   for (const [name] of packages) {
     const key = 'node_modules/' + name;
     const installed = read(key + '/package.json');

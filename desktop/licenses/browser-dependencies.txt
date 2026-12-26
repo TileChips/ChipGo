@@ -1,6 +1,6 @@
 Browser bundle third-party licenses (generated from pinned packages)
 
-@deepseek-ai/dsh-client-store@0.3.0-rc.4 (MIT)
+@deepseek-ai/dsh-client-store@0.4.0-alpha.1 (MIT)
 LICENSE
 MIT License
 
@@ -27,7 +27,7 @@ SOFTWARE.
 
 ======================================================================
 
-@deepseek-ai/dsh-client-ui-primitives@0.3.0-rc.4 (MIT)
+@deepseek-ai/dsh-client-ui-primitives@0.4.0-alpha.1 (MIT)
 LICENSE
 MIT License
 
@@ -54,7 +54,7 @@ SOFTWARE.
 
 ======================================================================
 
-@deepseek-ai/dsh-client-ui-theme@0.3.0-rc.4 (MIT)
+@deepseek-ai/dsh-client-ui-theme@0.4.0-alpha.1 (MIT)
 LICENSE
 MIT License
 
@@ -81,7 +81,7 @@ SOFTWARE.
 
 ======================================================================
 
-@deepseek-ai/dsh-client-ui-trajectory@0.3.0-rc.4 (MIT)
+@deepseek-ai/dsh-client-ui-trajectory@0.4.0-alpha.1 (MIT)
 LICENSE
 MIT License
 
@@ -108,7 +108,7 @@ SOFTWARE.
 
 ======================================================================
 
-@deepseek-ai/dsh-util-code-language@0.3.0-rc.4 (MIT)
+@deepseek-ai/dsh-util-code-language@0.4.0-alpha.1 (MIT)
 LICENSE
 MIT License
 
@@ -135,7 +135,7 @@ SOFTWARE.
 
 ======================================================================
 
-@deepseek-ai/dsh-util-workspace-path@0.3.0-rc.4 (MIT)
+@deepseek-ai/dsh-util-workspace-path@0.4.0-alpha.1 (MIT)
 LICENSE
 MIT License
 

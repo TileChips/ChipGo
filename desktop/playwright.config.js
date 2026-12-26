@@ -1,3 +1,6 @@
+// Keep local macOS regressions off the operator's main display.
+if (process.platform === 'darwin') process.env.CHIPGO_TEST_DISPLAY ??= 'secondary';
+
 module.exports = {
   testDir: './tests',
   testMatch: '**/*.spec.js',

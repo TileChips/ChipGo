@@ -9,6 +9,7 @@ import {executionPolicy} from '../../harness/execution-policy.mjs';
 // this hook BEFORE any tool execution. Retry the same request; never patch or
 // execute partially parsed arguments, append a user prompt, or switch models.
 const STALLED_RESPONSE='CHIPGO_MODEL_RESPONSE_TIMEOUT';
+const CANCELLATION_UNCONFIRMED='CHIPGO_MODEL_CANCELLATION_UNCONFIRMED';
 
 // Bound a single model response, including reasoning-only streams. The tool
 // executor runs outside this boundary, so long EDA stages have their own limits.
@@ -39,7 +40,7 @@ export async function* boundedResponse(next,request,timeoutMs,cancelTimeoutMs=50
           new Promise(resolve=>{timer=setTimeout(()=>resolve(false),cancelTimeoutMs);})]);
         clearTimeout(timer);
         done=settled;
-        yield {type:'finish',reason:{kind:'error',failure:{code:settled?STALLED_RESPONSE:'CHIPGO_MODEL_CANCELLATION_UNCONFIRMED',
+        yield {type:'finish',reason:{kind:'error',failure:{code:settled?STALLED_RESPONSE:CANCELLATION_UNCONFIRMED,
           message:settled?'Timed out request settled before retry':
             'Cancellation unconfirmed; automatic retry blocked'}}};
         return;
@@ -114,9 +115,7 @@ export function installProtocolRecovery(ctx,store,{sleep=delay,timeoutMs=180_000
   ctx.on('agent/request',async({agent,signal,turn,step},next)=>{
     const config=await next();
     if(!signal)return config;
-    const previous=attempts.get(signal);
-    const attempt=previous?.turn===turn&&previous.step===step?previous:{agent,turn,step,timedOut:false};
-    attempts.set(signal,attempt);
+    attempts.set(signal,{agent,turn,step});
     return config;
   });
   ctx.on('llm/stream',(request,next)=>{
@@ -141,12 +140,14 @@ export function installProtocolRecovery(ctx,store,{sleep=delay,timeoutMs=180_000
       finally{trace(agent,'model','finished',{turn,step,aborted:request.signal.aborted});}
     })();
   });
-  return ctx.on('agent/request-error',async(payload,next)=>{
-    const code=payload.failure?.code;
+  // Own protocol failures before the provider's general retry policy runs.
+  // A cancelled turn or an unsettled stream must never trigger a second request.
+  return ctx.on('agent/request-finish',async(payload,next)=>{
+    if(payload.signal.aborted || payload.reason.kind==='aborted')return;
+    if(payload.reason.kind!=='error')return next();
+    const {code}=payload.reason.failure;
+    if(code===CANCELLATION_UNCONFIRMED)return;
     if(code!=='MALFORMED_RESPONSE'&&code!==STALLED_RESPONSE)return next();
-    if(payload.signal?.aborted)return;
-    const attempt=payload.signal&&attempts.get(payload.signal);
-    if(attempt&&code===STALLED_RESPONSE)attempt.timedOut=true;
     const session=store.forExec({agent:payload.agent});
     const file=path.join(session.dir,'protocol-recovery.json');
     const policy=executionPolicy(session.task?.(),session.taskDir);
@@ -155,12 +156,12 @@ export function installProtocolRecovery(ctx,store,{sleep=delay,timeoutMs=180_000
     const step=String(payload.step),used=turn.steps[step]||0;
     const retry=used<perStep&&turn.total<perTurn;
     if(retry){turn.steps[step]=used+1;turn.total++;}
-    const event={at:new Date().toISOString(),turn:payload.turn,step:payload.step,provider:payload.provider,code,retry,retries:retry?used+1:used,perStep,perTurn,reason:retry?'retry_same_request':'protocol_retry_budget_exhausted'};
+    const event={at:new Date().toISOString(),turn:payload.turn,step:payload.step,provider:payload.config.provider,code,retry,retries:retry?used+1:used,perStep,perTurn,reason:retry?'retry_same_request':'protocol_retry_budget_exhausted'};
     state.last=event;atomicJsonWrite(file,state);
     fs.appendFileSync(path.join(session.traceDir,'protocol-recovery.jsonl'),JSON.stringify(event)+'\n');
     session.log(`[protocol] ${event.reason} step=${step} retry=${event.retries}/${perStep}`);
     if(!retry)return;
     try{await sleep(Math.min(1000,250*2**used),undefined,{signal:payload.signal});}catch(error){if(payload.signal?.aborted)return;throw error;}
     return {kind:'retry'};
-  });
+  },{prepend:true});
 }

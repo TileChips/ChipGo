@@ -14,7 +14,7 @@ const checkNames={
   'flow-profile':['流程配置','Flow profile'], 'ssh-toolchain':['SSH 工具链','SSH toolchain'], internal:['自检服务','Check service'],
 };
 
-function diagnosticLabel(row,report) {
+function diagnosticLabel(row) {
   if(row.status!=='pass')return lz('查看诊断','View diagnostics');
   if(row.id==='workspace-files')return 'engine.py / harness_bridge.py / verify.py';
   if(row.id==='docker-image') {
@@ -108,7 +108,7 @@ export function EnvironmentCheckCard({sessionId, active, prepare, actions}) {
               <th scope="row">{Object.hasOwn(checkNames,row.id)?lz(...checkNames[row.id]):row.label}</th>
               <td>{row.status==='pass' || row.status==='fail'?<StatusBadge state={row.status} pill/>:
                 <span className="eda-meta-pill">{row.status==='warn'?lz('需留意','Attention'):lz('已跳过','Skipped')}</span>}</td>
-              <td><details><summary>{diagnosticLabel(row,report)}</summary>
+              <td><details><summary>{diagnosticLabel(row)}</summary>
                 <div className="eda-environment-detail">{row.detail}{row.remediation && <p>{row.remediation}</p>}</div>
               </details></td>
             </tr>)}</tbody>

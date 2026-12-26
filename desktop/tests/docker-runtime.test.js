@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const path=require('node:path');
-const {ensureDocker,findDocker}=require('../dsh-shell/setup/docker-desktop.cjs');
+const {ensureDocker,findDocker,installDesktop}=require('../dsh-shell/setup/docker-desktop.cjs');
 const {requireImage}=require('../dsh-shell/setup/docker-runtime.cjs');
 const {environmentCommand}=require('../dsh-shell/environment-command.cjs');
 const {containerPath}=require('../dsh-shell/docker-command.cjs');
@@ -34,6 +34,50 @@ test('only install missing Docker Desktop, start a stopped instance, then rechec
   const found=findDocker('win32',{LOCALAPPDATA:base},()=>true);
   assert.equal(found.app,path.win32.join(base,'Programs','DockerDesktop','Docker Desktop.exe'));
   assert.ok(found.cli.endsWith('docker.exe'));
+});
+
+test('Windows Docker Desktop setup requires a verified publisher before user installation',async t=>{
+  const fs=require('node:fs/promises');
+  const saved=process.env.SystemRoot;
+  t.after(()=>{if(saved===undefined)delete process.env.SystemRoot;else process.env.SystemRoot=saved;});
+  process.env.SystemRoot=path.join(require('node:os').tmpdir(),'Windows');
+  for(const trusted of [false,true]){
+    let installer,verified=false,installed=false;
+    const run=async(exe,args,opts)=>{
+      if(path.basename(exe)==='curl.exe'){
+        assert.ok(args.includes('=https'));
+        installer=args.at(-1);
+        await fs.writeFile(installer,'synthetic installer');
+      }else if(path.basename(exe)==='powershell.exe'){
+        assert.equal(opts.env.CHIPGO_INSTALLER,installer);
+        assert.match(args.at(-1),/Get-AuthenticodeSignature/);
+        if(!trusted)throw Error('Invalid Docker publisher');
+        verified=true;
+      }else{
+        assert.equal(exe,installer);
+        assert.ok(verified);
+        assert.deepEqual(args,['install','--user']);
+        installed=true;
+      }
+    };
+    const result=installDesktop('win32',run);
+    if(trusted)await result;else await assert.rejects(result,/Invalid Docker publisher/);
+    assert.equal(installed,trusted);
+    await assert.rejects(fs.stat(installer),{code:'ENOENT'});
+  }
+});
+
+test('macOS rejects an unverified Docker installation and detaches its read-only image',async()=>{
+  const calls=[];
+  const run=async(exe,args)=>{
+    calls.push([exe,...args]);
+    if(exe==='/usr/bin/codesign')throw Error('Docker signature rejected');
+  };
+  await assert.rejects(installDesktop('darwin',run),/Docker signature rejected/);
+  assert.deepEqual(calls.map(([exe])=>path.basename(exe)),['curl','hdiutil','codesign','hdiutil']);
+  assert.ok(calls[1].includes('-readonly'));
+  assert.equal(calls[3][1],'detach');
+  assert.equal(calls[3].at(-1),calls[1][calls[1].indexOf('-mountpoint')+1]);
 });
 
 test('route the controller to Docker and isolate project commands on all platforms',()=>{
@@ -71,7 +115,7 @@ test('controller and tool pulls require an exact image identity and amd64 platfo
   await assert.rejects(requireImage(async()=>({stdout:lock.id+' linux/arm64'}),ref,lock.id),/identity mismatch/);
 });
 
-test('Linux adapters use Docker capacity for admission and recovery, native adapters retain host checks',async()=>{
+test('Linux adapters use Docker capacity for admission and recovery, native adapters retain host checks',async t=>{
   const {adapterMemory}=await import('../dsh-shell/eda/preflight.mjs');
   const session={id:'fixture'};
   const calls=[];
@@ -80,7 +124,15 @@ test('Linux adapters use Docker capacity for admission and recovery, native adap
   assert.equal((await adapterMemory(128,options)).admission.ready,false);
   await adapterMemory(2048,{...options,args:{container:'example'}});
   assert.deepEqual(calls,[{minimum_memory_mib:512},{container:'example',minimum_memory_mib:2048}]);
-  assert.equal(adapterMemory(128,{...options,flow:{runtime:'native'}}).admission.status,'host-memory');
+  const native={...options,flow:{runtime:'native'}};
+  const boundary=128*1048576;
+  let bytes=boundary;
+  t.mock.method(process,'availableMemory',()=>bytes);
+  assert.deepEqual(adapterMemory(128,native).admission,
+    {ready:true,availableMiB:128,requiredMiB:128,status:'host-memory'});
+  bytes=boundary-1;
+  assert.deepEqual(adapterMemory(128,native).admission,
+    {ready:false,availableMiB:127,requiredMiB:128,status:'host-memory'});
   assert.equal(adapterMemory(128,{...options,env:{}}).admission.status,'host-memory');
   assert.equal(calls.length,2);
 });

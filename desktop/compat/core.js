@@ -15,7 +15,7 @@ const json = (p, fallback = null) => {
     if(recentReads.size>512)recentReads.delete(recentReads.keys().next().value);
     return result;
   } catch {
-    // A WSL atomic rename can briefly contend with Windows reads. Retain only
+    // An atomic rename can briefly contend with Windows reads. Retain only
     // a very recent successful snapshot instead of flashing a false failure.
     const last=recentReads.get(p);
     return last&&Date.now()-last.at<2000?last.result:fallback;
@@ -59,7 +59,7 @@ function validateProvider(s) {
   let u;try{u=new URL(endpoint);}catch{throw Error('Enter a complete HTTPS API URL');}
   if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || !u.pathname.endsWith('/chat/completions')) throw Error('Use an HTTPS /chat/completions URL without credentials or query parameters');
   if (!/^[a-zA-Z0-9._:/-]{1,120}$/.test(model)) throw Error('Invalid model name');
-  if (!/^[a-zA-Z0-9_.-]{1,50}$/.test(s.distro || 'Ubuntu')) throw Error('Invalid WSL distribution name');
+  if (!/^[a-zA-Z0-9_.-]{1,50}$/.test(s.distro || 'Ubuntu')) throw Error('Invalid legacy environment name');
   const contextWindow=Number(s.contextWindow??128000);if(!Number.isInteger(contextWindow)||contextWindow<4096||contextWindow>2000000)throw Error('Context window must be 4096–2000000 tokens');
   return { endpoint, model, contextWindow, thinking: s.thinking !== false, distro: s.distro || 'Ubuntu', useProjectKey: !!s.useProjectKey };
 }

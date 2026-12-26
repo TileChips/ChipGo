@@ -44,7 +44,7 @@ CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 | `script` | 路径相对注册表解析。Host 保存脚本快照并纳入合同摘要，独立 argv 参数 `{script}` 与 `{python}` 分别指向冻结脚本和工作进程的 Python。 |
 | `profiles` | 绑定工艺、有序阶段适配器列表、独立 `verifier` 与执行位置。所有阶段使用同一目标。 |
 
-三个桌面平台使用相同注册格式。Windows 的 Linux 工具通过配置的 WSL2 环境运行，Ubuntu 的工具使用本机 Linux 环境，macOS 托管流程中的容器工具在 Lima 虚拟机内执行。自定义 `native` 适配器直接在 Host 上运行，需要该系统上的 Python 和工具。使用 `ssh` 与 `sshTarget` 可选择已注册的远端环境。[环境准备](EDA_ENVIRONMENT.md) · [SSH 后端](SSH_BACKEND.md)
+三个桌面平台使用相同注册格式。内置流程均通过本机 Docker 引擎运行相同的 Linux 工具镜像。自定义 `native` 适配器直接在 Host 上运行，需要该系统上的 Python 和工具。使用 `ssh` 与 `sshTarget` 可选择已注册的远端环境。[环境准备](EDA_ENVIRONMENT.md) · [SSH 后端](SSH_BACKEND.md)
 
 `script-alternate` 展示单阶段替换，`extracted_sta:["extract","sta"]` 展示 SPEF 提取和 STA 串联。为不兼容的产物格式注册显式转换步骤，私有数据库的格式 ID 应标明厂商与兼容版本。
 

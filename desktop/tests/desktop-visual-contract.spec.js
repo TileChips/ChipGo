@@ -58,6 +58,21 @@ test('task actions remain readable and compact navigation keeps the work area us
       await native('set-locale',{locale});
       await native('set-window',{width:840,height:640,zoomFactor:1.25});
       await expect(page.locator('[data-eda-select=page]')).toBeVisible();
+      const compact=page.locator('[data-sidebar-drawer] [data-eda-workbench]');
+      if(await compact.count()){
+        // The drawer slides in. Measure after its translate transition finishes.
+        const insets=()=>compact.evaluate(el=>[...el.querySelectorAll('.eda-wb-header, .eda-wb-workspace')].map(node=>{
+          const rect=node.getBoundingClientRect();
+          return [rect.left,innerWidth-rect.right];
+        }));
+        await expect.poll(async()=>Math.max(...(await insets()).map(([left,right])=>Math.abs(left-right)))).toBeLessThan(1);
+        const settled=await insets();
+        expect(settled).toHaveLength(2);
+        for(const [left,right] of settled){
+          expect(left).toBeGreaterThan(0);
+          expect(Math.abs(left-right)).toBeLessThan(1);
+        }
+      }
       await expect(page.locator('.eda-mode-card:disabled .eda-mode-requirement')).toHaveCount(2);
       const area=page.locator('[data-eda-workbench-scroll]');
       await expect.poll(()=>area.evaluate(el=>el.clientHeight)).toBeGreaterThan(220);
@@ -99,6 +114,23 @@ test('task actions remain readable and compact navigation keeps the work area us
       await expect(dialog.locator('details[open]')).toHaveCount(2);
       expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1)).toBe(true);
       await action('task-close');
+      await native('settings-open',{section:'general'});
+      const navigation=page.locator('[data-shortcut-modal="settings"] nav');
+      await expect(navigation.getByRole('button')).toHaveCount((await native('settings-state')).sections.length);
+      for(const zoomFactor of [2,1.25]){
+        await native('set-window',{zoomFactor});
+        // The responsive settings shell can switch between a side rail and a
+        // horizontal row. Every entry must fit and accept a click in either layout.
+        await expect.poll(()=>navigation.evaluate(nav=>{
+          const bounds=nav.getBoundingClientRect();
+          return [...nav.querySelectorAll('button')].filter(button=>{
+            const r=button.getBoundingClientRect();
+            const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+            return !button.contains(hit) || r.left<bounds.left-1 || r.right>bounds.right+1
+              || r.top<bounds.top-1 || r.bottom>bounds.bottom+1 || button.scrollWidth>button.clientWidth+1;
+          }).map(button=>button.textContent);
+        })).toEqual([]);
+      }
       await native('settings-open',{section:'general',editor:'runtime'});
       await expect(page.locator('[data-eda-settings-editor=runtime]')).toBeVisible();
       await expect(page.locator('[data-eda-settings-action=save]')).toBeInViewport({ratio:1});

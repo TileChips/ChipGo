@@ -1,5 +1,4 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
-const {StudioStore}=require('../compat/store'),{migrateLayout,relocated}=require('../compat/layout');
 test('an uncompressed geometry page above 16 MiB reaches the viewer through bounded IPC reads',async t=>{
   const {readLayoutSlice}=require('../dsh-shell/layout-bytes.cjs');
   const {readLayoutJson}=await import('../dsh-shell/eda-client/src/layout-chunks.mjs');

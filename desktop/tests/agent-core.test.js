@@ -287,18 +287,6 @@ test('a remote branch without receipts stays reserved until remote cancellation 
 async function runBranch(t, scenario) {
   const registered = scenario === 'adapter';
   const distro = 'Ubuntu';
-  // Even the fake bridge needs wslpath for the non-native supervisor's task budget.
-  if (!registered && process.platform === 'win32') {
-    const {runWindowsSystemCommand} = require('../dsh-shell/setup/windows-wsl.cjs');
-    const listed = await runWindowsSystemCommand('wsl.exe', ['--list', '--quiet'], {
-      timeoutMs: 15000,
-    }).catch((error) => {
-      if (error.code !== 'ENOENT') throw error;
-      return null;
-    });
-    if (!listed?.stdout.split(/\r?\n/).some((line) => line.trim() === distro))
-      return t.skip(`Requires the ${distro} WSL distribution on Windows`);
-  }
   const {createHash} = require('node:crypto');
   const {installCore} = await import('../agent-core/index.mjs');
   const {claimOperation, operationContext} = await import('../dsh-shell/eda/tool-operations.mjs');

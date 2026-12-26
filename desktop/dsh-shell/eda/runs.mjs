@@ -32,7 +32,7 @@ import os from 'node:os';
 import {authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from './result-state.mjs';
 import {spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {atomicJsonWrite, readJson, appendLog} from './state.mjs';
+import {atomicJsonWrite, readJson, appendLog, PLUGIN_VERSION} from './state.mjs';
 import {digest} from '../../harness/project.mjs';
 import {linkOperation,operationContext} from './tool-operations.mjs';
 import {actionOrigin,cancelCategory,modelStepOrigin} from './evaluation-events.mjs';
@@ -57,10 +57,9 @@ export const BEGIN_TIMEOUT_MS = () => numberEnv('EDA_STUDIO_BEGIN_TIMEOUT_MS', 6
 export const CANCEL_GRACE_MS = () => numberEnv('EDA_STUDIO_CANCEL_GRACE_MS', 12000, 100, 120000);
 
 /**
- * Test/deployment override for the bridge argv. Production leaves this unset so
- * the supervisor launches the configured Python bridge;
- * unit tests point it at a deterministic fake bridge to exercise the durable
- * lifecycle without WSL, Docker or a real EDA flow.
+ * The supervisor normally starts the configured Python bridge. Unit tests
+ * substitute a deterministic process to exercise recovery without starting
+ * Docker or running a design flow.
  */
 export function envBridgeCommand() {
   const raw = process.env.EDA_STUDIO_BRIDGE_COMMAND;
@@ -527,16 +526,15 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
     schema: RUN_SCHEMA, runId, tag, sessionId: session.sessionId, sessionKey: session.key,
     workspace: session.workspace, projectFolder, artifactProjectRoot, taskDir: session.taskDir, sessionDir: session.dir,
     designInputDir, begin,engineSnapshot, taskId:task?.id??null, taskVersion:task?.version??null,
-    source:actionOrigin(), createdAt: new Date().toISOString(), pluginVersion: '0.2.0',
+    source:actionOrigin(), createdAt: new Date().toISOString(), pluginVersion: PLUGIN_VERSION,
     host: {pid: process.pid, node: process.version},
   };
   atomicJsonWrite(paths.stateFile, {schema:RUN_SCHEMA,runId,tag,status:'starting',
     startedAt:run.createdAt,updatedAt:run.createdAt,actions:[],engineState:null,supervisorPid:null,lastError:null});
   atomicJsonWrite(paths.runFile, run);
   linkOperation(paths,{runId,tag,action:'launch'});
-  // Test-only seam: unit tests exercise the durable lifecycle with a fake bridge
-  // and must not touch WSL/Docker staging. Production always stages the frozen
-  // design-input directory into the pinned WSL-visible transport area.
+  // The supervisor stages frozen inputs for the Docker mount at launch.
+  // Fake-bridge tests can skip staging while exercising the same lifecycle.
   const effectiveStage = process.env.EDA_STUDIO_SKIP_STAGE === '1' ? {enabled: false, skippedForTest: true} : stage;
   const beginTimeoutMs=begin?.recovery_checkpoint ? Math.max(BEGIN_TIMEOUT_MS(), 30*60*1000) : BEGIN_TIMEOUT_MS();
   const config = {

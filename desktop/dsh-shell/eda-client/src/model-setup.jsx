@@ -36,13 +36,8 @@ export function createModelSetup(ctx) {
     const request = revision;
     const openModels = () => open();
     const defer = () => close();
-    const plugins = () => {
-      settingsShell()?.actions.close();
-      ctx.layout.selectPanel('plugins');
-    };
     window.addEventListener('chipgo-open-models', openModels);
     window.addEventListener('chipgo-defer-model', defer);
-    window.addEventListener('chipgo-open-plugins', plugins);
     const stopWatching = settingsShell()?.subscribe(() => {
       if (!snapshot().open) document.body.removeAttribute('data-cm-first-model');
     });
@@ -83,7 +78,6 @@ export function createModelSetup(ctx) {
       document.body.removeAttribute('data-cm-first-model');
       window.removeEventListener('chipgo-open-models', openModels);
       window.removeEventListener('chipgo-defer-model', defer);
-      window.removeEventListener('chipgo-open-plugins', plugins);
     };
   }
 

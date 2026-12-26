@@ -6,6 +6,7 @@
 const {test, expect, _electron: electron} = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
+const {version} = require('../package.json');
 const desktop = path.resolve(__dirname, '..');
 const root = path.resolve(desktop, '..');
 
@@ -47,7 +48,7 @@ test('EDA shell exposes the official agent feature surfaces', async () => {
 
     // 4. Official settings surfaces are part of the same sidebar account menu; the
     //    exact menu composition is official-owned, so this spec does not pin it.
-    await page.screenshot({path: path.join(root, 'desktop/evidence/eda-official-features-0.11.0.png')});
+    await page.screenshot({path: path.join(desktop, 'evidence', `eda-official-features-${version}.png`)});
 
     // 5. Host log: no plugin failed to activate in the EDA profile.
     const hostLog = path.join(data, 'dsh-host.log');

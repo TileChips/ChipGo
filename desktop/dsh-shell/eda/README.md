@@ -16,7 +16,7 @@ The plugin stores session state under `desktop/eda/.runtime/dsh/` in the bound e
 | --- | --- | --- |
 | `EDA_WORKSPACE` | Supplied by the shell | Absolute path to the bound engine workspace |
 | `EDA_STUDIO_ACCESS` | `workspace` | Host tool access preset |
-| `EDA_STUDIO_DISTRO` | Shell setting or `Ubuntu` | WSL distribution on Windows |
+| `CHIPGO_DOCKER_CONTROLLER` | Set by ChipGO at startup | Verified local image ID for the Linux controller |
 | `EDA_STUDIO_TIMEOUT` | 7200 seconds | Default stage timeout for new admissions |
 | `EDA_STUDIO_RUN_IDLE_MS` | 1800000 | Idle timeout for a durable run |
 | `EDA_STUDIO_HEARTBEAT_STALE_MS` | 15000 | Liveness threshold |

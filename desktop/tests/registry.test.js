@@ -2,7 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const {Readable} = require('node:stream');
 const {gzipSync} = require('node:zlib');
-const {payloadBytes,pullImages,registry} = require('../dsh-shell/setup/registry.cjs');
+const {payloadBytes,runtimeImages,registry} = require('../dsh-shell/setup/registry.cjs');
+const {requireImage} = require('../dsh-shell/setup/docker-runtime.cjs');
+const {matchesImage} = require('../dsh-shell/setup/image-identity.cjs');
 
 test('bootstrap unpacks a signed-size payload across tar record boundaries',async () => {
   const data = Buffer.alloc(9600,97);
@@ -19,30 +21,31 @@ test('bootstrap unpacks a signed-size payload across tar record boundaries',asyn
   await assert.rejects(unpack,/payload trailer/);
 });
 
-test('a pulled image with another identity is rejected before assigning the simulator alias',async () => {
+test('a pulled image with another identity never enters the local Docker image map',async () => {
   const id='sha256:'+'a'.repeat(64);
-  const lock={image_id:id,simulation_image_id:'sha256:'+'b'.repeat(64),simulation_image:'chipgo/sim:v1'};
+  const [image]=runtimeImages({image_id:id,simulation_image_id:'sha256:'+'b'.repeat(64)});
   const calls=[];
-  await assert.rejects(pullImages(async args=>{
+  const ids={};
+  await assert.rejects(requireImage(async args=>{
     calls.push(args);
     return {stdout:'sha256:other linux/amd64'};
-  },lock),/differs from its lock/);
-  assert.deepEqual(calls[0],['pull',registry+'@'+id]);
+  },image.ref,image.id,ids),/identity mismatch/);
+  assert.deepEqual(calls.filter(args=>args[0]==='pull'),[['pull','--platform=linux/amd64',registry+'@'+id]]);
   assert.equal(calls.some(args=>args[0]==='tag'),false);
+  assert.deepEqual(ids,{});
 });
 
-test('registry manifest digests and local image IDs can differ on another architecture',async()=>{
-  const {pullImages}=require('../dsh-shell/setup/registry.cjs');
+test('custom registry manifest digests remain distinct from local image IDs on another architecture',()=>{
   const digest=n=>'sha256:'+String(n).repeat(64);
-  const lock={image_id:digest(1),simulation_image_id:digest(2),simulation_image:'custom/sim:1',
+  const lock={image_id:digest(1),simulation_image_id:digest(2),
     architecture:'linux/arm64',distribution:{repository:'internal.example:5443/chip/flow',imageDigest:digest(3),simulationDigest:digest(4)}};
-  const calls=[];
-  await pullImages(async args=>{
-    calls.push(args);
-    return {stdout:(args[2]?.endsWith(digest(3))?digest(1):digest(2))+' linux/arm64'};
-  },lock);
-  assert.deepEqual(calls[0],['pull',lock.distribution.repository+'@'+digest(3)]);
-  assert.deepEqual(calls.at(-1),['tag',lock.distribution.repository+'@'+digest(4),'custom/sim:1']);
+  const images=runtimeImages(lock);
+  assert.deepEqual(images.map(row=>row.id),[digest(1),digest(2)]);
+  assert.deepEqual(images.map(row=>row.ref),[3,4].map(i=>lock.distribution.repository+'@'+digest(i)));
+  for(const {id,ref} of images){
+    assert.equal(matchesImage(id,id,lock.architecture),true);
+    assert.equal(matchesImage(id,ref.split('@')[1],lock.architecture),false);
+  }
 });
 
 test('toolchain rejects unsafe paths and keeps original evidence names for changed report keys',async()=>{

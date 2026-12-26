@@ -22,9 +22,9 @@ Electron starts a local DeepSeek Harness Host with a separate Node runtime. The 
 
 | Platform | Managed execution | Invocation boundary |
 | --- | --- | --- |
-| Windows 11 x64 | Managed WSL2 distribution | Passes tool arguments to the selected distribution |
-| Ubuntu 26.04 LTS Desktop x64 | Local rootless Docker | Runs tool images through a dedicated per-user socket |
-| macOS Apple Silicon | Ubuntu VM managed by Lima | Runs Linux amd64 tool images through Rosetta in the guest |
+| Windows 11 x64 | Docker Desktop | Runs pinned Linux amd64 containers on the local Docker engine |
+| Ubuntu 26.04 LTS Desktop x64 | Local Docker | Uses a local Linux engine or configures rootless Docker |
+| macOS Apple Silicon | Docker Desktop | Runs pinned Linux amd64 containers on the local Docker engine |
 
 All targets preserve argument-array boundaries and share the digest-pinned implementation tools and independent checks. Each desktop can select a configured SSH backend in the workbench. [Local environments](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
 

@@ -10,7 +10,7 @@ const {execFile, spawn} = require('node:child_process');
 const {promisify} = require('node:util');
 const {launchWindowsInstaller} = require('./update-launcher.cjs');
 const runFile = promisify(execFile);
-const {readConnection, fetchLocalApi, postLocalApiJson} = require('./api-connection.cjs');
+const {readConnection, fetchLocalApi, postLocalApiJson, checkHostConnection} = require('./api-connection.cjs');
 const {DshHost} = require('./host.cjs');
 const profile = require('./profile.cjs');
 const workspaceDetect = require('./workspace-detect.cjs');
@@ -44,6 +44,9 @@ if (process.platform === 'darwin') {
 
 const sourceProfile = !app.isPackaged && process.argv.find(arg=>arg.startsWith('--eda-profile='))?.slice('--eda-profile='.length);
 if (sourceProfile && path.isAbsolute(sourceProfile)) process.env.EDA_STUDIO_TEST_DATA = sourceProfile;
+const secondaryTest = process.platform === 'darwin' && process.env.EDA_STUDIO_TEST_DATA &&
+  process.env.CHIPGO_TEST_DISPLAY === 'secondary';
+if (secondaryTest) app.setActivationPolicy('accessory');
 const storageDirs = require('./data-dir.cjs');
 const storageName = !app.isPackaged ? storageDirs.SOURCE_STORAGE_NAME :
   process.platform === 'darwin' ? storageDirs.MAC_STORAGE_NAME : require('../package.json').name;
@@ -68,6 +71,15 @@ const ownsInstance = app.requestSingleInstanceLock();
 if (!ownsInstance) app.quit();
 let storageMigrationError = null;
 if (ownsInstance && !process.env.EDA_STUDIO_TEST_DATA) {
+  // Recover the portable Windows directory before considering any pending
+  // profile move. Never start a fresh Host over an unresolved backup.
+  try {
+    storageDirs.restoreInstallerProfile(app);
+  } catch (error) {
+    dialog.showErrorBox('ChipGO 数据恢复失败 / Profile recovery failed', error.message);
+    app.exit(1);
+    return;
+  }
   const pointed = storageDirs.readPointer(baseUserData);
   const current = pointed || baseUserData;
   try {
@@ -105,9 +117,6 @@ const manualPaths = {
 const manuals = manualLibrary.createLibrary(manualPaths);
 app.setName('ChipGO');
 const logFile = path.join(userData, 'dsh-shell.log');
-// A pending installer may have replaced the installation while the profile lived inside
-// the install directory; restore the pre-update backup before anything reads the profile.
-if (ownsInstance) restoreDataFromBackup();
 if (storageMigrationError) {
   log('storage migration failed: ' + storageMigrationError);
   dialog.showErrorBox('数据迁移失败 / Data migration failed', storageMigrationError);
@@ -171,23 +180,18 @@ function removeApiDiscovery() {
   try { fs.rmSync(file, {force: true}); } catch {}
 }
 
-async function waitForApi(timeoutMs = 12000) {
+async function waitForApi(pid) {
   if (process.env.EDA_STUDIO_API === '0') return {disabled: true};
-  const deadline = Date.now() + timeoutMs;
+  const deadline = Date.now() + 12_000;
   const file = apiDiscoveryFile();
-  while (Date.now() < deadline) {
-    try {
-      const selected = readConnection(file);
-      const response = await fetchLocalApi(selected, '/v1/health', {
-        signal: AbortSignal.timeout(1000),
-      });
-      if (response.ok) return {connection:selected.connection};
-    } catch {}
+  while (pid && host?.proc?.pid === pid && Date.now() < deadline) {
+    const selected = await checkHostConnection(file, {pid});
+    if (selected) return {connection:selected.connection};
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   return {error: uiText(
-    `本地 Agent API 在 ${timeoutMs}ms 内未就绪：${file}`,
-    `Local Agent API was not ready within ${timeoutMs}ms: ${file}`,
+    `本地 Agent API 未就绪：${file}`,
+    `Local Agent API was not ready at ${file}`,
   )};
 }
 
@@ -239,21 +243,6 @@ function updateAssetUrl(value) {
 
 function shellQuote(value) {
   return `'${String(value).replaceAll("'", "'\\''")}'`;
-}
-
-// ----- self-update data safety --------------------------------------------------------
-// The default profile may live inside the install directory, which the NSIS upgrade
-// removes while installing. NSIS saves it after closing the old application,
-// when Chromium's profile files and the Host's sessions are no longer locked.
-function restoreDataFromBackup() {
-  if (!app.isPackaged || process.platform !== 'win32') return;
-  const backup = path.dirname(app.getPath('exe')) + '.user-data-backup';
-  const target = app.getPath('userData');
-  try {
-    if (storageDirs.restoreUpdateBackup(backup, target)) log(`update backup restored into ${target}`);
-  } catch (error) {
-    log('update restore failed: ' + (error?.message || error));
-  }
 }
 
 async function checkpointUpdateDrafts(version) {
@@ -565,11 +554,17 @@ async function ownedOptimizationAttempt({sessionId,cwd,runId,attempt}) {
   return {run,root,workspace:result.workspace,folder:`attempt-${String(attempt).padStart(2,'0')}`};
 }
 
+function showWindow(window, focus = true, raise = false) {
+  if (secondaryTest) return require('./test-display.cjs').showSecondary(window, screen);
+  window.show();
+  if (raise) window.moveTop();
+  if (focus) window.focus();
+}
+
 app.on('second-instance', () => {
   if (!win || win.isDestroyed()) return;
   if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
+  showWindow(win);
 });
 
 /**
@@ -604,9 +599,11 @@ function prepareStarterProject() {
     // A reinstall can reuse a profile that only has the generated default workspace.
     // Older builds left the example folder on disk when the user removed its project.
     if (fs.existsSync(project)) return null;
-    const rows = Object.values(storageDirs.readJsonSafe(workspaceFile)?.tables?.workspaces ?? {});
-    const existing = rows[0]?.path;
-    if (rows.length !== 1 || typeof existing !== 'string' || !path.isAbsolute(existing)) return null;
+    const tables = storageDirs.readJsonSafe(workspaceFile)?.tables;
+    const rows = Object.values(tables?.workspaces ?? {});
+    if (rows.length !== 1) return null;
+    const existing = workspaceDetect.storedProject(tables, rows[0])?.project;
+    if (!existing) return null;
     const generatedDirectories = [defaultConversationDirectory, path.join(folder, 'ChipGO')];
     // The registry stores canonical paths, including macOS /private/var aliases.
     const matchesDefault = generatedDirectories.some(directory => {
@@ -714,14 +711,11 @@ async function startHost({recoverApi = true} = {}) {
   fs.mkdirSync(defaultConversationDirectory,{recursive:true});
   env.CHIPGO_DEFAULT_CONVERSATION_DIR = prefs.defaultWorkspace || defaultConversationDirectory;
   env.CHIPGO_STARTER_PROJECT = starterProject || '';
-  const managed = profile.selectedManagedRuntime(app,workspace);
-  Object.assign(env,managed?.env);
   env.EDA_STUDIO_PARSER_ROOT = app.isPackaged ? path.join(process.resourcesPath, 'attachment-parsers') :
     path.join(profile.runtimeRoot(app), '.runtime', 'parser-deps');
   env.DSH_BUNDLED_SKILL_DIR = path.join(profile.runtimeRoot(app), 'builtin-skills');
   env.CHIPGO_MANUAL_BUNDLE = manualPaths.bundle;
   env.CHIPGO_USER_MANUALS = manualPaths.userDir;
-  if (managed?.distro) env.EDA_STUDIO_DISTRO = managed.distro;
   env.EDA_STUDIO_VERSION = appVersion();
   // Node's versioned bytecode cache avoids recompiling the Host dependency graph
   // on every launch. Node invalidates entries when source or V8 changes.
@@ -747,11 +741,13 @@ async function startHost({recoverApi = true} = {}) {
       void handleHostFailure(info);
     },
   });
-  const url = await host.start();
+  const starting = host;
+  const url = await starting.start();
   log(`host ready ms=${Math.round(performance.now() - startupAt)} ${url.replace(/token=[^&]+/, 'token=<redacted>')}`);
   // The settings-only/unbound screen intentionally has no EDA plugin or API;
   // only enforce the health check once a workspace is actually selected.
-  const api = workspace || apiOnly ? await waitForApi() : {disabled: true};
+  const api = workspace || apiOnly ? await waitForApi(starting.proc?.pid) : {disabled: true};
+  if (quitting || host !== starting) return url;
   if (api.error) {
     log(`[api] ${api.error}`);
     if (recoverApi) {
@@ -1003,7 +999,7 @@ async function createWindow(url) {
   win.webContents.on('will-navigate', guardNavigation);
   win.webContents.on('will-redirect', guardNavigation);
   win.webContents.on('preload-error', (_event, file, error) => log(`preload error ${file}: ${error.message}`));
-  win.once('ready-to-show', () => {win.show(); log(`window visible ms=${Math.round(performance.now() - startupAt)}`);});
+  win.once('ready-to-show', () => {showWindow(win, false); log(`window ready ms=${Math.round(performance.now() - startupAt)}`);});
   // Cover the official UI as soon as the Host page is ready; the overlay is idempotent and
   // is removed once the EDA client plugin activates.
   win.webContents.on('dom-ready', () => {
@@ -1138,6 +1134,7 @@ app.whenReady().then(async () => {
     return win;
   };
   const showLayoutWindow = require('./layout-window.cjs').createLayoutWindow({
+    showWindow,
     getParent: currentWindow, appearance: bootAppearance, text: uiText,
     resolveEvidence: (path, allowDirectory=false) => workbenchTarget({path},{allowDirectory}).target,
     icon: appIcon,
@@ -1177,17 +1174,19 @@ app.whenReady().then(async () => {
       if(window.isMinimized())window.restore();
       if(window.isMaximized())window.unmaximize();
     }
-    if(args.width!==undefined || args.height!==undefined)window.setContentSize(Math.round(args.width??width),Math.round(args.height??height));
+    if(args.width!==undefined || args.height!==undefined){
+      if(secondaryTest)window.setOpacity(0);
+      window.setContentSize(Math.round(args.width??width),Math.round(args.height??height));
+      if(secondaryTest)showWindow(window, false);
+    }
     if(args.zoomFactor!==undefined)window.webContents.setZoomFactor(args.zoomFactor);
     if(args.state==='maximized')window.maximize();
     if(args.state==='minimized')window.minimize();
     if(args.state==='fullscreen')window.setFullScreen(true);
     if(args.focus===true){
       if(window.isMinimized())window.restore();
-      window.setSkipTaskbar(false);
-      window.show();
-      window.moveTop();
-      window.focus();
+      if (!secondaryTest) window.setSkipTaskbar(false);
+      showWindow(window, true, true);
     }
     return windowState();
   });
@@ -1539,7 +1538,7 @@ app.whenReady().then(async () => {
     const run=incoming.action==='run';
     let response;
     try {
-      response=await fetchLocalApi(selected,url,{method:run?'POST':'GET',signal:AbortSignal.timeout(run?360000:10000),
+      response=await fetchLocalApi(selected,url,{method:run?'POST':'GET',timeoutMs:10000,
         headers:{'X-EDA-Operator-Token':operatorToken}});
     } catch (error) {
       if (error?.name==='TimeoutError') return {ok:false,code:'environment-check-timeout',
@@ -1694,9 +1693,8 @@ app.whenReady().then(async () => {
       }
       workspace = requested;
     }
-    const managed = profile.selectedManagedRuntime(app,activeWorkspace);
-    const env = require('./environment-command.cjs').toolEnvironment({...process.env,...managed?.env,EDA_WORKSPACE:workspace});
-    const distro = managed?.distro || prefs.distro || 'Ubuntu';
+    const env = require('./environment-command.cjs').toolEnvironment({...process.env,EDA_WORKSPACE:workspace});
+    const distro = prefs.distro || 'Ubuntu';
     const command = require('./environment-command.cjs').previewCommand(workspace,evidenceDir,attempt,distro,process.platform,env,interactive === true,stage,activeWorkspace);
     const key = JSON.stringify([workspace,evidenceDir,attempt,interactive === true,stage]);
     if (layoutJobs.has(key)) return layoutJobs.get(key);

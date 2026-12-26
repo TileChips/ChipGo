@@ -32,7 +32,7 @@ export function installLiquidGlass() {
   const resizingFrame=()=>document.querySelector(movingFrame);
   const motion=matchMedia('(prefers-reduced-motion: reduce)'),transparency=matchMedia('(prefers-reduced-transparency: reduce)');
   const supported=CSS.supports('backdrop-filter','url("#cm-optical-support")');
-  let serial=0,scanFrame=0,pointerFrame=0,pointer=null,hovered=null,disposed=false,baseline=false,previewTimer=0,fixture=null,textureFailure=null;
+  let serial=0,scanFrame=0,scanTimer=0,pointerFrame=0,pointer=null,hovered=null,disposed=false,baseline=false,previewTimer=0,fixture=null,textureFailure=null;
   const stats={mapsGenerated:0,pendingMaps:0,maxWorkMs:0,maxWorkPhase:'',scans:0,pointerFrames:0};
   const svg=document.createElementNS(SVG,'svg'),defs=document.createElementNS(SVG,'defs');
   svg.setAttribute('data-cm-optical-defs','');svg.setAttribute('aria-hidden','true');
@@ -124,10 +124,12 @@ export function installLiquidGlass() {
     const key=[left,top,width,height].join(':');
     group.selected=selected;
     if(group.key===key)return;
-    for(const animation of group.lens.getAnimations())animation.cancel();
+    // Querying all animations after a DOM write forces a style recalculation.
+    group.animation?.cancel();
+    group.animation=null;
     group.lens.style.width=width+'px';group.lens.style.height=height+'px';
     group.lens.style.transform=`translate(${left}px,${top}px)`;
-    if(changedTab&&previous&&!motion.matches)group.lens.animate([
+    if(changedTab&&previous&&!motion.matches)group.animation=group.lens.animate([
       {transform:`translate(${previous.left}px,${previous.top}px) scale(${previous.width/width},${previous.height/height})`},
       {transform:`translate(${left}px,${top}px) scale(1,1)`},
     ],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
@@ -137,6 +139,7 @@ export function installLiquidGlass() {
     record.size={width:Math.round(width),height:Math.round(height),radius};
   };
   const removeGroup=(nav,group)=>{
+    group.animation?.cancel();
     resizeObserver.unobserve(nav);
     if(group.selected)resizeObserver.unobserve(group.selected);
     const record=records.get(group.lens);if(record)detach(record);
@@ -145,8 +148,8 @@ export function installLiquidGlass() {
   const scan=()=>measure(()=>{
     if(disposed)return;stats.scans++;
     const mode=enabled()?(supported&&!textureFailure?'optical':'fallback'):'off';
-    if(!enabled()){
-      document.body.dataset.cmLiquidMode=mode;
+    if(mode==='off'){
+      if(document.body.dataset.cmLiquidMode!==mode)document.body.dataset.cmLiquidMode=mode;
       document.body.removeAttribute('data-cm-overlay-open');
       for(const record of [...records.values()])detach(record);
       for(const [nav,group] of groups)removeGroup(nav,group);
@@ -195,9 +198,14 @@ export function installLiquidGlass() {
   });
   function schedule(){
     if(disposed||resizingFrame())return;
-    if(!scanFrame)scanFrame=requestAnimationFrame(()=>{
+    // Let the browser lay out new panels before reading their geometry.
+    // Coalesce DOM, resize and scroll events across that rendering step.
+    if(!scanFrame&&!scanTimer)scanFrame=requestAnimationFrame(()=>{
       scanFrame=0;
-      if(!resizingFrame())scan();
+      scanTimer=setTimeout(()=>{
+        scanTimer=0;
+        if(!disposed&&!resizingFrame())scan();
+      },0);
     });
     for(const pump of deferredMaps)setTimeout(pump,0);
     deferredMaps.clear();
@@ -222,7 +230,9 @@ export function installLiquidGlass() {
   const clearPointer=()=>{if(hovered)setState(hovered,'idle');hovered=null;};
   for(const name of ['pointermove','pointerdown','pointerup'])document.addEventListener(name,onPointer,{passive:true});
   document.addEventListener('pointerleave',clearPointer);window.addEventListener('blur',clearPointer);
-  const mutation=new MutationObserver(schedule);
+  const mutation=new MutationObserver(changes=>{
+    if(changes.some(change=>!svg.contains(change.target)))schedule();
+  });
   mutation.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-selected','open','data-eda-appearance','data-eda-density','data-eda-reduce-transparency','data-sidebar-collapsed','data-ds-dark-theme','data-eda-frame-resizing','data-dragging']});
   motion.addEventListener('change',clearPointer);transparency.addEventListener('change',schedule);window.addEventListener('resize',schedule);
   document.addEventListener('scroll',schedule,{capture:true,passive:true});
@@ -254,7 +264,7 @@ export function installLiquidGlass() {
   };
   activeController={snapshot,preview};schedule();
   return ()=>{
-    disposed=true;cancelAnimationFrame(scanFrame);cancelAnimationFrame(pointerFrame);clearTimeout(previewTimer);
+    disposed=true;cancelAnimationFrame(scanFrame);clearTimeout(scanTimer);cancelAnimationFrame(pointerFrame);clearTimeout(previewTimer);
     for(const pump of deferredMaps)pump();
     deferredMaps.clear();
     mutation.disconnect();resizeObserver.disconnect();motion.removeEventListener('change',clearPointer);transparency.removeEventListener('change',schedule);window.removeEventListener('resize',schedule);

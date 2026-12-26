@@ -42,7 +42,7 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 ## 🎉 News
 
-📢 **December 25, 2026** · [**ChipGO v0.1.0**](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) adds multi-agent design reviews, checkpoint-based optimization experiments, and per-project EDA toolchains. Compare timing, area, and power across runs before selecting a new baseline.
+📢 **December 26, 2026** · [**ChipGO v0.1.0**](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) now uses DeepSeek Harness `0.4.0-alpha.1`. You can continue your projects and conversations with the same ChipGO workbench, tool permissions and EDA workflows.
 
 <a name="roadmap"></a>
 <a name="plan"></a>
@@ -63,7 +63,7 @@ Run the command for your platform to install the [latest stable release](https:/
 
 **Local EDA runtime** · On macOS, Windows and Ubuntu, ChipGO runs the built-in EDA tools in local Docker containers. During initial setup, it detects Docker and downloads three `linux/amd64` images for workflow control, ORFS physical implementation and simulation. ChipGO verifies each image against its pinned digest and reuses it on subsequent launches. Both classic and containerd image stores work without manual pulls, tags or storage changes. [View the tool images](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
 
-> If you installed an earlier v0.1.0 build, especially if you saw `Docker image identity mismatch`, save your work, quit ChipGO and run the installation command below again. This fix keeps the same version number, so there is no automatic update prompt.
+> Already using v0.1.0? Save your work, back up your projects and sessions, quit ChipGO and run the installation command again. The version number is unchanged, so the app won’t prompt for an update.
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 

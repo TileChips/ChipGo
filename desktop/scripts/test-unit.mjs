@@ -1,5 +1,5 @@
-// Explicit portable suites: do not accidentally run model/WSL/PDK integration
-// tests via a wildcard. Keep policy, evidence and lifecycle checks in default CI.
+// Keep model, Docker and PDK integration tests separate from the portable
+// policy, evidence and lifecycle checks in default CI.
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {readdirSync, realpathSync, mkdirSync} from 'node:fs';
@@ -29,6 +29,7 @@ const suites = [
   'decision-evidence',
   'dsh-profile',
   'harness-compat',
+  'harness-adapters',
   'default-workspace',
   'startup-overlay',
   'font-stack',

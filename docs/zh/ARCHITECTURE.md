@@ -22,9 +22,9 @@ Electron 启动使用独立 Node 运行时的本机 DeepSeek Harness Host。Host
 
 | 平台 | 托管执行位置 | 调用边界 |
 | --- | --- | --- |
-| Windows 11 x64 | 托管 WSL2 发行版 | 向选定发行版传递工具参数 |
-| Ubuntu 26.04 LTS Desktop x64 | 本机 rootless Docker | 通过专用用户套接字调用工具镜像 |
-| macOS Apple Silicon | Lima 管理的 Ubuntu 虚拟机 | 虚拟机内使用 Rosetta 运行 Linux amd64 工具镜像 |
+| Windows 11 x64 | Docker Desktop | 通过本机 Docker 引擎运行按摘要锁定的 Linux amd64 容器 |
+| Ubuntu 26.04 LTS Desktop x64 | 本机 Docker | 使用本机 Linux 引擎，或自动配置 rootless Docker |
+| macOS Apple Silicon | Docker Desktop | 通过本机 Docker 引擎运行按摘要锁定的 Linux amd64 容器 |
 
 各平台保留参数数组边界，共用按摘要锁定的实现工具与独立验收。三平台都可以在工作台选择已配置的 SSH 后端。[本机环境](EDA_ENVIRONMENT.md) · [SSH 后端](SSH_BACKEND.md)
 

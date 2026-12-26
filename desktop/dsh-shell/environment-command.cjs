@@ -7,7 +7,7 @@ function toolEnvironment(source = process.env) {
     !/(?:^|_)(?:API_?KEY|AUTH_TOKEN|ACCESS_TOKEN)$|^(?:EDA_HARNESS_KEY|EDA_HARNESS_SPEC|DSH_SYSTEM_PROMPT|GH_TOKEN|GITHUB_TOKEN)$/i.test(name)));
 }
 
-function environmentCommand(argv, distro = 'Ubuntu', platform = process.platform, env = process.env, options) {
+function environmentCommand(argv, _distro, platform = process.platform, env = process.env, options) {
   if (!Array.isArray(argv) || !argv.length || argv.some(x => typeof x !== 'string' || x.includes('\0')))
     throw Error('Invalid environment command');
   if (env.CHIPGO_DOCKER_CONTROLLER) return require('./docker-command.cjs').dockerCommand(argv,platform,env,options);

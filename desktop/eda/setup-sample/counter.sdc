@@ -1,5 +1,0 @@
-create_clock -name clk -period 20 [get_ports clk]
-set_input_delay -clock clk -max 1 [get_ports {reset enable}]
-set_input_delay -clock clk -min 0.1 [get_ports {reset enable}]
-set_output_delay -clock clk -max 1 [get_ports count*]
-set_output_delay -clock clk -min 0.1 [get_ports count*]

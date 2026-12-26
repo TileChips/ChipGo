@@ -13,7 +13,6 @@ const dataDir = require('../dsh-shell/data-dir.cjs');
 const {POINTER_FILE, DEFAULT_SUBDIR} = dataDir;
 const BOM = '\uFEFF';
 
-const tmp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
 const rm = dir => fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5, retryDelay: 20});
 
 /** Run a synchronous test body inside a throw-away directory, then remove it. */
@@ -327,6 +326,47 @@ test('installer restore keeps the deployed plugin when the backup contains a jun
   });
 });
 
+test('installer recovery keeps a relocated profile separate from both portable conversations', () => {
+  scratch('chipgo-portable-', root => {
+    const install = path.join(root,'app'), backup = install+'.user-data-backup';
+    const base = path.join(root,'base'), active = path.join(root,'selected');
+    const target = path.join(install, dataDir.DEFAULT_SUBDIR);
+    const app = {isPackaged:true, getPath:name=>name==='exe'?path.join(install,'ChipGO.exe'):active};
+    for (const dir of [install,base,active,backup]) fs.mkdirSync(dir);
+    dataDir.writePointer(base,active);
+    fs.writeFileSync(path.join(active,'latest'),'keep');
+    fs.writeFileSync(path.join(backup,'.restore-pending'),'');
+    const files = ['dsh-home/sessions/first.jsonl','dsh-home/sessions/second.jsonl','workspaces/project/note'];
+    for (const file of files) {
+      fs.mkdirSync(path.dirname(path.join(backup,file)),{recursive:true});
+      fs.writeFileSync(path.join(backup,file),file);
+    }
+    assert.equal(dataDir.restoreInstallerProfile(app,'darwin'),false);
+    assert.equal(dataDir.restoreInstallerProfile({...app,isPackaged:false},'win32'),false);
+    assert.equal(dataDir.restoreInstallerProfile(app,'win32'),true);
+    assert.equal(dataDir.restoreInstallerProfile(app,'win32'),false);
+    for (const file of files) assert.equal(fs.readFileSync(path.join(target,file),'utf8'),file);
+    assert.equal(dataDir.readPointer(base),active);
+    assert.deepEqual(fs.readdirSync(active),['latest']);
+    assert.equal(fs.readFileSync(path.join(active,'latest'),'utf8'),'keep');
+  });
+});
+
+test('an installer backup cannot be redirected into a linked project', () => {
+  scratch('chipgo-portable-link-', root => {
+    const backup = path.join(root,'app.user-data-backup'), project = path.join(root,'project');
+    const target = path.join(root,'target');
+    fs.mkdirSync(backup);
+    fs.mkdirSync(project);
+    fs.writeFileSync(path.join(backup,'.restore-pending'),'');
+    fs.writeFileSync(path.join(backup,'session'),'preserve');
+    fs.symlinkSync(project,target,'junction');
+    assert.throws(()=>dataDir.restoreUpdateBackup(backup,target),/real profile directories/);
+    assert.equal(fs.readFileSync(path.join(backup,'session'),'utf8'),'preserve');
+    assert.deepEqual(fs.readdirSync(project),[]);
+  });
+});
+
 test('restart copies late writes, workspaces, manuals and sessions without cleaning old paths', () => {
   scratch('eda-profile-', root => {
     const target = path.join(root,'new'), base = path.join(root,'base');
@@ -415,24 +455,18 @@ test('migrateProfile preserves dangling links instead of aborting the whole move
   });
 });
 
-test('macOS creates only the current profile and isolates its Lima home', {skip:process.platform === 'win32'}, () => {
+test('macOS creates only the current profile and keeps other data isolated', {skip:process.platform === 'win32'}, () => {
   scratch('chipgo-profile-', appData => {
-    const {unixRuntimeEnvironment} = require('../dsh-shell/setup/managed-runtime.cjs');
     const other = path.join(appData, require('../package.json').name);
     const root = path.join(appData, 'ChipGO');
     fs.mkdirSync(other);
     fs.writeFileSync(path.join(other, 'history'), 'saved');
-    const vm = unixRuntimeEnvironment(other, '1.10.15', 'darwin', appData);
-    const instance = path.join(vm.CHIPGO_LIMA_HOME, vm.CHIPGO_LIMA_INSTANCE);
-    fs.mkdirSync(instance, {recursive:true});
-    fs.writeFileSync(path.join(instance,'lima.yaml'), '{}');
     assert.equal(dataDir.macDataRoot(appData), root);
     assert.ok(fs.lstatSync(root).isDirectory());
     assert.ok(fs.lstatSync(other).isDirectory());
     assert.deepEqual(fs.readdirSync(root), []);
     assert.deepEqual(fs.readdirSync(other), ['history']);
-    const current = unixRuntimeEnvironment(root, '1.10.15', 'darwin', appData);
-    assert.notEqual(current.CHIPGO_LIMA_HOME, vm.CHIPGO_LIMA_HOME);
+    assert.equal(fs.readFileSync(path.join(other, 'history'), 'utf8'), 'saved');
     fs.writeFileSync(path.join(root, 'settings.json'), '{}');
     assert.equal(dataDir.macDataRoot(appData), root);
     assert.deepEqual(fs.readdirSync(root), ['settings.json']);

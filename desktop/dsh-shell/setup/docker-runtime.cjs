@@ -6,7 +6,7 @@ const {promisify} = require('node:util');
 const run = promisify(require('node:child_process').execFile);
 const {ensureDocker} = require('./docker-desktop.cjs');
 const {dockerCommand,containerPath} = require('../docker-command.cjs');
-const {stageEngine,markRuntimeReady,runtimeDirectory,unixRuntimeEnvironment,readReceipt} = require('./managed-runtime.cjs');
+const {stageEngine,markRuntimeReady,runtimeDirectory,readReceipt} = require('./managed-runtime.cjs');
 const {stageToolchain} = require('./stage-toolchain.cjs');
 const {readStableSetupPublicKey,verifySetupToolchain} = require('./toolchain-manifest.cjs');
 const {toolchainManifestVersion} = require('../../harness/release-series.json');
@@ -22,8 +22,7 @@ async function prepareLinux({root,userData,version,stage,payload,onStage}) {
   const tools=await extractTools({root,archive:runtime.file,sha256:runtime.sha256,programs:['bin/docker','bin/dockerd-rootless.sh']},run);
   onStage('ubuntu-dependencies');
   await installUbuntuDependencies(component('ubuntu-system-debs.tar'),'online',run);
-  const env=unixRuntimeEnvironment(userData,version,'linux');
-  const {socket,docker}=await startUbuntuEngine({root,tools,userData,version,env},run);
+  const {socket,docker}=await startUbuntuEngine({root,tools,userData,version},run);
   return {cli:docker,endpoint:'unix://'+socket};
 }
 

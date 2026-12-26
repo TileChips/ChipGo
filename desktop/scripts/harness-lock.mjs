@@ -1,0 +1,62 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import semver from 'semver';
+
+const harness = /^@deepseek-ai\/dsh(?:-[^/]+)?$/;
+const cordis = /^@deepseek-ai\/cordis(?:-[^/]+)?$/;
+const managed = (name) => harness.test(name) || cordis.test(name);
+
+// DSH and its Cordis plugins share the same services. Check the checkout and
+// the unpacked runtime against one dependency graph, including peer ranges.
+export function verifyHarnessTree(directory, manifest, lock, {production = false} = {}) {
+  const target = manifest.dependencies['@deepseek-ai/dsh'];
+  const roots = lock.packages[''];
+  for (const group of ['dependencies', 'devDependencies']) {
+    for (const [name, pin] of Object.entries(manifest[group] ?? {})) {
+      if (!managed(name)) continue;
+      if (
+        semver.valid(pin) !== pin ||
+        roots[group]?.[name] !== pin ||
+        lock.packages['node_modules/' + name]?.version !== pin
+      )
+        throw Error('Refresh the locked Harness dependency: ' + name);
+    }
+  }
+  let count = 0;
+  for (const [location, pkg] of Object.entries(lock.packages)) {
+    const name = location.split('node_modules/').at(-1);
+    // npm can trust the cached version field even if the tarball contains another release.
+    if (pkg.resolved?.includes('/-/') && pkg.resolved.endsWith('.tgz') &&
+        !pkg.resolved.endsWith('-' + pkg.version + '.tgz'))
+      throw Error('Tarball version differs from the lockfile: ' + location);
+    if (!managed(name)) continue;
+    if (
+      location !== 'node_modules/' + name ||
+      (harness.test(name) && pkg.version !== target) ||
+      !pkg.integrity
+    )
+      throw Error('Unexpected lock entry: ' + location);
+    if (pkg.engines?.node && !semver.satisfies(process.version, pkg.engines.node))
+      throw Error('Unsupported Node version for ' + name + '. Use ' + pkg.engines.node);
+    for (const deps of [pkg.dependencies, pkg.peerDependencies]) {
+      for (const [dep, range] of Object.entries(deps ?? {})) {
+        if (!managed(dep)) continue;
+        const selected = lock.packages['node_modules/' + dep]?.version;
+        if (!selected && pkg.peerDependenciesMeta?.[dep]?.optional) continue;
+        if (!semver.satisfies(selected, range))
+          throw Error(`${name} requires ${dep} ${range}, got ${selected}`);
+      }
+    }
+    if (harness.test(name)) count++;
+    if (production && pkg.dev) continue;
+    const file = path.join(directory, location, 'package.json');
+    if (!fs.existsSync(file)) {
+      if (pkg.optional) continue;
+      throw Error('Missing required Harness dependency: ' + location);
+    }
+    const installed = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (installed.name !== name || installed.version !== pkg.version)
+      throw Error('Unexpected installed Harness dependency: ' + location);
+  }
+  return count;
+}

@@ -1,5 +1,5 @@
 const fs = require('node:fs');
-const os = require('node:os');
+const {id: controllerId} = require('./controller.json');
 const path = require('node:path');
 const {createHash, randomBytes} = require('node:crypto');
 
@@ -87,40 +87,14 @@ function stageEngine(resources, userData, version) {
 function markRuntimeReady({userData, version, platform = process.platform, arch = process.arch, report, controller, endpoint, imageIds}) {
   const root = runtimeDirectory(userData,version);
   const identity = engineIdentity(path.join(root,'engine'));
-  if (report?.passed !== true || report.image_id !== identity.imageId ||
+  if (controller !== controllerId || report?.passed !== true || report.image_id !== identity.imageId ||
       report.simulation_image_id !== identity.simulationImageId ||
       !/^sha256:[a-f0-9]{64}$/.test(identity.imageId ?? '') ||
       !/^sha256:[a-f0-9]{64}$/.test(identity.simulationImageId ?? '') ||
       typeof report.native_lvs !== 'string' || !report.native_lvs.includes('KLayout')) {
     throw new Error('Managed EDA runtime has not passed the packaged toolchain probe');
   }
-  // A new desktop version has a separate Docker store. Reinstalling the same
-  // version updates its engine in place, but the previous receipt survives.
-  const pending = {};
-  const keep = new Set([identity.imageId,identity.simulationImageId]);
-  const queue = receipt => {
-    const replaced = installedImageIds(receipt).filter(id=>!keep.has(id));
-    if (replaced.length) pending[receipt.version]=replaced;
-  };
-  const previous = readReceipt(root);
-  if (previous?.version===version && previous.platform===platform && previous.arch===arch) {
-    queue(previous);
-  }
-  for (const prior of previousRuntimes(userData,path.join(root,'engine'),platform,arch)) {
-    queue(prior);
-  }
-  writeReceipt(root,{schema:2,version,platform,arch,identity,files:REQUIRED,
-    ...(controller ? {controller,endpoint,imageIds} : {}),
-    ...(Object.keys(pending).length ? {pendingImages:pending} : {})});
-}
-
-function installedImageIds(receipt) {
-  const {identity,version,pendingImages,retiredImages} = receipt;
-  const pending = pendingImages?.[version];
-  const candidates = [identity?.imageId,identity?.simulationImageId];
-  if (Array.isArray(pending)) candidates.push(...pending);
-  return [...new Set(candidates)].filter(id=>typeof id==='string' && /^sha256:[a-f0-9]{64}$/.test(id) &&
-    !(Array.isArray(retiredImages) && retiredImages.includes(id)));
+  writeReceipt(root,{schema:2,version,platform,arch,identity,files:REQUIRED,controller,endpoint,imageIds});
 }
 
 function readReceipt(root) {
@@ -148,32 +122,6 @@ function linuxSocket(userData, version) {
   return socket;
 }
 
-function unixRuntimeEnvironment(userData, version, platform = process.platform, userHome = os.homedir()) {
-  const root = runtimeDirectory(userData,version);
-  if (platform === 'darwin') {
-    // Keep Lima's SSH and host-agent sockets outside long Application Support
-    // paths. Give each profile its own durable VM directory.
-    const home = path.join(userHome,'.chipgo-lima',
-      createHash('sha256').update(path.resolve(userData)).digest('hex').slice(0,12));
-    const instance = 'chipgo-'+createHash('sha256').update(version).digest('hex').slice(0,12);
-    if (Buffer.byteLength(path.join(home,instance,'ssh.sock')) > 100) throw new Error('The Lima socket path is too long');
-    return {
-      CHIPGO_LIMA_HOME:home,
-      CHIPGO_LIMACTL:path.join(root,'tools','bin','limactl'),
-      CHIPGO_LIMA_INSTANCE:instance,
-    };
-  }
-  if (platform === 'linux') {
-    return {
-      PATH:[path.join(root,'tools','bin'),process.env.PATH || ''].filter(Boolean).join(path.delimiter),
-      DOCKER_HOST:'unix://'+linuxSocket(userData,version),
-      DOCKER_CONTEXT:'',
-      CHIPGO_KLAYOUT_ROOT:path.join(root,'tools','klayout'),
-    };
-  }
-  throw new Error('Unsupported managed Unix runtime');
-}
-
 function managedRuntime(app, userData, platform = process.platform, arch = process.arch, resources = process.resourcesPath) {
   if (!app?.isPackaged || !TARGETS.has(platform+'-'+arch)) return null;
   try {
@@ -181,6 +129,8 @@ function managedRuntime(app, userData, platform = process.platform, arch = proce
     const root = runtimeDirectory(userData,version);
     const receipt = JSON.parse(fs.readFileSync(path.join(root,'ready.json'),'utf8'));
     if (receipt.schema !== 2 || receipt.version !== version || receipt.platform !== platform || receipt.arch !== arch) return null;
+    // Pre-Docker receipts identify history only. Never select them as a live engine.
+    if (receipt.controller !== controllerId) return null;
     if (receipt.retiredImages?.some(id=>id===receipt.identity.imageId || id===receipt.identity.simulationImageId)) return null;
     const workspace = path.join(root,'engine');
     // The old receipt only attests to the installed engine, not a replacement
@@ -190,13 +140,7 @@ function managedRuntime(app, userData, platform = process.platform, arch = proce
     const identity = engineIdentity(workspace);
     if (identity.sha256 !== receipt.identity?.sha256 || identity.imageId !== receipt.identity?.imageId ||
         !identity.simulationImageId || identity.simulationImageId !== receipt.identity?.simulationImageId) return null;
-    const resolved = fs.realpathSync(workspace);
-    if (receipt.controller) {
-      if (receipt.controller !== require('./controller.json').id) return null;
-      return {workspace:resolved,env:{}};
-    }
-    if (platform === 'win32') return {workspace:resolved,distro:'ChipGO-EDA-'+version.replaceAll('.','-')};
-    return {workspace:resolved,env:unixRuntimeEnvironment(userData,version,platform)};
+    return {workspace:fs.realpathSync(workspace)};
   } catch {
     return null;
   }
@@ -247,5 +191,5 @@ function managedHistoryWorkspaces(userData, workspace, platform = process.platfo
   });
 }
 
-module.exports = {engineIdentity,stageEngine,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,unixRuntimeEnvironment,linuxSocket,
-  readReceipt,writeReceipt,previousRuntimes,installedImageIds};
+module.exports = {engineIdentity,stageEngine,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,linuxSocket,
+  readReceipt};

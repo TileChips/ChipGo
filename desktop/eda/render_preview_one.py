@@ -1,6 +1,6 @@
 """Render the optional KLayout layout thumbnail for one existing run attempt.
 
-Run inside WSL from desktop/eda:
+Run in the Linux tool environment from desktop/eda
     python3 render_preview_one.py <run_dir> <attempt-dir-name>
 
 The render itself uses the same pinned image, mounts and resource policy as the flow's

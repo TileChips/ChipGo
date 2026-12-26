@@ -1,18 +1,23 @@
-"""Run the packaged installation sample without contacting a model provider."""
+"""Run installation qualification with an external, admitted project."""
 import argparse
 import json
 from pathlib import Path
 
-from common import HERE
-from engine import Engine, PHYSICAL_STAGES
-
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--input-dir', type=Path, required=True,
+                        help='Admitted project with config.json and verification inputs')
     parser.add_argument('--output', type=Path, required=True,
                         help='New directory for this run and its independent acceptance evidence')
     args = parser.parse_args()
-    sample = HERE / 'setup-sample'
+    sample = args.input_dir.resolve()
+    if not (sample / 'config.json').is_file():
+        parser.error('Use an admitted project directory containing config.json')
+    if args.output.exists() or args.output.resolve().is_relative_to(sample):
+        parser.error('Choose a new output directory outside the input project')
+    from engine import Engine, PHYSICAL_STAGES
+
     engine = Engine(args.output, 'chipgo-setup-sample', 'setup-sample',
                     max_attempts=1, input_dir=sample)
     for stage in PHYSICAL_STAGES:

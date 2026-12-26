@@ -164,12 +164,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .e
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-card .eda-card {
   background: transparent; box-shadow: none;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-btn-quiet, .eda-button, .eda-btn-outline, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-btn-quiet, .eda-btn-outline, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
   background: var(--cm-veil), var(--cm-control);
   border-color: var(--cm-line);
   box-shadow: inset 0 1px 0 var(--cm-highlight), 0 2px 4px rgb(var(--eda-rgb-black) / .025);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-btn, .eda-button, .eda-context-select-trigger):hover:not(:disabled) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-btn, .eda-context-select-trigger):hover:not(:disabled) {
   border-color: var(--eda-accent-line);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, [role="dialog"], [role="menu"]:not([data-eda-model-list]), [data-eda-model-menu]) {
@@ -296,7 +296,7 @@ body[data-ds-dark-theme] [data-eda-theme="classic"] { --cm-tint: #242729; --cm-c
 .eda-appearance-options input { accent-color: var(--eda-accent); }
 .eda-appearance-settings [role="alert"] { color: var(--eda-bad-text); font-size: var(--eda-type-13); }
 @media (prefers-reduced-motion: reduce) {
-  body[data-eda-appearance] :is(.eda-theme-preset, .eda-btn, .eda-button) { transition: none; }
+  body[data-eda-appearance] :is(.eda-theme-preset, .eda-btn) { transition: none; }
 }
 /* Opaque fallback also keeps the palette: reducing transparency isn't a different theme. */
 body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance="classic"]) {
@@ -343,7 +343,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]):not([data-ds-dark
 
 /* Small controls inherit the same material as their parent, without a costly
    backdrop layer on every badge. currentColor preserves semantic status hues. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-pill, .eda-wb-chip, .eda-cat-chip, .eda-wb-tab-count, .eda-wb-runtime, .eda-badge, .eda-tag, .eda-path) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-pill, .eda-wb-tab-count, .eda-path) {
   background: var(--cm-veil), color-mix(in srgb, currentColor 7%, var(--cm-control));
   box-shadow: inset 0 1px 0 var(--cm-highlight), inset 0 -1px 0 var(--cm-rule);
 }
@@ -452,26 +452,26 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-launch-modes button:not([aria-pressed="true"]) { background: transparent; box-shadow: none; }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-launch-modes button, .eda-mode-card):hover:not(:disabled) { background-color: var(--cm-hover); transform: none; }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-detail-dialog, .eda-task-dialog, .eda-modal),
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-subpanel, .eda-mode-card, .eda-artifact, .eda-suggestion, .eda-log, .eda-log-empty, .eda-layout-frame) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-mode-card, .eda-artifact, .eda-log, .eda-log-empty, .eda-layout-frame) {
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent, .eda-button-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent) {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   background: var(--cm-wb-sheen), var(--cm-wb-face);
   border-color: var(--cm-line);
   box-shadow: var(--cm-wb-edge), var(--cm-wb-control-shadow);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
   transition: background-color var(--eda-transition), border-color var(--eda-transition), color var(--eda-transition);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
   background-color: var(--cm-hover);
   border-color: var(--eda-accent-line);
   box-shadow: var(--cm-wb-edge), 0 3px 8px hsl(var(--cm-hue) 28% 20% / .12);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):active:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):active:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
   background-color: var(--cm-select);
   box-shadow: inset 0 1px 3px var(--cm-rule), inset 0 -1px 0 var(--cm-highlight);
 }
@@ -480,12 +480,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-sele
   border-color: var(--eda-accent-line);
   box-shadow: var(--cm-wb-edge);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger):disabled {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):disabled {
   box-shadow: none;
   opacity: .48;
   cursor: not-allowed;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-pill, .eda-wb-chip, .eda-cat-chip, .eda-wb-tab-count, .eda-wb-runtime, .eda-badge, .eda-tag, .eda-path) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-pill, .eda-wb-tab-count, .eda-path) {
   border-radius: var(--cm-radius-badge);
   corner-shape: superellipse(1.25);
   background: var(--cm-wb-sheen), color-mix(in srgb, currentColor 8%, var(--cm-wb-face));
@@ -526,7 +526,7 @@ body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance
   body[data-eda-appearance] { --cm-wb-face: var(--cm-solid) !important; --cm-wb-sheen: linear-gradient(transparent, transparent) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  body[data-eda-appearance] :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-button, .eda-icon-button, .eda-context-select-trigger) { transition: none !important; }
+  body[data-eda-appearance] :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger) { transition: none !important; }
 }
 
 /* Shared shape hierarchy across the shell, workbench and owned overlays. */
@@ -534,20 +534,16 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sideb
   border-radius: var(--cm-radius-island);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-mode-card, .eda-subpanel, .eda-suggestion, .eda-log, .eda-log-empty, .eda-layout-frame, .qBU-ya_root) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-mode-card, .eda-log, .eda-log-empty, .eda-layout-frame, .qBU-ya_root) {
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-input, .eda-textarea, .eda-artifact-preview, .eda-button, .eda-theme-preset, .hHd-Xa_newSession) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-input, .eda-textarea, .eda-artifact-preview, .eda-theme-preset, .hHd-Xa_newSession) {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-shortcut-modal="settings"] :is(button:not([role="switch"]), input:not([type="checkbox"]):not([type="radio"]), textarea, select) {
   border-radius: var(--cm-radius-control);
-  corner-shape: superellipse(1.25);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-file-kind {
-  border-radius: var(--cm-radius-badge);
   corner-shape: superellipse(1.25);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-grid {

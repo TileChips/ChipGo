@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
-import {readConnection, fetchLocalApi} from '../dsh-shell/api-connection.cjs';
+import {readConnection, checkHostConnection} from '../dsh-shell/api-connection.cjs';
 import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
@@ -80,24 +80,6 @@ export function discoveryFiles({connection, env = process.env, defaultRoot, sour
   return {explicit: false, files: [...new Set(profiles.filter(Boolean).map(fromProfile))]};
 }
 
-async function healthyConnection(file) {
-  try {
-    const candidate = readConnection(file);
-    const response = await fetchLocalApi(candidate, '/v1/health', {
-      signal: AbortSignal.timeout(1500),
-    });
-    if (!response.ok) {
-      await response.body?.cancel();
-      return null;
-    }
-    const health = await response.json();
-    if (health.apiVersion === candidate.connection.apiVersion && health.hostPid === candidate.connection.pid) return candidate;
-  } catch {
-    // Ignore stale, malformed or unavailable registrations while considering other profiles.
-  }
-  return null;
-}
-
 export async function discoverConnection(options) {
   const {explicit, files} = discoveryFiles(options);
   if (explicit) return readConnection(files[0]);
@@ -110,7 +92,8 @@ export async function discoverConnection(options) {
       // This profile has no currently readable discovery file.
     }
   }
-  const candidates = (await Promise.all([...unique.values()].map(healthyConnection))).filter(Boolean);
+  const probes = [...unique.values()].map(file => checkHostConnection(file, {timeoutMs:1500}));
+  const candidates = (await Promise.all(probes)).filter(Boolean);
   const instances = new Map(candidates.map(candidate => [candidate.url.origin + '/' + candidate.connection.pid, candidate]));
   if (instances.size === 1) return instances.values().next().value;
   if (instances.size > 1) {

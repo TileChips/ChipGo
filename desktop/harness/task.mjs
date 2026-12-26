@@ -117,7 +117,6 @@ export function createVersion(
   definition = {},
   acceptanceFolder = null,
   revision = null,
-  physicalOnly = false,
   preflight = null,
 ) {
   const old = taskState(root),
@@ -364,7 +363,7 @@ export function reviseRequirements(
     ),
   });
 }
-export function ensureTask(root, source, request, {physicalOnly = false, preflight = null} = {}) {
+export function ensureTask(root, source, request, {preflight = null} = {}) {
   const existing = taskState(root);
   if (existing) {
     if (!existing.inputCoverage) {
@@ -410,7 +409,7 @@ export function ensureTask(root, source, request, {physicalOnly = false, preflig
     }
     return existing;
   }
-  const task = createVersion(root, source, {}, null, null, physicalOnly, preflight);
+  const task = createVersion(root, source, {}, null, null, preflight);
   task.requirementsStatus = 'draft';
   task.initialRequest = request;
   save(path.join(root, 'task.json'), task);

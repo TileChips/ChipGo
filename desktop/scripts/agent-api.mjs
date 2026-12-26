@@ -2,7 +2,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {parseArgs} from 'node:util';
-import {fetchLocalApi} from '../dsh-shell/api-connection.cjs';
+import {fetchLocalApi, requestTimeoutMs} from '../dsh-shell/api-connection.cjs';
 import {discoverConnection} from './agent-api-discovery.mjs';
 
 const {values} = parseArgs({
@@ -40,8 +40,7 @@ try {
     method: values.method,
     headers,
     body,
-    // Docker service, image inspection and deep probes have separate deadlines.
-    signal: AbortSignal.timeout(values.path === '/v1/ui/environment-check' ? 120000 : 30000),
+    timeoutMs: requestTimeoutMs,
   });
   const output = await response.text();
   process.stdout.write(output + '\n');

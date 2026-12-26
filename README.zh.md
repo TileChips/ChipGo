@@ -43,7 +43,7 @@
 
 ## 🎉 最新动态
 
-📢 **2026 年 12 月 25 日** · [**ChipGO v0.1.0**](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) 支持多智能体协作分析、从检查点开展优化实验，以及按项目选择 EDA 工具链。你可以对比多轮实验的时序、面积和功耗，再选定新的设计基线。
+📢 **2026 年 12 月 26 日** · [**ChipGO v0.1.0**](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) 已将 DeepSeek Harness 升级至 `0.4.0-alpha.1`。您可以继续原有项目和对话，沿用 ChipGO 工作台、工具权限与 EDA 流程。
 
 <a name="维护计划"></a>
 <a name="计划"></a>
@@ -64,7 +64,7 @@
 
 **本机 EDA 运行环境**　macOS、Windows 和 Ubuntu 均通过本机 Docker 运行内置的 EDA 工具。首次联网启动时，ChipGO 自动检测 Docker，按固定摘要下载并校验三个 `linux/amd64` 镜像，分别用于流程控制、ORFS 物理实现和仿真。后续启动复用已校验的镜像。无需手动拉取、打标签或切换经典与 containerd 镜像存储。[查看工具镜像](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
 
-> 如果已安装早期的 v0.1.0，尤其是遇到 `Docker image identity mismatch` 时，请保存工作、退出 ChipGO 并重新运行下方安装命令。此次修复沿用原版本号，不会触发自动更新提示。
+> 如果已安装 v0.1.0，请保存工作，备份项目和会话，退出 ChipGO，再运行一次安装命令。本次构建沿用相同版本号，应用内不会弹出更新提示。
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 

@@ -80,7 +80,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
       await api.native('set-appearance',{theme,colorScheme});
       await api.native('set-window',{width,height:860,zoomFactor:1});
       const [stage, message, percent] = {
-        glacier: locale==='zh' ? ['offline-files','正在读取并校验离线工具链文件','8%']
+        glacier: locale==='zh' ? ['online-files','正在下载并校验工具链文件','8%']
           : ['docker-install','Installing Docker Desktop','4%'],
         jade: ['images','正在加载 EDA 容器镜像','61%'],
         amber: ['verify','Checking the installed EDA tools','72%'],

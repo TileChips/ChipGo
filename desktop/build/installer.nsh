@@ -32,6 +32,19 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
+  ; The temporary 7z-out + CopyFiles pass can quietly omit paths over MAX_PATH.
+  ; Read the same embedded archive directly and leave all existing files intact.
+  !macro customFiles_x64
+    File "/oname=$PLUGINSDIR\chipgo-7za.exe" "${BUILD_RESOURCES_DIR}\..\.runtime\nsis\7za.exe"
+    nsExec::Exec '"$PLUGINSDIR\chipgo-7za.exe" x -aos -y -bd -bso0 -bsp0 "-o$INSTDIR" "$PLUGINSDIR\app-$packageArch.${COMPRESSION_METHOD}"'
+    Pop $R0
+    ${If} $R0 != 0
+      MessageBox MB_OK|MB_ICONSTOP "$(decompressionFailed)$\n$R0" /SD IDOK
+      SetErrorLevel 1
+      Abort
+    ${EndIf}
+  !macroend
+
   ; Only the fresh-install default changes. The assisted installer still uses
   ; the same executable, product name, registry keys and registered paths.
   !undef APP_FILENAME
@@ -139,36 +152,64 @@
   ${EndIf}
 !macroend
 
-; The profile may live inside the installation directory (<install dir>\user-data is the
-; default since 1.0.3). A manual installer run replaces the whole directory, so move the
-; profile to the sibling backup path the application restores on first launch.
-; The installer owns this step for manual installs and in-app updates alike.
+; Return 1 for a real directory and 0 for a missing path. Never follow a
+; reparse point at a profile root, including when making a recovery marker.
+!macro ChipGOProfileDirectory FOLDER RESULT
+  System::Call 'kernel32::GetFileAttributesW(w "${FOLDER}") i .r8 ?e'
+  Pop $9
+  ${If} $8 == -1
+    ; ERROR_FILE_NOT_FOUND / ERROR_PATH_NOT_FOUND
+    ${If} $9 != 2
+    ${AndIf} $9 != 3
+      SetErrorLevel 2
+      Abort "Cannot inspect the ChipGO profile.$\n无法检查 ChipGO 数据目录。"
+    ${EndIf}
+    StrCpy ${RESULT} 0
+  ${Else}
+    ; FILE_ATTRIBUTE_REPARSE_POINT | FILE_ATTRIBUTE_DIRECTORY
+    IntOp $9 $8 & 0x410
+    ${If} $9 != 16
+      SetErrorLevel 2
+      Abort "ChipGO requires a regular data directory.$\nChipGO 数据目录不能是文件或目录链接。"
+    ${EndIf}
+    StrCpy ${RESULT} 1
+  ${EndIf}
+!macroend
+
+; Move the portable profile and its recovery marker together on the same volume.
+; If a previous backup and a live profile coexist, neither can replace the other.
 !macro PRESERVE_USER_DATA
-  ${IfNot} ${FileExists} "$INSTDIR.user-data-backup\.restore-pending"
-    ${If} ${FileExists} "$INSTDIR\user-data\*.*"
-      ${If} ${FileExists} "$INSTDIR.user-data-backup\*.*"
-        Abort "A previous ChipGO profile backup needs recovery before upgrading."
-      ${EndIf}
-      ClearErrors
-      Rename "$INSTDIR\user-data" "$INSTDIR.user-data-backup"
-      ${If} ${Errors}
-        nsExec::Exec `"$SYSDIR\robocopy.exe" "$INSTDIR\user-data" "$INSTDIR.user-data-backup" /E /XJ /SL /R:1 /W:1 /NFL /NDL /NJH /NJS`
-        Pop $R8
-        ${If} $R8 == "error"
-        ${OrIf} $R8 == "timeout"
-        ${OrIf} $R8 >= 8
-          Abort "Could not back up the ChipGO profile. The existing installation was preserved."
-        ${EndIf}
-      ${EndIf}
-      ClearErrors
-      FileOpen $R9 "$INSTDIR.user-data-backup\.restore-pending" w
-      ${If} ${Errors}
-        Abort "Could not record the ChipGO profile backup."
-      ${EndIf}
-      FileWrite $R9 "pending"
-      FileClose $R9
+  Push $8
+  Push $9
+  !insertmacro ChipGOProfileDirectory "$INSTDIR\user-data" $R7
+  !insertmacro ChipGOProfileDirectory "$INSTDIR.user-data-backup" $R8
+  ${If} $R8 == 1
+    System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR.user-data-backup\.restore-pending") i .r8'
+    IntOp $9 $8 & 0x410
+    ${If} $R7 == 1
+    ${OrIf} $8 == -1
+    ${OrIf} $9 != 0
+      SetErrorLevel 2
+      Abort "Review the existing ChipGO backup before continuing.$\n已有 ChipGO 备份，请先核对并恢复数据。"
+    ${EndIf}
+  ${ElseIf} $R7 == 1
+    ; CREATE_NEW refuses to open an existing file or link.
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\user-data\.restore-pending", i 0x40000000, i 0, p 0, i 1, i 0x80, p 0) p .r9'
+    ${If} $9 == -1
+      SetErrorLevel 2
+      Abort "Could not prepare ChipGO profile recovery.$\n无法准备 ChipGO 数据恢复。"
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r9)'
+    ClearErrors
+    Rename "$INSTDIR\user-data" "$INSTDIR.user-data-backup"
+    ${If} ${Errors}
+      Delete "$INSTDIR\user-data\.restore-pending"
+      SetErrorLevel 2
+      Abort "Close programs using the ChipGO data folder and try again.$\n请关闭占用 ChipGO 数据目录的程序后重试。"
     ${EndIf}
   ${EndIf}
+  Pop $9
+  Pop $8
 !macroend
 
 !macro customRemoveFiles

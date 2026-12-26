@@ -138,7 +138,13 @@ function repairStorage(userData) {
     }
   } catch {}
   const workspaceFile = path.join(userData, 'dsh-home', 'storages', 'workspace.json');
-  const emptyWorkspace = {unit: {name: 'workspace', version: 2}, global: {initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: []}, tables: {workspaces: {}}};
+  // Leave existing registries for the Host's native migration. Mark only new
+  // empty registries initialized so the launcher never adopts its own cwd.
+  const emptyWorkspace = {
+    unit: {name: 'workspace', version: 3},
+    global: {initialized: true, workspaceIds: [], archivedSessionIds: [], pinnedSessionIds: []},
+    tables: {workspaces: {}, environments: {}},
+  };
   try {
     if (fs.existsSync(workspaceFile)) {
       const raw = fs.readFileSync(workspaceFile, 'utf8');
@@ -168,7 +174,7 @@ function repairStorage(userData) {
  *
  * The application itself is not a design project. Falling back to cwd, the
  * executable directory, or the bundled source directory made a fresh launch
- * silently register the EDA-Agent checkout as a user workspace.
+ * silently register the ChipGO checkout as a user workspace.
  */
 function resolveWorkspace(prefs, app, onBinding = () => {}) {
   const {workspaceBinding} = require('../harness/workspace-binding.cjs');
@@ -187,12 +193,6 @@ function resolveWorkspace(prefs, app, onBinding = () => {}) {
   }
   if (app?.isPackaged) return managedRuntime(app, app.getPath('userData'))?.workspace ?? null;
   return null;
-}
-
-function selectedManagedRuntime(app, workspace) {
-  if (!app?.isPackaged || !workspace) return null;
-  const runtime = managedRuntime(app,app.getPath('userData'));
-  return runtime?.workspace === workspace ? runtime : null;
 }
 
 function projectKey(workspace) {
@@ -223,12 +223,6 @@ function writeJsonAtomic(file, value) {
   fs.renameSync(temp, file);
 }
 
-/**
- * Remove one profile node_modules entry WITHOUT following Windows directory
- * junctions. `fs.rmSync(link, {recursive:true})` can traverse a junction and delete
- * the real package it points at (observed corrupting the packaged plugin sources),
- * so links are always removed with unlinkSync and only real directories are removed.
- */
 /**
  * Remove one profile link/copy without ever traversing a Windows junction.
  *
@@ -517,8 +511,8 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
 /** EDA settings describe a Chat Completions endpoint; map that onto the official pi-ai gateway route. */
 function isCustomProvider(prefs) {
   if (process.env.EDA_STUDIO_FORCE_CUSTOM_PROVIDER === '1') return true;
-  const endpoint = String(prefs.endpoint || '');
-  return !!endpoint && !/^https:\/\/api\.deepseek\.com\/chat\/completions\/?$/i.test(endpoint);
+  const endpoint = String(prefs.endpoint || DEFAULT_SETTINGS.endpoint);
+  return endpoint.replace(/\/$/, '').toLowerCase() !== DEFAULT_SETTINGS.endpoint.toLowerCase();
 }
 
 function gatewayBaseUrl(endpoint) {
@@ -534,12 +528,12 @@ function gatewayBaseUrl(endpoint) {
  * official route; other endpoints register one `eda-gateway` pi-ai route.
  */
 function providerPatchRows(prefs) {
-  const model = String(prefs.model || 'deepseek-flash');
+  const model = String(prefs.model || DEFAULT_SETTINGS.model);
   const contextWindow = Number.isInteger(prefs.contextWindow) && prefs.contextWindow >= 4096
-    ? prefs.contextWindow : 128000;
+    ? prefs.contextWindow : DEFAULT_SETTINGS.contextWindow;
   if (!isCustomProvider(prefs)) {
     const rows = [];
-    if (model !== 'deepseek-flash') rows.push({id: 'agent-default-model', config: {provider: 'deepseek-official', model}});
+    if (model !== DEFAULT_SETTINGS.model) rows.push({id: 'agent-default-model', config: {provider: 'deepseek-official', model}});
     return rows;
   }
   const config = {
@@ -701,14 +695,14 @@ function saveSettings(userData, currentPrefs, incoming) {
 }
 
 /** Session-scoped SQLite/JSONL data must not be shared with the official ~/.dsh. */
-function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {  const env = {
+function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {
+  const env = {
     ...process.env,
     DSH_HOME: dshHome,
     EDA_WORKSPACE: workspace || '',
     EDA_STUDIO_DSH_SHELL: '1',
   };
-  // Credentials stay in the host process environment and never enter the profile
-  // file. Both routes read their own reference; only the configured one is set.
+  // Keep credentials out of the profile. Custom gateways also read EDA_LLM_API_KEY.
   if (key && customProvider) env.EDA_LLM_API_KEY = key;
   else delete env.EDA_LLM_API_KEY;
   if (key) env.DEEPSEEK_API_KEY = key;
@@ -721,7 +715,7 @@ function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {  co
 
 module.exports = {
   PROFILE_ID, DEFAULT_SETTINGS, shellRoot, runtimeRoot, pluginRoot,
-  loadPrefs, repairStorage, resolveWorkspace, selectedManagedRuntime, providerKey, ensureProfile, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
+  loadPrefs, repairStorage, resolveWorkspace, providerKey, ensureProfile, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
   isCustomProvider, gatewayBaseUrl, providerPatchRows, removeProfileLink, pluginEntryPresent,
   publicSettings, validateSettingsInput, saveSettings,
 };

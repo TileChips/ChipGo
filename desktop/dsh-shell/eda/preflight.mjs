@@ -105,10 +105,6 @@ async function execInEnvironment(exec, platform, distro, argv, timeoutMs) {
   return exec(executable,args,{timeoutMs});
 }
 
-function environmentName(platform, distro) {
-  return 'Local Docker environment';
-}
-
 /** Bounded "why did this command fail" text for check details. */
 function commandFailure(result) {
   if (result.timedOut) return 'Command timed out';
@@ -162,7 +158,7 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       if (result.timedOut || result.code !== 0) {
         checks.push(check('docker-image', 'Pinned tool image', 'fail',
           `docker image inspect ${pinned.image} failed (${commandFailure(result)})`,
-          `Check Docker in ${environmentName(platform, distro)} and run docker pull ${pinned.lock.distribution ? registry.runtimeImages(pinned.lock)[0].ref : pinned.image}. Verify with desktop/eda/doctor.py.`));
+          `Check the local Docker engine and run docker pull ${pinned.lock.distribution ? registry.runtimeImages(pinned.lock)[0].ref : pinned.image}. Verify with desktop/eda/doctor.py.`));
       } else if (!imageId) {
         checks.push(check('docker-image', 'Pinned tool image', 'fail',
           `docker image inspect ${pinned.image} returned no image ID`,
@@ -392,6 +388,8 @@ export function adapterMemory(requiredMiB, {flow,session,signal,probe,args,env=p
     const minimum = Number.isInteger(requiredMiB) && requiredMiB > 0 ? Math.max(512,requiredMiB) : requiredMiB;
     return probe(session,{...args,minimum_memory_mib:minimum},signal);
   }
-  const availableMiB = Math.floor(os.freemem() / 1048576);
+  // Free pages alone exclude reclaimable cache on macOS. Use the memory
+  // available to this process, including its resource limits.
+  const availableMiB = Math.floor(process.availableMemory() / 1048576);
   return {admission:{ready:availableMiB>=requiredMiB,availableMiB,requiredMiB,status:'host-memory'}};
 }

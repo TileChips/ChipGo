@@ -19,8 +19,8 @@ const MAX_WRITE_BYTES = 2 * 1024 * 1024;
 const hashBytes = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 export function blocked(name){return exclusion(name)!==null;}
 function stripWslHostDiagnostics(buffer){
-  // WSL may prepend UTF-16 diagnostics to the child's UTF-8 stderr in the
-  // same chunk. Decode only the diagnostic line, not the real tool error.
+  // External commands may mix a Windows launcher's UTF-16 diagnostic prefix
+  // with UTF-8 stderr. Keep the tool's own error in its original encoding.
   if(Buffer.isBuffer(buffer)){
     const prefix=Buffer.from('wsl:','utf16le');
     while(buffer.subarray(0,prefix.length).equals(prefix)){
@@ -145,11 +145,13 @@ export class ProjectTools{
     return this.write({path:relative,text:text.slice(0,index)+new_text+text.slice(index+old_text.length),expected_sha256:expected});
   }
   run(args){const next=this.queue.then(()=>{if(this.disposed)throw Error('Task stopped');return this.runOne(args);});this.queue=next.catch(()=>{});return next;}
-  async runOne({program,args=[],platform='wsl',timeout=120,retry_reason='',expected_failure=null,costPhase='implementation'}){
+  async runOne({program,args=[],platform='linux',timeout=120,retry_reason='',expected_failure=null,costPhase='implementation'}){
     if(expected_failure && (!Array.isArray(expected_failure.exit_codes)||!expected_failure.exit_codes.every(Number.isInteger)||typeof expected_failure.marker!=='string'||!expected_failure.marker.trim()))throw Error('expected_failure requires exit_codes and a complete diagnostic marker line');
     if(!this.spec.allowEda)throw Error('Analysis mode cannot execute commands');if(typeof program!=='string'||!program.trim()||program.length>500||!Array.isArray(args)||args.length>80||args.some(x=>typeof x!=='string'||x.includes('\0')||x.length>16000))throw Error('Invalid command arguments');if(!Number.isInteger(timeout)||timeout<1||timeout>14400)throw Error('Command timeout must be 1–14400 seconds');
     const shellScript=['bash','sh'].includes(program)&&args.includes('-c')?args[args.indexOf('-c')+1]:null;if(shellScript&&!shellScript.includes('\n')&&/\\n(?:export |mkdir |cat |from |import )/.test(shellScript))throw Error('Script contains literal \\n instead of newlines. Save with project_write and execute with project_run. Do not repeat the broken heredoc.');
-    if(!['wsl','windows'].includes(platform))throw Error('Invalid execution platform');
+    // Previously recorded calls used the Windows launcher name for Linux execution.
+    if(platform==='wsl')platform='linux';
+    if(!['linux','windows'].includes(platform))throw Error('Invalid execution platform');
     const totalStarted=Date.now(),id=crypto.randomUUID(),log=path.join(this.spec.traceDir,'command-'+id+'.log');
     this.notify('studio.command',{id,program,args,platform,phase:'preparing',message:'Validating inputs and preparing isolated execution'});
     const snapshots=path.join(this.spec.traceDir,'changes','command-snapshots'),before=capture(this.root,snapshots);
@@ -184,10 +186,10 @@ export class ProjectTools{
         exe='env';
       }
     }
-    if(platform==='wsl'&&!this.spec.taskDir){const cwd=await linuxPath(this.root,this.spec.provider.distro);exe='python3';argv=['-c',`import subprocess,os,sys,json,signal\ns=json.loads(sys.argv[1]);print('EDA_COMMAND_PID='+str(os.getpid()),flush=True)\np=subprocess.Popen(s['argv'],cwd=s['cwd'],start_new_session=True)\ndef stop(*_):\n try:os.killpg(p.pid,signal.SIGKILL)\n except ProcessLookupError:pass\n sys.exit(130)\nsignal.signal(signal.SIGTERM,stop)\ntry:r=p.wait(timeout=s['timeout'])\nexcept subprocess.TimeoutExpired:\n os.killpg(p.pid,signal.SIGKILL);r=124\nsys.exit(r)`,JSON.stringify({argv:[program,...args],cwd,timeout})];}
+    if(platform==='linux'&&!this.spec.taskDir){const cwd=await linuxPath(this.root,this.spec.provider.distro);exe='python3';argv=['-c',`import subprocess,os,sys,json,signal\ns=json.loads(sys.argv[1]);print('EDA_COMMAND_PID='+str(os.getpid()),flush=True)\np=subprocess.Popen(s['argv'],cwd=s['cwd'],start_new_session=True)\ndef stop(*_):\n try:os.killpg(p.pid,signal.SIGKILL)\n except ProcessLookupError:pass\n sys.exit(130)\nsignal.signal(signal.SIGTERM,stop)\ntry:r=p.wait(timeout=s['timeout'])\nexcept subprocess.TimeoutExpired:\n os.killpg(p.pid,signal.SIGKILL);r=124\nsys.exit(r)`,JSON.stringify({argv:[program,...args],cwd,timeout})];}
     }catch(e){staged?.dispose();this.staged=null;for(const m of mounts)m.dispose();throw e;}
     if(this.disposed){staged?.dispose();this.staged=null;for(const m of mounts)m.dispose();throw Error('Task stopped');}
-    if(platform==='wsl'){const command=environmentCommand([exe,...argv],this.spec.provider.distro,process.platform,process.env,
+    if(platform==='linux'){const command=environmentCommand([exe,...argv],this.spec.provider.distro,process.platform,process.env,
       this.spec.taskDir ? {} : {isolated:true,project:this.root});exe=command.executable;argv=command.args;}
     const preparationSeconds=(Date.now()-totalStarted)/1000;
     const env=toolEnvironment();
@@ -200,7 +202,7 @@ export class ProjectTools{
     });
   }
   kill(record){
-    if(record.containerName || (record.platform==='wsl' && record.pid)) {
+    if(record.containerName || (record.platform==='linux' && record.pid)) {
       const argv=record.containerName?['docker','rm','-f',record.containerName]:['kill','-TERM',String(record.pid)];
       const command=environmentCommand(argv,this.spec.provider.distro);
       const child=spawn(command.executable,command.args,{env:toolEnvironment(),windowsHide:true,stdio:'ignore'});

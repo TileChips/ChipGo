@@ -42,6 +42,45 @@ function writeRegistry(file, rows) {
   fs.writeFileSync(file, JSON.stringify({unit: {name: 'workspace', version: 2}, global: {initialized: true}, tables: {workspaces}}, null, 2));
 }
 
+test('environment-backed projects expose only their primary folder and keep legacy workspace paths readable', () => {
+  scratch('eda-wsdetect-env-', root => {
+    const {workspaceDomainSpec: spec} = require('@deepseek-ai/dsh-workspace');
+    const profile = require('../dsh-shell/profile.cjs');
+    const file = detect.workspaceRegistryFile(path.join(root, 'dsh-home'));
+    profile.repairStorage(root);
+    const registry = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.deepEqual(registry.unit, {name: spec.name, version: spec.version});
+    assert.deepEqual(registry.global, {...spec.global.initial, initialized: true});
+    assert.deepEqual(Object.keys(registry.tables).sort(), Object.keys(spec.tables).sort());
+    const primary = path.join(root, 'primary');
+    const secondary = path.join(root, 'reference');
+    const oldProject = path.join(root, 'previous');
+    const createdAt = '2026-11-01T00:00:00.000Z';
+    const updatedAt = '2026-11-03T00:00:00.000Z';
+    const legacy = {path: oldProject, title: 'previous', createdAt, updatedAt: '2026-11-02T00:00:00.000Z', sessionIds: ['previous-session']};
+    const current = {defaultEnvironmentId: 'e', title: 'current', createdAt, updatedAt: createdAt, sessionIds: ['current-session']};
+    const environment = {resources: [{kind: 'dir', path: primary}, {kind: 'dir', path: secondary}], createdAt, updatedAt};
+    registry.global.workspaceIds = ['a', 'b'];
+    registry.tables.workspaces = {
+      a: spec.tables.workspaces.valueSchema.parse(legacy),
+      b: spec.tables.workspaces.valueSchema.parse(current),
+    };
+    registry.tables.environments.e = spec.tables.environments.valueSchema.parse(environment);
+    const contents = JSON.stringify(registry);
+    fs.writeFileSync(file, contents);
+    assert.deepEqual(detect.readWorkspaceRegistry(file), [
+      {project: primary, updatedAt, id: 'b'},
+      {project: oldProject, updatedAt: legacy.updatedAt, id: 'a'},
+    ]);
+    profile.repairStorage(root);
+    assert.equal(fs.readFileSync(file, 'utf8'), contents, 'the desktop leaves migration and membership to DSH');
+    assert.equal(detect.storedProject(registry.tables, {...legacy, defaultEnvironmentId: 'missing'}), null);
+    assert.equal(detect.storedProject(registry.tables, {path: 'relative'}), null);
+    registry.tables.environments.e.resources[0].kind = 'unknown';
+    assert.equal(detect.storedProject(registry.tables, current), null);
+  });
+});
+
 test('recent design project resolves to the sibling EDA runtime checkout', () => {
   scratch('eda-wsdetect-project-', root => {
     const runtime = makeEdaCheckout(path.join(root, 'EDA-Agent'));

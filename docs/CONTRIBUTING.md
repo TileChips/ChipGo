@@ -12,9 +12,9 @@ npx playwright test tests/update-popup.spec.js
 
 | Platform | Where to verify EDA | Native install check |
 | --- | --- | --- |
-| Windows 11 x64 | Provisioned WSL2 | EXE, first launch, WSL2 toolchain, and doctor |
+| Windows 11 x64 | Docker Desktop (Linux containers) | EXE, first launch, Docker toolchain, and doctor |
 | Ubuntu 26.04 LTS Desktop x64 | Provisioned Linux toolchain | DEB, first launch, rootless Docker toolchain, and doctor |
-| macOS Apple Silicon | Provisioned Lima Ubuntu guest | DMG, first launch, Lima toolchain, and doctor |
+| macOS Apple Silicon | Docker Desktop (Linux containers) | DMG, first launch, Docker toolchain, and doctor |
 
 Run `python eda/tests/run_suite.py --require-iverilog --require-docker --require-pdk` from `desktop/` in a Linux execution environment with those tools installed. For implementation, acceptance, or recovery changes, use the no-model counter example and relevant scenarios. Record passes, skips, the platform, and tool and input identities. Use isolated profiles and the app API for workbench tests, and preserve existing acceptance evidence.
 

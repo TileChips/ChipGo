@@ -13,7 +13,7 @@ Source checks run on pushes to `main` and on pull requests. Maintainers trigger 
 
 ## Qualification and distribution
 
-- Run `EDA_STUDIO_REQUIRE_DOCKER_TESTS=1 npm run test:integration` on Linux, Ubuntu WSL or managed Lima with the pinned simulation image. For Lima, use a mounted checkout and the desktop runtime's Lima environment variables. A missing image fails this mode. The historical `picorv32_cpu` fixture and the bundled `picorv32` design have separate acceptance contracts.
+- From `desktop/`, point `EDA_WORKSPACE` at the source root. With the local Docker controller and pinned images ready, run `EDA_STUDIO_REQUIRE_DOCKER_TESTS=1 npm run test:integration`. This requires a working toolchain and fails if an image is missing.
 - The simulation image includes Verilator 5.040 for timed HDL and C++ testbenches, plus Icarus Verilog and vvp 13.0.
 - Prepare a separate public source snapshot. Set `channel` to `public` in `harness/release-series.json` and align the package version, lockfile and both documentation sets. Include `<!-- chipgo-channel: public -->` in each validation record. Development builds use `private`.
 - Use `npm run dist:macos:arm64` for ad hoc testing. Run `npm run dist:macos:release` on a signing host configured with Developer ID, `CSC_NAME` and Apple notarization credentials. Qualify the installer that passes the production signature checks.

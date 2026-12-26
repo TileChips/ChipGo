@@ -4,7 +4,7 @@
 // is provided. That binding lives in settings.json and can be missing on a fresh install,
 // after a profile migration, or after the workspace was cleared from the settings. The
 // official workspace registry still remembers the user's design projects, and a design
-// project sits next to (or inside) the EDA-Agent runtime checkout, so a candidate can be
+// project often sits next to the ChipGO runtime checkout, so a candidate can be
 // recovered without asking the user to browse for it.
 //
 // Pure Node module: no Electron dependency, so it is unit-testable.
@@ -45,7 +45,27 @@ function resolveFromCandidate(start) {
   return [];
 }
 
-/** Read the official workspace registry (tables.workspaces[*].path), newest first. */
+// Before the Host opens a v2 registry a project owns its directory directly.
+// In v3 only the first directory of its default environment is the project.
+// Never grant access to an old path if an environment reference is broken.
+function storedProject(tables, row) {
+  if (!row || typeof row !== 'object') return null;
+  let project = row.path;
+  let updatedAt = String(row.updatedAt || row.createdAt || '');
+  if (Object.hasOwn(row, 'defaultEnvironmentId')) {
+    const id = row.defaultEnvironmentId;
+    if (typeof id !== 'string' || !id || !Object.hasOwn(tables.environments ?? {}, id)) return null;
+    const environment = tables.environments[id];
+    const main = Array.isArray(environment?.resources) && environment.resources[0];
+    if (main?.kind !== 'dir') return null;
+    project = main.path;
+    if (!updatedAt || Date.parse(environment.updatedAt) > Date.parse(updatedAt))
+      updatedAt = String(environment.updatedAt || updatedAt);
+  }
+  return typeof project === 'string' && path.isAbsolute(project) ? {project, updatedAt} : null;
+}
+
+/** Read the official workspace registry, newest first. */
 function readWorkspaceRegistry(file) {
   const rows = [];
   if (typeof file !== 'string' || file === '') return rows;
@@ -59,8 +79,8 @@ function readWorkspaceRegistry(file) {
   const workspaces = parsed?.tables?.workspaces;
   if (!workspaces || typeof workspaces !== 'object') return rows;
   for (const [id, row] of Object.entries(workspaces)) {
-    if (!row || typeof row.path !== 'string' || row.path === '') continue;
-    rows.push({project: row.path, updatedAt: String(row.updatedAt || row.createdAt || ''), id});
+    const entry = storedProject(parsed.tables, row);
+    if (entry) rows.push({...entry, id});
   }
   rows.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
   return rows;
@@ -121,6 +141,7 @@ module.exports = {
   isEdaRoot,
   resolveFromCandidate,
   readWorkspaceRegistry,
+  storedProject,
   detectWorkspaceCandidates,
   autoBindWorkspace,
   workspaceRegistryFile,

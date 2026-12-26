@@ -4,7 +4,7 @@ The root MIT License covers original ChipGO code. It does not relicense third-pa
 
 | Component | Pinned source/version | License / retained notice |
 | --- | --- | --- |
-| DeepSeek Harness and matching UI packages | https://github.com/deepseek-ai/deepseek-harness / `0.3.0-rc.4` | MIT; `desktop/licenses/DeepSeek-Harness-MIT.txt` |
+| DeepSeek Harness and matching UI packages | https://github.com/deepseek-ai/deepseek-harness / `0.4.0-alpha.1` | MIT; `desktop/licenses/DeepSeek-Harness-MIT.txt` |
 | React / React DOM | `18.3.1` | MIT; dependency notices and `desktop/licenses/browser-dependencies.txt` |
 | Electron | `44.10.0` | MIT and bundled Chromium/dependency notices; retained by the packager |
 | pypdf | `6.21.4` | BSD-3-Clause; `desktop/licenses/pypdf.txt` |
@@ -13,6 +13,7 @@ The root MIT License covers original ChipGO code. It does not relicense third-pa
 | PicoRV32 example RTL | https://github.com/YosysHQ/picorv32 / `ef203c2b0a3fb793280f5114941416c425c5b461` | ISC; [upstream notice](../desktop/examples/projects/PicoRV32/support/licenses/COPYING) |
 | Playwright | `1.64.0` | Apache-2.0; development dependency |
 | electron-builder | `26.18.0` | MIT; development dependency |
+| 7-Zip (Windows installer) | [24.09 source](https://github.com/ip7z/7zip/releases/download/24.09/7z2409-src.tar.xz) | See `resources/host-runtime/7zip/LICENSE.txt` and `COPYING` in the Windows installation. |
 
 The generated browser-license inventory is retained in `desktop/licenses/browser-dependencies.txt`. The authoritative installed package versions and integrity values are locked in `desktop/package-lock.json`; dependency license files remain in their packages. The build uses official DSH UI components with a loader adapter and previously documented streaming fixes. Those upstream portions retain DeepSeek's MIT copyright and notice.
 

@@ -13,8 +13,8 @@ for (const profile of [
 ]) {
   test('seven stages through Host API: ' + profile, async () => {
     // On Apple Silicon the Linux amd64 tools run under translation. Keep
-  // the per-stage deadlines and allow the entire multi-stage test to finish.
-  test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 900000);
+    // the per-stage deadlines and allow the entire multi-stage test to finish.
+    test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 900000);
     const [pdk, technology] = platforms.find(([, item]) => item.profile === profile) || [];
     const builtin = !!technology;
     const sky = pdk === 'sky130hd';
@@ -320,19 +320,24 @@ for (const profile of [
               Buffer.from(shot.data, 'base64'),
             );
           }
-          if (process.platform !== 'win32')
-            throw Error('The supervisor power-loss fixture runs on Windows');
           const owned = await req('sessions/' + id);
           expect(owned.currentRun.runId).toBe(run.runId);
-          expect(path.resolve(owned.task.sourceFolder)).toBe(path.resolve(project));
+          expect(fs.realpathSync(owned.task.sourceFolder)).toBe(fs.realpathSync(project));
           expect(owned.currentRun.sessionId).toBe(id);
           const child = owned.runState.supervisorPid;
           expect(Number.isInteger(child) && child > 0).toBe(true);
-          require('node:child_process').execFileSync(
-            'taskkill',
-            ['/PID', String(child), '/T', '/F'],
-            {windowsHide: true},
-          );
+          const {execFileSync} = require('node:child_process');
+          if (process.platform === 'win32') {
+            execFileSync('taskkill', ['/PID', String(child), '/T', '/F'], {windowsHide: true});
+          } else {
+            // Only interrupt the detached group belonging to this test run.
+            const command = execFileSync('ps', ['-ww', '-p', String(child), '-o', 'pgid=,command='], {encoding: 'utf8'}).trim();
+            expect(child).toBeGreaterThan(1);
+            expect(command.split(/\s+/, 1)[0]).toBe(String(child));
+            expect(command).toContain(path.join(desktop, 'dsh-shell', 'eda', 'supervisor.mjs'));
+            expect(command.endsWith('/' + run.runId + '/supervisor.json')).toBe(true);
+            process.kill(-child, 'SIGKILL');
+          }
           await expect
             .poll(async () => (await query()).resumeAvailable, {timeout: 30000})
             .toBe(true);

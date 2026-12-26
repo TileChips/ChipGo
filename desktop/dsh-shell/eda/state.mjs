@@ -20,9 +20,10 @@ import {ProgressTracker} from '../../harness/progress.mjs';
 import {environment} from '../../harness/environment.mjs';
 import {workspaceBinding} from '../../harness/workspace-binding.cjs';
 import {apiOperationContext} from './api-context.mjs';
+import plugin from './package.json' with {type: 'json'};
 
 export const PLUGIN_ID = 'eda-studio';
-export const PLUGIN_VERSION = '0.2.0';
+export const PLUGIN_VERSION = plugin.version;
 export const HOST_SCHEMA = 1;
 const TOOL_LOG_LIMIT = 512 * 1024;
 
@@ -164,26 +165,21 @@ export function planModeActive(exec) {
   return false;
 }
 
-function workingDirectory(exec, fallback) {
+/** Resolve the local project that owns a DSH tool call. */
+export function executionContext(exec) {
   const agent = exec?.agent;
-  try {
-    const service = agent?.ctx?.get?.('workingDirectory');
-    if (service && typeof service.get === 'function' && agent?.session) return service.get(agent.session);
-  } catch {}
-  try {
-    const cwd = agent?.session?.header?.cwd;
-    if (typeof cwd === 'string' && cwd) return cwd;
-  } catch {}
-  return fallback;
-}
-
-/** The DSH Session identity and working directory for one tool execution. */
-export function executionContext(exec, workspace) {
-  const sessionId = typeof exec?.agent?.id === 'string' && exec.agent.id ? exec.agent.id : null;
-  if (!sessionId) throw Error('SESSION_ISOLATION_REQUIRED: Missing session identity');
-  const rawCwd = workingDirectory(exec, null);
+  const sessionId = agent?.id;
+  if (typeof sessionId !== 'string' || !sessionId) throw Error('SESSION_ISOLATION_REQUIRED: Missing session identity');
   let cwd;
   try {
+    const {session} = agent;
+    const original = session?.header?.cwd;
+    // Without a recorded project the DSH service returns its deployment default.
+    // A selected execution host also cannot authorize access to a local namesake.
+    if (typeof original !== 'string' || !path.isAbsolute(original)) throw Error('missing project');
+    const directory = agent.ctx?.get?.('workingDirectory');
+    if (directory?.host?.(session)) throw Error('non-local session');
+    const rawCwd = directory ? directory.get(session) : original;
     if (typeof rawCwd !== 'string' || !path.isAbsolute(rawCwd)) throw Error('missing cwd');
     cwd = fs.realpathSync(rawCwd);
     if(!fs.statSync(cwd).isDirectory())throw Error('invalid cwd');
@@ -355,12 +351,12 @@ export class EdaSession {
             // for this adaptation, and preserve its task identity and approval.
             task = createVersion(this.taskDir, source, task.definition, null, {
               source:'unexecuted-admission-correction', reason:'Backend project intake', previousVersion:task.version,
-            }, true, preflight);
+            }, preflight);
           }
         } else preflight = null;
       }
       if (!task) {
-        task = ensureTask(this.taskDir, source, '', {physicalOnly:true,preflight});
+        task = ensureTask(this.taskDir, source, '', {preflight});
         this.log(`task workspace prepared from ${source} -> ${task.workFolder}`);
       }
       if (fs.existsSync(marker)) fs.unlinkSync(marker);
@@ -436,7 +432,7 @@ export class SessionStore {
   /** Resolve (and lazily create) the EDA state for one tool execution. */
   forExec(exec) {
     if (this.closed) throw Error('EDA host plugin closed');
-    const {sessionId, cwd} = executionContext(exec, this.workspace);
+    const {sessionId, cwd} = executionContext(exec);
     return this.forSession(sessionId,cwd);
   }
 

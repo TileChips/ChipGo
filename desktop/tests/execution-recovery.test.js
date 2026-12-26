@@ -51,12 +51,17 @@ test('malformed response recovery is bounded, persistent, cancellable and does n
  const {installProtocolRecovery}=await import('../dsh-shell/eda/protocol-recovery.mjs');
  const ctx={on:(name,fn)=>handlers[name]=fn},store={forExec:()=>session};
  installProtocolRecovery(ctx,store,{sleep:async()=>{}});
- const payload={agent:{},turn:1,step:2,provider:'deepseek-account',failure:{code:'MALFORMED_RESPONSE'},signal:new AbortController().signal};let delegates=0;
- const call=()=>handlers['agent/request-error'](payload,async()=>{delegates++;});
+ const payload={agent:{},turn:1,step:2,config:{provider:'deepseek-account'},reason:{kind:'error',failure:{code:'MALFORMED_RESPONSE'}},signal:new AbortController().signal};let delegates=0;
+ const call=()=>handlers['agent/request-finish'](payload,async()=>{delegates++;});
  assert.deepEqual(await call(),{kind:'retry'});assert.deepEqual(await call(),{kind:'retry'});assert.equal(await call(),undefined);assert.equal(delegates,0);
  installProtocolRecovery(ctx,store,{sleep:async()=>{}});assert.equal(await call(),undefined);
- payload.failure={code:'AUTH'};await call();assert.equal(delegates,1);
- payload.failure={code:'MALFORMED_RESPONSE'};payload.step=3;const abort=new AbortController();abort.abort();payload.signal=abort.signal;assert.equal(await call(),undefined);
+ const state=JSON.parse(fs.readFileSync(path.join(root,'protocol-recovery.json')));
+ assert.equal(state.last.provider,payload.config.provider);
+ payload.reason={kind:'error',failure:{code:'AUTH'}};await call();assert.equal(delegates,1);
+ payload.reason={kind:'stop'};await call();assert.equal(delegates,2);
+ payload.reason={kind:'aborted',failure:{code:'MALFORMED_RESPONSE'}};await call();assert.equal(delegates,2);
+ payload.reason={kind:'error',failure:{code:'CHIPGO_MODEL_CANCELLATION_UNCONFIRMED'}};await call();assert.equal(delegates,2);
+ payload.reason={kind:'error',failure:{code:'MALFORMED_RESPONSE'}};payload.step=3;const abort=new AbortController();abort.abort();payload.signal=abort.signal;assert.equal(await call(),undefined);
  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'protocol-recovery.json'))).turns['1'].total,2);
 });
 test('scoped file aliases shadow host readers and hide shell tools in the real registry',async t=>{
@@ -149,7 +154,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  const {AgentRegistry}=await import('@deepseek-ai/dsh-agent'),{AgentLoop}=await import('@deepseek-ai/dsh-agent-loop');
  const {LlmRuntime,LlmAdapter}=await import('@deepseek-ai/dsh-llm'),{ToolRuntime,defineTool}=await import('@deepseek-ai/dsh-tools'),{SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt');
  const {installProtocolRecovery}=await import('../dsh-shell/eda/protocol-recovery.mjs');
- const ctx=new Context();new (await import('./harness-fixture.mjs')).FixtureData(ctx);new SessionProjectionRegistry(ctx);new SessionStore(ctx);const registry=new AgentRegistry(ctx);await registry[(await import('@deepseek-ai/cordis')).Service.init]();const prompt=new SystemPrompt(ctx,{personaPrefix:{get:()=>""},personaSuffix:{get:()=>""}});await prompt[(await import('@deepseek-ai/cordis')).Service.init]();const tools=new ToolRuntime(ctx);
+ const ctx=new Context();new (await import('./harness-fixture.mjs')).FixtureData(ctx);new SessionProjectionRegistry(ctx);new SessionStore(ctx);const registry=new AgentRegistry(ctx);await registry[(await import('@deepseek-ai/cordis')).Service.init]();const prompt=new SystemPrompt(ctx,SystemPrompt.Config({includeHarnessIdentity:false}));await prompt[(await import('@deepseek-ai/cordis')).Service.init]();const tools=new ToolRuntime(ctx);
   tools.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
   const llm=new LlmRuntime(ctx);
  let calls=0,executions=0;const routes=[];
@@ -172,9 +177,9 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  const trace=path.join(root,'trace');fs.mkdirSync(trace);installProtocolRecovery(ctx,{forExec:()=>({dir:root,traceDir:trace,taskDir:path.join(root,'task'),log:()=>{}})},{sleep:async()=>{},timeoutMs:120});
  const {installScopedFiles}=await import('../dsh-shell/eda/scoped-files.mjs'),{SessionStore:EdaStore}=await import('../dsh-shell/eda/state.mjs');const edaStore=new EdaStore({workspace:root,access:'full-access'});installScopedFiles(ctx,edaStore);
  const {installTaskCost}=await import('../dsh-shell/eda/task-cost.mjs'),{costBudget}=await import('../harness/cost-budget.mjs');installTaskCost(ctx,edaStore);
- const loop=new AgentLoop(ctx,{agents:[],maxParallelToolCalls:{get:()=>1}});
+ const loop=new AgentLoop(ctx,AgentLoop.Config({maxParallelToolCalls:1}));
  await loop[(await import('@deepseek-ai/cordis')).Service.init]();
- const handle=await loop.createAgent(ctx,{sessionId:'protocol-real',meta:{cwd:root},agentOptions:{provider:'fixture',model:'fixed'}});
+ const handle=await ctx.agents.create({sessionId:'protocol-real',meta:{cwd:root},agentOptions:{provider:'fixture',model:'fixed'}});
  try{
   handle.agent.steer({id:'user-one',role:'user',source:{kind:'user'},content:[{type:'text',text:'run once'}]});await handle.agent.whenIdle();
   const events=handle.agent.session.snapshotEvents();

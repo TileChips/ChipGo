@@ -6,6 +6,52 @@ const os = require('node:os');
 const path = require('node:path');
 const {page} = require('../compat/events');
 const {validateAnswer} = require('../compat/questions');
+
+test('secondary display keeps automated windows noninteractive through hotplug and resize', () => {
+  const {EventEmitter} = require('node:events');
+  const {showSecondary} = require('../dsh-shell/test-display.cjs');
+  const makeDisplay = (id, x, width) => {
+    const bounds = {x, y: 0, width, height: 900};
+    return {id, bounds, workArea: bounds};
+  };
+  const primary = makeDisplay(1, 0, 1600);
+  let displays = [primary, makeDisplay(2, -1400, 1400)];
+  const screen = Object.assign(new EventEmitter(), {
+    getPrimaryDisplay: () => primary,
+    getAllDisplays: () => displays,
+  });
+  const bounds = {width: 1000, height: 700};
+  const win = Object.assign(new EventEmitter(), {
+    getSize: () => [bounds.width, bounds.height],
+    getBounds: () => bounds,
+    setPosition: (x, y) => Object.assign(bounds, {x, y}),
+    setOpacity: (opacity) => {win.opacity = opacity;},
+    setFocusable: (value) => {win.focusable = value;},
+    setIgnoreMouseEvents: (value) => {win.ignoreMouse = value;},
+    isVisible: () => win.visible,
+    showInactive: () => {win.visible = true;},
+  });
+  showSecondary(win, screen);
+  assert.equal(win.focusable, false);
+  assert.equal(win.ignoreMouse, true);
+  assert.equal(win.visible, true);
+  assert.equal(win.opacity, 1);
+  assert.equal(bounds.x, -1200);
+  bounds.width = 1920;
+  win.emit('resize');
+  assert.equal(bounds.x + bounds.width, 0);
+  displays = [primary];
+  screen.emit('display-removed');
+  assert.equal(win.opacity, 0);
+  displays.push(makeDisplay(3, 1600, 1400));
+  screen.emit('display-added');
+  assert.equal(bounds.x, 1600);
+  assert.equal(win.opacity, 1);
+  showSecondary(win, screen);
+  assert.equal(screen.listenerCount('display-added'), 1);
+  win.emit('closed');
+  assert.equal(screen.eventNames().length, 0);
+});
 const {StudioStore} = require('../compat/store');
 
 const temp = prefix => fs.mkdtempSync(path.join(os.tmpdir(), prefix));

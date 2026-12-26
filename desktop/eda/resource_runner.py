@@ -1,4 +1,4 @@
-"""Windows harness entry point, executed by WSL Python; retain Docker exit evidence."""
+"""Run a scoped EDA job and retain Docker resource and exit evidence."""
 import json
 import os
 import subprocess

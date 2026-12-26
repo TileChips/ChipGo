@@ -35,7 +35,7 @@ import {FINAL_POLICY,PROGRESS_POLICY,PROGRESS_SETTINGS,isAdaptive,isRenewable} f
 import {unchangedVerificationStop} from './verification-recovery.mjs';
 import {admitRtlRevision} from '../../harness/rtl-feedback.mjs';
 import {commandEvidence} from '../../harness/evidence.mjs';
-import {currentUserRequest, readJson, atomicJsonWrite} from "./state.mjs";
+import {currentUserRequest, readJson, atomicJsonWrite, PLUGIN_ID, PLUGIN_VERSION} from "./state.mjs";
 import {
   startRun, sendRunRequest, currentRun, cancelRun, closeRun, readRun, listRuns, summarizeRun,
   canResumeRun,resumeRun,
@@ -414,8 +414,8 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description: 'Report the ChipGO host binding for this design session: workspace, per-session EDA state root, pinned engine availability, access preset, durable-run support and tool inventory. Use before inspecting EDA evidence.',
     isConcurrencySafe: true,
   }, (_args, {session,exec}) => ({
-    plugin: 'eda-studio',
-    pluginVersion: '0.2.0',
+    plugin: PLUGIN_ID,
+    pluginVersion: PLUGIN_VERSION,
     host: process.env.EDA_STUDIO_DSH_SHELL === '1' ? 'dsh-web' : 'unknown',
     workspace: store.workspace,
     workspaceExists: fs.existsSync(store.workspace),
@@ -797,18 +797,20 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     parameters: {
       program: {type: 'string', required: true},
       args: {type: 'array', items: {type: 'string'}},
-      platform: {type: 'string', enum: ['wsl']},
       timeout: {type: 'integer'},
       retry_reason: {type: 'string'},
       expected_failure: {type:'json',description:'Optional diagnostic contract: exit_codes array and complete marker line; never used for formal acceptance'},
     },
   }, async (args, {session, exec}) => {
+    // Older calls include a fixed platform marker. Accept it as input only,
+    // keeping execution on the session's managed container path.
+    if (args.platform !== undefined && args.platform !== 'wsl')
+      throw Error('PROJECT_WORK_COPY_REQUIRED: project_run cannot select a host execution platform.');
     await session.prepareWorkspace('', null, intakeIntent(exec));
     const instance = session.projectOrThrow();
     return raceAbort(instance.run({
       program: args.program,
       args: Array.isArray(args.args) ? args.args : [],
-      platform: 'wsl',
       timeout: Number.isInteger(args.timeout) ? args.timeout : 120,
       retry_reason: args.retry_reason || '',
       expected_failure:args.expected_failure,
@@ -1612,7 +1614,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
       if(!record.passed)return {started:false,blocked:true,failure_category:record.failure_category??'adapter_preflight',retryAfterEpoch:record.retryAfterEpoch,sharedReceipt:record.sharedReceipt,probe:record.probe,checks:record.checks,evidence:[evidenceReference('preflight.json')],file,next_actions:['eda_preflight']};
     }
     const intent = implementationIntent(session.projectOrThrow().root, args.design, admitted.config, args.expected_config);
-    checkDesignAdmission(admitted, intent.expected, {maintainerAcceptance: !physical && Boolean(task?.acceptance)});
+    checkDesignAdmission(admitted, intent.expected);
     atomicJsonWrite(path.join(admitted.dir,'implementation-intent.json'), {...intent,excludedExecutables:admitted.excludedExecutables});
     const sdcAdjustment=previous && args.recovery_reason && !evaluationSdc
       ? {reason:args.recovery_reason,run:previous.run.tag,attempt:previousState.attempt} : null;
@@ -1866,7 +1868,7 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     description: 'Immediately find actual report paths and persisted state during a stage or after failure. Does not queue behind a running stage. Read live report tails with eda_read.',
     parameters: {run:{type:'string'}, prefix:{type:'string'}, offset:{type:'integer'}, limit:{type:'integer'}},
     isConcurrencySafe: true,
-  }, async (args, {exec, session}) => {
+  }, async (args, {session}) => {
     const recovered = args.run ? readRun(session,args.run) : currentRun(session);
     if (!recovered) {
       const root=path.join(session.dir,'admissions');

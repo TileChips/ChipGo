@@ -11,6 +11,22 @@ const {writePointer} = require('../dsh-shell/data-dir.cjs');
 const run = promisify(execFile);
 const cli = path.join(__dirname, '../scripts/agent-api.mjs');
 
+test('global and session checks share the desktop deadline without changing reads or cancellation', async t => {
+  const {fetchLocalApi} = require('../dsh-shell/api-connection.cjs');
+  const selected = {url: new URL('http://127.0.0.1:8080')};
+  t.mock.method(globalThis, 'fetch', async (_, {signal}) => signal);
+  t.mock.method(AbortSignal, 'timeout', ms => ms);
+  const route = '/v1/ui/environment-check';
+  const scoped = route + '?sessionId=active';
+  const options = {method: 'POST', timeoutMs: 30_000};
+  assert.equal(await fetchLocalApi(selected, route, options), 360_000);
+  assert.equal(await fetchLocalApi(selected, scoped, options), 360_000);
+  assert.equal(await fetchLocalApi(selected, scoped, {timeoutMs: 10_000}), 10_000);
+  assert.equal(await fetchLocalApi(selected, '/v1/health', options), options.timeoutMs);
+  const signal = AbortSignal.abort();
+  assert.equal(await fetchLocalApi(selected, route, {...options, signal}), signal);
+});
+
 test('native clients bind credentials and requests to the discovered local API', async t => {
   const {readConnection, fetchLocalApi} = require('../dsh-shell/api-connection.cjs');
   const root = fixture(t);
@@ -55,6 +71,21 @@ async function host(t, profile, pid, hostPid = pid, acceptToken = true) {
   fs.writeFileSync(file, JSON.stringify({apiVersion: 1, pid, url: 'http://127.0.0.1:' + server.address().port}));
   return file;
 }
+
+test('startup checks its own Host and allows one slow health response without replay', async t => {
+  const {checkHostConnection} = require('../dsh-shell/api-connection.cjs');
+  const file = await host(t, fixture(t), process.pid);
+  const send = globalThis.fetch;
+  const probe = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    await new Promise(resolve => setTimeout(resolve, 1100));
+    return send(url, options);
+  });
+  assert.equal(await checkHostConnection(file, {pid: process.pid + 1}), null);
+  assert.equal(probe.mock.callCount(), 0);
+  const selected = await checkHostConnection(file, {pid: process.pid});
+  assert.equal(selected.connection.pid, process.pid);
+  assert.equal(probe.mock.callCount(), 1);
+});
 
 test('discovery checks only the selected data root and its explicit pointer without registered installs', async t => {
   const {discoveryFiles} = await import('../scripts/agent-api-discovery.mjs');

@@ -217,36 +217,12 @@ body[data-ds-dark-theme] {
   letter-spacing: -0.01em;
 }
 
-.eda-eyebrow {
-  display: block;
-  font-size: var(--eda-type-11);
-  line-height: 1.6;
-  font-weight: var(--eda-weight-label);
-  letter-spacing: var(--eda-track-caps);
-  text-transform: uppercase;
-  color: var(--eda-text-3);
-}
-
-.eda-muted {
-  color: var(--eda-text-3);
-}
-
 .eda-hint {
   font-size: var(--eda-type-12);
   line-height: 1.7;
   color: var(--eda-text-3);
 }
 
-.eda-link {
-  color: var(--eda-accent-text);
-  text-decoration: none;
-}
-
-.eda-link:hover {
-  text-decoration: underline;
-}
-
-.eda-code,
 .eda-path {
   font-family: var(--eda-font-mono);
   font-size: var(--eda-type-12);
@@ -264,7 +240,6 @@ body[data-ds-dark-theme] {
 
 /* Buttons: one high-contrast primary, one blue accent, quiet/outline secondaries. */
 .eda-btn,
-.eda-button,
 .eda-icon-button {
   box-sizing: border-box;
   display: inline-flex;
@@ -285,18 +260,15 @@ body[data-ds-dark-theme] {
   transition: background var(--eda-transition), border-color var(--eda-transition), color var(--eda-transition), opacity var(--eda-transition);
 }
 
-.eda-btn svg,
-.eda-button svg {
+.eda-btn svg {
   flex: none;
 }
 
-.eda-btn:hover,
-.eda-button:hover {
+.eda-btn:hover {
   background: var(--dsw-alias-interactive-bg-hover, rgb(var(--eda-rgb-ink) / 0.05));
 }
 
 .eda-btn:focus-visible,
-.eda-button:focus-visible,
 .eda-icon-button:focus-visible,
 .eda-btn-primary:focus-visible {
   outline: var(--eda-focus);
@@ -304,15 +276,14 @@ body[data-ds-dark-theme] {
 }
 
 .eda-btn-primary,
-.eda-btn-accent,
-.eda-button-accent {
+.eda-btn-accent {
   --eda-command-fill: var(--cm-action-fill, var(--eda-accent));
   background: var(--eda-command-fill);
   border-color: transparent;
   color: var(--cm-wb-action-ink, var(--eda-accent-on));
 }
 
-:is(.eda-btn-primary, .eda-btn-accent, .eda-button-accent):hover:not(:disabled) {
+:is(.eda-btn-primary, .eda-btn-accent):hover:not(:disabled) {
   --eda-command-fill: color-mix(in srgb, var(--cm-action-fill, var(--eda-accent)) 90%, var(--eda-text));
   background: var(--eda-command-fill);
 }
@@ -326,8 +297,7 @@ body[data-ds-dark-theme] {
   background: var(--eda-surface-2);
 }
 
-.eda-btn-quiet,
-.eda-button-quiet {
+.eda-btn-quiet {
   color: var(--eda-text-2);
 }
 
@@ -335,22 +305,13 @@ body[data-ds-dark-theme] {
   color: var(--eda-text);
 }
 
-.eda-btn-sm,
-.eda-button-small {
+.eda-btn-sm {
   height: 27px;
   padding: 0 10.8px;
   font-size: var(--eda-type-12);
 }
 
-.eda-btn-lg {
-  height: 38px;
-  padding: 0 19.2px;
-  font-size: var(--eda-type-14);
-  border-radius: var(--eda-radius);
-}
-
 .eda-btn:disabled,
-.eda-button:disabled,
 .eda-icon-button:disabled {
   opacity: 0.45;
   cursor: not-allowed;
@@ -392,28 +353,10 @@ body[data-ds-dark-theme] {
   color: var(--eda-ok-text);
 }
 
-.eda-pill-warn {
-  border-color: color-mix(in srgb, var(--eda-warn) 32%, transparent);
-  background: var(--eda-warn-soft);
-  color: var(--eda-warn-text);
-}
-
 .eda-pill-bad {
   border-color: color-mix(in srgb, var(--eda-bad) 30%, transparent);
   background: var(--eda-bad-soft);
   color: var(--eda-bad-text);
-}
-
-.eda-pill-busy {
-  border-color: var(--eda-accent-line);
-  background: var(--eda-busy-soft);
-  color: var(--eda-accent-text);
-}
-
-.eda-pill-accent {
-  border-color: var(--eda-accent-line);
-  background: var(--eda-accent-soft);
-  color: var(--eda-accent-text);
 }
 
 .eda-pill-muted {
@@ -500,7 +443,6 @@ body[data-ds-dark-theme] {
 
 /* Form controls */
 .eda-input,
-.eda-select,
 .eda-textarea {
   box-sizing: border-box;
   width: 100%;
@@ -526,7 +468,6 @@ body[data-ds-dark-theme] {
 }
 
 .eda-input:focus,
-.eda-select:focus,
 .eda-textarea:focus {
   outline: none;
   border-color: var(--eda-accent);
@@ -542,7 +483,6 @@ body[data-ds-dark-theme] {
 }
 
 .eda-workbench .eda-field > span,
-.eda-workbench .eda-field-label,
 .eda-task-dialog .eda-field > span {
   font-size: var(--eda-type-12);
   font-weight: 500;
@@ -590,7 +530,6 @@ body[data-ds-dark-theme] {
 
 @media (prefers-reduced-motion: reduce) {
   .eda-btn,
-  .eda-button,
   .eda-segmented button {
     transition: none;
   }

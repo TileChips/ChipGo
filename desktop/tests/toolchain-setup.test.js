@@ -275,62 +275,7 @@ for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.1
   await assert.rejects(release.verifySetupRelease(directory, policy), /Offline volume differs/);
 });
 
-test('Windows runtime import resumes configured distributions without replacing other distros', async t => {
-  const {provisionWindowsRuntime} = require('../dsh-shell/setup/windows-wsl.cjs');
-  const {options} = await fixture(t);
-  const rootfs = path.join(options.volumeDir, 'rootfs.tar');
-  const imageArchive = path.join(options.volumeDir, 'orfs-images.tar');
-  await fs.writeFile(rootfs, 'test archive');
-  await fs.writeFile(imageArchive, 'test images');
-  const installDir = path.join(options.volumeDir, 'guest');
-  await fs.mkdir(installDir);
-  const lock = {image_id:'sha256:'+'a'.repeat(64),simulation_image_id:'sha256:'+'b'.repeat(64),simulation_image:'chipgo/sim:fixture'};
-  const settings = {version:'1.8.0', rootfs, imageArchive, installDir, engineDir:'C:/Example ChipGO/engine',lock};
-  const commands = [];
-  let installed = false;
-  let imagesLoaded = false;
-  const run = async (program, args) => {
-    assert.equal(program,'wsl.exe');
-    commands.push(args);
-    let stdout = '';
-    if (args[0] === '--list') stdout = installed ? 'Ubuntu\r\nChipGO-EDA-1-8-0' : 'Ubuntu';
-    if (args[0] === '--import') installed = true;
-    if (args[3] === 'wslpath') stdout = args.at(-1).endsWith('orfs-images.tar')
-      ? '/mnt/c/Example ChipGO/volumes/orfs-images.tar'
-      : '/mnt/c/Example ChipGO/engine/desktop/eda/doctor.py';
-    if (args[3] === 'docker') {
-      assert.deepEqual(args.slice(0,6),['-d','ChipGO-EDA-1-8-0','--exec','docker','--host','unix:///var/run/docker.sock']);
-      if (args.includes('load')) imagesLoaded = true;
-      if (args.includes('inspect')) {
-        if (!imagesLoaded) return {code:1,stdout:'',stderr:'No such image'};
-        stdout = (args.includes(lock.simulation_image) ? lock.simulation_image_id : lock.image_id)+' linux/amd64';
-      }
-    }
-    if (args.includes('python3')) stdout = JSON.stringify({passed:true,image_id:lock.image_id,simulation_image_id:lock.simulation_image_id});
-    return {code:0, stdout, stderr:''};
-  };
-  const first = await provisionWindowsRuntime(settings, run);
-  assert.equal(first.distro,'ChipGO-EDA-1-8-0');
-  assert.deepEqual(commands.find(args => args[0] === '--import'),
-    ['--import','ChipGO-EDA-1-8-0',installDir,rootfs,'--version','2']);
-  const retry = await provisionWindowsRuntime(settings, run);
-  assert.deepEqual(retry,first);
-  assert.equal(commands.filter(args => args[0] === '--import').length,1);
-  assert.deepEqual(commands.filter(args => args.includes('load')).map(args => args.at(-1)),
-    ['/mnt/c/Example ChipGO/volumes/orfs-images.tar']);
-  assert.equal(commands.some(args => args[0] === '--unregister'),false);
-  assert.ok(commands.some(args => args[3]==='sh' && args.at(-1).includes('mv -T chipmind/klayout chipgo/klayout')));
-  assert.ok(commands.some(args => args.includes('tag') && args.at(-1)===lock.simulation_image));
-  assert.ok(commands.some(args => args.includes('CHIPGO_KLAYOUT_ROOT=/usr/local/lib/chipgo/klayout')));
-  installed = false;
-  await fs.writeFile(path.join(installDir,'ext4.vhdx'),'previous disk');
-  await assert.rejects(provisionWindowsRuntime(settings, run),/import location is already in use/);
-  assert.equal(commands.filter(args => args[0] === '--import').length,1);
-  assert.equal(await fs.readFile(path.join(installDir,'ext4.vhdx'),'utf8'),'previous disk');
-});
-
-test('Windows elevation receives only the MSI bytes authenticated for this target and version', async t => {
-  const {installWindows} = require('../dsh-shell/setup/install-windows.cjs');
+test('Windows offline staging accepts only authenticated bytes for the signed component', async t => {
   const {options} = await fixture(t);
   const {publicKey, privateKey} = generateKeyPairSync('ed25519');
   const msi = 'synthetic Windows package';
@@ -338,30 +283,14 @@ test('Windows elevation receives only the MSI bytes authenticated for this targe
   const payload = manifestPayload({schemaVersion:1, appVersion:'1.8.0', target:'windows-x64',
     components:[{...file('wsl-runtime.msi',msi),parts:[part]}]});
   const manifest = {...payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
-  const args = {...options, manifest, publicKey, version:'1.8.0', phase:'system', mode:'offline'};
+  const args = {...options, publicKey, target:payload.target, appVersion:payload.appVersion, mode:'offline'};
   const volume = path.join(options.volumeDir,part.name);
   await fs.writeFile(volume,'x'.repeat(msi.length));
-  await assert.rejects(installWindows(args, () => assert.fail('Ran a system command for a tampered volume')), /SHA-256/);
+  await assert.rejects(stageToolchain(manifest,args), /SHA-256/);
   await fs.writeFile(volume,msi);
-  const receipt = await installWindows(args, () => assert.fail('The staging phase must stay unprivileged'));
-  assert.equal(receipt.sha256, manifest.components[0].sha256);
+  const [receipt] = await stageToolchain(manifest,args);
+  assert.equal(sha256(await fs.readFile(receipt.path)), manifest.components[0].sha256);
   assert.equal(await fs.readFile(receipt.path,'utf8'),msi);
-});
-
-test('Lima setup pins a local guest image and mounts the release archive read-only', () => {
-  const {limaSetupConfig} = require('../dsh-shell/setup/macos-lima.cjs');
-  const options = {engineDir:'/example/ChipGO workspace',guestImage:'/example/guest image.qcow2',guestSha256:'a'.repeat(64),
-    imageArchive:'/example/verified downloads/archive'};
-  for (const [arch, expected] of [['x64','x86_64'],['arm64','aarch64']]) {
-    const config = limaSetupConfig({...options,arch});
-    assert.equal(config.vmType,'vz');
-    assert.equal(config.arch,expected);
-    assert.deepEqual(config.images,[{location:'file:///example/guest%20image.qcow2',arch:expected,digest:'sha256:'+options.guestSha256}]);
-    assert.deepEqual(config.mounts,[{location:options.engineDir,writable:true},
-      {location:'/example/verified downloads',mountPoint:'/mnt/chipgo-toolchain',writable:false}]);
-    assert.match(config.provision[0].expression,/SocketUser/);
-  }
-  assert.throws(() => limaSetupConfig({...options,arch:'arm64',guestImage:'https://example.org/image'}),/Invalid/);
 });
 
 test('managed workspace becomes visible only after the matching installed toolchain passes its probe', async t => {
@@ -382,12 +311,13 @@ test('managed workspace becomes visible only after the matching installed toolch
   const workspace = stageEngine(resources,userData,options.appVersion);
   const check = () => managedRuntime(app,userData,'win32','x64');
   assert.equal(check(),null);
-  const runtime = {userData,version:options.appVersion,platform:'win32',arch:'x64'};
+  const runtime = {userData,version:options.appVersion,platform:'win32',arch:'x64',
+    controller:require('../dsh-shell/setup/controller.json').id};
   assert.throws(() => markRuntimeReady({...runtime,report:{passed:true,image_id:imageId}}),/packaged toolchain probe/);
   assert.throws(() => markRuntimeReady({...runtime,report:{passed:true,image_id:imageId,native_lvs:'KLayout 0.30.12'}}),/packaged toolchain probe/);
   markRuntimeReady({...runtime,report:{passed:true,image_id:imageId,simulation_image_id:simulationImageId,native_lvs:'KLayout 0.30.12'}});
   const managed = check();
-  assert.equal(managed.distro,'ChipGO-EDA-1-8-0');
+  assert.equal(managed.distro,undefined);
   assert.equal(await fs.realpath(managed.workspace),await fs.realpath(workspace));
   assert.equal(managedRuntime({...app,getVersion:()=> '1.8.1'},userData,'win32','x64'),null);
   const output = path.join(workspace,'desktop','eda','.runtime');
@@ -403,211 +333,98 @@ test('managed workspace becomes visible only after the matching installed toolch
   assert.equal(await fs.readFile(path.join(output,'evidence'),'utf8'),'existing run data');
 });
 
-test('Windows first launch resumes after a reboot and never repeats the elevated phase after the MSI', async t => {
-  const {runFirstLaunch,windowsSetupRequest,elevationCommand} = require('../dsh-shell/setup/windows-first-launch.cjs');
-  const {options} = await fixture(t);
-  const userData = path.join(options.volumeDir,'profile');
-  const resources = path.join(options.volumeDir,'resources');
-  const volumes = path.join(options.volumeDir,"环境 d'installation");
-  const setup = path.join(resources,'eda-setup');
-  await fs.mkdir(setup,{recursive:true});
-  await fs.writeFile(path.join(setup,'mode.txt'),'offline\n');
-  await fs.writeFile(path.join(setup,'volumes.txt'),'\ufeff'+volumes,'utf16le');
-  assert.deepEqual(await windowsSetupRequest(resources),{mode:'offline',volumes});
-  const progress = [];
-  const args = {...await windowsSetupRequest(resources),version:options.appVersion,userData,resources,
-    onProgress:(step,fraction) => progress.push(fraction === undefined ? step : [step,fraction]),
-    managedDir:path.join(options.volumeDir,'runtime'),executable:path.join(options.volumeDir,'ChipGO.exe')};
-  let boot = '639000000000000000';
-  const calls = [];
-  const receipt = {path:path.join(options.cacheDir,"d'installation"),sha256:'a'.repeat(64)};
-  const run = async (program,argv,commandOptions) => {
-    if (argv.includes('-EncodedCommand')) {calls.push('system'); return {code:27};}
-    if (program === 'powershell.exe') return {code:0,stdout:boot};
-    if (program === 'reg.exe') {calls.push('schedule'); return {code:0};}
-    assert.equal(argv[argv.indexOf('--volumes')+1],volumes);
-    const phase = argv[argv.indexOf('--phase')+1];
-    calls.push(phase);
-    if (phase === 'system') return {code:0,stdout:JSON.stringify(receipt)};
-    if (phase === 'prepare') commandOptions.onStderrLine('{"state":"transferring","fraction":0.5}');
-    if (phase === 'user') {
-      commandOptions.onStderrLine('command diagnostic');
-      commandOptions.onStderrLine('{"step":"import"}');
-      commandOptions.onStderrLine('{"step":"load-images"}');
-      commandOptions.onStderrLine('{"step":"doctor"}');
-    }
-    return {code:0};
-  };
-  assert.deepEqual(await runFirstLaunch(args,run),{rebootRequired:true});
-  assert.deepEqual(await runFirstLaunch(args,run),{rebootRequired:true});
-  boot = '639000000000000001';
-  assert.deepEqual(await runFirstLaunch(args,run),{rebootRequired:false});
-  assert.deepEqual(calls,['prepare','system','system','schedule','schedule','user']);
-  assert.deepEqual(progress,['prepare',['prepare',0.5],'checking-system','system','user','import','load-images','doctor']);
-  const command = Buffer.from(elevationCommand(receipt).at(-1),'base64').toString('utf16le');
-  assert.match(command,/-Verb RunAs -Wait -PassThru/);
-  const inner = Buffer.from(command.match(/-EncodedCommand ([A-Za-z0-9+/=]+)/)[1],'base64').toString('utf16le');
-  assert.match(inner,/d''installation/);
-  assert.match(inner,/CreateDirectory\(\$directory, \$acl\)/);
-  assert.ok(inner.indexOf('Get-AuthenticodeSignature') < inner.indexOf('msiexec.exe'));
-  assert.match(inner,/exit 26/);
-  assert.match(inner,/exit 27/);
-  assert.doesNotMatch(inner,/node\.exe|install-windows\.cjs/);
-});
-
-test('Ubuntu setup loads verified images through only the managed rootless socket', {skip:process.platform !== 'linux'}, async t => {
-  const {createServer} = require('node:net');
-  const {loadUbuntuToolchain} = require('../dsh-shell/setup/linux-rootless.cjs');
-  const {options} = await fixture(t);
-  const {publicKey, privateKey} = generateKeyPairSync('ed25519');
-  const socket = path.join(options.volumeDir,'docker.sock');
-  const server = createServer();
-  await new Promise((resolve,reject) => server.once('error',reject).listen(socket,resolve));
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  const name = 'orfs-images.tar';
-  const bytes = 'fixture for ' + name;
-  const part = file('linux-'+name+'.part001',bytes);
-  await fs.writeFile(path.join(options.volumeDir,part.name),bytes);
-  const components = [{...file(name,bytes),parts:[part]}];
-  const payload = manifestPayload({schemaVersion:1,appVersion:'1.8.0',target:'linux-x64',components});
-  const manifest = {...payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
-  const lock = {image_id:'sha256:'+'a'.repeat(64),simulation_image:'chipgo/sim:fixture',simulation_image_id:'sha256:'+'b'.repeat(64)};
-  const args = {...options, manifest, publicKey, version:'1.8.0', mode:'offline', lock, socket, docker:'/example/bin/docker'};
-  const calls = [];
-  const run = async (program,argv,settings) => {
-    assert.equal(program,args.docker);
-    assert.deepEqual(argv.slice(0,2),['--host','unix://'+socket]);
-    assert.equal(settings.env.DOCKER_CONTEXT,undefined);
-    calls.push(argv.slice(2));
-    if (argv[2] === 'info') return {stdout:'["name=rootless"]'};
-    if (argv[3] === 'inspect') {
-      return {stdout:(argv[4] === lock.simulation_image ? lock.simulation_image_id : lock.image_id)+' linux/amd64'};
-    }
-    return {stdout:''};
-  };
-  const report = await loadUbuntuToolchain(args,run);
-  assert.deepEqual(calls.map(argv => argv.slice(0,2)),[
-    ['info','--format'],['image','load'],['tag',lock.simulation_image_id],['image','inspect'],['image','inspect'],
-  ]);
-  assert.equal(report.imageId,lock.image_id);
-  assert.equal(report.simulationImageId,lock.simulation_image_id);
-  await assert.rejects(loadUbuntuToolchain({
-    ...args, lock:{...lock,simulation_image_id:lock.image_id},
-  },run),/Simulator image differs from the bundled lock/);
-  await assert.rejects(loadUbuntuToolchain(args, async (_program,argv) => {
-    assert.equal(argv[2],'info');
-    return {stdout:'["name=seccomp"]'};
-  }),/managed rootless Docker/);
-});
-
-test('Unix offline first launch binds an engine after the platform probe', {skip:process.platform !== 'linux'}, async t => {
+test('Ubuntu fallback reuses only complete tools from the signed archive', {skip:process.platform === 'win32'}, async t => {
+  const {extractTools} = require('../dsh-shell/setup/unix-first-launch.cjs');
   const {execFileSync} = require('node:child_process');
-  const {createServer} = require('node:net');
-  const {runUnixSetup,unixSetupRequest} = require('../dsh-shell/setup/unix-first-launch.cjs');
-  const {managedRuntime,linuxSocket} = require('../dsh-shell/setup/managed-runtime.cjs');
-  for (const [platform,arch,target,pendingDeps] of [
-    ['darwin','x64','macos-x64'],['darwin','arm64','macos-arm64'],
-    ['linux','x64','linux-x64',true],['linux','x64','linux-x64',false],
-  ]) await t.test(platform === 'linux' ? `${target} pending dependencies: ${pendingDeps}` : target, async t => {
-    const {options} = await fixture(t);
-    const root = options.volumeDir;
-    const userData = path.join(root,'data');
-    const resources = path.join(root,'resources');
-    const engine = path.join(resources,'eda-engine','desktop','eda');
-    const archiveDir = path.join(root,'archive');
-    const archDirs = platform === 'darwin' ? ['bin/limactl']
-      : ['bin/docker','bin/dockerd-rootless.sh','bin/python3','klayout/klayout'];
-    for (const file of archDirs) {
-      await fs.mkdir(path.join(archiveDir,path.dirname(file)),{recursive:true});
-      await fs.writeFile(path.join(archiveDir,file),'#!/bin/sh\nexit 1\n',{mode:0o755});
-    }
-    const archive = execFileSync('/usr/bin/tar',['-cf','-','-C',archiveDir,'.']);
-    await fs.mkdir(path.join(engine,'lvs'),{recursive:true});
-    for (const name of require('../harness/engine-inventory.json')) {
-      await fs.mkdir(path.dirname(path.join(engine,name)),{recursive:true});
-      await fs.writeFile(path.join(engine,name),name);
-    }
-    const id = 'sha256:'+'d'.repeat(64);
-    const simId = 'sha256:'+'e'.repeat(64);
-    await fs.writeFile(path.join(engine,'orfs-lock.json'),JSON.stringify({
-      image_id:id,simulation_image:'chipgo/orfs:simulation',simulation_image_id:simId,
-    }));
-    const contents = platform === 'darwin' ? {'lima-runtime.tar':archive,'lima-guest.qcow2':'guest','orfs-images.tar':'images'}
-      : {'ubuntu-runtime.tar':archive,'ubuntu-system-debs.tar':'packages','orfs-images.tar':'images'};
-    const setup = path.join(resources,'eda-setup');
-    const volumeDir = platform === 'linux' ? path.join(setup,'offline-volumes') : root;
-    await fs.mkdir(volumeDir,{recursive:true});
-    const {publicKey,privateKey} = generateKeyPairSync('ed25519');
-    const components = [];
-    for (const [name,bytes] of Object.entries(contents)) {
-      const part = {name:name+'.001',size:Buffer.byteLength(bytes),sha256:sha256(bytes)};
-      await fs.writeFile(path.join(volumeDir,part.name),bytes);
-      components.push({...part,name,parts:[part]});
-    }
-    const payload = manifestPayload({schemaVersion:1,appVersion:'1.8.0',target,components});
-    const signature = sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64');
-    await fs.mkdir(setup,{recursive:true});
-    await fs.writeFile(path.join(setup,'mode.txt'),'offline\n');
-    await fs.writeFile(path.join(setup,`toolchain-${target}.json`),JSON.stringify({...payload,signature}));
-    const request = await unixSetupRequest(resources,userData,platform,arch,['--chipgo-setup-volumes='+root]);
-    assert.equal(request.volumeDir,volumeDir);
-    assert.deepEqual(await unixSetupRequest(resources,userData,platform,arch,[]),request);
-    const app = {isPackaged:true,getVersion:()=>payload.appVersion};
-    assert.equal(managedRuntime(app,userData,platform,arch),null);
-    const prev = {...process.env};
-    process.env.XDG_RUNTIME_DIR = root;
-    process.env.XDG_CONFIG_HOME = path.join(root,'cfg');
-    let server;
-    let loaded = false;
+  const {options:{volumeDir:root}} = await fixture(t);
+  const source = path.join(root,'source');
+  const programs = ['bin/docker','bin/dockerd-rootless.sh'];
+  await fs.mkdir(path.join(source,'bin'),{recursive:true});
+  for (const name of programs) await fs.writeFile(path.join(source,name),'#!/bin/sh\nexit 1\n',{mode:0o755});
+  const archive = path.join(root,'runtime.tar');
+  execFileSync('/usr/bin/tar',['-cf',archive,'-C',source,'.']);
+  const args = {root,archive,programs,sha256:sha256(await fs.readFile(archive))};
+  const tools = await extractTools(args,(exe,argv)=>execFileSync(exe,argv));
+  const cached = () => assert.fail('must not replace an existing tool directory');
+  assert.equal(await extractTools(args,cached),tools);
+  await assert.rejects(extractTools({...args,sha256:sha256('changed')},cached),/signed archive/);
+  const executable = path.join(tools,programs[0]);
+  await fs.unlink(executable);
+  await assert.rejects(extractTools(args,cached),/incomplete/);
+  await fs.symlink(path.join(source,programs[0]),executable);
+  await assert.rejects(extractTools(args,cached),/Invalid packaged program/);
+});
+
+test('Ubuntu dependency installation requests authorization only for missing packages', async t => {
+  const {installUbuntuDependencies} = require('../dsh-shell/setup/unix-first-launch.cjs');
+  const {options:{volumeDir}} = await fixture(t);
+  const component = {...file('ubuntu-system-debs.tar','packages'),file:path.join(volumeDir,'packages')};
+  await fs.writeFile(component.file,'packages');
+  for (const code of [0,10,1]) {
     const calls = [];
-    try {
-      const report = await runUnixSetup({...request,resources,userData,publicKey,appVersion:payload.appVersion,platform,arch,userHome:root},async (exe,args) => {
-        calls.push([exe,args]);
-        if (exe === '/usr/bin/tar') {execFileSync(exe,args); return {};}
-        if (exe === '/usr/bin/systemctl' && args.includes('enable')) {
-          const socket = linuxSocket(userData,payload.appVersion);
-          const unit = await fs.readFile(path.join(process.env.XDG_CONFIG_HOME,'systemd','user',args.at(-1)),'utf8');
-          assert.ok(unit.includes(`"--exec-root" "${socket.slice(0,-5)}"`));
-          server = createServer();
-          await new Promise((resolve,reject) => server.once('error',reject).listen(socket,resolve));
-        }
-        if (exe === '/usr/bin/python3' && args.at(-1) === '--check') {
-          assert.equal(sha256(await fs.readFile(args[3])),sha256('packages'));
-          if (pendingDeps) throw Object.assign(new Error('Packages needed'), {code:10});
-        }
-        if (exe === '/usr/bin/pkexec') assert.equal(sha256(await fs.readFile(args[4])),sha256('packages'));
-        if (args.includes('info') && args.includes('{{json .SecurityOptions}}')) return {stdout:'["name=rootless"]'};
-        if (args.includes('load')) {
-          if (platform === 'darwin') assert.equal(args.at(-1),'/mnt/chipgo-toolchain/'+sha256('images'));
-          loaded = true;
-        }
-        if (args.includes('inspect')) {
-          if (!loaded) throw new Error('No such image');
-          return {stdout:(args.includes('chipgo/orfs:simulation') ? simId : id)+' linux/amd64'};
-        }
-        if (args.includes('--managed-setup')) {
-          return {stdout:JSON.stringify({passed:true,image_id:id,simulation_image_id:simId,native_lvs:'KLayout 0.30.12'})};
-        }
-        return {stdout:''};
-      });
-      assert.equal(report.passed,true);
-      assert.equal(calls.filter(([,args]) => args.includes('load')).length,1);
-      assert.ok(managedRuntime(app,userData,platform,arch)?.env);
-      assert.equal(calls.some(([prog,args]) => prog === '/usr/bin/python3' && args.at(-1) === '--check'),platform === 'linux');
-      assert.equal(calls.some(([prog]) => prog === '/usr/bin/pkexec'),Boolean(pendingDeps));
-    } finally {
-      if (server) await new Promise(resolve=>server.close(resolve));
-      for (const key of ['XDG_RUNTIME_DIR','XDG_CONFIG_HOME']) {
-        if (prev[key] === undefined) delete process.env[key]; else process.env[key] = prev[key];
+    const run = async (program,argv) => {
+      calls.push(program);
+      if (program === '/usr/bin/python3') {
+        assert.equal(argv.at(-1),'--check');
+        if (code) throw Object.assign(new Error('Dependency check failed'),{code});
+      } else {
+        assert.equal(program,'/usr/bin/pkexec');
+        assert.deepEqual(argv.slice(-4),[component.file,String(component.size),component.sha256,'online']);
       }
+    };
+    const result = installUbuntuDependencies(component,'online',run);
+    if (code === 1) await assert.rejects(result,/Dependency check failed/);
+    else await result;
+    assert.deepEqual(calls,code === 10 ? ['/usr/bin/python3','/usr/bin/pkexec'] : ['/usr/bin/python3']);
+  }
+});
+
+test('managed Ubuntu Docker uses only its own socket and requires a rootless daemon', {skip:process.platform === 'win32'}, async t => {
+  const {createServer} = require('node:net');
+  const {startUbuntuEngine} = require('../dsh-shell/setup/unix-first-launch.cjs');
+  const {linuxSocket} = require('../dsh-shell/setup/managed-runtime.cjs');
+  const root = await fs.mkdtemp('/tmp/chipgo-socket-');
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  for (const key of ['XDG_RUNTIME_DIR','XDG_CONFIG_HOME']) {
+    const saved = process.env[key];
+    t.after(()=>{ if(saved===undefined) delete process.env[key]; else process.env[key]=saved; });
+    process.env[key]=root;
+  }
+  const {version} = require('../package.json');
+  const tools = path.join(root,'tools');
+  const socket = linuxSocket(root,version);
+  const docker = path.join(tools,'bin','docker');
+  const start = (security) => startUbuntuEngine({root,tools,userData:root,version}, async (exe,argv,settings)=>{
+    if (exe === '/usr/bin/systemctl') {
+      assert.equal(argv[0],'--user');
+      if (argv.includes('enable')) {
+        const unit=await fs.readFile(path.join(root,'systemd','user',argv.at(-1)),'utf8');
+        assert.ok(unit.includes('"--host" "unix://'+socket+'"'));
+        assert.ok(unit.includes('"--exec-root" "'+socket.slice(0,-5)+'"'));
+      }
+      return;
     }
+    assert.equal(exe,docker);
+    assert.deepEqual(argv.slice(0,3),['--host','unix://'+socket,'info']);
+    assert.equal(settings.env.DOCKER_CONTEXT,'');
+    return {stdout:JSON.stringify(security)};
   });
+  await fs.writeFile(socket,'not a socket');
+  await assert.rejects(start(['name=rootless']),/Managed Docker socket/);
+  await fs.unlink(socket);
+  const server=createServer();
+  await new Promise((resolve,reject)=>server.once('error',reject).listen(socket,resolve));
+  try {
+    await assert.rejects(start(['name=seccomp']),/rootless Docker/);
+    assert.deepEqual(await start(['name=rootless']),{socket,docker});
+  } finally {
+    await new Promise(resolve=>server.close(resolve));
+  }
 });
 
 test('Ubuntu installers use the same root-owned sandbox profile and the offline package embeds verified volumes', {skip:process.platform !== 'linux'}, async t => {
   const {execFileSync} = require('node:child_process');
   const {packageUbuntuDeb} = await import('../scripts/package-ubuntu-deb.mjs');
-  const {unixSetupRequest} = require('../dsh-shell/setup/unix-first-launch.cjs');
   const {options} = await fixture(t);
   const root = options.volumeDir;
   const {publicKey,privateKey} = generateKeyPairSync('ed25519');
@@ -645,12 +462,14 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
     assert.ok(profile.includes('/opt/chipgo/chipgo flags='));
     assert.match(profile,/\buserns,/);
     assert.doesNotMatch(menu,/--no-sandbox/);
-    const resources = path.join(extracted,'opt/chipgo/resources');
-    const request = await unixSetupRequest(resources,path.join(work,'user-data'),'linux','x64',[]);
-    assert.deepEqual(request.manifest,manifest);
-    if (mode === 'online') assert.equal(request.volumeDir,null);
+    const setup = path.join(extracted,'opt/chipgo/resources/eda-setup');
+    assert.equal((await fs.readFile(path.join(setup,'mode.txt'),'utf8')).trim(),mode);
+    const signed = JSON.parse(await fs.readFile(path.join(setup,'toolchain-linux-x64.json'),'utf8'));
+    assert.deepEqual(signed,manifest);
+    const volumes = path.join(setup,'offline-volumes');
+    if (mode === 'online') await assert.rejects(fs.lstat(volumes),{code:'ENOENT'});
     else for (const component of components) {
-      const asset = await fs.readFile(path.join(request.volumeDir,component.parts[0].name),'utf8');
+      const asset = await fs.readFile(path.join(volumes,component.parts[0].name),'utf8');
       assert.equal(asset,component.name);
     }
   });

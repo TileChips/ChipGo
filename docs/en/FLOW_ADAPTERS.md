@@ -44,7 +44,7 @@ Use `eda_flow_profiles({})` to list available flows. Pass `flowProfile:"script-d
 | `script` | Resolve the script relative to the registry. The Host snapshots and hashes it. Standalone argv entries `{script}` and `{python}` resolve to the frozen script and the worker's Python. |
 | `profiles` | Bind a technology, ordered stage adapter lists, an independent verifier, and an execution environment. All stages use the same target. |
 
-The registry format is shared across the three desktop targets. Linux tooling uses configured WSL2 on Windows, the local Linux environment on Ubuntu, and the Lima guest for managed container execution on macOS. A custom `native` adapter executes on the Host and needs that system's Python and tools. Use `ssh` with `sshTarget` for a registered remote environment. [Environment setup](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
+The registry format is shared across the three desktop targets. Built-in flows use the same pinned Linux images on the local Docker engine. A custom `native` adapter executes on the Host and needs that system's Python and tools. Use `ssh` with `sshTarget` for a registered remote environment. [Environment setup](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
 
 `script-alternate` demonstrates a single-stage substitution. `extracted_sta:["extract","sta"]` chains SPEF extraction and STA. Register explicit conversions for incompatible artifacts and use vendor- and compatibility-specific format IDs for proprietary databases.
 

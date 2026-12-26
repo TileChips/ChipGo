@@ -1,20 +1,14 @@
 ## ChipGO v0.1.0
 
-ChipGO 是面向数字芯片设计的桌面智能体。你可以在工作台中确认 RTL 工程的时钟目标、工艺和允许修改的范围，在本机或通过 SSH 运行综合、布局布线和物理验证，并从版图追溯关键路径与对应报告。
+### 本次更新
 
-### 版本亮点
+- **项目与会话**　DeepSeek Harness 升级至 `0.4.0-alpha.1`。可重新打开已有项目、继续原有对话，并沿用 ChipGO 的工作台、智能体模式与工具权限。
+- **桌面布局**　修复高缩放下设置导航遮挡标题的问题。小窗口工作台的左右留白保持一致，侧栏收起后仍会高亮当前视图。
+- **本机 EDA 工具**　Windows、macOS 与 Ubuntu 共用按摘要锁定的 Linux 镜像。ChipGO 启动时检查 Docker，兼容经典镜像存储和 containerd 镜像存储。工作台继续支持 SSH 远程执行。
+- **Windows 安装**　修复临时解压路径过长可能导致部分文件遗漏的问题。
 
-- **并行设计审查**。主智能体可委派最多三个只读子智能体，分别审查 RTL、时序、物理验证结果或功耗、性能与面积（PPA）。主智能体负责修改和验收。
-- **检查点优化**。从已验证的检查点启动实验，对比各次运行的时序、面积和功耗，再选择新的设计基线。
-- **项目级工具链**。可按项目选择 OpenROAD Flow Scripts（ORFS）工具链。内置流程支持 Nangate45、SKY130HD 和 GF180MCU-C，仿真环境提供 Verilator 5.040 和 Icarus Verilog 13.0。
-- **多种 SRAM 宏验证**。版图与电路一致性检查（LVS）可在同一设计中比对多种 SRAM 宏，并随签核产物保存拓扑比对记录。
+### 安装与验证
 
-### 安装与首次运行
+请参阅[安装指南](https://github.com/TileChips/ChipGO/blob/main/README.zh.md#安装)。**已安装 v0.1.0 的用户**请保存工作，备份项目和会话，退出 ChipGO 后重新运行安装程序。本次构建沿用原版本号，应用内不会弹出更新提示。
 
-支持搭载 Apple 芯片的 Mac、Windows 11 x64 和 Ubuntu 26.04 LTS Desktop x64。请按[安装指南](https://github.com/TileChips/ChipGO/blob/v0.1.0/README.zh.md#安装)执行一行命令，或下载对应安装包并核对 SHA-256。
-
-首次启动需联网配置 EDA 工具链。在「工作台 → 配置」运行「运行环境自检」，通过后即可打开内置的 PicoRV32 示例。
-
-### 签名与校验
-
-macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。系统可能提示无法验证发布者或阻止启动。一行安装命令会验证发行清单的 Ed25519 签名、文件大小及 SHA-256。详见[校验与测试记录](https://github.com/TileChips/ChipGO/blob/v0.1.0/docs/zh/VALIDATION-0.1.0.md)。
+一行安装命令会验证发行清单的签名、安装包大小及 SHA-256 摘要。macOS 应用采用临时签名，未经 Apple 公证。Windows 和 Ubuntu 安装包未做平台签名。

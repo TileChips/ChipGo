@@ -42,7 +42,7 @@ cell-level must-connect rules without `connect_global` shorting disconnected
 well islands. Circuit/device/port comparison and unresolved must-connect checks
 remain required. A geometry count alone cannot certify instance connectivity.
 
-Run the physical regression in the pinned Linux/WSL environment:
+Run the physical regression in the pinned Linux tool container.
 
 ```sh
 CHIPGO_LVS_INTEGRATION=1 python3 desktop/eda/tests/test_lvs_connectivity.py

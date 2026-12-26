@@ -78,7 +78,7 @@ export async function nativeApp(connection) {
 export async function readSampleEvidence(sampleRoot) {
   const root = await fs.realpath(sampleRoot);
   if ((await read(await inside(root, 'manifest.json'))).benchmark !== 'chipgo-setup-sample') {
-    throw Error('Qualification evidence must come from the packaged setup sample');
+    throw Error('Qualification evidence must come from the setup qualification runner');
   }
   const attempt = await inside(root, 'attempt-01');
   const report = await inside(attempt, 'verdict.json');

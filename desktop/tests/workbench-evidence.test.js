@@ -115,7 +115,7 @@ test('managed upgrades rebase past runs into the new version and retain current 
   const version = version => {
     const root = fs.realpathSync(stageEngine(resources,userData,version));
     fs.mkdirSync(path.join(root,'desktop','eda','.runtime'),{recursive:true});
-    markRuntimeReady({version,userData,report:{passed:true,image_id:image,simulation_image_id:sim,native_lvs:'KLayout'}});
+    markRuntimeReady({version,userData,controller:require('../dsh-shell/setup/controller.json').id,report:{passed:true,image_id:image,simulation_image_id:sim,native_lvs:'KLayout'}});
     return root;
   };
   const old = version('1.10.11'), current = version('1.10.12');

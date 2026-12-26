@@ -352,7 +352,9 @@ async function withConversationFixture(run, {secondSession = false, execution = 
     api=await require('./helpers/native-api.cjs')(data);
     const native=async(method,args={})=>{const r=await api.native(method,args);return r.value??r;};
     await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
-    await expect.poll(async()=> (await native('model-setup',{action:'state'})).readiness)
+    // The first model check starts when the startup overlay is detached.
+    await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:15000});
+    await expect.poll(async()=> (await native('model-setup',{action:'state'})).readiness,{timeout:15000})
       .toMatch(/^(configured|unconfigured|unavailable)$/);
     await native('model-setup',{action:'dismiss'});
     await native('dismiss-dialog');
@@ -623,10 +625,21 @@ test('A compact layout preview fits its viewport and opens a dedicated viewer',a
       await expect(popup.locator('#title')).toHaveText(locale==='zh'?'版图':'Layout');
       await expect(popup.locator('#viewport')).toBeVisible();
       expect(await popup.locator('#viewport').evaluate(node=>node.clientHeight)).toBeGreaterThan(500);
-      await popupAction('zoom-in');
-      await expect(popup.locator('#scale')).toHaveText('125%');
+      const scale=popup.locator('#scale');
+      await expect(scale).toHaveText('100%');
+      await popup.locator('#viewport').hover();
+      await popup.mouse.wheel(0,100);
+      await expect.poll(async()=>parseInt(await scale.innerText(),10)).toBeLessThan(100);
       await popupAction('fit');
-      await expect(popup.locator('#scale')).toHaveText('100%');
+      await expect(scale).toHaveText('100%');
+      await popupAction('zoom-in');
+      await expect(scale).toHaveText('125%');
+      await popup.locator('#zoom-out').click();
+      await expect(scale).toHaveText('100%');
+      await popup.locator('#zoom-in').click();
+      await expect(scale).toHaveText('125%');
+      await popupAction('fit');
+      await expect(scale).toHaveText('100%');
       await popup.screenshot({path:path.join(data,`layout-window-${locale}.png`)});
       await popupAction('close');
       await expect.poll(()=>popup.isClosed()).toBe(true);
@@ -2492,18 +2505,22 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
 
 test('Native API operates trajectory, project file reader and settings',async()=>{
   test.setTimeout(120000);
-  await withConversationFixture(async({page,native,api,data,project,sessionId})=>{
+  await withConversationFixture(async({native,data,project,sessionId})=>{
     fs.mkdirSync(path.join(project,'rtl'),{recursive:true});
     fs.writeFileSync(path.join(project,'rtl','design.v'),'module design; endmodule\n');
     fs.writeFileSync(path.join(project,'report.txt'),'first line\nTIMING PASSED\nlast line\n');
     fs.writeFileSync(path.join(project,'notes.md'),'# Design notes\n');
     const initial=await native('settings-state');
-    expect(initial.sections).toEqual(expect.arrayContaining(['general','models','plugins','agent-presets']));
-    for(const section of ['models','general','plugins']){
+    expect(initial.sections).toEqual(expect.arrayContaining(['general','models','agent-presets','account','feedback']));
+    for(const hidden of ['remote-connection','loaded-components','plugins'])expect(initial.sections).not.toContain(hidden);
+    for(const section of ['models','general','agent-presets']){
       await native('settings-open',{section});
       expect((await native('settings-state')).open).toBe(true);
     }
     await native('dismiss-dialog');
+    expect(await native('navigate',{panel:'plugins'})).toMatchObject({panel:'plugins'});
+    expect((await native('settings-state')).open).toBe(false);
+    expect((await native('view-state')).panel).toBe('plugins');
     expect((await native('save-settings',{externalEditor:'Emacs'})).settings.externalEditor).toBe('Emacs');
     await native('navigate',{panel:'chat',sessionId});
     await native('conversation-action',{action:'draft-set',text:'Inspect post-route timing.'});
