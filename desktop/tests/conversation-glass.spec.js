@@ -2670,9 +2670,6 @@ test('Message widths and composer follow the pinned client in light and dark mod
       await native('set-appearance',{theme,colorScheme});
       await native('set-window',{width:locale==='zh'?1440:1000,height:860,zoomFactor:1});
       await expect(bubble).toBeVisible();
-      // The grid suspends expensive backdrop filters during a resize. Check
-      // the settled dock and geometry together, after the sidebar transition.
-      await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing],.hHd-Xa_fading')).toHaveCount(0);
       await expect(bubble).toHaveCSS('background-image','none');
       const {background,foreground}=await bubble.evaluate(node=>{
         const style=getComputedStyle(node);
@@ -2696,18 +2693,33 @@ test('Message widths and composer follow the pinned client in light and dark mod
       if(theme!=='classic'){
         await expect(seat).toHaveCSS('background-image','none');
         await expect(page.locator('[data-composer-card]')).toHaveAttribute('data-cm-liquid','composer');
-        const fade=await seat.evaluate(node=>{
+        // A native resize can start the grid transition after set-window
+        // returns. Sample motion and the pseudo-element in the same frame.
+        await expect.poll(()=>seat.evaluate(node=>{
           const before=getComputedStyle(node,'::before');
-          return {filter:before.backdropFilter,mask:before.maskImage};
+          return {
+            moving:!!node.closest('[data-eda-frame-resizing],[data-dragging]'),
+            filter:before.backdropFilter,mask:before.maskImage,
+          };
+        })).toEqual({
+          moving:false,filter:expect.stringContaining('blur('),
+          mask:expect.stringContaining('linear-gradient'),
         });
-        expect(fade.filter).toContain('blur(');
-        expect(fade.mask).toContain('linear-gradient');
       }
       if(theme==='classic'){
         await expect(page.locator('[data-cm-liquid]')).toHaveCount(0);
         await expect(seat).toHaveCSS('background-image', /linear-gradient/);
       }
-      await require('./helpers/conversation-styles.cjs')(page,{chat:true});
+      await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing],.hHd-Xa_fading')).toHaveCount(0);
+      const newTask=page.locator('[data-eda-workbench-action=new-task]');
+      const fill=await newTask.evaluate((button,token)=>{
+        const style=document.createElement('span').style;
+        style.color=getComputedStyle(button).getPropertyValue(token);
+        return style.color;
+      },theme==='classic'?'--eda-palette-blue-700':'--cm-action-fill');
+      expect(fill).toBeTruthy();
+      await expect(newTask).toHaveCSS('background-color',fill);
+      await expect(newTask).toHaveCSS('color','rgb(255, 255, 255)');
       await expect(page.locator('[data-composer-card]')).toBeInViewport();
       const geometry=await page.locator('.EvIC1a_column').first().evaluate(column=>{
         const card=document.querySelector('[data-composer-card]');
@@ -2720,6 +2732,8 @@ test('Message widths and composer follow the pinned client in light and dark mod
       expect(geometry.overflow).toBeLessThanOrEqual(1);
       const shot=await api.native('capture');
       fs.writeFileSync(path.join(data,`message-bubble-${locale}-${theme}-${colorScheme}.png`),Buffer.from(shot.data,'base64'));
+      // Disabling the plugin sheet for comparison can restart CSS transitions.
+      await require('./helpers/conversation-styles.cjs')(page,{chat:true});
     }
     console.log('MESSAGE_BUBBLE_ARTIFACTS='+data);
   });
