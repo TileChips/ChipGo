@@ -53,6 +53,7 @@ const MIGRATABLE_ENTRIES = Object.freeze([
   'manual-library',
   'pico-tutorial.json',
   'workbench-evidence-roots.json',
+  'activation.json', 'activation.journal', 'activation-snapshots', 'sets', 'components',
 ]);
 
 // Windows antivirus/indexers briefly lock freshly created files; rename and delete

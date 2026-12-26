@@ -52,6 +52,7 @@ test('exports the relocation contract and strips exactly one leading BOM', () =>
   assert.deepEqual(dataDir.MIGRATABLE_ENTRIES, [
     'settings.json', 'dsh-home', 'skills', 'harness-home', 'eda-environment', '.anonymous-user-id', 'studio',
     'workspaces', 'manual-library', 'pico-tutorial.json', 'workbench-evidence-roots.json',
+    'activation.json','activation.journal','activation-snapshots','sets','components',
   ]);
 });
 

@@ -119,3 +119,149 @@ test('deleteSession reports ambiguity instead of guessing between duplicate Sess
     assert.equal(result.code,'session-ambiguous');
   } finally {rm(dir);}
 });
+
+const {openActivation} = require('../dsh-shell/runtime/activation.cjs');
+
+function upgrade(t) {
+  const root = tmp('chipgo-upgrade-');
+  const home = path.join(root, 'dsh-home');
+  const workspace = 'eda-environment/workspace/desktop/eda/.runtime/dsh/owner';
+  const options = {initialActive:'A', verify:id => ['A','B','C'].includes(id)};
+  const store = openActivation(root, options);
+  let active = store;
+  function reopen() {
+    active.close();
+    active = openActivation(root, options);
+    return active;
+  }
+  t.after(() => { active.close(); rm(root); });
+  store.stage('B');
+  function write(name, value) {
+    const file = path.join(root, name);
+    fs.mkdirSync(path.dirname(file), {recursive:true});
+    fs.writeFileSync(file, value);
+  }
+  const read = (...names) => fs.readFileSync(path.join(root, ...names), 'utf8');
+  return {root, home, workspace, reopen, store, write, read};
+}
+
+test('trial restores both DSH and managed Core data while leaving run evidence and API identity in place', t => {
+  const {root,home,workspace,store,write,read} = upgrade(t);
+  const session = seedSession(home,'d1',SESSION_A,'a');
+  const restored = [
+    'settings.json', 'dsh-home/cordis.patch.yml', 'dsh-home/profiles/eda-studio/cordis.patch.yml',
+    'dsh-home/storages/workspace.json', path.relative(root, path.join(session,'session.v4.jsonl.zstd')),
+    workspace + '/session.json', workspace + '/task/design-state/v1/state.sqlite',
+  ];
+  const excluded = [
+    'dsh-home/profiles/eda-studio/node_modules/plugin/config.json',
+    'dsh-home/eda-agent-api/connection.json', 'dsh-home/credentials.json',
+    workspace + '/runs/r1/run.json', workspace + '/trace/result.json',
+    workspace + '/admissions/test/report.json',
+    workspace + '/task/versions/v1/definition.json', workspace + '/task/work-v1/source.sv',
+  ];
+  for (const file of [...restored, ...excluded]) write(file, 'A');
+  const excludedInodes = excluded.map(file => fs.statSync(path.join(root,file)).ino);
+  const trial = store.begin();
+  const snapshot = path.join(root,'activation-snapshots',trial.snapshot);
+  for (const file of excluded) assert.equal(fs.existsSync(path.join(snapshot,file)),false);
+  if (process.platform !== 'win32') {
+    assert.equal(fs.statSync(snapshot).mode & 0o077, 0);
+    assert.equal(fs.statSync(path.join(snapshot,'settings.json')).mode & 0o077, 0);
+  }
+  for (const file of [...restored, ...excluded]) write(file, 'B');
+  const newSession = seedSession(home,'d1',SESSION_B,'new');
+  fs.unlinkSync(path.join(root,restored[0]));
+  const recovered = store.recover('client error');
+  assert.equal(recovered.phase, 'idle');
+  assert.equal(recovered.reason, 'client error');
+  for (const file of restored) assert.equal(read(file), 'A', file);
+  for (const file of excluded) assert.equal(read(file), 'B', file);
+  assert.deepEqual(excluded.map(file => fs.statSync(path.join(root,file)).ino), excludedInodes);
+  assert.equal(fs.existsSync(newSession),false);
+  assert.equal(read('activation-snapshots', recovered.archive, path.relative(root,newSession), 'session.v4.jsonl.zstd'), 'new');
+});
+
+test('a linked profile or ancestor, hardlink or unapproved path cannot import foreign history', t => {
+  const {root,home,store} = upgrade(t);
+  const outside = tmp('outside-activation-');
+  t.after(() => rm(outside));
+  const foreign = path.join(outside,'data');
+  fs.writeFileSync(foreign,'other');
+  for (const entry of [outside, '../outside', 'dsh-home/../settings.json', 'dsh-home/eda-agent-api']) {
+    assert.throws(() => store.begin([entry]), /UNSAFE/);
+  }
+  fs.symlinkSync(outside, home, 'junction');
+  assert.throws(() => store.begin(), /UNSAFE/);
+  fs.unlinkSync(home);
+  fs.linkSync(foreign, path.join(root, 'settings.json'));
+  assert.throws(() => store.begin(), /UNSAFE/);
+  assert.equal(store.state.phase, 'staged');
+  assert.equal(fs.readFileSync(foreign,'utf8'), 'other');
+});
+
+test('tampered rollback data enters persistent read-only diagnostics without retrying a migration', t => {
+  const {reopen,store,write,read} = upgrade(t);
+  write('settings.json','A');
+  const trial = store.begin();
+  write('settings.json','B');
+  const backup = path.join('activation-snapshots',trial.snapshot,'settings.json');
+  write(backup,'tampered');
+  assert.throws(() => store.healthy(), /SNAPSHOT_CHANGED/);
+  assert.equal(store.recover('broken').phase,'diagnostic');
+  assert.equal(read('settings.json'),'B');
+  store.close();
+  write(backup,'A');
+  const again = reopen();
+  assert.equal(again.state.phase,'diagnostic');
+  assert.throws(() => again.stage('C'), /DIAGNOSTIC/);
+  assert.equal(read('settings.json'),'B');
+});
+
+test('a closed Core database and event journal agree after an interrupted upgrade', t => {
+  const {DatabaseSync} = require('node:sqlite');
+  const {root,workspace,store,reopen,write,read} = upgrade(t);
+  const dir = workspace + '/task/design-state/v2';
+  const events = dir + '/events.jsonl';
+  write(events,'{"seq":1}\n');
+  const file = path.join(root,dir,'state.sqlite');
+  const old = new DatabaseSync(file);
+  old.exec('CREATE TABLE events(seq INTEGER); INSERT INTO events VALUES (1)');
+  old.close();
+  store.begin();
+  const trial = new DatabaseSync(file);
+  trial.exec('ALTER TABLE events RENAME TO events_new');
+  trial.close();
+  write(events,'{"seq":2}\n');
+  const recovered = reopen();
+  assert.equal(recovered.state.active,'A');
+  const db = new DatabaseSync(file, {readOnly:true});
+  try {
+    assert.equal(db.prepare('PRAGMA quick_check').get().quick_check, 'ok');
+    assert.equal(db.prepare('SELECT seq FROM events').get().seq, 1);
+    assert.equal(read(events),'{"seq":1}\n');
+  } finally { db.close(); }
+});
+
+for (const readable of [false, true]) {
+  test('manual rollback archives post-upgrade sessions and ' + (readable ? 'retains compatible writes' : 'stops on incompatible history'), t => {
+    const {home,reopen,store,root,read} = upgrade(t);
+    const old = seedSession(home,'d1',SESSION_A,'old');
+    const snapshot = store.begin().snapshot;
+    store.healthy();
+    const added = seedSession(home,'d1',SESSION_B,'new');
+    const oldFile = path.relative(root, path.join(old,'session.v4.jsonl.zstd'));
+    const addedFile = path.relative(root, path.join(added,'session.v4.jsonl.zstd'));
+    const again = reopen();
+    let checked;
+    const next = again.rollback(({archive}) => {
+      checked = read('activation-snapshots',archive,addedFile);
+      return readable;
+    });
+    assert.equal(checked, 'new');
+    assert.equal(next.phase, readable ? 'idle' : 'diagnostic');
+    assert.equal(next.active, readable ? 'A' : 'B');
+    assert.equal(read('activation-snapshots',snapshot,oldFile), 'old');
+    assert.equal(read(addedFile), 'new');
+  });
+}
