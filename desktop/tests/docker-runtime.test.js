@@ -202,10 +202,10 @@ test('trusted helpers share one controller per Docker scope and release it after
     queueMicrotask(() => child.stdout.write('ready\n'));
     return child;
   }});
-  const env = {CHIPGO_DOCKER_CONTROLLER:lock.id,CHIPGO_DOCKER_CLI:'/usr/bin/docker',EDA_WORKSPACE:'/work'};
+  const env = {CHIPGO_DOCKER_CONTROLLER:lock.id,CHIPGO_DOCKER_CLI:path.join(__dirname,'docker'),EDA_WORKSPACE:path.resolve(__dirname,'../..')};
   const run = (name,options,patch={},invoke=plan=>plan.args) => {
     const scope = {...env,...patch};
-    return pool(environmentCommand(['python3',name],null,'linux',scope,options),invoke,scope);
+    return pool(environmentCommand(['python3',name],null,process.platform,scope,options),invoke,scope);
   };
   let finish;
   const pending = run('a',{}, {},plan => new Promise(resolve => { finish=()=>resolve(plan.args); }));
@@ -215,7 +215,7 @@ test('trusted helpers share one controller per Docker scope and release it after
   assert.equal(children.length,1);
   assert.ok(children[0].args.includes('--read-only'));
   assert.ok(!children[0].args.includes('b'));
-  assert.notEqual((await run('c',{}, {EDA_WORKSPACE:'/other'}))[1],second[1]);
+  assert.notEqual((await run('c',{}, {EDA_WORKSPACE:path.dirname(__dirname)}))[1],second[1]);
   assert.notEqual((await run('c',{}, {EDA_BUILD_JOBS:'2'}))[1],second[1]);
   assert.notEqual((await run('c',{}, {DOCKER_HOST:'unix:///other'}))[1],second[1]);
   assert.equal((await run('d',{isolated:true}))[0],'run');
