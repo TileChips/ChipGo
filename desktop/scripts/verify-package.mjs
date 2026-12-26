@@ -4,6 +4,7 @@ import {verifyWorkbench} from './stage-workbench.mjs';
 import {platformFiles} from '../harness/platform-files.mjs';
 import platforms from '../harness/platform-registry.cjs';
 import runtimeFiles from '../harness/runtime-files.cjs';
+import compatibility from '../dsh-shell/runtime/compatibility.cjs';
 import releases from '../dsh-shell/setup/engine-release.cjs';
 import inventory from '../harness/engine-inventory.cjs';
 // Run after packaging and before publishing: stale unpacked runtime code must
@@ -22,6 +23,15 @@ const app = path.resolve(process.argv[2] || path.join(desktop, metadata.build.di
 const unpacked = path.join(app, app.endsWith('.app') ? 'Contents/Resources/app.asar.unpacked' : 'resources/app.asar.unpacked');
 const hash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 const resources = path.dirname(unpacked);
+const cross = process.argv[3] === '--cross-macos';
+const series = JSON.parse(fs.readFileSync(path.join(desktop,'harness/release-series.json')));
+const expectedArch = cross ? process.argv[4] : process.arch;
+const expectedPlatform = cross ? 'darwin' : process.platform;
+if (cross && (!app.endsWith('.app') || !['x64','arm64'].includes(expectedArch))) throw Error('Invalid cross-verification target');
+const componentSet = compatibility.verifyBundledSet(resources,{
+  target:expectedPlatform+'-'+expectedArch,channel:series.channel === 'private' ? 'preview' : 'stable',
+});
+console.log('Verified bundled component set:', componentSet.id);
 const dshRoot = path.join(resources, 'dsh-runtime');
 const edaSource = path.join(desktop, 'eda');
 const packagedEngine = path.join(resources, 'eda-engine', 'desktop', 'eda');
@@ -56,8 +66,6 @@ for (const name of flowTemplates) {
 }
 const runtimeDir = path.join(resources, 'host-runtime');
 const runtime = JSON.parse(fs.readFileSync(path.join(runtimeDir, 'runtime.json')));
-const cross = process.argv[3] === '--cross-macos';
-const series = JSON.parse(fs.readFileSync(path.join(desktop,'harness/release-series.json')));
 const expected = process.argv.includes('--private-collaborators') ? 'private' :
   process.argv.includes('--public') ? 'public' : series.channel;
 if (series.channel !== expected) throw Error('Release source channel differs from requested distribution');
@@ -66,12 +74,11 @@ const channel = verifyDistribution(resources,expected === 'private',{
   target:process.argv.includes('--windows-setup') ? 'windows-x64' : undefined,
 });
 console.log('Distribution:',channel);
-const expectedArch = cross ? process.argv[4] : process.arch;
-const expectedPlatform = cross ? 'darwin' : process.platform;
-if (cross && (!app.endsWith('.app') || !['x64','arm64'].includes(expectedArch))) throw Error('Invalid cross-verification target');
 const node = path.join(runtimeDir, expectedPlatform === 'win32' ? 'node.exe' : 'node');
 if (runtime.platform !== expectedPlatform || runtime.arch !== expectedArch || runtime.sha256 !== hash(node) || (!cross && execFileSync(node,['--version'],{encoding:'utf8'}).trim() !== 'v'+runtime.version))
   throw Error('Packaged Node runtime identity or architecture mismatch');
+if (!cross && Number(execFileSync(node,['-p','process.versions.modules'],{encoding:'utf8'})) !== componentSet.components.runtime.nativeAbi)
+  throw Error('Packaged Node native ABI mismatch');
 if (cross) {
   const check = file => {
     if (!macho.machoArchitectures(fs.readFileSync(file)).includes(expectedArch)) throw Error('Wrong Mach-O architecture: '+file);
@@ -96,6 +103,8 @@ if (cross) {
 }
 if (!fs.readFileSync(path.join(runtimeDir,'LICENSE'),'utf8').includes('Node.js')) throw Error('Missing Node runtime license');
 if (expectedPlatform === 'win32') {
+  const helper = path.join(dshRoot,'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows.exe');
+  if (!fs.statSync(helper).size) throw Error('Missing Windows DSH helper');
   for (const file of ['LICENSE.txt','COPYING']) {
     if (!fs.statSync(path.join(runtimeDir,'7zip',file)).size) throw Error('Missing 7-Zip notice: '+file);
   }

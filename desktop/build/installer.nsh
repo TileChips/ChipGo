@@ -141,15 +141,6 @@
   ; installer uses this value to update the same directory instead of the default location.
   WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
   WriteRegStr SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
-  ${If} ${FileExists} "$INSTDIR\resources\eda-setup\mode.txt"
-    ClearErrors
-    FileOpen $R9 "$INSTDIR\resources\eda-setup\volumes.txt" w
-    ${If} ${Errors}
-      Abort "Cannot record the ChipGO setup source."
-    ${EndIf}
-    FileWriteUTF16LE /BOM $R9 "$EXEDIR"
-    FileClose $R9
-  ${EndIf}
 !macroend
 
 ; Return 1 for a real directory and 0 for a missing path. Never follow a

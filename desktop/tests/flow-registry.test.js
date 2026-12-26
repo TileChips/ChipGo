@@ -153,7 +153,7 @@ test('registered Host and snapshot load without any built-in engine or technolog
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const inventory = require('../harness/engine-inventory.cjs');
   const files = inventory.engineFiles(path.join(source,'eda'), {adapters:{}});
-  for (const name of [...files.map(file=>'eda/'+file), 'dsh-shell/eda','dsh-shell/setup','agent-core','harness',
+  for (const name of [...files.map(file=>'eda/'+file), 'dsh-shell/eda','dsh-shell/setup','dsh-shell/runtime/trial-gate.cjs','agent-core','harness',
       ...fs.readdirSync(path.join(source,'dsh-shell')).filter(name=>name.endsWith('.cjs')).map(name=>'dsh-shell/'+name)]) {
     fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});
     fs.cpSync(path.join(source,name),path.join(root,name),{recursive:true});

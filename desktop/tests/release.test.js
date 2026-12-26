@@ -2,6 +2,173 @@ const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
 
+test('an individually valid UI digest cannot be mixed into another set', () => {
+  const {matchSet} = require('../dsh-shell/runtime/compatibility.cjs');
+  const components = Object.fromEntries(['shell','runtime','host','client','core','engine']
+    .map(id => [id,{version:'1.0.0',size:100,sha256:'a'.repeat(64)}]));
+  const a = {id:'A',target:'darwin-arm64',channel:'stable',components,
+    protocols:{bridgeApi:1,coreApi:1,runSchema:1,sessionRead:1,sessionWrite:1}};
+  const b = structuredClone(a);
+  assert.equal(matchSet(a,b),'A');
+  b.components.client.sha256 = 'b'.repeat(64);
+  assert.throws(() => matchSet(a,b),/INCOMPATIBLE/);
+  assert.throws(() => matchSet(a,{...a,target:'linux-x64'}),/INCOMPATIBLE/);
+  assert.throws(() => matchSet(a,{...a,channel:'preview'}),/INCOMPATIBLE/);
+  assert.throws(() => matchSet(a,{...a,protocols:{...a.protocols,sessionWrite:2}}),/INCOMPATIBLE/);
+});
+
+test('installer manifest measures all six components and rejects changes after first launch', async t => {
+  const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
+  const {verifyBundledSet, digestComponent} = require('../dsh-shell/runtime/compatibility.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-bundle-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const resources = path.join(root, 'resources');
+  const options = {target:'win32-x64', channel:'stable'};
+  const file = name => path.join(resources, name);
+  function write(name, body) {
+    fs.mkdirSync(path.dirname(file(name)), {recursive:true});
+    fs.writeFileSync(file(name), typeof body === 'string' ? body : JSON.stringify(body));
+  }
+  const image = 'sha256:'+'a'.repeat(64);
+  const target = {platform:'win32',arch:'x64'};
+  write('app.asar','shell');
+  write('app.asar.unpacked/dsh-shell/host.cjs','host');
+  write('app.asar.unpacked/dsh-shell/eda/supervisor.mjs','supervisor');
+  write('app.asar.unpacked/agent-core/package.json',{version:'1.2.3'});
+  write('chipgo-workbench/package.json',{version:'0.3.0',chipgo:{bridgeApi:1}});
+  write('chipgo-workbench/lib/client.js','client');
+  write('host-runtime/runtime.json',{...target,version:'24.24.0',nativeAbi:137});
+  write('host-runtime/node.exe','node');
+  write('dsh-runtime/receipt.json',{...target,version:'0.4.0-alpha.1',flavor:'adapted'});
+  write('dsh-runtime/package.json',{version:'0.4.0-alpha.1'});
+  write('dsh-runtime/package-lock.json','{}');
+  write('dsh-runtime/node_modules/@deepseek-ai/dsh/package.json',{version:'0.4.0-alpha.1'});
+  write('dsh-runtime/node_modules/@deepseek-ai/cordis/package.json',{version:'4.2.2-alpha.4'});
+  const helper = 'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows.exe';
+  write(helper,'helper');
+  write('eda-engine/desktop/eda/platforms/test/lock.json','{}');
+  write('eda-engine/desktop/eda/orfs-lock.json',{image_id:image,simulation_image_id:image});
+  write('eda-setup/engine-release.json',{version:'1.0.0',imageId:image,simulationImageId:image});
+  write('eda-setup/toolchain-linux-x64.json','{}');
+  const manifest = buildComponentSet(resources,options);
+  const verify = () => verifyBundledSet(resources,options);
+  assert.deepEqual(verify(),manifest);
+  assert.equal(manifest.components.core.version,'1.2.3');
+  assert.equal(manifest.components.runtime.cordis,'4.2.2-alpha.4');
+  assert.equal(manifest.components.runtime.nativeAbi,137);
+  assert.equal(manifest.components.engine.imageId,image);
+  assert.equal(manifest.components.shell.size,5);
+  const staged = path.join(root,'client');
+  fs.cpSync(file('chipgo-workbench'),path.join(staged,'chipgo-workbench'),{recursive:true});
+  const client = digestComponent(staged,options);
+  assert.deepEqual(client.files,['chipgo-workbench/lib/client.js','chipgo-workbench/package.json']);
+  assert.equal(client.sha256,manifest.components.client.sha256);
+  assert.equal(client.size,manifest.components.client.size);
+  fs.writeFileSync(path.join(root,'first-launch.log'),'outside resources');
+  assert.deepEqual(verify(),manifest);
+  for (const patch of [{channel:'preview'},{target:'linux-x64'}])
+    assert.throws(() => verifyBundledSet(resources,{...options,...patch}),/INCOMPATIBLE/);
+  for (const patch of [{schema:2},{sequence:0},{id:'../a'},{id:'a'.repeat(64)},
+    {url:'https://example.test'},
+    {expiresAt:'2000-01-01T00:00:00.000Z'},{protocols:{...manifest.protocols,bridgeApi:2}}]) {
+    write('component-set.json',{...manifest,...patch});
+    assert.throws(verify,/INCOMPATIBLE/);
+  }
+  write('component-set.json',manifest);
+  for (const name of ['extra.js','dsh-runtime/new.js','app.asar.unpacked/extra.js','dsh-runtime/activity.LOG']) {
+    write(name,'unexpected');
+    assert.throws(verify,/INCOMPATIBLE/);
+    fs.unlinkSync(file(name));
+  }
+  for (const name of ['chipgo-workbench/lib/client.js', helper, 'app.asar', 'eda-setup/toolchain-linux-x64.json']) {
+    const before = fs.readFileSync(file(name));
+    write(name,'x'.repeat(before.length));
+    assert.throws(verify,/INCOMPATIBLE/,name);
+    fs.unlinkSync(file(name));
+    assert.throws(verify,/INCOMPATIBLE/,name);
+    fs.writeFileSync(file(name),before);
+  }
+  assert.deepEqual(verify(),manifest);
+  // Rebuilding just one component never changes the measured identities of its peers.
+  for (const [component,name] of [['client','chipgo-workbench/lib/client.js'],
+    ['runtime',helper],['engine','eda-engine/desktop/eda/platforms/test/lock.json']]) {
+    const before = fs.readFileSync(file(name));
+    write(name,'changed');
+    if (component !== 'runtime') {
+      assert.throws(() => buildComponentSet(resources,{...options,finalizing:'runtime'}),/INCOMPATIBLE/);
+    }
+    const updated = buildComponentSet(resources,{...options,finalizing:component === 'client' ? undefined : component});
+    assert.notEqual(updated.id,manifest.id);
+    assert.deepEqual(verify(),updated);
+    const changed = Object.keys(updated.components).filter(id =>
+      manifest.components[id].sha256 !== updated.components[id].sha256);
+    assert.deepEqual(changed,[component]);
+    fs.writeFileSync(file(name),before);
+    assert.equal(buildComponentSet(resources,options).id,manifest.id);
+  }
+  write('host-runtime/runtime.json',{...target,version:'24.24.0',nativeAbi:120});
+  assert.throws(() => buildComponentSet(resources,options),/INCOMPATIBLE/);
+  write('host-runtime/runtime.json',{...target,version:'24.24.0',nativeAbi:137});
+  fs.symlinkSync(staged,file('chipgo-workbench/escape'),'junction');
+  assert.throws(verify,/INCOMPATIBLE/);
+});
+
+test('component digest binds names, lengths and permissions independently of the staging directory', () => {
+  const {digestComponent} = require('../dsh-shell/runtime/compatibility.cjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-digest-'));
+  try {
+    const first = path.join(root,'a'), second = path.join(root,'b');
+    const digest = () => digestComponent(root,{target:'linux-x64'}).sha256;
+    fs.writeFileSync(first,'ab');
+    fs.writeFileSync(second,'c');
+    const original = digest();
+    fs.writeFileSync(first,'a');
+    fs.writeFileSync(second,'bc');
+    assert.notEqual(digest(),original);
+    fs.writeFileSync(first,'ab');
+    fs.writeFileSync(second,'c');
+    assert.equal(digest(),original);
+    fs.renameSync(first,path.join(root,'z'));
+    assert.notEqual(digest(),original);
+    if (process.platform !== 'win32') {
+      fs.renameSync(path.join(root,'z'),first);
+      fs.chmodSync(first,0o755);
+      assert.notEqual(digest(),original);
+    }
+  } finally { fs.rmSync(root,{recursive:true,force:true}); }
+});
+
+test('staging filters runtime logs while preserving native Windows executables', async t => {
+  const {filterRuntimeFiles} = await import('../scripts/stage-dsh-runtime.mjs');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-dsh-files-'));
+  t.after(() => fs.rmSync(root,{recursive:true,force:true}));
+  const bin = path.join(root,'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64');
+  fs.mkdirSync(bin,{recursive:true});
+  for (const suffix of ['.log','.LOG','.exe']) fs.writeFileSync(path.join(bin,'dsh-cua-windows'+suffix),'fixture');
+  filterRuntimeFiles(root);
+  assert.deepEqual(fs.readdirSync(bin),['dsh-cua-windows.exe']);
+});
+
+test('NSIS includes its original elevation helper before the immutable resource inventory', async t => {
+  const {stageInstallerHelper} = require('../scripts/stage-desktop.cjs');
+  const {componentOwner} = require('../dsh-shell/runtime/compatibility.cjs');
+  const {build} = require('../package.json');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-installer-helper-'));
+  t.after(() => fs.rmSync(dir,{recursive:true,force:true}));
+  const source = path.join(dir,'original.exe');
+  fs.writeFileSync(source,'official helper fixture');
+  t.mock.method(require('app-builder-lib/out/toolsets/windows'),'getNsisElevatePath', async () => source);
+  assert.equal(build.nsis.packElevateHelper,false);
+  const context = {electronPlatformName:'win32',targets:[{name:'nsis',options:build.nsis}],
+    packager:{config:build,platformSpecificBuildOptions:build.win}};
+  await stageInstallerHelper(dir,context);
+  assert.equal(fs.readFileSync(path.join(dir,'elevate.exe'),'utf8'),'official helper fixture');
+  assert.equal(componentOwner('elevate.exe','win32-x64'),'shell');
+  assert.throws(() => componentOwner('elevate.exe','darwin-arm64'), /INCOMPATIBLE/);
+  const installer = fs.readFileSync(path.join(__dirname,'../build/installer.nsh'),'utf8');
+  assert.doesNotMatch(installer,/FileOpen [^\n]*resources\\eda-setup/);
+});
+
 test('the managed CLI has its own production lock and ships outside the shell', () => {
   const pkg = require('../runtime/dsh/package.json');
   const lock = require('../runtime/dsh/package-lock.json');
@@ -253,7 +420,7 @@ test('Host fingerprint covers admission modules and is independent of directory 
   t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
   const source = path.resolve(__dirname, '..');
   for (const file of ['dsh-shell/eda', 'harness', 'agent-core', 'dsh-shell/appearance.cjs',
-    'dsh-shell/docker-command.cjs', 'dsh-shell/setup', 'eda/docker-identities.json',
+    'dsh-shell/docker-command.cjs', 'dsh-shell/setup', 'dsh-shell/runtime/trial-gate.cjs', 'eda/docker-identities.json',
     'dsh-shell/environment-command.cjs', 'dsh-shell/manual-library.cjs', 'dsh-shell/project-files.cjs',
     'dsh-shell/session-store.cjs', 'dsh-shell/text-preview.cjs', 'eda/evidence-protocol.json', 'eda/flow-stages.json', 'eda/flow-providers.json',
     'eda/implementation-parameters.json', 'eda/orfs-lock.json', 'eda/platforms']) {
@@ -262,7 +429,7 @@ test('Host fingerprint covers admission modules and is independent of directory 
   }
   const original = hostFingerprint();
   assert.equal(hostFingerprint(parent), original);
-  for (const name of ['dsh-shell/eda/tool-registration.mjs', 'dsh-shell/docker-command.cjs',
+  for (const name of ['dsh-shell/eda/tool-registration.mjs', 'dsh-shell/docker-command.cjs', 'dsh-shell/runtime/trial-gate.cjs',
       'dsh-shell/setup/image-identity.cjs', 'dsh-shell/setup/controller.json', 'eda/docker-identities.json']) {
     const target = path.join(parent, name);
     fs.appendFileSync(target, '\n');

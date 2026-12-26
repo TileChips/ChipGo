@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {adaptHarness} from './harness-adapters.mjs';
 import {adaptClientBrand} from './build-client-brand.mjs';
 import {verifyHarnessTree} from './harness-lock.mjs';
+import runtimeFiles from '../harness/runtime-files.cjs';
 import launch from '../dsh-shell/runtime/launch.cjs';
 import manifest from '../runtime/dsh/package.json' with {type: 'json'};
 import lock from '../runtime/dsh/package-lock.json' with {type: 'json'};
@@ -14,7 +15,7 @@ const desktop = path.resolve(import.meta.dirname, '..');
 const development = path.join(desktop, '.runtime/dsh-runtime');
 const inputs = ['runtime/dsh/package.json', 'runtime/dsh/package-lock.json', 'assets/icon.svg',
   'scripts/stage-dsh-runtime.mjs', 'scripts/harness-adapters.mjs', 'scripts/client-adapters.json',
-  'scripts/build-client-brand.mjs', 'scripts/build-dsh-keyboard.mjs'];
+  'scripts/build-client-brand.mjs', 'scripts/build-dsh-keyboard.mjs', 'harness/runtime-files.cjs'];
 
 function receipt(platform, arch) {
   const digest = createHash('sha256');
@@ -60,6 +61,20 @@ export function verifyBindings(root, shell, node) {
     {cwd: root, timeout: 30000, stdio: ['ignore', 'ignore', 'inherit']});
 }
 
+// npm can include upstream diagnostic logs. The production tree bypasses
+// electron-builder's file matcher, so apply the same policy at install time.
+export function filterRuntimeFiles(root) {
+  function visit(relative) {
+    for (const entry of fs.readdirSync(path.join(root, relative), {withFileTypes:true})) {
+      const name = relative + '/' + entry.name;
+      if (entry.isDirectory()) visit(name);
+      else if (!entry.isFile()) throw Error('Linked or special DSH file: ' + name);
+      else if (!runtimeFiles.included(name)) fs.unlinkSync(path.join(root,name));
+    }
+  }
+  visit('node_modules');
+}
+
 function install(dir, platform, arch) {
   for (const file of ['package.json', 'package-lock.json'])
     fs.copyFileSync(path.join(desktop, 'runtime/dsh', file), path.join(dir, file));
@@ -70,6 +85,7 @@ function install(dir, platform, arch) {
   execFileSync(cli ? process.execPath : 'npm', cli ? [cli, ...args] : args, {cwd: dir, stdio: 'inherit'});
   // npm's hidden lock describes the build machine, not a runtime input.
   fs.rmSync(path.join(dir, 'node_modules/.package-lock.json'), {force: true});
+  filterRuntimeFiles(dir);
   if (platform === 'darwin')
     fs.chmodSync(path.join(dir, 'node_modules/node-pty/prebuilds', platform + '-' + arch, 'spawn-helper'), 0o755);
 }

@@ -23,6 +23,8 @@ async function stageWindowsExtractor(projectDir) {
 
 module.exports = async context => {
   const arch = {0:'ia32',1:'x64',2:'arm',3:'arm64'}[context.arch];
+  // Each supported Node 24 distribution uses the same module ABI.
+  const nativeAbi = Number(process.versions.modules);
   const {stageRuntime} = await import('./stage-dsh-runtime.mjs');
   const {verifyWorkbench} = await import('./stage-workbench.mjs');
   verifyWorkbench();
@@ -54,7 +56,7 @@ module.exports = async context => {
     fs.writeFileSync(path.join(dest,'node'),binary,{mode:0o755});
     fs.chmodSync(path.join(dest,'node'),0o755);
     fs.copyFileSync(path.join(cache,name,'LICENSE'),path.join(dest,'LICENSE'));
-    fs.writeFileSync(path.join(dest,'runtime.json'),JSON.stringify({version,platform:'darwin',arch,sha256:crypto.createHash('sha256').update(binary).digest('hex'),distributionSha256:expected,validation:'cross-built; not executed on macOS'},null,2));
+    fs.writeFileSync(path.join(dest,'runtime.json'),JSON.stringify({version,platform:'darwin',arch,nativeAbi,sha256:crypto.createHash('sha256').update(binary).digest('hex'),distributionSha256:expected,validation:'cross-built; not executed on macOS'},null,2));
     return;
   }
   if (process.versions.electron || !require('semver').satisfies(process.versions.node,require('../package.json').engines.node) || context.electronPlatformName !== process.platform || arch !== process.arch)
@@ -78,5 +80,5 @@ module.exports = async context => {
     })();
   if (!license.includes('Node.js')) throw Error('Invalid Node runtime license');
   fs.writeFileSync(path.join(dest,'LICENSE'),license);
-  fs.writeFileSync(path.join(dest,'runtime.json'),JSON.stringify({version:process.versions.node,platform:process.platform,arch:process.arch,sha256:crypto.createHash('sha256').update(fs.readFileSync(binary)).digest('hex')},null,2));
+  fs.writeFileSync(path.join(dest,'runtime.json'),JSON.stringify({version:process.versions.node,platform:process.platform,arch:process.arch,nativeAbi,sha256:crypto.createHash('sha256').update(fs.readFileSync(binary)).digest('hex')},null,2));
 };

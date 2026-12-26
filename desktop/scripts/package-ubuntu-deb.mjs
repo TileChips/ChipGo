@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyDistribution} from './verify-distribution.mjs';
+import {buildComponentSet, channel} from './build-component-set.mjs';
 import security from '../dsh-shell/setup/toolchain-manifest.cjs';
 import staging from '../dsh-shell/setup/stage-toolchain.cjs';
 
@@ -36,6 +37,12 @@ export async function packageUbuntuDeb({work, appDir, output, mode, appVersion, 
       await fs.link(path.join(cacheDir,part.sha256),packaged);
       await fs.chmod(packaged,0o644);
     }
+  }
+
+  // The Debian payload gains its final setup mode, manifest and optional
+  // volumes here, after electron-builder has staged the desktop resources.
+  if ((await fs.readdir(path.join(app,'resources'))).includes('app.asar')) {
+    buildComponentSet(path.join(app,'resources'),{target,channel,finalizing:'engine'});
   }
 
   const staticFiles = [
