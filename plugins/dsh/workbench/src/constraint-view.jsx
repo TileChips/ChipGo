@@ -4,7 +4,7 @@ import {IconSpec} from './icons.jsx';
 import {lz} from './i18n.js';
 import {SectionHeading} from './surfaces.jsx';
 import {WorkbenchSelect} from './workbench-select.jsx';
-import {ReportLine} from './reader/report-reader.jsx';
+import {ReportLine} from './reader/lines.jsx';
 import {lintSdc} from './sdc-lint.mjs';
 import {DetailButton, closeWorkbenchDetail} from './details.jsx';
 

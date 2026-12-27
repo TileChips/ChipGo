@@ -1,6 +1,5 @@
 import * as optionalBridge from './bridge.js';
 import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
-import {createTwoFilesPatch} from 'diff';
 import {hasOpenOverlay} from './keyboard.js';
 import {SurfacePicker} from './surface-picker.jsx';
 import {CurrentProgress, useExecutionClock} from './execution-conversation.jsx';
@@ -9,8 +8,7 @@ import {executionEventTitle} from './execution-format.mjs';
 import {getDeletedSessionIds} from './eda-session.js';
 import {sameSessionId} from '../../shared/session-id.cjs';
 import {EdaBrandName, EdaVersionLabel} from './brand.jsx';
-import {collectTreePages, readProjectTreeFile} from './project-file-source.mjs';
-import {absolutePath, unwrap} from './runs.js';
+import {absolutePath} from './runs.js';
 import {resultSummary, runLabel, taskPrompt} from './design-model.mjs';
 import {detailedPhysicalChecks, pipelineProgress, overviewProgress, finite, fmt, fmtDate, flowPresentation, gateChecks, issueList, metricUnit, physicalViolationCount, requirementSummary, runDisplayName, statusBadgeLabel, violationCountLabel} from './format.mjs';
 import {KpiGrid, StatusBanner, TaskLauncher} from './mission.jsx';
@@ -33,20 +31,22 @@ import {Optimization} from './optimization.jsx';
 import {HeadingLabel, ProgressRing, WorkbenchTabPanel} from './surfaces.jsx';
 import {WorkbenchSelect, openWorkbenchSelect, closeWorkbenchSelect, chooseWorkbenchOption, selectSnapshot} from './workbench-select.jsx';
 import {openWorkbenchDetail, openWorkbenchDetailInSidebar, closeWorkbenchDetail, detailSnapshot, availableWorkbenchDetails} from './details.jsx';
-import {canonicalWorkbenchTab, workbenchTabs} from './workbench-navigation.mjs';
+import {workbenchTabs} from './workbench-navigation.mjs';
 import {missionPayload} from './mission-request.mjs';
 import {getViewOptions, setViewOptions} from './view-options.js';
 import {IconAlert, IconFlow, IconFile, IconOverview, IconPackage, IconSettings, IconShield, IconSpec, IconTrend} from './icons.jsx';
-
-import {treeEntries, visibleName} from '../../shared/file-tree-rules.cjs';
-import {runMatchesSession, unavailableTreeBridge} from './data/loader.mjs';
+import {runMatchesSession} from './data/loader.mjs';
 import {Card} from './panels/card.jsx';
 import {AcceptanceRail, FlowConsole, StageRail, ViolationCenter} from './panels/flow.jsx';
 import {DeliveryPanel} from './panels/delivery.jsx';
 import {ReportModal} from './panels/report.jsx';
 import {SpecStudio} from './panels/specification.jsx';
+import {workbenchDocuments} from './reader/documents.js';
+import {workbenchNavigation} from './commands/navigation.js';
+import {panelCommand} from './commands/panels.js';
+import {openTimelineEvent} from './commands/timeline.js';
 
-const {baseName, errorMessage, joinPath, openPath} = optionalBridge;
+const {baseName, errorMessage, openPath} = optionalBridge;
 
 const TAB_ICONS = {
   overview: IconOverview, flow: IconFlow, issues: IconAlert,
@@ -441,173 +441,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     return {...result,path:report.path};
   };
 
-  const openProjectTreeDocument=async (cwd,path,{first,last=first}={})=>{
-    const read=reportWindow=>readProjectTreeFile(optionalBridge.projectFileTree,cwd,path,reportWindow);
-    const initial=await optionalBridge.projectFileTree({cwd,path,mode:'read'});
-    const legacy=unavailableTreeBridge(initial)&&data.projectTreeRemote;
-    const preview=initial.ok?initial.value:legacy?{...await legacy.read(path),absolutePath:joinPath(cwd,path)}:null;
-    if(!preview)throw Error(initial.message??lz('无法预览项目文件','Cannot preview project file'));
-    if(first!==undefined){
-      const total=legacy?(preview.text?preview.text.replace(/\r?\n$/,'').split('\n').length:0):(await read({mode:'document'})).total;
-      if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||first<1||last<first||last>total||last-first>=120)
-        throw Error(lz('引用行号已超出文件范围。','Referenced lines are outside the file.'));
-    }
-    setReport(null);
-    return showSidebarFile({...preview,path,kind:'code',readWindow:legacy?undefined:read,
-      view:first===undefined?undefined:{range:last>first?[first,last]:null,line:first}});
-  };
-
-  const openSourceLocation = async ({path, first, last=first, symbol, previewOnly=false}) => {
-    const inputs=data.designInputs;
-    if(inputs?.status!=='ok'||!effectiveSessionId)throw Error(lz('当前会话没有可用的设计输入。','No design inputs are available for this conversation.'));
-    const normalize=value=>String(value??'').replaceAll('\\','/').replace(/^\.\//,'');
-    const requested=normalize(path);
-    if(!previewOnly&&!symbol&&/\.(?:rpt|log)$/i.test(requested)){
-      for(const candidate of sessionRuns){
-        if(!candidate.evidenceDir)continue;
-        const root=normalize(absolutePath(workspace,candidate.evidenceDir)).replace(/\/$/,'');
-        const relative=requested.startsWith(root+'/')?requested.slice(root.length+1):candidate===run?requested:'';
-        if(!relative)continue;
-        const loaded=await data.readReportFile(relative,candidate).catch(()=>null);
-        if(!loaded)continue;
-        const extent=await loaded.readWindow?.({mode:'document'});
-        if(!extent||first<1||last<first||last>extent.total||last-first>=120)break;
-        setReport(null);
-        return showSidebarFile({...loaded,path:relative,absolutePath:loaded.path,runId:candidate.id,
-          displayPath:relative,kind:'report',view:{range:[first,last],line:first}});
-      }
-      throw Error(lz('当前会话找不到该报告行。','The report line is unavailable for this conversation.'));
-    }
-    const entries=previewOnly?inputs.entries.filter(entry=>entry.participation!=='missing'):inputs.entries.filter(entry=>/\.(?:svh?|vh?|sdc|tcl)$/i.test(entry.relPath));
-    const eligible=symbol?entries.filter(entry=>/\.(?:svh?|vh?)$/i.test(entry.relPath)):
-      entries.filter(entry=>[entry.relPath,entry.name,joinPath(inputs.cwd,entry.relPath)].map(normalize).includes(requested));
-    if(eligible.length>80)throw Error(lz('请指定 RTL 文件后再定位符号。','Specify an RTL file to locate the symbol.'));
-    const candidates=[];
-    for(let cursor=0;cursor<eligible.length;cursor+=4){
-      const group=await Promise.allSettled(eligible.slice(cursor,cursor+4).map(async entry=>{
-        const readWindow=async options=>unwrap(await optionalBridge.readDesignInput(inputs.cwd,entry.relPath,effectiveSessionId,options));
-        if(!symbol)return [{entry,readWindow,line:first}];
-        const index=await readWindow({mode:'document'});
-        const declarations=index.symbols?.filter(item=>['module','instance'].includes(item.kind)&&item.name===symbol)??[];
-        if(declarations.length)return declarations.map(item=>({entry,readWindow,line:item.line}));
-        // A timing endpoint can be an exact port declaration. Synthesized names
-        // without a source map are deliberately left unresolved.
-        const result=await readWindow({mode:'search',query:`(?:^|[(,])\\s*(?:input|output|inout)\\b[^;()/]*\\b${symbol}\\b`,regex:true,caseSensitive:true});
-        return (result.marks??[]).map(item=>({entry,readWindow,line:item.line}));
-      }));
-      for(const item of group)if(item.status==='fulfilled')candidates.push(...item.value);
-      if(candidates.length>1)break;
-    }
-    if(!candidates.length&&!symbol&&!previewOnly&&/\.(?:svh?|vh?|sdc|tcl)$/i.test(requested)){
-      const root=normalize(inputs.cwd).replace(/\/$/,'');
-      const relative=requested.startsWith(root+'/')?requested.slice(root.length+1):requested;
-      if(!/^(?:[a-z]:|\/)/i.test(relative))return openProjectTreeDocument(inputs.cwd,relative,{first,last});
-    }
-    if(candidates.length!==1)throw Error(candidates.length?lz('存在多个 RTL 定义，无法唯一定位。','Several RTL definitions match this location.'):lz('没有对应的 RTL 源码位置。','No matching RTL source location was found.'));
-    const {entry,readWindow,line}=candidates[0];
-    const preview=await unwrap(await optionalBridge.readDesignInput(inputs.cwd,entry.relPath,effectiveSessionId));
-    const extent=previewOnly?null:await readWindow({mode:'document'});
-    const end=symbol?line:last;
-    if(!previewOnly&&(!Number.isSafeInteger(line)||!Number.isSafeInteger(end)||line<1||end<line||end>extent.total||end-line>=120))
-      throw Error(lz('引用行号已超出文件范围。','Referenced lines are outside the file.'));
-    const review=async(request={})=>{
-      const result=await optionalBridge.reviewDesignInput({sessionId:effectiveSessionId,file:entry.relPath,
-        absolutePath:preview.absolutePath,operation:request.operation??'inspect',changeId:request.changeId,hunkId:request.hunkId,includeText:request.includeText});
-      if(!result.ok)throw Error(result.message??lz('文件审阅不可用','File review is unavailable'));
-      return result.value;
-    };
-    setReport(null);
-    return showSidebarFile({...preview,readWindow,review,path:entry.relPath,kind:'code',view:previewOnly?undefined:{range:end>line?[line,end]:null,line}});
-  };
-  const crossProbe = symbol => {
-    if(!/^[A-Za-z_]\w*$/.test(symbol??''))throw Error(lz('这个网表名称没有可验证的 RTL 映射。','This netlist name has no verifiable RTL mapping.'));
-    return openSourceLocation({symbol});
-  };
-  const compareReport = async document => {
-    const relative=document.displayPath;
-    const index=sessionRuns.findIndex(item=>item.id===document.runId);
-    const prior=index>=0?sessionRuns[index+1]:null;
-    if(!relative||!prior)throw Error(lz('没有上一轮运行的同名报告。','No corresponding report from the prior run.'));
-    let previous;
-    try{previous=await data.readReportFile(relative,prior);}
-    catch{throw Error(lz('没有上一轮运行的同名报告。','No corresponding report from the prior run.'));}
-    const expand=async entry=>{
-      if(!entry.truncated)return entry.text;
-      const meta=await entry.readWindow?.({mode:'document'});
-      if(!meta||meta.truncated||meta.total>12000)throw Error(lz('该报告超出逐行对比范围。','This report exceeds the line comparison limit.'));
-      const lines=[];
-      for(let offset=0;offset<meta.total;offset+=400){
-        const part=await entry.readWindow({mode:'lines',offset,limit:400});
-        if(part.revision!==meta.revision)throw Error(lz('报告正在更新，请重试。','The report is changing. Try again.'));
-        lines.push(...part.rows.map(row=>row.text));
-      }
-      return lines.join('\n');
-    };
-    const [oldText,newText]=await Promise.all([expand(previous),expand(document)]);
-    const patch=createTwoFilesPatch(`${prior.id}/${relative}`,`${document.runId}/${relative}`,oldText,newText,'','',{context:4,timeout:1000});
-    if(!patch)throw Error(lz('报告比较超过时间限制。','Report comparison exceeded its time limit.'));
-    setReport(null);
-    return showSidebarFile({path:`${relative}.diff`,kind:'diff',text:patch});
-  };
-
-  const readerOptions=(document,sidebar=false)=>{
-    const reportRun=sessionRuns.find(item=>item.id===document.runId);
-    const config={live:reportRun?.live===true,breadcrumbRoot:baseName(sessionCwd),
-      referencedLines:referenceRecords.filter(entry=>entry.path===(document.absolutePath??document.path)).map(entry=>entry.range)};
-    if(document.kind==='diff')return config;
-    if(reportRun?.evidenceDir){
-      const root=absolutePath(workspace,reportRun.evidenceDir);
-      const list=async directory=>{
-        if(typeof directory!=='string'||/^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(directory))
-          throw Error(lz('目录不属于当前运行','Folder is outside the current run'));
-        const folder=absolutePath(workspace,[reportRun.evidenceDir,directory].filter(Boolean).join('/'));
-        const result=await collectTreePages(async offset=>{
-          const response=await optionalBridge.listWorkbenchFiles(folder,root,offset);
-          if(!response?.ok)throw Error(response?.message??lz('无法读取目录','Cannot read folder'));
-          return response.value;
-        });
-        return {rows:treeEntries(result.entries,directory).sort((a,b)=>a.kind.localeCompare(b.kind)||a.name.localeCompare(b.name,undefined,{numeric:true})),truncated:result.truncated};
-      };
-      config.browseFiles=async directory=>(await list(directory)).rows.filter(item=>item.kind==='file'&&item.previewable!==false).map(({name,path})=>({name,path}));
-      config.openSibling=async relative=>{
-        if(!sidebar)return openReport(relative,baseName(relative),reportRun);
-        const loaded=await data.readReportFile(relative,reportRun);
-        return showSidebarFile({...loaded,path:relative,absolutePath:loaded.path,displayPath:relative,runId:reportRun.id,
-          kind:/\.(?:svh?|vh?|sdc|tcl)$/i.test(relative)?'code':'report'});
-      };
-      config.treeSource={key:root,absoluteRoot:root,label:baseName(root),list,open:config.openSibling};
-    }else if(document.kind==='code'&&data.designInputs?.status==='ok'){
-      const {cwd,entries}=data.designInputs;
-      const list=async directory=>{
-        const prefix=directory?directory+'/':'';
-        const result=await collectTreePages(async offset=>{
-          const response=await optionalBridge.projectFileTree({cwd,path:directory,mode:'list',offset});
-          if(response.ok)return response.value;
-          if(unavailableTreeBridge(response)&&data.projectTreeRemote)return data.projectTreeRemote.list(directory);
-          if(response.code==='project-tree-folder-missing')return {entries:[]};
-          throw Error(response.message??lz('无法读取项目目录','Cannot read project folder'));
-        });
-        const children=new Map(result.entries.map(entry=>[entry.name,entry]));
-        for(const entry of entries){
-          const path=entry.relPath.replaceAll('\\','/');
-          if(entry.participation==='missing'||!path.startsWith(prefix))continue;
-          const [name,...rest]=path.slice(prefix.length).split('/');
-          if(visibleName(name)&&!children.has(name))children.set(name,{name,path:prefix+name,kind:rest.length?'directory':'file'});
-        }
-        return {rows:[...children.values()].sort((a,b)=>a.kind.localeCompare(b.kind)||a.name.localeCompare(b.name,undefined,{numeric:true})),truncated:result.truncated};
-      };
-      const open=async path=>{
-        if(/\.(pdf|md|markdown)$/i.test(path))return openProjectTreeDocument(cwd,path);
-        if(entries.some(item=>item.relPath===path&&item.participation!=='missing'))return openSourceLocation({path,previewOnly:true});
-        return openProjectTreeDocument(cwd,path);
-      };
-      config.browseFiles=async directory=>(await list(directory)).rows.filter(item=>item.kind==='file'&&item.previewable!==false).map(({name,path})=>({name,path}));
-      config.openSibling=open;
-      config.browseBreadcrumbRoot=true;
-      config.treeSource={key:`${effectiveSessionId}:${cwd}`,absoluteRoot:cwd,label:baseName(cwd)||lz('项目文件','Project files'),list,open};
-    }
-    return config;
-  };
+  const {openSourceLocation,crossProbe,compareReport,readerOptions} = workbenchDocuments({data, setReport, showSidebarFile, effectiveSessionId, sessionRuns, workspace, run, sessionCwd, referenceRecords, openReport});
 
   const openExecutionReport = event => openReport(event.evidencePath, executionEventTitle(event));
   const openExecutionCall = async event => {
@@ -639,29 +473,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       fileTabs:{open:fileSidebarOpen,active:fileTabs.active,files:fileTabs.files.map(file=>({path:file.path,absolutePath:fileTabKey(file)}))},sessions:sessionChoices,runs:runChoices,metrics:run?.metrics||null,accepted:run?.verdictPassed===true,viewOptions:getViewOptions(),layout:layoutInspection.snapshot(),flow:{...flowPresentation(run),stopConfirmation:stopPending,
       log:{path:logTail.path,status:logTail.status}},
     }),
-    navigate:async (args,loaded,{revalidate=false}={})=>{
-      if(args.tab && !TABS.some(item=>item.id===canonicalWorkbenchTab(args.tab)))throw Error('Unknown workbench tab');
-      // Tab-only navigation mirrors a human tab press. Explicit identities and
-      // refresh still read fresh evidence and validate conversation ownership.
-      if (!loaded && args.tab && !args.sessionId && !args.runId && !args.baselineRunId) {
-        setTab(canonicalWorkbenchTab(args.tab));
-        if(args.tab==='delivery') {await settleView();focusWorkbenchCard(document.querySelector('[data-eda-acceptance]'));}
-        return;
-      }
-      const next=loaded || await loadData({sessionId:args.sessionId||effectiveSessionId,runId:args.runId||undefined});
-      if(args.sessionId && !sameSessionId(next.sessionId,args.sessionId))throw Error('Session is not visible');
-      if(args.runId && next.selectedRunId!==args.runId)throw Error('Run is not owned by the selected session');
-      if(args.baselineRunId && !next.runs?.rows?.some(row=>row.id===args.baselineRunId && sameSessionId(row.sessionId,next.sessionId)))throw Error('Baseline is not owned by the selected session');
-      // An unqualified warm entry follows the latest run after revalidation;
-      // only an explicit run selection may pin a historical cached run.
-      const nextRunOverride=revalidate && !args.runId ? null : next.selectedRunId;
-      if (revalidate) {loadedSelection.current=null;refresh();}
-      else if (runOverride!==nextRunOverride) loadedSelection.current=JSON.stringify([nextRunOverride]);
-      setRunOverride(nextRunOverride);setData({status:'ready',...next});
-      if(args.tab)setTab(canonicalWorkbenchTab(args.tab));
-      if(args.baselineRunId)setComparisonBaseline(args.baselineRunId);
-      if(args.tab==='delivery') { await settleView(); focusWorkbenchCard(document.querySelector('[data-eda-acceptance]')); }
-    },
+    navigate:workbenchNavigation({setTab,loadData,effectiveSessionId,loadedSelection,refresh,runOverride,setRunOverride,setData,setComparisonBaseline}),
     action:async args=>{
       if (args.action === 'issue-locate' || args.action?.startsWith('layout-'))
         return layoutCommand(args, {layoutInspection,showLayout,tab,issues,run,openLayoutWindow});
@@ -670,55 +482,11 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
           openReport, sidebarActions, reportActions, openSourceLocation, fileTabs, fileSidebarOpen,
           closeFileTab, selectFileTab, reportRequest, setReport,
         });
+      const dispatchPanel = panelCommand(args, {tab,optimizationActions,manualActions,environmentActions,specActions});
+      if (dispatchPanel) return dispatchPanel();
       switch(args.action){
-        case 'optimization-select':
-        case 'optimization-pin':
-        case 'optimization-expand':
-        case 'optimization-compare-failure':
-        case 'optimization-parameters-open':
-        case 'optimization-parameter-edit':
-        case 'optimization-parameters-reset':
-        case 'optimization-stage':
-        case 'optimization-source':
-          if(tab !== 'ppa' || !optimizationActions.current) throw Error('Open Optimization first');
-          return optimizationActions.current(args);
-        case 'history-filter':
-        case 'history-sort':
-        case 'history-select':
-        case 'history-open':
-        case 'history-compare':
-          throw Error(lz('项目运行记录控件已移除。','Project run history controls have been removed.'));
-        case 'manual-search':
-        case 'manual-open':
-        case 'manual-close':
-          if(tab!=='history' || !manualActions.current)throw Error(lz('请先打开配置页','Open Configuration first'));
-          return manualActions.current(args);
-        case 'environment-run':
-        case 'environment-export':
-        case 'environment-repair':
-          if(tab!=='history' || !environmentActions.current)throw Error(lz('请先打开配置页','Open Configuration first'));
-          return environmentActions.current(args.action.slice('environment-'.length));
-        case 'spec-state':
-        case 'spec-edit':
-        case 'spec-save':
-        case 'spec-sources':
-          if(tab !== 'spec' || !specActions.current) throw Error('Open Specification first');
-          return specActions.current(args);
-        case 'execution-event-open': {
-          if(tab!=='flow')throw Error('Execution events are available in the flow page');
-          const timeline=run?.executionTimeline;
-          const event=timeline?.events?.find(item => item.id === args.eventId) ??
-            timeline?.untimedEvents?.find(item => item.id === args.eventId);
-          if(!event)throw Error('Unknown execution event for this run');
-          if(args.destination==='call'){
-            if(!event.callId)throw Error('This event has no tool call');
-            await navigation.openToolCall(effectiveSessionId,event.callId);
-          } else if(args.destination==='evidence'){
-            if(!event.evidencePath)throw Error('This event has no linked report');
-            await openExecutionReport(event);
-          } else await openExecutionEvent(event);
-          return {event};
-        }
+        case 'execution-event-open':
+          return openTimelineEvent(args,{tab,run,navigation,effectiveSessionId,openExecutionReport,openExecutionEvent});
         case 'flow-cancel-stop':return cancelFlowStop();
         case 'ssh-evidence-open':
           if(tab!=='flow' || !sshArtifactActions.current)throw Error(lz('请先打开 SSH 运行的流程页','Open the SSH run in the Flow page first'));
