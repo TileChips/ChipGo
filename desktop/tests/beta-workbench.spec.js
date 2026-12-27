@@ -75,11 +75,15 @@ test('beta workbench: real evidence boundary, scoped spec handoff and bilingual 
     const memoryDir=path.join(desktop,'eda/.runtime/dsh',sid,'task');fs.mkdirSync(memoryDir,{recursive:true});fs.writeFileSync(path.join(memoryDir,'memory.jsonl'),JSON.stringify({kind:'hypothesis',text:'SYNTHETIC_FIXTURE buffer hypothesis',taskVersion:1,run:row.id,evidence:[{path:'checks.rpt'}]})+'\n');
     await app.evaluate(({ipcMain}, {root,row})=>{ipcMain.removeHandler('eda-desktop:read-workbench-summary');ipcMain.handle('eda-desktop:read-workbench-summary',()=>({ok:true,workspace:root,summary:{status:'ok',rows:[row],sessions:[]}}));},{root,row});
     const api=await require('./helpers/native-api.cjs')(data);
-    try { await api.native('workbench-action',{action:'refresh'}); } finally { api.close(); }
+    try {
+      const refreshed=await api.native('workbench-action',{action:'refresh'});
+      expect(refreshed.value).toMatchObject({refreshed:true,runId:row.id});
+    } finally { api.close(); }
     await page.locator('[data-eda-tab="overview"]').click();
     await expect(page.locator('[data-eda-kpi]')).toHaveCount(6);
     expect(await page.locator('[data-eda-kpi="period"]').evaluate(el=>el.tagName)).not.toBe('BUTTON');
     expect(await page.locator('[data-eda-kpi="setup"]').evaluate(el=>el.tagName)).toBe('BUTTON');
+    await expect(page.locator('[data-eda-kpi="setup"]')).toContainText('-0.100');
     await page.locator('[data-eda-kpi="setup"]').click();
     await expect(page.locator('[data-eda-issue]')).toHaveCount(1);
     await expect(page.locator('[data-eda-issue="setup"]')).toBeVisible();

@@ -129,7 +129,8 @@ test('Liquid Glass bends background edges while preserving content and frame geo
     }
     fs.writeFileSync(path.join(data,'performance.json'),JSON.stringify({frames:metrics,material:(await native('appearance-state')).material},null,2));
     expect(metrics[1].p95,JSON.stringify(metrics)).toBeLessThanOrEqual(metrics[0].p95*1.1);
-    expect((await native('appearance-state')).material.maxWorkMs).toBeLessThan(50);
+    const material=(await native('appearance-state')).material;
+    expect(material.maxWorkMs,JSON.stringify({material,frames:metrics})).toBeLessThan(50);
     await native('navigate',{panel:'chat',sessionId:session.value.sessionId});await expect(page.locator('[data-cm-liquid=composer]')).toBeVisible();await snap('composer');
     await native('set-appearance',{reduceTransparency:true});expect((await native('appearance-state')).material.backend).toBe('opaque-or-classic');await expect(page.locator('[data-cm-liquid]')).toHaveCount(0);
     await native('set-appearance',{reduceTransparency:false});await page.emulateMedia({reducedMotion:'reduce'});await native('material-preview',{surface:'composer',state:'pressed'});

@@ -186,7 +186,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       canvas.dispatchEvent(new CustomEvent('eda-wafer-preview',{detail}));
       return detail;
     }
-    if(method==='material-preview'){const result=previewLiquidGlass(args);await settleView();return result;}
+    if(method==='material-preview'){const result=await previewLiquidGlass(args);await settleView();return result;}
     if(method==='conversation-action'){
       if(['draft-state','draft-set','file-changes'].includes(args.action)){
         const {sessionId,view}=navigation.getSnapshot();

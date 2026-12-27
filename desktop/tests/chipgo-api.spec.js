@@ -1256,13 +1256,17 @@ test('physical signoff stages and scope in both languages',async()=>{
     const writeJson=(file,value)=>fs.writeFileSync(file,JSON.stringify(value));
     fs.mkdirSync(runDir,{recursive:true});
     fs.mkdirSync(path.join(attempt,'verification-01'),{recursive:true});
-    const now=new Date().toISOString();
+    // Model an in-flight run without relying on the filesystem clock matching Date.now().
+    const sampledAt=new Date();
+    const now=new Date(sampledAt.getTime()-1000).toISOString();
     writeJson(path.join(stateDir,'session.json'),{sessionId:owner,workspace:root,cwd:project,currentRunId:runId,updatedAt:now});
     writeJson(path.join(runDir,'run.json'),{runId,tag,sessionId:owner,workspace:root,cwd:project,createdAt:now});
     writeJson(path.join(runDir,'heartbeat.json'),{pid:app.process().pid,at:Date.now()});
     writeJson(path.join(runDir,'state.json'),{status:'running',action:'verify',actionStarted:now,updatedAt:now,
       engineState:{attempt:1,verificationPolicy:'physical-signoff'}});
-    writeJson(path.join(attempt,'verification-progress.json'),{stage:'drc',status:'running',receipt});
+    const progressFile=path.join(attempt,'verification-progress.json');
+    writeJson(progressFile,{stage:'drc',status:'running',receipt});
+    fs.utimesSync(progressFile,sampledAt,sampledAt);
     writeJson(path.join(attempt,receipt),{checks:{drc:{status:'running'}}});
     fs.writeFileSync(path.join(runRoot,logPath),'SYNTHETIC: independent DRC started\n');
     try {

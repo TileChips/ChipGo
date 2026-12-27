@@ -1162,7 +1162,12 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         case 'select-open':return openWorkbenchSelect(args.control);
         case 'select-close':closeWorkbenchSelect();return {closed:true};
         case 'select-option':return chooseWorkbenchOption(args.control,args.value);
-        case 'refresh': {const next=await loadData({sessionId:effectiveSessionId,runId:run?.id});setData({status:'ready',...next});return {refreshed:true,sessionId:next.sessionId,runId:next.selectedRunId};}
+        case 'refresh': {
+          // Follow the latest run like background scans unless the user pinned one.
+          const next=await loadData({sessionId:scopeId,runId:runOverride || undefined},{refresh:true});
+          setData({status:'ready',...next});
+          return {refreshed:true,sessionId:next.sessionId,runId:next.selectedRunId};
+        }
         case 'report-open': {
           if(typeof args.path!=='string' || !args.path || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(args.path))throw Error('Report path must be relative to the selected run');
           const loaded=await openReport(args.path,args.title,undefined,undefined,args.anchor);

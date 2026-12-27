@@ -15,6 +15,7 @@ test('Left and right sidebar motion moves the shared boundary without gaps',asyn
       await native('set-appearance',locale==='zh'?{theme:'glacier',colorScheme:'light'}:{theme:'jade',colorScheme:'dark'});
       await native('set-window',{width,height:860,zoomFactor:1});
       await native('conversation-action',{action:'view',view});
+      await expect(page.locator(view==='chat'?'[data-conversation-scroll]:visible':'.eda-wb-scroll:visible')).toBeVisible();
       for(const [side,change] of [
         ['left',()=>native('sidebar-toggle')],
         ['left',()=>native('sidebar-toggle')],

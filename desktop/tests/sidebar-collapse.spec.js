@@ -9,6 +9,8 @@ const sampleSidebarMotion=require('./helpers/sidebar-motion.cjs');
 async function observeSidebarTransition(page, toggle, side) {
   const {samples,checkpoints} = await sampleSidebarMotion(page,toggle,side);
   for(const frames of [samples.slice(1),checkpoints]){
+    expect(frames.length).toBeGreaterThan(2);
+    expect(new Set(frames.map(frame => frame[side])).size).toBeGreaterThan(2);
     expect(frames.every(frame => frame.resizing && frame.filter === 'none')).toBe(true);
   }
   await expect.poll(() => page.locator('.pI_x6G_sidebarCol[data-cm-liquid]').evaluate(
