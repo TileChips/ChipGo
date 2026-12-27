@@ -4,6 +4,8 @@
 
 ChipGO Desktop starts a private DeepSeek Harness (DSH) Host. The Agent and Workbench plugins connect a conversation to an EDA project. A separate supervisor keeps the run alive independently of the Host. The verifier evaluates the generated files against the confirmed task.
 
+![Desktop plugins and DSH, ChipGO Core, the Runner and the EDA execution flow](docs/images/chipgo-architecture.svg)
+
 ## Source map
 
 | Component | Responsibility | Entry points |

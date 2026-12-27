@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>用自然语言驱动数字芯片设计。</strong></p>
+<p align="center"><strong>每一颗芯片，都始于一个目标。</strong></p>
 
 <p align="center">
   [ <strong>简体中文</strong>｜<a href="README.md">English</a> ]
@@ -21,15 +21,27 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-237B52?style=flat-square" alt="MIT License"></a>
 </p>
 
-[安装](#安装) · [运行示例](#运行内置示例) · [源码启动](#从源码启动桌面应用) · [系统架构](ARCHITECTURE.md) · [文档](docs/README.md)
+[系统架构](#系统架构) · [安装](#安装) · [运行示例](#运行内置示例) · [路线图](#路线图) · [源码启动](#从源码启动桌面应用) · [文档](docs/README.md)
 
 <p align="center">
   <img src="docs/images/chipgo-highlights-zh.gif" width="600" alt="ChipGO 从设计约束到物理验收的 28 秒演示，包含流程回溯、三维版图和布线拥塞热力图">
 </p>
 
-**ChipGO** 是面向数字芯片设计的桌面智能体。打开 RTL 工程，用自然语言说明时钟目标、工艺和允许修改的范围。确认方案后，智能体会在本机或 SSH 服务器上执行综合、布局布线和物理验证。
+**ChipGO** 是面向数字芯片设计的桌面智能体。告诉它你想让芯片做到什么、哪些约束必须满足。它会制定方案，调用 EDA 工具完成设计，并对照你的目标逐项验证。
 
-每次尝试都保留日志、报告和版图检查点。你可以对比两轮实现的时序和面积，从关键路径跳到版图，最后取回 GDSII、网表和验收报告。
+> 保持主频不变，面积还能再小 10% 吗？
+
+以 **RTL → GDSII** 为例，打开 RTL 工程，确认工艺、允许修改的范围和执行方案。ChipGO 随后会在本机或 SSH 服务器上自动执行综合、布局布线和物理验证。
+
+每次尝试都保留日志、报告和版图检查点。你可以对比各轮实现的时序和面积，在版图上追踪关键路径，最后取回 GDSII、网表和验收报告。
+
+## 系统架构
+
+![ChipGO Desktop 通过 DeepSeek Harness 连接工作台和 Agent 插件。Agent 与 Runner 使用 ChipGO Core 的策略，Python 引擎调度本地或远端 EDA 工具并独立验收。](docs/images/chipgo-architecture.svg)
+
+Workbench 展示工程和运行结果。Agent 根据 ChipGO Core 的策略核对用户确认的任务，再交给 Runner 执行。Runner 的独立监督进程让 EDA 任务在 Host 重启期间继续运行。Python 引擎负责调度工具并独立验收交付物。
+
+[源码地图与数据流](ARCHITECTURE.md#系统架构) · [EDA 引擎](engine/README.md#引擎与验收) · [工具链](toolchain/README.md)
 
 ## 安装
 
@@ -104,6 +116,14 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ![布线拥塞热力图与色标](docs/images/chipgo-pico-congestion-zh.png)
 
 </details>
+
+## 路线图
+
+**目前只有 RTL → GDSII 流程经过端到端测试。** 使用时请准备好 RTL 设计和时序约束。你可以先运行[内置 PicoRV32 示例](#运行内置示例)，或查看[验证范围](docs/zh/VALIDATION-0.1.1.md)。
+
+- [x] **RTL → GDSII** — 从 RTL 开始，完成综合、布局布线、时序与版图检查，导出 GDSII。
+- [ ] **Spec → RTL** — 根据设计规格确定微架构，生成可综合的 RTL，并对照规格验证功能。
+- [ ] **Spec → GDSII** — 从设计规格生成并验证 RTL，再完成物理实现、版图检查和 GDSII 导出。
 
 ## 开源工具
 
@@ -186,6 +206,12 @@ npm run dev
 - **问题与建议**　欢迎在 [GitHub Issues](https://github.com/TileChips/ChipGO/issues) 反馈。报告故障时，请附上应用版本、操作系统和复现步骤。
 - **交流与合作**　联系维护者 [@EricYXZ](https://github.com/EricYXZ)。参与开发请参阅[贡献指南](docs/CONTRIBUTING.md)。
 - **安全问题**　请按[安全策略（英文）](docs/SECURITY.md)私下报告漏洞，避免公开密钥、私有 RTL 或未脱敏的日志。
+
+## 致谢
+
+感谢 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 团队和社区贡献者提供并持续维护这一开源智能体运行时。
+
+**ChipGO 的智能体框架强依赖 DSH**，会话管理、模型调用、工具调度和插件加载都由 DSH 提供。桌面版已内置[固定版本的 DSH](desktop/runtime/dsh/package.json)，无需单独安装。[社区插件](plugins/dsh/README.md#社区版安装)则使用你自己安装的 DSH。
 
 ## 许可证
 

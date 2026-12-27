@@ -7,7 +7,7 @@
   </picture>
 </p>
 
-<p align="center"><strong>A desktop agent for digital chip design.</strong></p>
+<p align="center"><strong>Every chip starts with a goal.</strong></p>
 
 <p align="center">
   [ <a href="README.zh.md">简体中文</a>｜<strong>English</strong> ]
@@ -21,15 +21,27 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-237B52?style=flat-square" alt="MIT License"></a>
 </p>
 
-[Install](#installation) · [Run an example](#run-the-bundled-example) · [Build from source](#run-the-desktop-application-from-source) · [Architecture](ARCHITECTURE.md) · [Docs](docs/README.md)
+[Architecture](#architecture) · [Install](#installation) · [Run an example](#run-the-bundled-example) · [Roadmap](#roadmap) · [Build from source](#run-the-desktop-application-from-source) · [Docs](docs/README.md)
 
 <p align="center">
   <img src="docs/images/chipgo-highlights-en.gif" width="600" alt="A 28-second ChipGO demo covering constraints, an implementation retry, the 3D layout, routing congestion and physical verification">
 </p>
 
-**ChipGO** is a desktop agent for digital chip design. Open an RTL project, describe your clock target and process, and specify what the agent may change. Once you confirm the plan, the agent runs synthesis, place and route, and physical verification locally or over SSH.
+**ChipGO** is a desktop agent for digital chip design. Tell it what you want your chip to achieve and which constraints it must meet. It makes a plan, runs the EDA tools, and checks the results against your goals.
 
-Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and area across attempts, trace a critical path on the layout, and retrieve the GDSII, netlist, and verification reports.
+> Can we cut area by 10% without lowering the clock frequency?
+
+For the **RTL → GDSII** workflow, open an RTL project and confirm the process, allowed changes, and plan. ChipGO then runs synthesis, place and route, and physical verification locally or over SSH.
+
+Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and area across runs, trace a critical path on the layout, and retrieve the GDSII, netlist, and verification reports.
+
+## Architecture
+
+![ChipGO Desktop uses DeepSeek Harness to connect the Workbench and Agent plugins. The Agent and Runner use ChipGO Core policies. The Python engine runs EDA tools locally or over SSH and verifies the results.](docs/images/chipgo-architecture.svg)
+
+The Workbench displays the design and results. The Agent checks the confirmed task against ChipGO Core policies and starts the Runner. Its separate supervisor keeps the EDA job running across Host restarts. The Python engine coordinates the tools and independently verifies the deliverables.
+
+[Source map and data flow](ARCHITECTURE.md) · [EDA engine](engine/README.md) · [Toolchain](toolchain/README.md)
 
 ## Installation
 
@@ -104,6 +116,14 @@ Start in Overview with the independent verdict, timing, physical checks and powe
 ![Routing congestion heatmap and scale](docs/images/chipgo-pico-congestion-en.png)
 
 </details>
+
+## Roadmap
+
+**RTL → GDSII is the only workflow tested end to end.** Start with an existing RTL design and timing constraints. You can try the [bundled PicoRV32 project](#run-the-bundled-example) or review the [validation scope](docs/en/VALIDATION-0.1.1.md).
+
+- [x] **RTL → GDSII** — Synthesize RTL, place and route the design, check timing and layout, and export GDSII.
+- [ ] **Spec → RTL** — Turn a design specification into a microarchitecture and synthesizable RTL, then verify behavior against the specification.
+- [ ] **Spec → GDSII** — Generate and verify RTL from a design specification, then complete physical implementation, check the layout, and export GDSII.
 
 ## Open-source tools
 
@@ -186,6 +206,12 @@ Setup reuses the selected image or pulls the pinned image from [Docker Hub](http
 - **Questions and feedback** · Open a [GitHub issue](https://github.com/TileChips/ChipGO/issues). For bugs, include the app version, operating system, and steps to reproduce.
 - **Collaboration** · Reach out to [@EricYXZ](https://github.com/EricYXZ) or see the [contributing guide](docs/CONTRIBUTING.md) to get started.
 - **Security** · Follow the [security policy](docs/SECURITY.md) to report vulnerabilities privately. Keep credentials, proprietary RTL, and unredacted logs out of public issues.
+
+## Acknowledgments
+
+Thank you to the [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) team and contributors for building and maintaining the open-source agent runtime that powers ChipGO.
+
+**ChipGO’s agent framework requires DSH** for conversation state, model calls, tool dispatch and plugin loading. Desktop bundles a [pinned DSH runtime](desktop/runtime/dsh/package.json), so you can use it without installing DSH separately. The [Community plugins](plugins/dsh/README.md) use your own DSH installation.
 
 ## License
 

@@ -126,6 +126,7 @@ desktop/eda/evidence/
 /docs/brand/chipgo/chipgo-preview.png
 !/docs/images/
 /docs/images/*
+!/docs/images/chipgo-architecture.svg
 !/docs/images/chipgo-highlights-*.gif
 !/docs/images/chipgo-pico-*.png
 !/docs/images/icarus-verilog.png

@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="526" viewBox="0 0 1080 526"
+     role="img" aria-labelledby="title desc">
+  <title id="title">ChipGO Desktop architecture</title>
+  <desc id="desc">DeepSeek Harness connects the Workbench and Agent plugins. The Agent starts the Runner.
+    Both use ChipGO Core. The Runner supervises the Python engine, which runs the EDA toolchain
+    locally or over SSH and checks the final layout and reports.</desc>
+  <defs>
+    <linearGradient id="shell" x2="1" y2=".2">
+      <stop stop-color="#E6F5FF"/>
+      <stop offset="1" stop-color="#EFEDFF"/>
+    </linearGradient>
+    <linearGradient id="dsh" x2="1" y2=".6">
+      <stop stop-color="#0665D7"/>
+      <stop offset="1" stop-color="#4935D5"/>
+    </linearGradient>
+    <linearGradient id="flow" x2="1" y2="0">
+      <stop stop-color="#0F2947"/>
+      <stop offset="1" stop-color="#192048"/>
+    </linearGradient>
+    <pattern id="grid" width="14" height="14" patternUnits="userSpaceOnUse">
+      <circle cx="7" cy="7" r="1.1" fill="#93ACD8" opacity=".32"/>
+    </pattern>
+    <marker id="arrow" viewBox="0 0 10 10" markerWidth="5" markerHeight="5"
+            refX="9" refY="5" orient="auto-start-reverse">
+      <path fill="#577097" d="M0 0 10 5 0 10 2 5Z"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; fill: #142745 }
+      .label { font-size: 22px; font-weight: 650; letter-spacing: -.5px }
+      .detail { font-size: 17px; fill: #48617F }
+      .panel { fill: #FFF; stroke: #CBD8EC; stroke-width: 1.5 }
+      .line { stroke: #577097; stroke-width: 2.4; fill: none; marker-end: url(#arrow) }
+      .icon { stroke: #2461CE; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; fill: none }
+      .light { fill: #FFF }
+      .hint { fill: #C8DCF6; font-size: 17px }
+    </style>
+  </defs>
+
+  <rect width="1080" height="526" rx="24" fill="#F7FAFF"/>
+  <rect x="24" y="24" width="1032" height="184" rx="20" fill="url(#shell)" stroke="#D4DFF6"/>
+  <rect x="624" y="32" width="410" height="52" fill="url(#grid)"/>
+  <g fill="none" stroke="#9EB3E5" stroke-width="1.6">
+    <path d="M692 67h69l22-22h90l22 22h104M817 67h31l11-11h10l22 22h47"/>
+    <g fill="#E9EEFF">
+      <circle cx="692" cy="67" r="4"/><circle cx="999" cy="67" r="4"/>
+      <circle cx="817" cy="67" r="4"/><circle cx="938" cy="78" r="4"/>
+    </g>
+  </g>
+  <g aria-label="ChipGO Desktop">
+    <g transform="translate(46 36) scale(.036) translate(-123 -160)" fill="url(#dsh)">
+      <path d="M1012 370a460 460 0 1 0-64 612 67 67 0 0 0 4-96 198 198 0 0 0-195-55c-50 13-91 54-146 47A240 240 0 1 1 778 443a241 241 0 0 0 193 38 71 71 0 0 0 41-111Z"/>
+      <path d="M706 568h200c88 0 133 45 128 129q-3 61-29 97a30 30 0 0 1-44 11 266 266 0 0 0-153-49H706a94 94 0 0 1 0-188Z"/>
+    </g>
+    <text x="92" y="63" class="label" style="font-size:26px">ChipGO Desktop</text>
+    <path d="M310 44v21" stroke="#AEBDDB" stroke-width="1.5"/>
+    <text x="330" y="62" class="detail" style="font-size:19px">Electron</text>
+  </g>
+
+  <!-- The plugins communicate through DSH services. -->
+  <rect class="panel" x="48" y="88" width="284" height="94" rx="14"/>
+  <rect fill="url(#dsh)" x="392" y="88" width="296" height="94" rx="14"/>
+  <rect class="panel" x="748" y="88" width="284" height="94" rx="14"/>
+  <g class="icon" transform="translate(71 118)">
+    <rect x="0" y="2" width="34" height="29" rx="4"/>
+    <path d="M0 10h34M11 10v21M6 6h.2"/>
+  </g>
+  <text x="122" y="130" class="label">Workbench plugin</text>
+  <text x="122" y="155" class="detail">Projects and layouts</text>
+  <g class="icon" transform="translate(414 117)" style="stroke:#FFF">
+    <path d="m17 1 17 9-17 9-17-9ZM0 18l17 9 17-9M0 26l17 9 17-9"/>
+  </g>
+  <text x="464" y="130" class="label light">DeepSeek Harness</text>
+  <text x="464" y="155" class="detail" style="fill:#E1F2FF">Sessions and tool calls</text>
+  <g class="icon" transform="translate(772 117)">
+    <path d="M8 10v6q0 3 3 3h14q3 0 3 3v4M8 19v7"/>
+    <circle cx="8" cy="6" r="4"/><circle cx="8" cy="30" r="4"/><circle cx="28" cy="30" r="4"/>
+  </g>
+  <text x="824" y="130" class="label">Agent plugin</text>
+  <text x="824" y="155" class="detail">Task and run control</text>
+  <g class="line" marker-start="url(#arrow)">
+    <path d="M339 135h46"/><path d="M695 135h46"/>
+  </g>
+
+  <!-- The Agent delegates execution and shares Core policies with the Runner. -->
+  <path class="line" d="M822 182v38q0 12-12 12H552q-12 0-12 12v23"/>
+  <path class="line" d="M956 182v85"/>
+  <rect class="panel" x="48" y="273" width="284" height="94" rx="14"/>
+  <rect class="panel" x="392" y="273" width="296" height="94" rx="14"/>
+  <rect class="panel" x="748" y="273" width="284" height="94" rx="14"/>
+  <g class="icon" transform="translate(70 302)">
+    <rect x="1" y="2" width="34" height="31" rx="5"/>
+    <path d="m8 11 6 6-6 6m11 0h8"/>
+  </g>
+  <text x="122" y="315" class="label">EDA engine</text>
+  <text x="122" y="340" class="detail">Python · Verification</text>
+  <g class="icon" transform="translate(414 302)">
+    <circle cx="17" cy="18" r="16"/><path d="m14 11 10 7-10 7Z"/>
+  </g>
+  <text x="464" y="315" class="label">Runner</text>
+  <text x="464" y="340" class="detail">Node.js · Supervision</text>
+  <g class="icon" transform="translate(772 302)">
+    <path d="m17 1 15 6v9q0 12-15 19Q2 28 2 16V7ZM10 17l5 5 9-10"/>
+  </g>
+  <text x="824" y="315" class="label">ChipGO Core</text>
+  <text x="824" y="340" class="detail">Scope and policies</text>
+  <path class="line" d="M385 320h-46" marker-start="url(#arrow)"/>
+  <path class="line" d="M695 320h46"/>
+  <path class="line" d="M190 367v42"/>
+
+  <!-- Built-in RTL-to-GDSII flow. -->
+  <rect x="48" y="416" width="984" height="86" rx="14" fill="url(#flow)"/>
+  <g class="icon" transform="translate(71 442)" style="stroke:#68E1FD">
+    <rect x="0" y="1" width="34" height="13" rx="3"/><rect x="0" y="21" width="34" height="13" rx="3"/>
+    <path d="M7 7.5h1m-1 20h1"/>
+  </g>
+  <text x="122" y="454" class="label light">RTL flow</text>
+  <text x="122" y="479" class="hint">Local Docker or SSH</text>
+  <text x="540" y="454" text-anchor="middle" class="label light">ORFS toolchain</text>
+  <text x="540" y="479" text-anchor="middle" class="hint">Yosys · OpenROAD · KLayout</text>
+  <path d="M339 459h44m-8-7 8 7-8 7M695 459h44m-8-7 8 7-8 7"
+        fill="none" stroke="#84A6D7" stroke-width="2.4" stroke-linejoin="round"/>
+  <g class="icon" transform="translate(771 441)" style="stroke:#68E1FD">
+    <rect x="4" y="4" width="28" height="28" rx="3"/>
+    <path d="M11 0v4m7-4v4m7-4v4M11 32v4m7-4v4m7-4v4M0 11h4m-4 7h4m-4 7h4M32 11h4m-4 7h4m-4 7h4"/>
+    <path d="M10 10h16v16H10ZM10 19h16m-7-9v9m-4 0v7" stroke-width="1.6"/>
+  </g>
+  <text x="824" y="454" class="label light">Deliverables</text>
+  <text x="824" y="479" class="hint">GDSII and reports</text>
+</svg>
