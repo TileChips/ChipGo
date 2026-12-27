@@ -30,7 +30,7 @@
 
 对已审阅的提交手动运行 `Desktop component qualification`，输入所选提交的完整 SHA。工作流需要已配置的 `component-candidates` 受保护环境和带 `component-qualification`、目标平台标签的临时原生交互式运行器。目标包括 `darwin-arm64`、`darwin-x64`、`linux-x64` 和 `win32-x64`。运行器要有空实例目录、Bash、图形会话及平台构建依赖。验证作业只读仓库，不接触签名密钥。平台进入矩阵不代表该平台已获发行支持。
 
-自动检查从拒绝混装开始，随后执行源码、旧接口、集成、UI 和 API 测试，验证打包目录，在临时副本中分别修改工作台、DSH 回执和引擎文件并复算全部摘要。仅对应组件的摘要应变化，原组合必须拒绝加载，恢复原文件后组合 ID 应一致。这项检查只验证文件隔离。CI 仅归档 `candidate-only` 报告，包含组合、构建来源和仍需实测的项目。失败和跳过原因记录在对应步骤日志中。
+自动检查从拒绝混装开始，随后执行源码、旧接口、集成、UI 和 API 测试，验证打包目录，在临时副本中分别修改工作台、DSH 回执、Agent 入口、Core 和引擎文件并复算全部摘要。仅对应组件的摘要应变化，原组合必须拒绝加载，恢复原文件后组合 ID 应一致。报告的 `trials` 还记录每种改动在空目录中的两种状态恢复演练。一次模拟试启写入中断，检查历史还原和拒绝重试。另一次提交试启，再显式回退。演练仅处理临时收据和模拟会话，不执行修改后的程序。CI 仅归档 `candidate-only` 报告，包含组合、构建来源和仍需实测的项目。失败和跳过原因记录在对应步骤日志中。
 
 发布人员还需在各平台用空测试配置安装和验证最终制品。以下操作在 `desktop/` 下执行。先用已有的安装包验签流程核对安装包，再从这份安装包取得应用目录。为每个目标保留独立的批准记录。
 
@@ -39,7 +39,7 @@ node scripts/verify-package.mjs "$app"
 node scripts/qualify-components.mjs "$app" "$report" "$installer" "$review"
 ```
 
-`review` 是经人工核对的内部 JSON，必须包含 `source`、`target`、`id`、`artifactSha256`、`reviewer`、`checks` 和 `recovery`。使用干净检出，报告保存在源码目录外。每个 `checks` 键取自 [requiredChecks](../../desktop/scripts/qualify-components.mjs)，值为 `passed` 或 `skipped: 具体原因`。核对旧会话续写、窗口重启、取消、团队授权、ChipMind-Bench 工程编译与波形、物理运行和独立验收。分别实测仅换工作台、仅换 DSH 及必要适配、仅换 Engine。记录每次其余组件摘要、旧任务恢复结果和回退耗时。禁止使用正式版用户数据。
+`review` 是经人工核对的内部 JSON，必须包含 `source`、`target`、`id`、`artifactSha256`、`reviewer`、`checks` 和 `recovery`。使用干净检出，报告保存在源码目录外。每个 `checks` 键取自 [requiredChecks](../../desktop/scripts/qualify-components.mjs)，值为 `passed` 或 `skipped: 具体原因`。核对旧会话续写、窗口重启、取消、团队授权、外部工程编译与波形、物理运行和独立验收。分别实测仅换工作台、仅换 DSH 及必要适配、仅换 Host（含 Agent）、仅换 Core、仅换 Engine。记录每次其余组件摘要、旧任务恢复结果和回退耗时。禁止使用正式版用户数据。
 
 `recovery` 记录 `milliseconds`、原会话数 `sessions`、恢复数 `recovered`、重复执行数 `duplicates` 和任务丢失数 `lost`。会话数必须一致且大于零，重复与丢失必须为零。任何缺项、跳过、失败或制品不一致都会阻止晋级。脚本只核对证据一致性，批准人的身份及实际安装来源由发布人员在受保护流程中复核。
 

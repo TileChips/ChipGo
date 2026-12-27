@@ -33,6 +33,9 @@ test('installer manifest measures all six components and rejects changes after f
   const image = 'sha256:'+'a'.repeat(64);
   const target = {platform:'win32',arch:'x64'};
   write('app.asar','shell');
+  write('app.asar.unpacked/plugins/dsh/agent/host.mjs', 'agent');
+  write('app.asar.unpacked/node_modules/@chipgo/core/src/index.mjs', 'core');
+  write('eda-engine/desktop/eda/engine.py', 'engine');
   write('app.asar.unpacked/desktop/src/host.cjs','host');
   write('app.asar.unpacked/engine/runner/supervisor.mjs','supervisor');
   write('app.asar.unpacked/node_modules/@chipgo/core/package.json',{version:'1.2.3'});
@@ -59,6 +62,18 @@ test('installer manifest measures all six components and rejects changes after f
   assert.equal(manifest.components.runtime.nativeAbi,137);
   assert.equal(manifest.components.engine.imageId,image);
   assert.equal(manifest.components.shell.size,5);
+  const {drill, requiredChecks} = await import('../scripts/qualify-components.mjs');
+  const {changedDigests, trials} = drill(resources, manifest);
+  const names = ['client','core','engine','host','runtime'];
+  assert.deepEqual(Object.keys(trials).sort(), names);
+  assert.equal(new Set(Object.values(trials).map(row=>row.id)).size, names.length);
+  for (const name of names) {
+    assert.ok(requiredChecks.includes(name + 'Only'));
+    assert.notEqual(changedDigests[name], manifest.components[name].sha256);
+    assert.equal(trials[name].failedTrial, 'restored');
+    assert.equal(trials[name].committedTrial, 'rolled-back');
+  }
+  assert.deepEqual(verify(),manifest);
   const staged = path.join(root,'client');
   fs.cpSync(file('chipgo-workbench'),path.join(staged,'chipgo-workbench'),{recursive:true});
   const client = digestComponent(staged,options);

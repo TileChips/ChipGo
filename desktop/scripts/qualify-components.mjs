@@ -7,6 +7,15 @@ import os from 'node:os';
 import path from 'node:path';
 import compatibility from '../src/runtime/compatibility.cjs';
 import feed from '../src/runtime/component-feed.cjs';
+import {openDesktopSet} from '../src/runtime/desktop-components.cjs';
+
+const probes = {
+  client: 'chipgo-workbench/lib/client.js',
+  runtime: 'dsh-runtime/receipt.json',
+  host: 'app.asar.unpacked/plugins/dsh/agent/host.mjs',
+  core: 'app.asar.unpacked/node_modules/@chipgo/core/src/index.mjs',
+  engine: 'eda-engine/desktop/eda/engine.py',
+};
 
 export const requiredChecks = [
   'installerSignature',
@@ -26,9 +35,7 @@ export const requiredChecks = [
   'physical',
   'independentAcceptance',
   'taskRecovery',
-  'clientOnly',
-  'runtimeOnly',
-  'engineOnly',
+  ...Object.keys(probes).map((name) => name + 'Only'),
   'rollback',
 ];
 
@@ -74,17 +81,57 @@ export function assess(candidate, review) {
   };
 }
 
+// Exercise only the activation journal. Synthetic receipts are confined to
+// disposable data directories. No changed bytes are executed or authorized.
+function trialDrill(scratch, name, approved, actual) {
+  const candidate = {...approved, ...actual, sequence: approved.sequence + 1};
+  const session = 'session-qualification';
+  for (const scenario of ['reject', 'commit']) {
+    const profile = path.join(scratch, name, scenario);
+    fs.mkdirSync(profile, {recursive: true});
+    openDesktopSet(profile, approved).close();
+    const folder = path.join(profile, 'dsh-home/sessions/project', session);
+    fs.mkdirSync(folder, {recursive: true});
+    const history = path.join(folder, 'session.v4.jsonl.zstd');
+    const original = 'opaque session bytes';
+    fs.writeFileSync(history, original);
+    const trial = openDesktopSet(profile, candidate);
+    try {
+      assert.ok(trial.trial);
+      assert.deepEqual(trial.status().changed, [name]);
+      assert.deepEqual(trial.expectedSessions, [session]);
+      if (scenario === 'reject') {
+        fs.writeFileSync(history, 'simulated interrupted write');
+        trial.fail('simulated handshake failure');
+      } else trial.commit();
+    } finally {
+      trial.close();
+    }
+    if (scenario === 'reject')
+      assert.throws(() => openDesktopSet(profile, candidate), /COMPONENT_REJECTED/);
+    const restored = openDesktopSet(profile, approved, {rollback: scenario === 'commit'});
+    try {
+      if (scenario === 'commit') {
+        assert.ok(restored.trial);
+        assert.deepEqual(restored.status().changed, [name]);
+        restored.commit();
+      } else assert.ok(restored.status().rolledBack);
+      assert.equal(restored.trial, false);
+      assert.equal(fs.readFileSync(history, 'utf8'), original);
+    } finally {
+      restored.close();
+    }
+  }
+  return {id: actual.id, failedTrial: 'restored', committedTrial: 'rolled-back'};
+}
+
 // Deliberately change a private copy. Each change must invalidate exactly one
 // digest, and restoring the bytes must restore the original measured identity.
 export function drill(resources, approved) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-qualification-'));
   const copy = path.join(scratch, 'Resources');
-  const probes = {
-    client: 'chipgo-workbench/lib/client.js',
-    runtime: 'dsh-runtime/receipt.json',
-    engine: 'eda-engine/desktop/eda/engine.py',
-  };
-  const results = {};
+  const changedDigests = {};
+  const trials = {};
   try {
     fs.cpSync(resources, copy, {recursive: true, mode: fs.constants.COPYFILE_FICLONE});
     for (const [name, file] of Object.entries(probes)) {
@@ -96,13 +143,14 @@ export function drill(resources, approved) {
       const actual = compatibility.measureBundledSet(copy, approved);
       assert.deepEqual(feed.changedComponents(approved.components, actual.components), [name]);
       assert.throws(() => compatibility.matchSet(approved, actual), /INCOMPATIBLE/);
-      results[name] = actual.components[name].sha256;
+      changedDigests[name] = actual.components[name].sha256;
+      trials[name] = trialDrill(scratch, name, approved, actual);
       fs.chmodSync(target, mode | 0o200);
       fs.truncateSync(target, size);
       fs.chmodSync(target, mode);
     }
     compatibility.matchSet(approved, compatibility.measureBundledSet(copy, approved));
-    return results;
+    return {changedDigests, trials};
   } finally {
     fs.rmSync(scratch, {recursive: true, force: true});
   }
@@ -142,11 +190,11 @@ if (import.meta.main) {
   };
   const review = reviewPath ? JSON.parse(fs.readFileSync(reviewPath, 'utf8')) : null;
   const verdict = assess(candidate, review);
-  const changedDigests = drill(resources, approved);
+  const {changedDigests, trials} = drill(resources, approved);
   fs.writeFileSync(
     output,
     JSON.stringify(
-      {schema: 1, ...candidate, dirty, approved, changedDigests, ...verdict},
+      {schema: 1, ...candidate, dirty, approved, changedDigests, trials, ...verdict},
       null,
       2,
     ) + '\n',

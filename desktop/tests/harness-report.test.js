@@ -92,6 +92,11 @@ test('comparison classifies changes, missing files and untrusted baselines', asy
   assert.deepEqual(comparison, {
     baseline: '1.0.0',
     candidate: '1.0.0',
+    staticChecks: {
+      development: {status: 'passed'},
+      runtime: {status: 'passed'},
+      client: {status: 'passed'},
+    },
     changed: [],
     versions: [],
     missing: [],
@@ -125,7 +130,11 @@ test('comparison rejects runtime drift even when the development graph still pas
   const lock = JSON.parse(fs.readFileSync(path.join(b.root, file), 'utf8'));
   lock.packages['node_modules/@deepseek-ai/dsh'].integrity = 'sha512-different';
   b.write(file, lock);
-  assert.match(compareInstallations(a.root, b.root).validationError, /Different Harness package/);
+  const result = compareInstallations(a.root, b.root);
+  assert.match(result.validationError, /Different Harness package/);
+  assert.equal(result.staticChecks.development.status, 'passed');
+  assert.equal(result.staticChecks.runtime.status, 'blocked');
+  assert.equal(result.staticChecks.client.status, 'passed');
 });
 
 test('a dependency conflict preserves the upstream diff and an incomplete baseline blocks it', async (t) => {
@@ -144,6 +153,8 @@ test('a dependency conflict preserves the upstream diff and an incomplete baseli
   b.write(b.entry, 'changed');
   const result = compareInstallations(a.root, b.root);
   assert.match(result.validationError, /requires @deepseek-ai\/cordis-plugin-timer/);
+  assert.equal(result.staticChecks.development.status, 'blocked');
+  assert.equal(result.staticChecks.client.status, 'passed');
   assert.ok(result.versions.includes('helper/node_modules/@deepseek-ai/cordis-plugin-timer'));
   assert.ok(!result.versions.some((name) => name.includes('zod')));
   assert.deepEqual(result.changed, [b.file]);
@@ -182,6 +193,11 @@ test('watcher selects one newer version per channel, checks manual pins and reje
   const {candidates} = await import('../scripts/harness-candidates.mjs');
   const versions = ['0.3.0', '0.4.0-alpha.2', '0.4.0-alpha.10', '0.4.0', '0.4.1'];
   assert.deepEqual(candidates('0.4.0-alpha.1', versions), ['0.4.1', '0.4.0-alpha.10']);
+  const lines = [...versions, '0.4.0-rc.1', '0.4.1-alpha.1'];
+  assert.deepEqual(candidates('0.4.0-alpha.1', lines),
+    ['0.4.1', '0.4.1-alpha.1', '0.4.0-alpha.10']);
+  assert.deepEqual(candidates('0.4.0-alpha.1', ['0.4.0-rc.1', '0.4.0-alpha.3']),
+    ['0.4.0-rc.1', '0.4.0-alpha.3']);
   assert.deepEqual(candidates('0.4.1', versions), []);
   assert.deepEqual(candidates('0.4.1', versions, '0.4.1'), ['0.4.1']);
   assert.throws(() => candidates('0.4.1', []), /registry/);

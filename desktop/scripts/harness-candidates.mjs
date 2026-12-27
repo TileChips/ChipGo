@@ -14,10 +14,22 @@ export function candidates(current, versions, requested = '') {
     return [requested];
   }
   const newer = versions.filter((version) => semver.gt(version, current)).sort(semver.rcompare);
-  return [
+  // A newer RC can otherwise hide fixes to the currently pinned alpha line.
+  const line = semver.prerelease(current)?.[0];
+  const sameLine =
+    line === undefined
+      ? undefined
+      : newer.find(
+          (version) =>
+            semver.diff(current, version) === 'prerelease' &&
+            semver.prerelease(version)?.[0] === line,
+        );
+  const selected = [
     newer.find((version) => !semver.prerelease(version)),
     newer.find((version) => semver.prerelease(version)),
-  ].filter(Boolean);
+    sameLine,
+  ];
+  return [...new Set(selected.filter(Boolean))];
 }
 
 if (import.meta.main) {

@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Exact published DSH version (empty selects newer stable and prerelease builds)
+        description: Exact published DSH version (empty checks stable, prerelease and the pinned line)
         type: string
         required: false
 permissions:
@@ -78,6 +78,14 @@ jobs:
           npm run --silent harness:report -- --compare "$candidate" | tee "$RUNNER_TEMP/report.json"
           node scripts/harness-version.mjs --check-install "$candidate"
           (cd "$candidate" && npm ls --all)
+      - name: Preserve static comparison for each candidate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dsh-comparison-${{ matrix.version }}
+          path: ${{ runner.temp }}/report.json
+          if-no-files-found: warn
+          retention-days: 14
       - name: Record review inputs
         if: always()
         run: |

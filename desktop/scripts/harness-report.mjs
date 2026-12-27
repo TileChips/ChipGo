@@ -124,19 +124,29 @@ export function compareInstallations(root, candidate) {
     versions: compare(a.versions, b.versions),
     missing,
   };
-  // Keep the file diff visible even when npm resolved duplicate Cordis services.
-  try {
-    const lock = read(installRoot(candidate), 'package-lock.json');
-    verifyHarnessTree(candidate, pkg, lock);
-    verifyRuntimeLock(candidate, pkg, lock);
-    // Check the trusted adapters against candidate data, without running candidate code.
-    for (const local of clientOverrides(root).values()) {
-      const pkgName = local.name.split('/')[1];
-      verifyClientManifest(local, b.fields[pkgName + '/package.json#dsh.client']);
+  // Report independent failures together, even if the first lock is incompatible.
+  // All validators run in this checkout. Never load candidate JavaScript.
+  const lock = read(installRoot(candidate), 'package-lock.json');
+  const checks = {
+    development: () => verifyHarnessTree(candidate, pkg, lock),
+    runtime: () => verifyRuntimeLock(candidate, pkg, lock),
+    client: () => {
+      for (const local of clientOverrides(root).values()) {
+        const pkgName = local.name.split('/')[1];
+        verifyClientManifest(local, b.fields[pkgName + '/package.json#dsh.client']);
+      }
+    },
+  };
+  result.staticChecks = {};
+  for (const [key, validate] of Object.entries(checks)) {
+    try {
+      validate();
+      result.staticChecks[key] = {status: 'passed'};
+    } catch (error) {
+      if (error.code || error instanceof SyntaxError) throw error;
+      result.staticChecks[key] = {status: 'blocked', reason: error.message};
+      result.validationError ??= error.message;
     }
-  } catch (error) {
-    if (error.code || error instanceof SyntaxError) throw error;
-    result.validationError = error.message;
   }
   return result;
 }
