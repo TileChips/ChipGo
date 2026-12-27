@@ -1,6 +1,5 @@
 """Built-in ORFS diagnostic probes, parameter repair and checkpoint selection."""
 import json
-import re
 import shutil
 from hashlib import sha256
 
@@ -13,6 +12,7 @@ from routing_progress import compare_congestion
 from config_probe import memory_preflight
 from repair_policy import parameter_schema, validate_changes, change_plan
 from electrical import repair_observation
+from optimization.repair import automatic_repair as automatic_repair
 
 
 def route_probe_ready(bridge):
@@ -39,127 +39,6 @@ def placement_probe_observed(bridge):
                     and isinstance(sample.get('after'),(int,float)) and sample['after']>0):
                 return True
     return False
-
-def automatic_repair(bridge, failure):
-    e=bridge.engine
-    if not getattr(e,'physical_only',False):
-        return None
-    if failure and failure['category'] in ('power_workload_preflight','power_analysis_failed'):
-        return None
-    if e.max_attempts is not None and e.attempt>=e.max_attempts:
-        return None
-    contract=e.work/'input/task-requirements.json'
-    task=read(contract) if contract.is_file() else {}
-    locks=task.get('executionPolicy',{}).get('physical_locks',{})
-    key='CTS_REPAIR_MAX_BUFFER_PERCENT'
-    if failure and 'CTS_DEFER_HOLD_REPAIR' not in locks and not e.config.get('CTS_DEFER_HOLD_REPAIR'):
-        observed=failure.get('diagnosis') or {}
-        bulk=observed.get('cts_hold_buffers',0)
-        if failure['category'] in ('cts_hold_buffer_budget','cts_legalization','global_route_timeout','global_route_congestion') and bulk >= 10000:
-            changes={'CTS_DEFER_HOLD_REPAIR':1}
-            if failure['category'].startswith('global_route') and 'ROUTING_LAYER_ADJUSTMENT' not in locks:
-                changes['ROUTING_LAYER_ADJUSTMENT']=.25
-            if key not in locks and e.config.get(key,20)<80:
-                changes[key]=80
-            if not any(read(file)=={**e.config,**changes} for file in e.job.glob('attempt-*/input/config.json')):
-                return dict(changes=changes,evidence_refs=[failure['report']],
-                            reason='Large pre-route hold buffer insertion left residual hold or congested routing. Repair setup at CTS, then repair hold using global-route parasitics. Keep the SDC and require the same independent hold and DRC checks.')
-    if failure and failure['category'] in ('global_route_timeout','global_route_congestion') and 'ROUTING_LAYER_ADJUSTMENT' not in locks:
-        hints=e.work/'input/project-physical-hints.json'
-        source_patch=read(hints)['changes'] if hints.is_file() else {}
-        probe_improved=any(
-            pair.get('measurements') and pair['measurements']['after']<pair['measurements']['before']
-            for file in e.work.glob('route-probes/*/receipt.json') for pair in read(file).get('comparisons',[]))
-        if ('ROUTING_LAYER_ADJUSTMENT' in e.config or not probe_improved and
-                len(list(e.work.glob('route-probes/*/receipt.json')))>=2) and source_patch and not source_patch.keys() & locks.keys():
-            if not any(read(file)=={**e.config,**source_patch} for file in e.job.glob('attempt-*/input/config.json')):
-                return dict(changes=source_patch,evidence_refs=[failure['report'],hints.relative_to(e.job).as_posix()],
-                            reason='Use the confirmed project floorplan and placement hints after the capacity-only evidence failed to resolve the global-route congestion.')
-        for adjustment in (.25,.15):
-            if adjustment>=e.config.get('ROUTING_LAYER_ADJUSTMENT',.5):
-                continue
-            changes={'ROUTING_LAYER_ADJUSTMENT':adjustment}
-            if not any(read(file)=={**e.config,**changes} for file in e.job.glob('attempt-*/input/config.json')):
-                return dict(changes=changes,evidence_refs=[failure['report']],
-                            reason='Global routing exhausted its budget in congestion iterations. Relax the global router capacity derating within the validated range and require detailed routing and independent DRC.')
-    if failure and failure['category']=='cts_hold_buffer_budget' and key not in locks:
-        limit=next((value for value in (50,80) if value>e.config.get(key,20)),None)
-        if limit is not None:
-            return dict(changes={key:limit},reason=f'CTS hold repair hit its buffer budget (RSZ-0060); increase the CTS search cap to {limit}% with the frozen SDC and independent acceptance unchanged.',
-                        evidence_refs=[failure['report']])
-    key='HOLD_SLACK_MARGIN'
-    verdict=bridge.verdict or {}
-    def new_candidate(changes, reason):
-        if not changes or all(e.config.get(k)==v for k,v in changes.items()):
-            return None
-        if any(read(file)=={**e.config,**changes} for file in e.job.glob('attempt-*/input/config.json')):
-            return None
-        return dict(changes=changes,reason=reason,
-                    evidence_refs=[failure['report'] if failure else (e.work/'verdict.json').relative_to(e.job).as_posix()])
-    if failure:
-        if failure.get('stage')=='route' and 'ANTENNA_BUFFER_PORTS' in e.config and 'ANTENNA_BUFFER_PORTS' not in locks:
-            ports=e.config['ANTENNA_BUFFER_PORTS']
-            if len(ports)>1:
-                return new_candidate({'ANTENNA_BUFFER_PORTS':ports[:1]},
-                                     'The combined port repair failed during routing. Test its first affected port separately.')
-        return None
-    measured={k:v for k,v in (verdict.get('measured_repairs') or {}).items()
-              if k not in locks and v!=e.config.get(k) and not (k=='ANTENNA_BUFFER_PORTS' and
-              {'DIE_AREA','CORE_AREA'}.intersection(locks))}
-    if 'ANTENNA_BUFFER_PORTS' in measured:
-        ports=sorted(set(e.config.get('ANTENNA_BUFFER_PORTS',[])+measured['ANTENNA_BUFFER_PORTS']))
-        if len(ports)<=16:
-            measured['ANTENNA_BUFFER_PORTS']=ports
-        else:
-            measured.pop('ANTENNA_BUFFER_PORTS')
-    if 'ELECTRICAL_UPSIZE' in measured:
-        previous={row['instance']:row for row in e.config.get('ELECTRICAL_UPSIZE',[])}
-        for row in measured['ELECTRICAL_UPSIZE']:
-            previous[row['instance']]=row
-        if len(previous)<=16:
-            measured['ELECTRICAL_UPSIZE']=[previous[name] for name in sorted(previous)]
-        else:
-            measured.pop('ELECTRICAL_UPSIZE')
-    metrics=verdict.get('metrics') or {}
-    setup,hold=metrics.get('timing__setup__ws'),metrics.get('timing__hold__ws')
-    if (key not in locks and verdict.get('timing_pass') is False and isinstance(setup,(float,int)) and
-            setup>=0 and isinstance(hold,(float,int)) and -0.1<=hold<0):
-        margin=next((value for value in (.02,.05,.10,.20)
-                     if value>e.config.get(key,0) and value>=-hold+.005),None)
-        if margin is not None:
-            measured[key]=margin
-    if measured:
-        candidate=new_candidate(measured,'Apply measured backend repairs for the current antenna, electrical or timing findings and rerun independent checks.')
-        if candidate:
-            return candidate
-    layout=verdict.get('layout_verification') or {}
-    categories=layout.get('categories') or {}
-    # KLayout measures GDS geometry independently of the router's antenna
-    # checks. Try one compact floorplan to shorten exposed metal. Re-run
-    # the entire physical flow, including extracted timing and both decks.
-    geometry={'DIE_AREA','CORE_AREA','CORE_UTILIZATION','CORE_MARGIN','PLACE_DENSITY','IO_PIN_MIN_DISTANCE_TRACKS'}
-    requirements=task.get('requirements',{})
-    physical=requirements.get('definition',requirements).get('physical') or {}
-    if ('route_or_klayout_drc' in verdict.get('failed_physical',[]) and
-            (verdict.get('metrics') or {}).get('route__drc_errors')==0 and
-            categories and all(re.fullmatch(r'METAL[1-9]\d*_ANTENNA',rule) and type(count) is int and count>0
-                               for rule,count in categories.items()) and sum(categories.values())==layout.get('violations') and
-            not geometry.intersection(locks) and not physical.get('die_area_um') and
-            not {'DIE_AREA','CORE_AREA'}.intersection(e.config) and e.config.get('CORE_UTILIZATION',35)<80):
-        changes=dict(CORE_UTILIZATION=80,CORE_MARGIN=2,PLACE_DENSITY=.85,IO_PIN_MIN_DISTANCE_TRACKS=1)
-        if key not in locks and e.config.get(key,0)<.02:
-            changes[key]=.02
-        candidate=new_candidate(changes,f'KLayout found {layout["violations"]} antenna violations. Test a compact floorplan and independently verify the candidate.')
-        if candidate:
-            return candidate
-    if ((verdict.get('electrical_checks') or {}).get('max_cap',{}).get('status')=='violations' and
-            'CAP_MARGIN' not in locks):
-        for margin in (8,15):
-            if margin>e.config.get('CAP_MARGIN',0):
-                candidate=new_candidate({'CAP_MARGIN':margin},'Increase the implementation capacitance repair margin and measure the final extracted load.')
-                if candidate:
-                    return {**candidate, 'basis':'exploratory_parameter'}
-    return None
 
 
 def repair_options(bridge, args, supervised):
@@ -257,6 +136,33 @@ def route_probe(bridge, args, supervised):
     return record
 
 
+def _comparison_baseline(e, args, supervised, changes, comparison, base):
+    if args.get('comparison') is None and isinstance(comparison,dict):
+        # Older tools exposed the selector as attempt/stage. Accept
+        # mixed spellings only when they identify one unambiguous checkpoint.
+        comparison = comparison.copy()
+        for alias, key in (('attempt','baseline_attempt'), ('stage','checkpoint_stage')):
+            if alias in comparison and (key not in comparison or comparison[key] == comparison[alias]):
+                comparison[key] = comparison.pop(alias)
+    if not isinstance(comparison,dict) or set(comparison)!={'baseline_attempt','checkpoint_stage'}:
+        raise ValueError('Use checkpoint_options.recommended.checkpoint from eda_repair_policy(repair_changes): {baseline_attempt, checkpoint_stage}')
+    if not getattr(e,'physical_only',False) or (not supervised and (not args.get('hypothesis') or not 1<=len(changes)<=3)):
+        raise ValueError('Controlled comparison requires physical signoff, a hypothesis and 1–3 changed parameters')
+    ordinal=comparison.get('baseline_attempt')
+    if type(ordinal) is not int or not 1<=ordinal<=e.attempt:
+        raise ValueError('Invalid baseline attempt')
+    baseline=e.job/f'attempt-{ordinal:02d}'
+    config=baseline/'input/config.json'
+    if sha(config)!=read(baseline/'input-lock.json')['config.json']:
+        raise ValueError('Baseline configuration changed')
+    baseline_config=read(config)
+    if not supervised or args.get('comparison') is not None:
+        base=baseline_config
+    if any(base.get(key)==value for key,value in changes.items()):
+        raise ValueError('Every comparison parameter must change relative to the baseline')
+    return comparison, base
+
+
 def restart(bridge, args, supervised):
     e = bridge.engine
     action = 'restart'
@@ -291,30 +197,7 @@ def restart(bridge, args, supervised):
         return bridge.blocked('checkpoint_selection_required','eda_repair_policy',
                             checkpoint_options=checkpoints.available(e,changes))
     if comparison is not None:
-        if args.get('comparison') is None and isinstance(comparison,dict):
-            # Older tools exposed the selector as attempt/stage. Accept
-            # mixed spellings only when they identify one unambiguous checkpoint.
-            comparison = comparison.copy()
-            for alias, key in (('attempt','baseline_attempt'), ('stage','checkpoint_stage')):
-                if alias in comparison and (key not in comparison or comparison[key] == comparison[alias]):
-                    comparison[key] = comparison.pop(alias)
-        if not isinstance(comparison,dict) or set(comparison)!={'baseline_attempt','checkpoint_stage'}:
-            raise ValueError('Use checkpoint_options.recommended.checkpoint from eda_repair_policy(repair_changes): {baseline_attempt, checkpoint_stage}')
-        if not getattr(e,'physical_only',False) or (not supervised and (not args.get('hypothesis') or not 1<=len(changes)<=3)):
-            raise ValueError('Controlled comparison requires physical signoff, a hypothesis and 1–3 changed parameters')
-        ordinal=comparison.get('baseline_attempt')
-        if type(ordinal) is not int or not 1<=ordinal<=e.attempt:
-            raise ValueError('Invalid baseline attempt')
-        baseline=e.job/f'attempt-{ordinal:02d}'
-        config=baseline/'input/config.json'
-        if sha(config)!=read(baseline/'input-lock.json')['config.json']:
-            raise ValueError('Baseline configuration changed')
-        baseline_config=read(config)
-        if not supervised or args.get('comparison') is not None:
-            base=baseline_config
-        if any(base.get(key)==value for key,value in changes.items()):
-            raise ValueError('Every comparison parameter must change relative to the baseline')
-        controlled=comparison
+        controlled, base = _comparison_baseline(e, args, supervised, changes, comparison, base)
     if failure and failure['category'] in ('rtl_regression', 'mapped_gate_regression'):
         raise ValueError(f"{failure['category']}: {failure['instruction']} Read {failure['report']}.")
     feedback=bridge.assess_frontend_feedback()

@@ -2,10 +2,10 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from simulation_protocol import parse_simulation_checks
-from coverage_results import parse_coverage_bins
+from verification.simulation_protocol import parse_simulation_checks
+from verification.coverage_results import parse_coverage_bins
 from acceptance_preflight import fault_detected
-from functional import simulation_summary
+from verification.results import simulation_summary
 
 class EvidenceProtocolTests(unittest.TestCase):
     def test_light_simulation_accepts_no_counts_or_coverage_and_rejects_real_failures(self):

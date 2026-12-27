@@ -64,6 +64,7 @@ class ScriptAdapterTests(unittest.TestCase):
         for name in read(HERE / 'flow-providers.json')['registeredSources']:
             self.assertNotIn(name, ('common.py', 'orfs-lock.json', 'implementation-parameters.json'))
             self.assertFalse(name.startswith(('orfs', 'platforms/')))
+            (target/name).parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(HERE/name, target/name)
         save(target/'execution-root.json', {'workspace': str(target)})
         save(target/'profile.json', {**self.profile, 'schema':2})

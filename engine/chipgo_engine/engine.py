@@ -59,13 +59,14 @@ class Engine:
         spec=load_benchmark_spec(self.input_dir)
         manifest=dict(flowSchema=self.flow_schema,flowProfile=flow_profile,benchmark=benchmark,mode=mode,max_attempts=max_attempts,timeout_per_stage=timeout,
              image=image,pins=pins,tool_identity=tool_identity,scenario=scenario,inputs=self.inputs,
-             project_design=True,task=read(self.input_dir/'task-requirements.json') if (self.input_dir/'task-requirements.json').exists() else None,benchmark_spec=spec,admitted_config=config,controller={p.name:sha(p) for p in controller})
+             project_design=True,task=read(self.input_dir/'task-requirements.json') if (self.input_dir/'task-requirements.json').exists() else None,benchmark_spec=spec,admitted_config=config,controller={p.relative_to(HERE).as_posix(): sha(p) for p in controller})
         if self.physical_only:
             manifest['verificationPolicy'] = PHYSICAL_POLICY
         if functional_timeout is not None:
             manifest['functional_timeout']=functional_timeout
         save(self.job/'manifest.json',manifest)
         self.recovery_job=None
+        previous = None
         initial={'PLACE_DENSITY':.30} if scenario=='placement-pressure' else {}
         if self.physical_only and recovery_job:
             try:
@@ -114,57 +115,60 @@ class Engine:
                         recovery_checkpoint=dict(baseline_attempt=ordinal,checkpoint_stage=stage)
                         break
         if optimization_experiment:
-            if not self.physical_only or not self.recovery_job:
-                raise ValueError('The optimization must preserve the frozen physical admission')
-            if self.adapter and (previous.get('flowProfile') != flow_profile or self.adapter.profile.get('testOnly')
-                                 or previous.get('controller') != manifest['controller']):
-                raise ValueError('Registered optimization requires the same production profile and controller')
-            ordinal = optimization_experiment['baseline_attempt']
-            source = self.recovery_job/f'attempt-{ordinal:02d}'
-            verdict_file = source/'verdict.json'
-            verdict = read(verdict_file) if verdict_file.is_file() else {}
-            source_status = read(self.recovery_job/'status.json')
-            operator_failure = (optimization_experiment.get('operator_direct') is True
-                                and source_status.get('attempt') == ordinal
-                                and (source_status.get('failed') is True or verdict.get('passed') is False))
-            review_file = source/'model-decision.json'
-            review = read(review_file) if review_file.is_file() else {}
-            reviewed_failure = (
-                optimization_experiment.get('reviewed_branch') is True
-                and source_status.get('attempt') == ordinal and review.get('attempt') == ordinal
-                and (source_status.get('failed') is True or verdict.get('passed') is False)
-                and review.get('phase') == 'failure' and review.get('source') == 'model'
-                and review.get('decision', {}).get('action') == 'terminate'
-                and review.get('evidence') and all(
-                    (self.recovery_job/e['path']).resolve().is_relative_to(source.resolve())
-                    and sha(self.recovery_job/e['path']) == e['sha256'] for e in review['evidence']))
-            if verdict.get('passed') is not True and not operator_failure and not reviewed_failure:
-                raise ValueError('An independent acceptance is required for an optimization baseline')
-            baseline_config = source/'input/config.json'
-            if sha(baseline_config) != read(source/'input-lock.json')['config.json']:
-                raise ValueError('The optimization baseline configuration changed')
-            base = read(baseline_config)
-            changes = optimization_experiment['changes']
-            patch = changes
-            if self.adapter:
-                patch = self.adapter.optimization_patch(source, base, changes, recovery_checkpoint, verdict)
-            elif not changes or any(base.get(key) == value for key,value in changes.items()):
-                raise ValueError('The experiment contains an unchanged parameter')
-            if recovery_checkpoint:
-                receipt = source/'checkpoints'/(recovery_checkpoint['checkpoint_stage']+'.json')
-                if sha(receipt) != optimization_experiment['checkpoint_sha256']:
-                    raise ValueError('The selected optimization checkpoint changed')
-            change_record = dict(schema=1, reason=optimization_experiment['reason'],diff=changes,
-                                 source='operator' if optimization_experiment.get('operator_direct') else 'approved-request',
-                                 optimization_request_id=optimization_experiment['request_id'],
-                                 source_attempt=ordinal,source_run=self.recovery_job.name)
-            self.new_attempt(patch,base_config=base,controlled_checkpoint=recovery_checkpoint,
-                             source_job=self.recovery_job if recovery_checkpoint else None,change_record=change_record)
+            self._start_optimization(optimization_experiment, recovery_checkpoint, manifest, previous)
             return
         if recovery_checkpoint and not self.recovery_job:
             raise ValueError('The frozen admission does not match the checkpoint source')
         self.new_attempt(initial,controlled_checkpoint=recovery_checkpoint,
                          source_job=self.recovery_job if recovery_checkpoint else None)
+
+    def _start_optimization(self, optimization_experiment, recovery_checkpoint, manifest, previous):
+        if not self.physical_only or not self.recovery_job:
+            raise ValueError('The optimization must preserve the frozen physical admission')
+        if self.adapter and (previous.get('flowProfile') != self.flow_profile or self.adapter.profile.get('testOnly')
+                             or previous.get('controller') != manifest['controller']):
+            raise ValueError('Registered optimization requires the same production profile and controller')
+        ordinal = optimization_experiment['baseline_attempt']
+        source = self.recovery_job/f'attempt-{ordinal:02d}'
+        verdict_file = source/'verdict.json'
+        verdict = read(verdict_file) if verdict_file.is_file() else {}
+        source_status = read(self.recovery_job/'status.json')
+        operator_failure = (optimization_experiment.get('operator_direct') is True
+                            and source_status.get('attempt') == ordinal
+                            and (source_status.get('failed') is True or verdict.get('passed') is False))
+        review_file = source/'model-decision.json'
+        review = read(review_file) if review_file.is_file() else {}
+        reviewed_failure = (
+            optimization_experiment.get('reviewed_branch') is True
+            and source_status.get('attempt') == ordinal and review.get('attempt') == ordinal
+            and (source_status.get('failed') is True or verdict.get('passed') is False)
+            and review.get('phase') == 'failure' and review.get('source') == 'model'
+            and review.get('decision', {}).get('action') == 'terminate'
+            and review.get('evidence') and all(
+                (self.recovery_job/e['path']).resolve().is_relative_to(source.resolve())
+                and sha(self.recovery_job/e['path']) == e['sha256'] for e in review['evidence']))
+        if verdict.get('passed') is not True and not operator_failure and not reviewed_failure:
+            raise ValueError('An independent acceptance is required for an optimization baseline')
+        baseline_config = source/'input/config.json'
+        if sha(baseline_config) != read(source/'input-lock.json')['config.json']:
+            raise ValueError('The optimization baseline configuration changed')
+        base = read(baseline_config)
+        changes = optimization_experiment['changes']
+        patch = changes
+        if self.adapter:
+            patch = self.adapter.optimization_patch(source, base, changes, recovery_checkpoint, verdict)
+        elif not changes or any(base.get(key) == value for key,value in changes.items()):
+            raise ValueError('The experiment contains an unchanged parameter')
+        if recovery_checkpoint:
+            receipt = source/'checkpoints'/(recovery_checkpoint['checkpoint_stage']+'.json')
+            if sha(receipt) != optimization_experiment['checkpoint_sha256']:
+                raise ValueError('The selected optimization checkpoint changed')
+        change_record = dict(schema=1, reason=optimization_experiment['reason'],diff=changes,
+                             source='operator' if optimization_experiment.get('operator_direct') else 'approved-request',
+                             optimization_request_id=optimization_experiment['request_id'],
+                             source_attempt=ordinal,source_run=self.recovery_job.name)
+        self.new_attempt(patch,base_config=base,controlled_checkpoint=recovery_checkpoint,
+                         source_job=self.recovery_job if recovery_checkpoint else None,change_record=change_record)
 
     @staticmethod
     def check_toolchain(expected):

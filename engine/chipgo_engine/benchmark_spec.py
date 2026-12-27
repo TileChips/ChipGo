@@ -99,7 +99,7 @@ def declared_checks(*values) -> int | None:
 
 
 def observed_checks(text: str) -> int | None:
-    from simulation_protocol import parse_simulation_checks
+    from verification.simulation_protocol import parse_simulation_checks
     return parse_simulation_checks(text)['count']
 
 

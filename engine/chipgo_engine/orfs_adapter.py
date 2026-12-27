@@ -21,7 +21,8 @@ from orfs_worker import local_worker
 
 def builtin_admission(config, input_dir):
     orfs.config_text(config, input_dir)
-    controller = [*HERE.glob('*.py'), HERE/'implementation-parameters.json', HERE/'flow-stages.json',
+    controller = [*HERE.glob('*.py'), *HERE.glob('optimization/*.py'), *HERE.glob('verification/*.py'),
+                  HERE/'simulation-protocol.json', HERE/'implementation-parameters.json', HERE/'flow-stages.json',
                   HERE/'flow-providers.json', HERE/'cts_repair_budget.tcl', HERE/'port_antenna_repair.tcl',
                   HERE/'synth_netlist_compat.tcl']
     return IMAGE, PINS, controller

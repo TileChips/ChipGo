@@ -12,7 +12,7 @@ from orfs_review import placement_admission, review_power_report
 from acceptance import publish_acceptance
 from common import save, read, sha
 from power import collect
-from coverage_results import parse_coverage_bins
+from verification.coverage_results import parse_coverage_bins
 from workflow import next_action
 from orfs_review import review_metric_reports
 

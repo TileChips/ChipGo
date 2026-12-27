@@ -5,7 +5,8 @@ import unittest
 import tempfile
 from unittest.mock import Mock, patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from functional import simulation_summary, verify
+from functional import verify
+from verification.results import simulation_summary
 from engine import Engine
 from common import save, sha
 from functional_preview import completed_synthesis

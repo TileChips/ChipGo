@@ -36,12 +36,13 @@
     "signoff_eco.py",
     "signoff_protocol.py",
     "simulation-protocol.json",
-    "simulation_protocol.py",
     "ssh_flow.py",
     "ssh_worker.py",
     "stage_failure.py",
     "task_cost.py",
     "tool_runtime.py",
+    "verification/__init__.py",
+    "verification/simulation_protocol.py",
     "workflow.py"
   ]
 }
