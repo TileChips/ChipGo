@@ -1214,10 +1214,10 @@ function projectDurableRun(workspace, titles, record, updatedAt, progressOnly, o
 
 // Index only the fields used for deduplication, ordering and external bindings.
 // Keep the exact record for each candidate, including copied sessions with the same ID.
-function durableRunIndex(workspace, sessionIds, detailRunId, progressOnly) {
+function durableRunIndex(workspace, sessionIds, detailRunId, progressOnly, maxRuns) {
   const records = new Map();
   const tags = new Set();
-  for (const record of durableRuns(workspace, sessionIds, detailRunId, progressOnly)) {
+  for (const record of durableRuns(workspace, sessionIds, detailRunId, progressOnly, maxRuns)) {
     const {runId, tag, updatedAt} = record;
     records.set({id: runId, tag, updatedAt}, record);
     tags.add(tag);
@@ -1233,6 +1233,7 @@ function listSessions(workspace) {
     if (!entry.isDirectory()) continue;
     const record = readJson(path.join(runtime, entry.name, 'session.json'), null);
     if (!record) continue;
+    const task = readJson(path.join(runtime, entry.name, 'task/task.json'), null);
     sessions.push({
       id: record.sessionId || entry.name,
       key: entry.name,
@@ -1240,8 +1241,8 @@ function listSessions(workspace) {
       createdAt: record.createdAt || null,
       lastSeen: record.lastSeen || record.updatedAt || null,
       currentRunId: record.currentRunId || null,
-      taskVersion: readJson(path.join(runtime, entry.name, 'task/task.json'), null)?.version ?? null,
-      requirementsStatus: readJson(path.join(runtime, entry.name, 'task/task.json'), null)?.requirementsStatus ?? null,
+      taskVersion: task?.version ?? null,
+      requirementsStatus: task?.requirementsStatus ?? null,
     });
   }
   // A Session directory copy can carry the same logical session id (legacy copies or
@@ -1277,7 +1278,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   const project = projectKey(cwd || sessions.find(row => identity(row.id) === identity(sessionId))?.cwd);
   const scopedSessions = sessionId ? sessions.filter(row => identity(row.id) === identity(sessionId) || (project && projectKey(row.cwd) === project)) : sessions;
   const sessionIds = sessionId ? new Set([identity(sessionId), ...(progressOnly ? [] : scopedSessions.map(row => identity(row.id)))]) : null;
-  const {records, tags} = durableRunIndex(workspace, sessionIds, detailRunId, progressOnly);
+  const {records, tags} = durableRunIndex(workspace, sessionIds, detailRunId, progressOnly, maxRuns);
   const runs = [...records.keys()];
   for (const binding of progressOnly ? [] : externalBindings(workspace, scopedSessions)) {
     if (binding.engineTag) {

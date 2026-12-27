@@ -1008,6 +1008,9 @@ test('warm history reopens visible rows and invalidates replaced, malformed and 
   const file=path.join(runs,'run-1/run.json');
   const state=path.join(runs,'run-1/state.json');
   assert.deepEqual(list(),['tag-2']);
+  const stats = t.mock.method(fs, 'lstatSync');
+  assert.equal(buildClientState({workspace, maxRuns: 2}).runs.length, 2);
+  assert.ok(!stats.mock.calls.some(call => [file, state].includes(call.arguments[0])));
   const reads=t.mock.method(fs,'readFileSync');
   assert.deepEqual(list(),['tag-2']);
   const files=reads.mock.calls.map(c=>c.arguments[0]);

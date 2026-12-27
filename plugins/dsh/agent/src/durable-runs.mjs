@@ -29,21 +29,23 @@ export function taskUsage({sessionDir, run, agentMetricsByVersion}) {
 const runName = /^run-[A-Za-z0-9-]{1,80}$/;
 
 // Polling a single run must not enumerate a large active or archived history.
-function* runNames(parent, selected) {
+function runNames(parent, selected) {
   if (selected) {
-    if (typeof selected !== 'string' || !runName.test(selected)) return;
+    if (typeof selected !== 'string' || !runName.test(selected)) return [];
     const dir = path.join(parent, selected);
-    if (!fs.lstatSync(dir, {throwIfNoEntry: false})?.isDirectory()) return;
+    if (!fs.lstatSync(dir, {throwIfNoEntry: false})?.isDirectory()) return [];
     // Keep exact ID matching on case-insensitive volumes as well.
     try {
-      if (path.basename(fs.realpathSync.native(dir)) === selected) yield selected;
+      if (path.basename(fs.realpathSync.native(dir)) === selected) return [selected];
     } catch (error) {
       if (error.code !== 'ENOENT') throw error;
     }
-    return;
+    return [];
   }
-  for (const entry of fs.readdirSync(parent, {withFileTypes: true}))
-    if (entry.isDirectory() && runName.test(entry.name)) yield entry.name;
+  return fs
+    .readdirSync(parent, {withFileTypes: true})
+    .filter((entry) => entry.isDirectory() && runName.test(entry.name))
+    .map((entry) => entry.name);
 }
 
 // Retain only ordering fields for inactive history. Never cache full run
@@ -106,7 +108,7 @@ export function loadDurableRun(entry) {
 }
 
 // Keep filesystem paths in the Host. A session owns its own task-version cache.
-export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
+export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly, maxRuns = Infinity) {
   const runtime = dshRuntimeRoot(workspace);
   if (!fs.existsSync(runtime)) return;
   for (const sessionEntry of fs.readdirSync(runtime, {withFileTypes: true})) {
@@ -121,10 +123,13 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
     const archive = path.join(runsDir, '_archived-cancelled-runs');
     const directories = [runsDir];
     if (fs.lstatSync(archive, {throwIfNoEntry: false})?.isDirectory()) directories.push(archive);
-    for (const parent of directories)
-      for (const runId of runNames(parent, progressOnly && detailRunId)) {
+    for (const parent of directories) {
+      const names = runNames(parent, progressOnly && detailRunId);
+      // A directory that fits on one page needs no separate metadata pass.
+      const lookup = !progressOnly && names.length > maxRuns ? historyEntry : readRecord;
+      for (const runId of names) {
         const dir = path.join(parent, runId);
-        const entry = progressOnly ? readRecord(dir, runId) : historyEntry(dir, runId);
+        const entry = lookup(dir, runId);
         if (!entry) continue;
         const includeDetails = !progressOnly && (detailRunId == null || runId === detailRunId);
         yield {
@@ -138,6 +143,7 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
           agentMetricsByVersion,
         };
       }
+    }
   }
 }
 
