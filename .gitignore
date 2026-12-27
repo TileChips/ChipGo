@@ -63,6 +63,7 @@ plugins/dsh/workbench/lib/layout-window.js
 /desktop/src/*-client/lib/
 desktop/src/preload.bundle.cjs
 # Local assistants, plans and analysis output
+[Aa][Gg][Ee][Nn][Tt][Ss].[Mm][Dd]
 .codegraph/
 .archify/
 .superpowers/
