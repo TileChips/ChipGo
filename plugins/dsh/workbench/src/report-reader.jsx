@@ -1,8 +1,8 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {baseName,loadSettings,openPath,revealPath,errorMessage} from './bridge.js';
 import {lz} from './i18n.js';
-import {useVirtualizer} from '@tanstack/react-virtual';
-import {highlightDesignCode} from './design-input-code.jsx';
+import {useReportViewport} from './use-report-viewport.js';
+import {CHUNK, MAX_VIEW, matchTarget} from './reader-model.mjs';
 import {IconChevronDown,IconChevronRight,IconClose,IconSearch,IconExternal,IconCopy,IconChat,IconTag,IconMore,IconFilter,IconAlert,IconCheck,IconFolder} from './icons.jsx';
 import {fmtDate} from './format.mjs';
 import {FileTree} from './file-tree.jsx';
@@ -43,7 +43,6 @@ export function ReportLine({text,query=''}) {
   return <>{result}{text.slice(cursor)}</>;
 }
 const {makeFileMatcher}=fileText;
-const CHUNK=160, MAX_VIEW=500000;
 
 export function FileButton({label,icon:Icon,iconSize=14,children,...props}){
   return <button type="button" className="eda-reader-icon" title={label} aria-label={label} {...props}>{Icon?<Icon size={iconSize}/>:children}</button>;
@@ -123,23 +122,6 @@ function highlighted(row,matcher,selected,positions,plain=false){
   });
 }
 
-function visibleSegments(total,folded){
-  let from=1,index=0;
-  const intervals=[];
-  for(const [line,last] of Object.entries(folded)){
-    const end=Number(line);
-    if(end<from)continue;
-    intervals.push({from,index,count:end-from+1});
-    index+=end-from+1;from=last+1;
-  }
-  if(from<=total)intervals.push({from,index,count:total-from+1});
-  return {intervals,count:intervals.length?intervals.at(-1).index+intervals.at(-1).count:0};
-}
-function floorItem(items,value,key){
-  let lo=0,hi=items.length;
-  while(lo<hi){const mid=(lo+hi)>>>1;if(items[mid][key]<=value)lo=mid+1;else hi=mid;}
-  return items[lo-1];
-}
 function nativeFilePath(file) {
   return /^(?:[a-z]:[\\/]|[\\/]{2})/i.test(file) ? file.replaceAll('/','\\') : file;
 }
@@ -167,7 +149,6 @@ function AbsoluteFileTrail({file,root,onBrowse}) {
 export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,active=true,inSidebar=false,toolsRef,onProbe,onCompare,
   live=false,referencedLines=[],browseFiles,openSibling,breadcrumbRoot,browseBreadcrumbRoot=false,treeSource,treeOpen=false,setTreeOpen}){
   const saved=report.view;
-  const [meta,setMeta]=useState(null),[chunks,setChunks]=useState({});
   const [query,setQuery]=useState(saved?.query??''),[severity,setSeverity]=useState(saved?.severity??'all');
   const [flags,setFlags]=useState(saved?.flags??{}),[filter,setFilter]=useState(saved?.filter??false);
   const [hits,setHits]=useState(null),[match,setMatch]=useState(saved?.match??null);
@@ -181,7 +162,7 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
   const [menuPoint,setMenuPoint]=useState(null),[directory,setDirectory]=useState(null);
   const [editorName,setEditorName]=useState(null);
   const scroll=useRef(null),find=useRef(null),lineInput=useRef(null),anchor=useRef(null),drag=useRef(null),crumb=useRef(null);
-  const requests=useRef(new Set()),searchID=useRef(0),manual=useRef(null),pending=useRef(null),revision=useRef(null),lastPosition=useRef(1);
+  const searchID=useRef(0),manual=useRef(null),pending=useRef(null),lastPosition=useRef(1);
   const previousScroll=useRef(null),autoStarted=useRef(null),treeCommands=useRef(null);
   const showTree=Boolean(treeOpen&&treeSource);
   const toggleTree=(next=!showTree)=>{
@@ -242,32 +223,11 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
   };
   const options={query,severity,...flags};
   const searchKey=JSON.stringify(options);
-  const folds=useMemo(()=>new Map([...(meta?.folds??[]),...(meta?.paths??[])].map(item=>[item.line,item.end])),[meta]);
-  const reviewLines=useMemo(()=>panel==='review'&&typeof review?.text==='string'?
-    (review.text?review.text.replace(/\r\n?/g,'\n').replace(/\n$/,'').split('\n'):[]):null,[panel,review]);
-  const reviewHunks=useMemo(()=>new Map((reviewLines?review.hunks:[]).map(hunk=>[hunk.currentLine,hunk])),[review,reviewLines]);
-  const lineCount=reviewLines?Math.max(reviewLines.length,...reviewHunks.keys(),0):meta?.total??0;
-  const segments=useMemo(()=>visibleSegments(lineCount,reviewLines?{}:folded),[lineCount,folded,reviewLines]);
-  const filtered=!reviewLines&&filter&&Boolean(hits);
-  const count=filtered?hits.total:segments.count;
-  const section=Math.min(batch,Math.floor(Math.max(0,count-1)/MAX_VIEW)), start=section*MAX_VIEW;
-  const lineAt=index=>{
-    if(filtered)return hits.marks[index]?.line;
-    const part=floorItem(segments.intervals,index,'index');
-    return part?part.from+index-part.index:null;
-  };
-  const indexAt=line=>{
-    if(filtered)return hits.marks.findIndex(item=>item.line===line);
-    const part=floorItem(segments.intervals,line,'from');
-    return part?part.index+Math.min(line-part.from,part.count-1):-1;
-  };
-  const virtual=useVirtualizer({count:active?Math.max(0,Math.min(MAX_VIEW,count-start)):0,
-    getScrollElement:()=>scroll.current,estimateSize:()=>20,overscan:10,useAnimationFrameWithResizeObserver:true});
-  const items=virtual.getVirtualItems();
-  const first=items[0]?.index,last=items.at(-1)?.index;
-  const reviewSyntax=useMemo(()=>rtl&&reviewLines&&first!=null?
-    highlightDesignCode(reviewLines.slice(start+first,start+last+1).join('\n'),report.path):null,
-  [reviewLines,first,last,start,rtl,report.path]);
+  const {meta, revision, adopt, folds, reviewLines, reviewHunks, lineCount, filtered,
+    count, section, start, lineAt, indexAt, virtual, items, ruler, visibleRow} = useReportViewport({
+    active, scroll, panel, review, filter, hits, folded, wrapped, batch, rtl,
+    report, read, options, searchKey, setNotice,
+  });
   const reveal=(line,normal=false)=>{
     setFollowing(false);
     pending.current={line,normal};
@@ -322,15 +282,11 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     resize.observe(el.querySelector('[data-eda-report-text]'));
     return ()=>resize.disconnect();
   },[active,following,lineCount,count,section]);
-  const adopt=next=>{
-    if(revision.current!==next.revision){revision.current=next.revision;setChunks({});requests.current.clear();}
-    setMeta(next);
-  };
   useEffect(()=>{
     let alive=true;
-    setMeta(null);setChunks({});setRange(saved?.range??null);setCurrent(saved?.line??fieldLine??1);
+    adopt(null);setRange(saved?.range??null);setCurrent(saved?.line??fieldLine??1);
     setReview(null);setPanel(null);setMenu(null);setWatch(false);setFollowing(false);
-    revision.current=null;setFolded({});requests.current.clear();manual.current=null;
+    setFolded({});manual.current=null;
     previousScroll.current=null;autoStarted.current=null;
     void read({mode:'document'}).then(async next=>{
       if(!alive)return;
@@ -374,35 +330,6 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     },1000);
     return ()=>{alive=false;clearInterval(timer);};
   },[watch,active,Boolean(meta),report]);
-  useEffect(()=>{
-    if(!active||!meta||first==null||reviewLines)return;
-    const blocks=new Set();
-    for(let i=first;i<=last;i++){
-      const line=lineAt(start+i);
-      if(line)blocks.add(Math.floor((line-1)/CHUNK));
-      else if(filtered)blocks.add(`s${Math.floor((start+i)/CHUNK)}`);
-    }
-    const rev=meta.revision;
-    for(const block of blocks){
-      const isHit=typeof block==='string',key=isHit?`${searchKey}:${block}`:block;
-      if(chunks[key]||requests.current.has(key))continue;
-      requests.current.add(key);
-      const request=isHit?{mode:'search',...options,offset:Number(block.slice(1))*CHUNK,limit:CHUNK}:{mode:'lines',offset:block*CHUNK,limit:CHUNK};
-      void read(request).then(value=>{
-        requests.current.delete(key);
-        if(rev!==revision.current)return;
-        const syntax=rtl&&!isHit?highlightDesignCode(value.rows.map(row=>row.text).join('\n'),report.path):null;
-        const rows=value.rows.map((row,i)=>({...row,syntax:syntax?.[i]}));
-        setChunks(previous=>{
-          const next={...previous,[key]:rows};
-          const keys=Object.keys(next);
-          if(keys.length>32)for(const old of keys.filter(item=>!blocks.has(Number(item))&&item!==String(key)).slice(0,keys.length-32))delete next[old];
-          return next;
-        });
-      }).catch(error=>{requests.current.delete(key);if(revision.current===rev)setNotice({error:true,text:errorMessage(error)});});
-    }
-  },[active,meta?.revision,first,last,start,filtered,searchKey,folded,reviewLines]);
-  useEffect(()=>{virtual.measure();},[wrapped,section,filtered,folded,reviewLines]);
   useEffect(()=>{(overlay==='find'?find.current:overlay==='jump'?lineInput.current:null)?.focus({preventScroll:true});},[overlay]);
   const search=async (opts,move=true,offset=0)=>{
     const id=++searchID.current;
@@ -435,28 +362,17 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     void report.review().then(value=>{if(alive&&value.status==='ok')setReview(previous=>previous?.text!==undefined?previous:value);}).catch(()=>{});
     return ()=>{alive=false;};
   },[report,active]);
-  const nextMatch=async direction=>{
-    if(!hits?.marks.length)return null;
-    if(hits.marksLimited){
-      const targetOccurrence=match?(match.index+direction+hits.occurrences)%hits.occurrences:direction>0?0:hits.occurrences-1;
-      const row=hits.marks.find(item=>targetOccurrence>=item.index&&targetOccurrence<item.index+item.count);
-      const target=row?{line:row.line,index:targetOccurrence,within:targetOccurrence-row.index,rowIndex:hits.marks.indexOf(row),positions:row.positions}:
-        (await read({mode:'search',...options,targetOccurrence})).target;
-      if(!target)return null;
-      setMatch(target);reveal(target.line);
-      if(filtered&&target.rowIndex>=hits.marks.length){
-        const nextSection=Math.floor(target.rowIndex/MAX_VIEW);
-        setBatch(nextSection);requestAnimationFrame(()=>virtual.scrollToIndex(target.rowIndex-nextSection*MAX_VIEW,{align:'center'}));
-      }
-      return {line:target.line};
+  const nextMatch = async direction => {
+    const target = await matchTarget(hits, match, direction, async targetOccurrence =>
+      (await read({mode:'search', ...options, targetOccurrence})).target);
+    if (!target) return null;
+    setMatch(target);
+    reveal(target.line);
+    if (filtered && target.rowIndex >= hits.marks.length) {
+      const nextSection = Math.floor(target.rowIndex / MAX_VIEW);
+      setBatch(nextSection);
+      requestAnimationFrame(() => virtual.scrollToIndex(target.rowIndex - nextSection * MAX_VIEW, {align:'center'}));
     }
-    const rows=hits.marks,index=rows.findIndex(row=>row.line===match?.line),row=rows[index];
-    let within=(match?.within??0)+direction,target=row;
-    if(!row||within<0||within>=row.count){
-      const at=index<0?(direction>0?0:rows.length-1):(index+direction+rows.length)%rows.length;
-      target=rows[at];within=direction>0?0:target.count-1;
-    }
-    setMatch({line:target.line,index:target.index+within,within});reveal(target.line);
     return {line:target.line};
   };
   const jump=(line,end=line)=>{
@@ -617,16 +533,6 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     resize.observe(element);
     return ()=>resize.disconnect();
   },[file,active,symbol,breadcrumbRoot]);
-  const ruler=useMemo(()=>{
-    const bins=new Map();
-    const entries=[...(meta?.diagnostics??[]),...(hits?.marks??[]).map(hit=>({...hit,severity:'match'}))];
-    for(const item of entries){
-      const position=Math.min(99.4,(item.line-1)/Math.max(1,meta?.total-1)*99.4);
-      const key=`${item.severity}:${Math.round(position*2)}`;
-      if(!bins.has(key))bins.set(key,{...item,position});
-    }
-    return [...bins.values()];
-  },[meta,hits]);
   const selection=range&&items.findLast(item=>lineAt(start+item.index)>=range[0]&&lineAt(start+item.index)<=range[1]);
   const viewportOffset=virtual.scrollOffset??0;
   const height=scroll.current?.clientHeight??0;
@@ -807,11 +713,7 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
         {meta&&!count&&<p>{filtered?lz('没有匹配行','No matching lines'):lz('空文件','Empty file')}</p>}
         <div className="eda-report-lines" data-eda-report-text style={{height:virtual.getTotalSize()}}>
           {items.map(item=>{
-            const index=start+item.index;
-            let line=lineAt(index),row;
-            if(reviewLines)row=line<=reviewLines.length?{text:reviewLines[line-1],syntax:reviewSyntax?.[item.index-first]}:null;
-            else if(line)row=chunks[Math.floor((line-1)/CHUNK)]?.[(line-1)%CHUNK];
-            else if(filtered){row=chunks[`${searchKey}:s${Math.floor(index/CHUNK)}`]?.[index%CHUNK];line=row?.line;}
+            const {line, row} = visibleRow(item);
             if(!line)return null;
             const selected=range&&line>=range[0]&&line<=range[1],isCurrent=line===(match?.line??current);
             const cited=!reviewLines&&referencedLines.some(([a,b])=>line>=a&&line<=b);

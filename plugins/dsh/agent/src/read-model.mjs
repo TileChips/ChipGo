@@ -20,7 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createWorkbenchProjection} from './workbench-projection.cjs';
 import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot, PLUGIN_VERSION} from './state.mjs';
-import {pidAlive, HEARTBEAT_STALE_MS} from './runs.mjs';
+import {durableRuns, durableStatus, hasVerifierVerdict} from './durable-runs.mjs';
 import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from '../../shared/result-state.mjs';
 import {externalBindings, externalProjectRow} from './external.mjs';
 import {adapterMeasurements, adapterStepDirs, applyStageMetrics} from './adapter-projection.mjs';
@@ -28,7 +28,6 @@ import {engineeringEvidence} from './engineering-evidence.mjs';
 import {optimizationEvidence} from './optimization-evidence.mjs';
 import {projectExecutionTimeline} from './execution-timeline.mjs';
 import {readRoutingConvergence} from './routing-convergence.mjs';
-import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {verifiedLefArtifact} from '../../../../engine/runner/api/evidence.mjs';
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../shared/verification-log.mjs';
 
@@ -348,10 +347,6 @@ function projectAcceptanceMetrics(verdict, profile) {
     layoutDrc: finiteNumber(verdict.layout_verification?.violations ?? verdict.physical_metrics?.klayout__drc_error__count),
     lvsPass: recordedBoolean(verdict.lvs_pass),
   };
-}
-
-function hasVerifierVerdict(verdict) {
-  return typeof verdict?.passed === 'boolean' || typeof verdict?.result_status === 'string';
 }
 
 export function clientStateFile(workspace) {
@@ -1063,231 +1058,209 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
   };
 }
 
+function durableEvidence({run, state, tag, includeDetails}, engineDir, attempt, progressOnly) {
+  const engineState = state?.engineState || {};
+  const manifest=readJson(path.join(engineDir,'manifest.json'), {});
+  const profile=run.begin?.flowProfile ?? manifest?.flowProfile;
+  const scripted=Boolean(profile?.adapters);
+  const {metrics, violations,physicalDetails, power:adapterPower} = attempt && !progressOnly ? readMetricsFromAttempt(engineDir, attempt, profile) : {metrics: {}, violations: null,physicalDetails:{}};
+  if(!scripted && attempt && !progressOnly && run.begin?.flowSchema===flowDefinition.schema){
+    for(const stage of flowDefinition.stages)
+      applyStageMetrics(metrics,readEvidenceJson(path.join(engineDir,attempt,stage+'-execution.json')));
+  }
+  if (!scripted && !Number.isFinite(metrics.area) && Number.isFinite(engineState.metrics?.design__instance__area)) metrics.area = engineState.metrics.design__instance__area;
+  // The detached supervisor drives the classic engine, so the real acceptance
+  // evidence for a durable run lives in the classic runs/<tag> directory. Read it
+  // read-only here so GDS/layout/verdict facts are real, never inferred.
+  const rawSummary = progressOnly ? null : readJson(path.join(engineDir, 'summary.json'), null);
+  const evidenceVerdict = attempt ? readJson(path.join(engineDir, attempt, 'verdict.json'), null) : null;
+  const evidencePower = scripted ? adapterPower : attempt && !progressOnly ? readJson(path.join(engineDir, attempt, 'power-estimate.json'), null) : null;
+  const verdict = evidenceVerdict || engineState.current_verdict || state?.verdict || null;
+  const artifacts=!progressOnly && verdict?.artifacts ? {...verdict.artifacts} : null;
+  if (!scripted && artifacts && !artifacts.lef && attempt) {
+    const lef=verifiedLefArtifact(path.join(engineDir,attempt),verdict);
+    if (lef) artifacts.lef=lef;
+  }
+  const evidenceSummary = acceptanceSummary(rawSummary, verdict);
+  const layoutStat = !progressOnly && attempt ? safeStat(path.join(engineDir, attempt, 'layout.png')) : null;
+  const layoutRel = layoutStat?.isFile()
+    ? `${EDA_RUNTIME_RELATIVE}/runs/${tag}/${attempt}/layout.png`
+    : null;
+  const layoutMetadata = layoutRel ? readJson(path.join(engineDir,attempt,'layout-preview.json'),null) : null;
+  const layout=artifacts?.gds ?? (artifacts?.layout?.format==='gds'?artifacts.layout:null);
+  const gdsRel = layout?.path ? `${attempt}/${layout.path}` : null;
+  const gdsStat = gdsRel && !progressOnly ? safeStat(path.join(engineDir,gdsRel)) : null;
+  return {profile, scripted, verdict, fields: {
+    ...(scripted ? {acceptanceProtocol:'registered'} : {}),
+    implementationPlatform: scripted ? profile.technology?.pdk ?? null
+      : manifest?.tool_identity?.platform ?? null,
+    lvsPass: typeof verdict?.lvs_pass==='boolean' ? verdict.lvs_pass : null,
+    verificationPolicy: verdict?.verification_policy ?? engineState.verificationPolicy ?? run.begin?.verificationPolicy ?? null,
+    functionalStatus: verdict?.verification_scope?.functional_status ?? null,
+    checkpoint: engineState.checkpoint ?? null,
+    metricsProvisional: !verdict && ['starting','running','idle'].includes(state?.status),
+    attempts: Number.isInteger(engineState.attempt) ? engineState.attempt : (attempt ? Number(attempt.slice(8)) : null),
+    verdictPassed: authoritativePassed(verdict, null),
+    verdictRecorded: hasVerifierVerdict(evidenceVerdict) || typeof verdict?.result_status === 'string'
+      || (typeof verdict?.acceptance_id === 'string' && hasVerifierVerdict(verdict)),
+    acceptanceMetrics: projectAcceptanceMetrics(verdict,profile),
+    resultStatus: typeof verdict?.result_status === 'string' ? verdict.result_status : (typeof evidenceSummary?.result_status === 'string' ? evidenceSummary.result_status : null),
+    metrics: {...metrics, violations},
+    overviewMetrics: !scripted && includeDetails && attempt ? readOrfsOverviewMetrics(path.join(engineDir, attempt)) : null,
+    physicalDetails,
+    gdsPath: gdsRel,
+    layoutGdsRevision: gdsStat?.isFile() && gdsStat.size > 0 ? `${gdsRel}:${gdsStat.mtimeMs}:${gdsStat.size}` : null,
+    layoutPath: layoutRel,
+    layoutRevision: layoutRel ? `${layoutStat.mtimeMs}:${layoutStat.size}` : null,
+    layoutMetadata: layoutMetadata ? {
+      die:layoutMetadata.die_bbox_um, image:layoutMetadata.image_bbox_um,
+      umPerPixel:layoutMetadata.um_per_pixel, gdsSha:layoutMetadata.gds_sha256,
+    } : null,
+    summary: projectAcceptanceSummary(evidenceSummary),
+    power: evidencePower ? {
+      method: evidencePower.method || null,
+      activityAssumption: evidencePower.activity_assumption || null,
+      coverageScope: evidencePower.coverage_scope || null,
+      measurementType: evidencePower.measurement_type || null,
+      window:evidencePower.window, annotation:evidencePower.annotation, scope:evidencePower.scope,
+      configSha256: evidencePower.config_sha256 || null,
+      status: evidencePower.status || null,
+      corner: evidencePower.corner || null,
+      totalW: Number.isFinite(evidencePower.total_w) ? evidencePower.total_w : null,
+      corners: Array.isArray(evidencePower.corners)
+        ? evidencePower.corners.map(corner => ({corner: corner.corner || null, totalW: Number.isFinite(corner.total_w) ? corner.total_w : null, internalW: finiteNumber(corner.internal_w), switchingW: finiteNumber(corner.switching_w), leakageW: finiteNumber(corner.leakage_w)}))
+        : [],
+    } : null,
+    artifacts: artifacts
+      ? Object.fromEntries(Object.entries(artifacts).map(([kind, entry]) => [kind, {
+        path: typeof entry?.path === 'string' ? `${attempt}/${entry.path}` : null,
+        bytes: Number.isFinite(entry?.bytes) ? entry.bytes : null,
+        sha256: typeof entry?.sha256 === 'string' ? entry.sha256 : null,
+      }]))
+      : null,
+  }};
+}
 
+function durableProgress({run, state}, engineDir, attempt, {profile, verdict}, {live, runStatus}, progressOnly) {
+  const engineState = state?.engineState || {};
+  const scripted = Boolean(profile?.adapters);
+  const phaseAction = state?.action==='advance' ? engineState.model_decision?.decision?.stage :
+    state?.action==='route_probe' ? 'route' : ['stage', 'autopilot'].includes(state?.action)
+    ? state.actionStage
+    : state?.action === 'power' ? 'signoff' : state?.action;
+  const actionStarted = Date.parse(state?.actionStarted || '');
+  const executingStage = live && runStatus === 'running' && ['stage','advance','autopilot'].includes(state?.action)
+    ? runningStageReceipt(engineDir, attempt, actionStarted) : null;
+  let liveActionStarted = null;
+  if (live && runStatus === 'running' && Number.isFinite(actionStarted)) liveActionStarted = actionStarted;
+  if (live && runStatus === 'starting') {
+    const createdAt = Date.parse(run.createdAt || '');
+    if (Number.isFinite(createdAt)) liveActionStarted = createdAt;
+  }
+  const verificationProgress = readVerificationProgress(engineDir, attempt, liveActionStarted);
+  const verifying = Number.isFinite(liveActionStarted) && typeof verificationProgress?.receipt === 'string' &&
+    PHYSICAL_CHECK_RECEIPT.test(verificationProgress.receipt) && ['advance', 'autopilot', 'verify'].includes(state?.action);
+  const activeStage = executingStage?.stage ?? (verifying ? 'verify' : PROGRESS_STAGES.includes(phaseAction) ? phaseAction : null);
+  const startingRecovery = run.begin?.recovery_checkpoint &&
+    (runStatus === 'starting' || runStatus === 'running' && state?.action === 'begin');
+  const preparingAttempt = live && startingRecovery ? 'checkpoint'
+    : live && runStatus === 'running' && state?.action === 'restart' ? 'restart' : null;
+  const preparationStarted = preparingAttempt === 'checkpoint' ? Date.parse(run.createdAt || '') : actionStarted;
+  const reviewing = live && runStatus === 'running' && state?.action === 'review' && run.begin?.model_supervised === true;
+  const stageStartedAt = executingStage?.startedAt ?? liveActionStarted;
+  const accepting = verifying || live && runStatus === 'running' && state?.action === 'verify';
+  const latestLogPath = attempt && !progressOnly ? flowLogPath(engineDir, attempt, {
+    progress: verificationProgress, since: liveActionStarted, accepting, profile:profile,
+  }) : null;
+  const sshState=profile?.runtime==='ssh'?readJson(path.join(engineDir,'ssh-status.json'),null):null;
+  return {activeStage, stageStartedAt, fields: {
+    preparingAttempt,
+    preparationStartedAt: preparingAttempt && Number.isFinite(preparationStarted) ? preparationStarted : null,
+    reviewing,
+    reviewStartedAt: reviewing && Number.isFinite(actionStarted) ? actionStarted : null,
+    modelSupervised:run.begin?.model_supervised===true,
+    modelDecision:engineState.model_decision ?? null,
+    checkpointReuse:attempt?readJson(path.join(engineDir,attempt,'checkpoint-reuse.json'),null):null,
+    remoteExecution:sshState && !live && ['running','connecting'].includes(sshState.state)
+      ?{...sshState,lastObserved:sshState.state,state:'disconnected'}:sshState,
+    sshEvidence:profile?.runtime==='ssh' && !profile.adapters,
+    sshHostUsage:profile?.runtime==='ssh' ? {
+      host:profile.sshTarget?.host || sshState?.target || 'SSH',
+      sample:readEvidenceJson(path.join(engineDir,'ssh-host-usage.json')),
+    } : null,
+    flowSchema:run.begin?.flowSchema,stageTools:profile?.stages,flowProfile:profile?.id,
+    flowCorners:profile?.technology?.corners,
+    currentStage: activeStage ?? (engineState.verificationPolicy==='physical-signoff'
+      ? ((run.begin?.flowSchema===2?flowDefinition.stages:PHYSICAL_STAGES)[engineState.physical_stage_index] ?? 'verify')
+      : Number.isInteger(engineState.stage_index) ? (STAGES[engineState.stage_index] || 'signoff') : null),
+    stageStartedAt,
+    routingProgress: preparingAttempt || reviewing ? null : state?.action==='route_probe' && attempt
+      ? readEvidenceJson(path.join(engineDir,attempt,'route-probe-progress.json'))
+      : scripted ? null : readRoutingProgress(engineDir, attempt, activeStage === 'route' ? stageStartedAt : null),
+    verificationProgress,
+    stageProgress: authoritativePassed(verdict, null) === true ? {} : readStageProgress(engineDir, attempt, {
+      activeStage: stageStartedAt === null ? null : activeStage, stageStartedAt,
+      verification: verificationProgress, combinedSignoff: run.begin?.flowSchema === flowDefinition.schema, scripted,
+    }),
+    completedStages: completedPipelineStages(engineState, attempt, engineDir),
+    logTailPath: latestLogPath,
+    latestLogPath,
+    logTail: {path: latestLogPath, text: '', bytes: null},
+    ...(preparingAttempt || reviewing ? {} : executionProjection(engineState, engineDir, attempt)),
+  }};
+}
 
 function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly = false, optimizationSessionId = null) {
   const rows = [];
-  const runtime = dshRuntimeRoot(workspace);
-  if (!fs.existsSync(runtime)) return rows;
-  for (const sessionEntry of fs.readdirSync(runtime, {withFileTypes: true})) {
-    if (!sessionEntry.isDirectory()) continue;
-    const sessionDir = path.join(runtime, sessionEntry.name);
-    const session = readJson(path.join(sessionDir, 'session.json'), null);
-    if (sessionIds && !sessionIds.has(sessionIdentity(session?.sessionId || sessionEntry.name))) continue;
-    const runsDir = path.join(sessionDir, 'runs');
-    if (!fs.existsSync(runsDir)) continue;
-    const agentMetricsByVersion = new Map();
-    const directories = [runsDir, path.join(runsDir, '_archived-cancelled-runs')].filter(dir => fs.existsSync(dir));
-    for (const parent of directories) for (const runEntry of fs.readdirSync(parent, {withFileTypes: true})) {
-      if (!runEntry.isDirectory() || !/^run-[A-Za-z0-9-]{1,80}$/.test(runEntry.name)) continue;
-      const dir = path.join(parent, runEntry.name);
-      const run = readJson(path.join(dir, 'run.json'), null);
-      const state = readJson(path.join(dir, 'state.json'), null);
-      const heartbeat = readJson(path.join(dir, 'heartbeat.json'), null);
-      if (!run) continue;
-      if (progressOnly && detailRunId && runEntry.name !== detailRunId) continue;
-      const includeDetails = !progressOnly && (detailRunId==null || runEntry.name===detailRunId);
-      const tag = run.tag || state?.tag || runEntry.name;
-      if (!/^[A-Za-z0-9_-]{1,100}$/.test(tag)) continue;
-      const engineState = state?.engineState || {};
-      const engineDir = path.join(engineRunsRoot(workspace), tag);
-      const attempt = newestAttempt(engineDir);
-      const version = Number(String(run.begin?.taskCost?.directory ?? '').match(/[/\\]v([1-9]\d*)$/)?.[1]);
-      if (!progressOnly && Number.isSafeInteger(version) && !agentMetricsByVersion.has(version)) {
-        let usage = null;
-        try {
-          const {tokenUsage, modelCalls} = costBudget(path.join(sessionDir,'task'), {version});
-          usage = {tokenUsage, modelCalls: modelCalls || null};
-        } catch { /* Keep the other evidence visible. */ }
-        agentMetricsByVersion.set(version, usage);
-      }
-      const manifest=readJson(path.join(engineDir,'manifest.json'), {});
-      const profile=run.begin?.flowProfile ?? manifest?.flowProfile;
-      const scripted=Boolean(profile?.adapters);
-      const {metrics, violations,physicalDetails, power:adapterPower} = attempt && !progressOnly ? readMetricsFromAttempt(engineDir, attempt, profile) : {metrics: {}, violations: null,physicalDetails:{}};
-      if(!scripted && attempt && !progressOnly && run.begin?.flowSchema===flowDefinition.schema){
-        for(const stage of flowDefinition.stages)
-          applyStageMetrics(metrics,readEvidenceJson(path.join(engineDir,attempt,stage+'-execution.json')));
-      }
-      if (!scripted && !Number.isFinite(metrics.area) && Number.isFinite(engineState.metrics?.design__instance__area)) metrics.area = engineState.metrics.design__instance__area;
-      // The detached supervisor drives the classic engine, so the real acceptance
-      // evidence for a durable run lives in the classic runs/<tag> directory. Read it
-      // read-only here so GDS/layout/verdict facts are real, never inferred.
-      const rawSummary = progressOnly ? null : readJson(path.join(engineDir, 'summary.json'), null);
-      const evidenceVerdict = attempt ? readJson(path.join(engineDir, attempt, 'verdict.json'), null) : null;
-      const evidencePower = scripted ? adapterPower : attempt && !progressOnly ? readJson(path.join(engineDir, attempt, 'power-estimate.json'), null) : null;
-      const verdict = evidenceVerdict || engineState.current_verdict || state?.verdict || null;
-      const artifacts=!progressOnly && verdict?.artifacts ? {...verdict.artifacts} : null;
-      if (!scripted && artifacts && !artifacts.lef && attempt) {
-        const lef=verifiedLefArtifact(path.join(engineDir,attempt),verdict);
-        if (lef) artifacts.lef=lef;
-      }
-      const evidenceSummary = acceptanceSummary(rawSummary, verdict);
-      const layoutStat = !progressOnly && attempt ? safeStat(path.join(engineDir, attempt, 'layout.png')) : null;
-      const layoutRel = layoutStat?.isFile()
-        ? `${EDA_RUNTIME_RELATIVE}/runs/${tag}/${attempt}/layout.png`
-        : null;
-      const layoutMetadata = layoutRel ? readJson(path.join(engineDir,attempt,'layout-preview.json'),null) : null;
-      const layout=artifacts?.gds ?? (artifacts?.layout?.format==='gds'?artifacts.layout:null);
-      const gdsRel = layout?.path ? `${attempt}/${layout.path}` : null;
-      const gdsStat = gdsRel && !progressOnly ? safeStat(path.join(engineDir,gdsRel)) : null;
-      const heartbeatAt = Number(heartbeat?.at) || Date.parse(state?.updatedAt || '') || Date.parse(run.createdAt || '') || 0;
-      const terminal = new Set(['completed', 'failed', 'cancelled', 'closed', 'interrupted']);
-      const recordedStatus = state?.status || 'starting';
-      const authoritativeVerdict = hasVerifierVerdict(verdict);
-      const runStatus = authoritativeVerdict && terminal.has(recordedStatus)
-        ? (authoritativePassed(verdict, null) === true ? 'completed' : 'failed')
-        : recordedStatus;
-      const live = !terminal.has(runStatus)
-        && heartbeatAt > 0 && Date.now() - heartbeatAt <= HEARTBEAT_STALE_MS()
-        && pidAlive(Number(heartbeat?.pid));
-      const phaseAction = state?.action==='advance' ? engineState.model_decision?.decision?.stage :
-        state?.action==='route_probe' ? 'route' : ['stage', 'autopilot'].includes(state?.action)
-        ? state.actionStage
-        : state?.action === 'power' ? 'signoff' : state?.action;
-      const actionStarted = Date.parse(state?.actionStarted || '');
-      const executingStage = live && runStatus === 'running' && ['stage','advance','autopilot'].includes(state?.action)
-        ? runningStageReceipt(engineDir, attempt, actionStarted) : null;
-      let liveActionStarted = null;
-      if (live && runStatus === 'running' && Number.isFinite(actionStarted)) liveActionStarted = actionStarted;
-      if (live && runStatus === 'starting') {
-        const createdAt = Date.parse(run.createdAt || '');
-        if (Number.isFinite(createdAt)) liveActionStarted = createdAt;
-      }
-      const verificationProgress = readVerificationProgress(engineDir, attempt, liveActionStarted);
-      const verifying = Number.isFinite(liveActionStarted) && typeof verificationProgress?.receipt === 'string' &&
-        PHYSICAL_CHECK_RECEIPT.test(verificationProgress.receipt) && ['advance', 'autopilot', 'verify'].includes(state?.action);
-      const activeStage = executingStage?.stage ?? (verifying ? 'verify' : PROGRESS_STAGES.includes(phaseAction) ? phaseAction : null);
-      const startingRecovery = run.begin?.recovery_checkpoint &&
-        (runStatus === 'starting' || runStatus === 'running' && state?.action === 'begin');
-      const preparingAttempt = live && startingRecovery ? 'checkpoint'
-        : live && runStatus === 'running' && state?.action === 'restart' ? 'restart' : null;
-      const preparationStarted = preparingAttempt === 'checkpoint' ? Date.parse(run.createdAt || '') : actionStarted;
-      const reviewing = live && runStatus === 'running' && state?.action === 'review' && run.begin?.model_supervised === true;
-      const stageStartedAt = executingStage?.startedAt ?? liveActionStarted;
-      const accepting = verifying || live && runStatus === 'running' && state?.action === 'verify';
-      const latestLogPath = attempt && !progressOnly ? flowLogPath(engineDir, attempt, {
-        progress: verificationProgress, since: liveActionStarted, accepting, profile:profile,
-      }) : null;
-      const sshState=profile?.runtime==='ssh'?readJson(path.join(engineDir,'ssh-status.json'),null):null;
-      const row = {
-        id: runEntry.name,
-        source: 'dsh-durable',
-        ...(!progressOnly && Number.isInteger(run.taskVersion) && optimizationSessionId &&
-          sessionIdentity(optimizationSessionId)===sessionIdentity(session.sessionId)
-          ? {agentCore:readJson(path.join(sessionDir,'task','design-state','v'+run.taskVersion,'monitor.json'))}:{}),
-        sessionId: run.sessionId || session?.sessionId || null,
-        tag,
-        title: titleFor(workspace, tag),
-        provenance: {harnessVersion: run.begin?.harness?.version || null, pluginSha256: run.begin?.harness?.plugin_sha256 || null, recoveryReason: run.begin?.harness?.recovery_reason || null, rerunOf: run.begin?.harness?.rerun_of || null, timeoutSeconds: run.begin?.timeout || null, resourceAdmission: run.begin?.harness?.resource_admission || null},
-        state: runStatus==='idle' && state?.batchWait ? 'waiting' : runStatus,
-        batchWait: state?.batchWait ?? null,
-        live,
-        heartbeatAt: heartbeatAt ? new Date(heartbeatAt).toISOString() : null,
-        benchmark: run.begin?.benchmark || state?.engineState?.tag || null,
-        ...(scripted ? {acceptanceProtocol:'registered'} : {}),
-        implementationPlatform: scripted ? profile.technology?.pdk ?? null
-          : manifest?.tool_identity?.platform ?? null,
-        lvsPass: typeof verdict?.lvs_pass==='boolean' ? verdict.lvs_pass : null,
-        tokenUsage: agentMetricsByVersion.get(version)?.tokenUsage ?? null,
-        modelCalls: agentMetricsByVersion.get(version)?.modelCalls ?? null,
-        verificationPolicy: verdict?.verification_policy ?? engineState.verificationPolicy ?? run.begin?.verificationPolicy ?? null,
-        functionalStatus: verdict?.verification_scope?.functional_status ?? null,
-        checkpoint: engineState.checkpoint ?? null,
-        preparingAttempt,
-        preparationStartedAt: preparingAttempt && Number.isFinite(preparationStarted) ? preparationStarted : null,
-        reviewing,
-        reviewStartedAt: reviewing && Number.isFinite(actionStarted) ? actionStarted : null,
-        modelSupervised:run.begin?.model_supervised===true,
-        modelDecision:engineState.model_decision ?? null,
-        checkpointReuse:attempt?readJson(path.join(engineDir,attempt,'checkpoint-reuse.json'),null):null,
-        remoteExecution:sshState && !live && ['running','connecting'].includes(sshState.state)
-          ?{...sshState,lastObserved:sshState.state,state:'disconnected'}:sshState,
-        sshEvidence:profile?.runtime==='ssh' && !profile.adapters,
-        sshHostUsage:profile?.runtime==='ssh' ? {
-          host:profile.sshTarget?.host || sshState?.target || 'SSH',
-          sample:readEvidenceJson(path.join(engineDir,'ssh-host-usage.json')),
-        } : null,
-        flowSchema:run.begin?.flowSchema,stageTools:profile?.stages,flowProfile:profile?.id,
-        flowCorners:profile?.technology?.corners,
-        currentStage: activeStage ?? (engineState.verificationPolicy==='physical-signoff'
-          ? ((run.begin?.flowSchema===2?flowDefinition.stages:PHYSICAL_STAGES)[engineState.physical_stage_index] ?? 'verify')
-          : Number.isInteger(engineState.stage_index) ? (STAGES[engineState.stage_index] || 'signoff') : null),
-        stageStartedAt,
-        routingProgress: preparingAttempt || reviewing ? null : state?.action==='route_probe' && attempt
-          ? readEvidenceJson(path.join(engineDir,attempt,'route-probe-progress.json'))
-          : scripted ? null : readRoutingProgress(engineDir, attempt, activeStage === 'route' ? stageStartedAt : null),
-        verificationProgress,
-        stageProgress: authoritativePassed(verdict, null) === true ? {} : readStageProgress(engineDir, attempt, {
-          activeStage: stageStartedAt === null ? null : activeStage, stageStartedAt,
-          verification: verificationProgress, combinedSignoff: run.begin?.flowSchema === flowDefinition.schema, scripted,
-        }),
-        completedStages: completedPipelineStages(engineState, attempt, engineDir),
-        metricsProvisional: !verdict && ['starting','running','idle'].includes(state?.status),
-        attempts: Number.isInteger(engineState.attempt) ? engineState.attempt : (attempt ? Number(attempt.slice(8)) : null),
-        verdictPassed: authoritativePassed(verdict, null),
-        verdictRecorded: hasVerifierVerdict(evidenceVerdict) || typeof verdict?.result_status === 'string'
-          || (typeof verdict?.acceptance_id === 'string' && authoritativeVerdict),
-        acceptanceMetrics: projectAcceptanceMetrics(verdict,profile),
-        resultStatus: typeof verdict?.result_status === 'string' ? verdict.result_status : (typeof evidenceSummary?.result_status === 'string' ? evidenceSummary.result_status : null),
-        metrics: {...metrics, violations},
-        overviewMetrics: !scripted && includeDetails && attempt ? readOrfsOverviewMetrics(path.join(engineDir, attempt)) : null,
-        physicalDetails,
-        gdsPath: gdsRel,
-        layoutGdsRevision: gdsStat?.isFile() && gdsStat.size > 0 ? `${gdsRel}:${gdsStat.mtimeMs}:${gdsStat.size}` : null,
-        layoutPath: layoutRel,
-        layoutRevision: layoutRel ? `${layoutStat.mtimeMs}:${layoutStat.size}` : null,
-        layoutMetadata: layoutMetadata ? {
-          die:layoutMetadata.die_bbox_um, image:layoutMetadata.image_bbox_um,
-          umPerPixel:layoutMetadata.um_per_pixel, gdsSha:layoutMetadata.gds_sha256,
-        } : null,
-        summary: projectAcceptanceSummary(evidenceSummary),
-        power: evidencePower ? {
-          method: evidencePower.method || null,
-          activityAssumption: evidencePower.activity_assumption || null,
-          coverageScope: evidencePower.coverage_scope || null,
-          measurementType: evidencePower.measurement_type || null,
-          window:evidencePower.window, annotation:evidencePower.annotation, scope:evidencePower.scope,
-          configSha256: evidencePower.config_sha256 || null,
-          status: evidencePower.status || null,
-          corner: evidencePower.corner || null,
-          totalW: Number.isFinite(evidencePower.total_w) ? evidencePower.total_w : null,
-          corners: Array.isArray(evidencePower.corners)
-            ? evidencePower.corners.map(corner => ({corner: corner.corner || null, totalW: Number.isFinite(corner.total_w) ? corner.total_w : null, internalW: finiteNumber(corner.internal_w), switchingW: finiteNumber(corner.switching_w), leakageW: finiteNumber(corner.leakage_w)}))
-            : [],
-        } : null,
-        artifacts: artifacts
-          ? Object.fromEntries(Object.entries(artifacts).map(([kind, entry]) => [kind, {
-            path: typeof entry?.path === 'string' ? `${attempt}/${entry.path}` : null,
-            bytes: Number.isFinite(entry?.bytes) ? entry.bytes : null,
-            sha256: typeof entry?.sha256 === 'string' ? entry.sha256 : null,
-          }]))
-          : null,
-        lastError: executionError(state?.lastError),
-        lifecycleNote: state?.lifecycleNote || (isIdleNotice(state?.lastError) ? IDLE_NOTE : null),
-        updatedAt: state?.updatedAt || run.createdAt || new Date(0).toISOString(),
-        activity: state?.action || null,
-        evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/${tag}`,
-        stageDirectories: includeDetails ? stageDirectories(engineDir,attempt,session?.cwd,runEntry.name,tag) : undefined,
-        sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${sessionEntry.name}`,
-        // Additive projection fields (schemaVersion 1): attempt trend table,
-        // durable supervisor action log, run lifetime and report/log evidence.
-        attemptRows: progressOnly ? [] : attemptRowsForTag(workspace, tag, Boolean(optimizationSessionId && sessionIdentity(optimizationSessionId) === sessionIdentity(session.sessionId || run.sessionId))),
-        actions: progressOnly ? [] : durableActions(state),
-        startedAt: typeof state?.startedAt === 'string' ? state.startedAt : (run.createdAt || null),
-        completedAt: typeof state?.completedAt === 'string' ? state.completedAt : null,
-        reportFiles: includeDetails && attempt ? collectReportFiles(engineDir, attempt) : [],
-        logTailPath: latestLogPath,
-        latestLogPath,
-        logTail: {path: latestLogPath, text: '', bytes: null},
-        ...(preparingAttempt || reviewing ? {} : executionProjection(engineState, engineDir, attempt)),
-      };
-      // Keep disk locations private. Only the selected owned run gets an execution
-      // projection, independently of the project-wide run list.
-      rows.push({row, projectTimeline: now => projectExecutionTimeline({
-        sessionDir, runDir:dir, engineDir, runId:row.id, state, live, currentStage:activeStage, stageStartedAt, now,
-      })});
-    }
+  for (const record of durableRuns(workspace, sessionIds, detailRunId, progressOnly)) {
+    const {dir, runId, run, state, tag, includeDetails, session, sessionDir, sessionName, usage} = record;
+    const engineDir = path.join(engineRunsRoot(workspace), tag);
+    const attempt = newestAttempt(engineDir);
+    const evidence = durableEvidence(record, engineDir, attempt, progressOnly);
+    const status = durableStatus(record, evidence.verdict);
+    const {runStatus, live, heartbeatAt} = status;
+    const progress = durableProgress(record, engineDir, attempt, evidence, status, progressOnly);
+    const {activeStage, stageStartedAt} = progress;
+    const row = {
+      id: runId,
+      source: 'dsh-durable',
+      ...(!progressOnly && Number.isInteger(run.taskVersion) && optimizationSessionId &&
+        sessionIdentity(optimizationSessionId)===sessionIdentity(session?.sessionId)
+        ? {agentCore:readJson(path.join(sessionDir,'task','design-state','v'+run.taskVersion,'monitor.json'))}:{}),
+      sessionId: run.sessionId || session?.sessionId || null,
+      tag,
+      title: titleFor(workspace, tag),
+      provenance: {harnessVersion: run.begin?.harness?.version || null, pluginSha256: run.begin?.harness?.plugin_sha256 || null, recoveryReason: run.begin?.harness?.recovery_reason || null, rerunOf: run.begin?.harness?.rerun_of || null, timeoutSeconds: run.begin?.timeout || null, resourceAdmission: run.begin?.harness?.resource_admission || null},
+      state: runStatus==='idle' && state?.batchWait ? 'waiting' : runStatus,
+      batchWait: state?.batchWait ?? null,
+      live,
+      heartbeatAt: heartbeatAt ? new Date(heartbeatAt).toISOString() : null,
+      benchmark: run.begin?.benchmark || state?.engineState?.tag || null,
+      tokenUsage: usage?.tokenUsage ?? null,
+      modelCalls: usage?.modelCalls ?? null,
+      ...evidence.fields,
+      lastError: executionError(state?.lastError),
+      lifecycleNote: state?.lifecycleNote || (isIdleNotice(state?.lastError) ? IDLE_NOTE : null),
+      updatedAt: state?.updatedAt || run.createdAt || new Date(0).toISOString(),
+      activity: state?.action || null,
+      evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/${tag}`,
+      stageDirectories: includeDetails ? stageDirectories(engineDir,attempt,session?.cwd,runId,tag) : undefined,
+      sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${sessionName}`,
+      // Additive projection fields (schemaVersion 1): attempt trend table,
+      // durable supervisor action log, run lifetime and report/log evidence.
+      attemptRows: progressOnly ? [] : attemptRowsForTag(workspace, tag, Boolean(optimizationSessionId && sessionIdentity(optimizationSessionId) === sessionIdentity(session?.sessionId || run.sessionId))),
+      actions: progressOnly ? [] : durableActions(state),
+      startedAt: typeof state?.startedAt === 'string' ? state.startedAt : (run.createdAt || null),
+      completedAt: typeof state?.completedAt === 'string' ? state.completedAt : null,
+      reportFiles: includeDetails && attempt ? collectReportFiles(engineDir, attempt) : [],
+      // A measured execution failure takes precedence over a supervisor's idle state.
+      ...progress.fields,
+    };
+    // Keep disk locations private. Only the selected owned run gets an execution
+    // projection, independently of the project-wide run list.
+    rows.push({row, projectTimeline: now => projectExecutionTimeline({
+      sessionDir, runDir:dir, engineDir, runId:row.id, state, live, currentStage:activeStage, stageStartedAt, now,
+    })});
   }
   return rows;
 }

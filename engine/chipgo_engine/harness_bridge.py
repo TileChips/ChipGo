@@ -242,28 +242,7 @@ class Bridge:
     def _execute(self, action, args, *, reattach=False):
         if action == 'begin': return self.begin(args)
         if action == 'restore':
-            if self.engine or not re.fullmatch(r'[a-zA-Z0-9_-]{1,60}',args['tag']):
-                raise ValueError('Invalid idle restore')
-            task_cost.configure(args.get('taskCost'))
-            engine=DesktopEngine.__new__(DesktopEngine)
-            engine.initialize_desktop_worker()
-            remote=args.get('remote') is True
-            restored=idle_resume.restore(self,engine,RUNTIME/'runs'/args['tag'],args['resumeSha256'],args['sessionId'],remote=remote)
-            if remote:
-                pending=restored.pop('pending',None)
-                try:
-                    if pending:
-                        decision=model_supervision.decision(engine) or {}
-                        if not decision.get('used') or decision.get('execution_request')!=pending['request']:
-                            raise ValueError('SSH recovery review identity changed')
-                        with task_cost.phase('delivery' if pending['action']=='verify' else 'implementation'):
-                            outcome=self.reconcile_ssh(engine,pending)
-                        restored['reconciled']={**pending,'result':outcome}
-                    idle_resume.remote_snapshot(self)
-                    restored['state']=self.state()
-                finally:
-                    engine.remote_reconciling=False
-            return restored
+            return self._restore(args)
         if action == 'park':
             return idle_resume.park(self)
         if action == 'close':
@@ -271,43 +250,7 @@ class Bridge:
         e = self.engine
         if not e: raise ValueError('Call eda_begin before flow actions')
         if action in ('next', 'advance'):
-            if model_supervision.enabled(e):
-                receipt=model_supervision.decision(e)
-                selected=(receipt or {}).get('decision',{})
-                if not receipt or receipt.get('used') or selected.get('action') in ('inspect','finish'):
-                    return dict(blocked=selected.get('action')!='finish',complete=selected.get('action')=='finish',
-                                reason='Model review required',state=self.state(),
-                                next_action=dict(name='eda_review',arguments={}))
-                arguments={'name':selected.get('stage')} if selected['action']=='stage' else {}
-                if selected['action']=='restart':
-                    return self.blocked('explicit_repair_required','eda_restart')
-                if selected['action']=='route_probe':
-                    return self.blocked('explicit_probe_required','eda_route_probe')
-                result=self.execute(selected['action'],arguments)
-                return dict(executed=dict(action=selected['action'],arguments=arguments,source=receipt['source']),
-                            result=result,state=self.state(),requires_model_review=True)
-            feedback=self.assess_frontend_feedback()
-            state=self.state()
-            if feedback:
-                physical_only=feedback.get('status')=='physical_only_scope_exhausted'
-                return dict(blocked=True,complete=False,reason='No remaining implemented repair hypothesis within physical-only scope' if physical_only else 'RTL candidate requested under the confirmed task scope',
-                            next=dict(action='inspect' if physical_only else 'optimize_rtl',blocked=True,reason=feedback['reason']),
-                            frontend_feedback=feedback,state=state)
-            selected=next_action({**state,'current_verdict':state.get('current_verdict') or {}})
-            if action=='next' or selected is None or selected.get('blocked'):
-                return dict(next=selected,state=state,complete=selected is None,blocked=bool(selected and selected.get('blocked')))
-            final_action = selected['action'] in ('verify','power') or (
-                selected['action']=='review' and selected['arguments'].get('phase')=='signoff')
-            if args.get('delivery_only') is True and not final_action:
-                return dict(state=state,**self.blocked('task_cost_delivery_reserve','task_budget',
-                    reason='Only final acceptance and delivery may use the reserve'))
-            token=ACTION_PROVENANCE.set({**ACTION_PROVENANCE.get(),'source':'rule-controller'})
-            try:
-                result=self.execute(selected['action'],selected['arguments'])
-            finally:
-                ACTION_PROVENANCE.reset(token)
-            return dict(executed={**selected,'source':'rule-controller'},result=result,state=self.state(),
-                        **({'blocked':True,'next_action':result.get('next_action'),'failure_category':result.get('failure_category')} if result.get('blocked') else {}))
+            return self._advance(action, args)
         if not reattach and not getattr(e,'remote_reconciling',False):e.checkpoint()
         supervised=model_supervision.enabled(e)
         duplicate_check = getattr(backend_for(e), 'repeated_verification', None) if action == 'verify' else None
@@ -323,227 +266,319 @@ class Bridge:
                 if (getattr(e,'flow_profile',None) or {}).get('runtime')=='ssh' and action in ('stage','verify'):
                     idle_resume.remote_snapshot(self,dict(action=action,args=args,request=model_supervision.decision(e)['execution_request']))
         if supervised and action == 'review':
-            selected = args.get('decision') or {}
-            script_failure = (
-                getattr(e, 'adapter', None) and (self.verdict or {}).get('result_status') == 'FAIL'
-            )
-            if script_failure and args.get('phase') != 'failure':
-                return self.blocked(
-                    'failure_review_required', 'eda_review', arguments={'phase': 'failure'}
-                )
-            candidate = None
-            if selected.get('action') in ('restart', 'terminate'):
-                eco = self.signoff_repair_options()
-                if eco is not None:
-                    offered = {candidate['id']: candidate for candidate in eco['candidates']}
-                    available = {key: row for key, row in offered.items() if row['budget']['ready']}
-                    cited = set(args.get('evidence_refs') or [])
-                    if selected['action'] == 'restart':
-                        candidate = offered.get(selected.get('candidate_id'))
-                        if not candidate:
-                            return self.blocked(
-                                eco.get('blocked') or 'signoff_eco_selection_required',
-                                'eda_repair_policy',
-                                signoffRepair=eco,
-                            )
-                        if not candidate['budget']['ready']:
-                            return self.blocked(
-                                'signoff_eco_budget_exhausted',
-                                'eda_repair_policy',
-                                budget=candidate['budget'],
-                            )
-                        if not {ref['path'] for ref in candidate['evidence']}.issubset(cited):
-                            return self.blocked(
-                                'signoff_eco_evidence_required',
-                                'eda_repair_policy',
-                                candidate=candidate,
-                            )
-                    elif available:
-                        rejected = selected.get('rejected_candidates') or {}
-                        if not isinstance(rejected, dict) or any(
-                            not isinstance(rejected.get(key), str)
-                            or not rejected[key].strip()
-                            or not {ref['path'] for ref in row['evidence']}.issubset(cited)
-                            for key, row in available.items()
-                        ):
-                            return self.blocked(
-                                'untried_evidence_backed_repair',
-                                'eda_repair_policy',
-                                signoffRepair=eco,
-                            )
-            if (
-                not getattr(e, 'adapter', None)
-                and (args.get('decision') or {}).get('action') == 'terminate'
-            ):
-                candidate = self.automatic_repair(self.stage_failure())
-                if (
-                    candidate
-                    and candidate.get('basis') != 'exploratory_parameter'
-                    and not (args.get('decision') or {}).get('capability_gap')
-                ):
-                    return self.blocked(
-                        'untried_evidence_backed_repair',
-                        'eda_repair_policy',
-                        arguments={'repair_changes': candidate['changes']},
-                        candidate=candidate,
-                        checkpoint_options=backend_for(e).checkpoint_options(e, candidate['changes']),
-                    )
-            result = model_supervision.review(e, args)
-            if candidate and selected.get('action') == 'restart':
-                result['next_action'] = dict(
-                    name='eda_restart',
-                    arguments=dict(
-                        candidate_id=candidate['id'],
-                        changes=candidate['changes'],
-                        checkpoint=candidate['checkpoint'],
-                        reason=selected['reason'],
-                    ),
-                )
-            self.reviewed.add(args['phase'])
-            return e.event('review', result)
+            return self._supervised_review(args)
         if self.verdict and self.verdict['passed'] and action not in ('state', 'read', 'power','review'):
             raise ValueError('This implementation is already independently verified')
         if action == 'state': return self.state()
         if action in ('repair_options', 'restart', 'route_probe'):
             return backend_for(e).repair(self, action, args, supervised)
         if action == 'plan':
-            plan = args.get('steps')
-            if not isinstance(plan, list) or len(plan) != (7 if supervised else 5) or any(not isinstance(x, str) or not x.strip() or len(x)>600 for x in plan):
-                raise ValueError('Supply one concise plan entry per pipeline stage')
-            self.plan = plan; save(e.job/'harness-plan.json', dict(steps=plan, attempt=e.attempt))
-            return e.event('plan', dict(steps=plan))
+            return self._plan(args, supervised)
         if action == 'functional':
-            if getattr(e,'physical_only',False):
-                return e.functional()
-            result = e.functional(); self.functional_ok = result.get('passed') is True
-            self.functional_deferred = result.get('deferred') is True
-            if not self.functional_ok and not self.functional_deferred: e.failed=True
-            return result
+            return self._functional()
         if action == 'stage':
-            if getattr(e,'physical_only',False) and e.failed:
-                return self.blocked('stage_not_ready','eda_inspect')
-            if not self.plan and getattr(e,'physical_only',False):
-                self.execute('plan',{'steps':list(stages(e)) if supervised and getattr(e,"flow_schema",1)==2 else list(model_supervision.STAGES) if supervised else PHYSICAL_PLAN})
-            if not self.plan or not (getattr(e,'physical_only',False) or self.functional_ok or self.functional_deferred):
-                raise ValueError('Current plan and successful RTL functional test required')
-            if args['name'] == 'signoff' and 'route' not in self.reviewed: raise ValueError('Review current route evidence before signoff')
-            e.activity('EDA · '+args['name'])
-            if supervised or not getattr(e,'physical_only',False) or args.get('single'):
-                return e.stage(args['name'])
-            target=args['name']
-            if target not in ('synthesis','route','signoff') or e.stage_index!=('synthesis','route','signoff').index(target):
-                return dict(blocked=True,failure_category='stage_not_ready',next_actions=['eda_advance'])
-            result={}
-            while not e.failed and e.physical_stage_index<=stages(e).index(target):
-                result=e.stage(stages(e)[e.physical_stage_index])
-                if result.get('checkpoint_reuse'):
-                    break
-            return result
+            return self._stage(args, supervised)
         if action == 'read': return e.read_report(args['path'])
         if action == 'power':
-            if not backend_for(e).requires_power:
-                return self.blocked('unsupported_adapter_capability', 'eda_state')
-            if getattr(e,'physical_only',False) and (e.stage_index<3 or e.failed):
-                return self.blocked('stage_not_ready','eda_advance')
-            prior = backend_for(e).power_evidence(e)
-            if (self.verdict or {}).get('passed') and prior is not None:
-                return prior
-            return self.measure_power()
+            return self._power()
         if action == 'inspect': return {**e.inspect(), 'state': self.state()}
         if action == 'review':
-            phase = args['phase']
-            if phase not in ('route', 'signoff', 'failure'): raise ValueError('Invalid review phase')
-            physical=getattr(e,'physical_only',False)
-            if physical and ((phase=='route' and e.stage_index<2) or (phase=='signoff' and e.stage_index<3)):
-                return self.blocked('stage_not_ready','eda_advance')
-            if physical and phase=='failure' and not e.failed and not (self.verdict and not self.verdict['passed']):
-                return self.blocked('failure_required','eda_advance')
-            if phase == 'route' and e.stage_index < 2: raise ValueError('Route has not completed')
-            if phase == 'signoff' and e.stage_index < 3: raise ValueError('Signoff has not completed')
-            if phase == 'failure' and not e.failed and not (self.verdict and not self.verdict['passed']): raise ValueError('No current failure')
-            refs = args.get('evidence_refs', [])
-            if args.get('automatic') or (physical and not refs):
-                names=backend_for(e).review_sources(e,phase)
-                refs=[str((e.work/name).relative_to(e.job)) for name in names if (e.work/name).is_file()]
-                failure = self.stage_failure() if phase=='failure' else None
-                if failure:
-                    refs = [failure['report'], *[ref for ref in refs if ref.replace('\\','/') != failure['report']]][:6]
-                lvs = (self.verdict or {}).get('lvs_diagnosis') if phase=='failure' else None
-                if lvs and lvs.get('stage'):
-                    checks = sorted(e.work.glob('verification-[0-9]*/physical-checks.json'))
-                    if checks:
-                        refs = [checks[-1].relative_to(e.job).as_posix(), *refs][:6]
-                    args = {**args, 'findings':args.get('findings') or
-                            f"LVS {lvs['status']} at {lvs['stage']}; evaluate other completed checks independently."}
-                if physical and phase!='failure':
-                    refs=list(dict.fromkeys([*refs,*(row['path'] for row in review_metric_files(e,phase))]))[:6]
-                elif phase!='failure' and e.timing_evidence()['source']:
-                    refs.append(e.timing_evidence()['source'])
-                args={**args,'findings':args.get('findings') or 'Harness measured review'}
-            if physical and (not isinstance(refs,list) or not refs or len(refs)>6):
-                return self.blocked('review_evidence_missing','eda_state')
-            if not refs or len(refs)>6: raise ValueError('Cite 1–6 current-attempt report paths')
-            cited = []
-            for ref in refs:
-                p = (e.job/ref).resolve()
-                if not p.is_relative_to(e.work) or not p.is_file(): raise ValueError('Review must reference current-attempt evidence')
-                cited.append(dict(path=ref, sha256=sha(p)))
-            findings=args.get('findings') or ('Harness measured review' if physical else '')
-            if not isinstance(findings, str) or not findings.strip() or len(findings)>2400: raise ValueError('Concise findings required')
-            power=read(e.work/'power-estimate.json') if (e.work/'power-estimate.json').is_file() else None
-            selected=[]
-            if physical:
-                try:
-                    selected=select_metrics(e,phase,args.get('metric_ids'))
-                    facts=backend_for(e).review_metrics(e, phase, args.get('claims'))
-                except (OSError,ValueError,TypeError,KeyError) as error:
-                    return self.blocked('review_evidence_invalid','eda_state',error=str(error),
-                                        available_metrics=review_metric_files(e,phase))
-            else:
-                facts=backend_for(e).review_functional(e, power, findings, args.get('claims'))
-            self.reviewed.add(phase)
-            record=dict(phase=phase, findings=findings, evidence=cited, attempt=e.attempt,
-                        metric_refs=selected, analysis_evidence=dict(power=power, metrics=facts, timing=e.timing_evidence(), claims=args.get('claims'),
-                                               raw_metrics_power_corner='unspecified-do-not-infer',
-                                               comparison_tool='eda_compare',scope='Current attempt only; text is not independent acceptance'))
-            save(e.work/('harness-review-'+phase+'.json'), record)
-            if phase=='failure': self.assess_frontend_feedback()
-            if physical:
-                receipt=e.work/('harness-review-'+phase+'.json')
-                summary={**record,'metric_refs':selected[:12], 'metric_count':len(selected),
-                         'metric_index':review_metric_files(e,phase), 'review_receipt':receipt.relative_to(e.job).as_posix()}
-                return e.event('review',summary)
-            return e.event('review', record)
+            return self._review(args)
         if action == 'verify':
-            if getattr(e,'physical_only',False):
-                if e.stage_index!=3 or e.failed:
-                    return self.blocked('stage_not_ready','eda_advance')
-                if 'signoff' not in self.reviewed:
-                    return self.blocked('signoff_review_required','eda_review',{'phase':'signoff'})
-            if e.stage_index != 3 or not (getattr(e,'physical_only',False) or self.functional_ok or self.functional_deferred) or 'signoff' not in self.reviewed: raise ValueError('All stages and current signoff review required before independent verification')
-            backend = backend_for(e)
-            if backend.requires_power and not backend.power_ready(e):
-                measured = self.measure_power()
-                if e.failed:
-                    return measured
-            e.activity('Independent acceptance')
-            verdict_file = e.work/'verdict.json'
-            previous_id = read(verdict_file).get('acceptance_id') if verdict_file.is_file() else None
-            try:
-                self.verdict = e.audit()
-            except OSError:
-                recovered = recover_failed_verdict(e.job, e.work, e.attempt)
-                if not recovered or recovered['acceptance_id'] == previous_id:
-                    raise
-                self.verdict = recovered
-            after_verification = getattr(backend_for(e), 'after_verification', None)
-            if after_verification:
-                after_verification(e, self.verdict)
-            self.write_summary()
-            e.event('final_report', dict(result_status=self.verdict.get('result_status'), verdict_sha256=sha(e.work/'verdict.json')))
-            e.ui_state='passed' if self.verdict['passed'] else 'running';e.activity('Independent acceptance passed' if self.verdict['passed'] else 'Acceptance failed, pending diagnosis')
-            return compact(self.verdict)
+            return self._verify()
         raise ValueError('Unknown EDA capability')
+
+    def _restore(self, args):
+        if self.engine or not re.fullmatch(r'[a-zA-Z0-9_-]{1,60}',args['tag']):
+            raise ValueError('Invalid idle restore')
+        task_cost.configure(args.get('taskCost'))
+        engine=DesktopEngine.__new__(DesktopEngine)
+        engine.initialize_desktop_worker()
+        remote=args.get('remote') is True
+        restored=idle_resume.restore(self,engine,RUNTIME/'runs'/args['tag'],args['resumeSha256'],args['sessionId'],remote=remote)
+        if remote:
+            pending=restored.pop('pending',None)
+            try:
+                if pending:
+                    decision=model_supervision.decision(engine) or {}
+                    if not decision.get('used') or decision.get('execution_request')!=pending['request']:
+                        raise ValueError('SSH recovery review identity changed')
+                    with task_cost.phase('delivery' if pending['action']=='verify' else 'implementation'):
+                        outcome=self.reconcile_ssh(engine,pending)
+                    restored['reconciled']={**pending,'result':outcome}
+                idle_resume.remote_snapshot(self)
+                restored['state']=self.state()
+            finally:
+                engine.remote_reconciling=False
+        return restored
+
+    def _advance(self, action, args):
+        e = self.engine
+        if model_supervision.enabled(e):
+            receipt=model_supervision.decision(e)
+            selected=(receipt or {}).get('decision',{})
+            if not receipt or receipt.get('used') or selected.get('action') in ('inspect','finish'):
+                return dict(blocked=selected.get('action')!='finish',complete=selected.get('action')=='finish',
+                            reason='Model review required',state=self.state(),
+                            next_action=dict(name='eda_review',arguments={}))
+            arguments={'name':selected.get('stage')} if selected['action']=='stage' else {}
+            if selected['action']=='restart':
+                return self.blocked('explicit_repair_required','eda_restart')
+            if selected['action']=='route_probe':
+                return self.blocked('explicit_probe_required','eda_route_probe')
+            result=self.execute(selected['action'],arguments)
+            return dict(executed=dict(action=selected['action'],arguments=arguments,source=receipt['source']),
+                        result=result,state=self.state(),requires_model_review=True)
+        feedback=self.assess_frontend_feedback()
+        state=self.state()
+        if feedback:
+            physical_only=feedback.get('status')=='physical_only_scope_exhausted'
+            return dict(blocked=True,complete=False,reason='No remaining implemented repair hypothesis within physical-only scope' if physical_only else 'RTL candidate requested under the confirmed task scope',
+                        next=dict(action='inspect' if physical_only else 'optimize_rtl',blocked=True,reason=feedback['reason']),
+                        frontend_feedback=feedback,state=state)
+        selected=next_action({**state,'current_verdict':state.get('current_verdict') or {}})
+        if action=='next' or selected is None or selected.get('blocked'):
+            return dict(next=selected,state=state,complete=selected is None,blocked=bool(selected and selected.get('blocked')))
+        final_action = selected['action'] in ('verify','power') or (
+            selected['action']=='review' and selected['arguments'].get('phase')=='signoff')
+        if args.get('delivery_only') is True and not final_action:
+            return dict(state=state,**self.blocked('task_cost_delivery_reserve','task_budget',
+                reason='Only final acceptance and delivery may use the reserve'))
+        token=ACTION_PROVENANCE.set({**ACTION_PROVENANCE.get(),'source':'rule-controller'})
+        try:
+            result=self.execute(selected['action'],selected['arguments'])
+        finally:
+            ACTION_PROVENANCE.reset(token)
+        return dict(executed={**selected,'source':'rule-controller'},result=result,state=self.state(),
+                    **({'blocked':True,'next_action':result.get('next_action'),'failure_category':result.get('failure_category')} if result.get('blocked') else {}))
+
+    def _supervised_review(self, args):
+        e = self.engine
+        selected = args.get('decision') or {}
+        script_failure = (
+            getattr(e, 'adapter', None) and (self.verdict or {}).get('result_status') == 'FAIL'
+        )
+        if script_failure and args.get('phase') != 'failure':
+            return self.blocked(
+                'failure_review_required', 'eda_review', arguments={'phase': 'failure'}
+            )
+        candidate = None
+        if selected.get('action') in ('restart', 'terminate'):
+            eco = self.signoff_repair_options()
+            if eco is not None:
+                offered = {candidate['id']: candidate for candidate in eco['candidates']}
+                available = {key: row for key, row in offered.items() if row['budget']['ready']}
+                cited = set(args.get('evidence_refs') or [])
+                if selected['action'] == 'restart':
+                    candidate = offered.get(selected.get('candidate_id'))
+                    if not candidate:
+                        return self.blocked(
+                            eco.get('blocked') or 'signoff_eco_selection_required',
+                            'eda_repair_policy',
+                            signoffRepair=eco,
+                        )
+                    if not candidate['budget']['ready']:
+                        return self.blocked(
+                            'signoff_eco_budget_exhausted',
+                            'eda_repair_policy',
+                            budget=candidate['budget'],
+                        )
+                    if not {ref['path'] for ref in candidate['evidence']}.issubset(cited):
+                        return self.blocked(
+                            'signoff_eco_evidence_required',
+                            'eda_repair_policy',
+                            candidate=candidate,
+                        )
+                elif available:
+                    rejected = selected.get('rejected_candidates') or {}
+                    if not isinstance(rejected, dict) or any(
+                        not isinstance(rejected.get(key), str)
+                        or not rejected[key].strip()
+                        or not {ref['path'] for ref in row['evidence']}.issubset(cited)
+                        for key, row in available.items()
+                    ):
+                        return self.blocked(
+                            'untried_evidence_backed_repair',
+                            'eda_repair_policy',
+                            signoffRepair=eco,
+                        )
+        if (
+            not getattr(e, 'adapter', None)
+            and (args.get('decision') or {}).get('action') == 'terminate'
+        ):
+            candidate = self.automatic_repair(self.stage_failure())
+            if (
+                candidate
+                and candidate.get('basis') != 'exploratory_parameter'
+                and not (args.get('decision') or {}).get('capability_gap')
+            ):
+                return self.blocked(
+                    'untried_evidence_backed_repair',
+                    'eda_repair_policy',
+                    arguments={'repair_changes': candidate['changes']},
+                    candidate=candidate,
+                    checkpoint_options=backend_for(e).checkpoint_options(e, candidate['changes']),
+                )
+        result = model_supervision.review(e, args)
+        if candidate and selected.get('action') == 'restart':
+            result['next_action'] = dict(
+                name='eda_restart',
+                arguments=dict(
+                    candidate_id=candidate['id'],
+                    changes=candidate['changes'],
+                    checkpoint=candidate['checkpoint'],
+                    reason=selected['reason'],
+                ),
+            )
+        self.reviewed.add(args['phase'])
+        return e.event('review', result)
+
+    def _plan(self, args, supervised):
+        e = self.engine
+        plan = args.get('steps')
+        if not isinstance(plan, list) or len(plan) != (7 if supervised else 5) or any(not isinstance(x, str) or not x.strip() or len(x)>600 for x in plan):
+            raise ValueError('Supply one concise plan entry per pipeline stage')
+        self.plan = plan; save(e.job/'harness-plan.json', dict(steps=plan, attempt=e.attempt))
+        return e.event('plan', dict(steps=plan))
+
+    def _functional(self):
+        e = self.engine
+        if getattr(e,'physical_only',False):
+            return e.functional()
+        result = e.functional(); self.functional_ok = result.get('passed') is True
+        self.functional_deferred = result.get('deferred') is True
+        if not self.functional_ok and not self.functional_deferred: e.failed=True
+        return result
+
+    def _stage(self, args, supervised):
+        e = self.engine
+        if getattr(e,'physical_only',False) and e.failed:
+            return self.blocked('stage_not_ready','eda_inspect')
+        if not self.plan and getattr(e,'physical_only',False):
+            self.execute('plan',{'steps':list(stages(e)) if supervised and getattr(e,"flow_schema",1)==2 else list(model_supervision.STAGES) if supervised else PHYSICAL_PLAN})
+        if not self.plan or not (getattr(e,'physical_only',False) or self.functional_ok or self.functional_deferred):
+            raise ValueError('Current plan and successful RTL functional test required')
+        if args['name'] == 'signoff' and 'route' not in self.reviewed: raise ValueError('Review current route evidence before signoff')
+        e.activity('EDA · '+args['name'])
+        if supervised or not getattr(e,'physical_only',False) or args.get('single'):
+            return e.stage(args['name'])
+        target=args['name']
+        if target not in ('synthesis','route','signoff') or e.stage_index!=('synthesis','route','signoff').index(target):
+            return dict(blocked=True,failure_category='stage_not_ready',next_actions=['eda_advance'])
+        result={}
+        while not e.failed and e.physical_stage_index<=stages(e).index(target):
+            result=e.stage(stages(e)[e.physical_stage_index])
+            if result.get('checkpoint_reuse'):
+                break
+        return result
+
+    def _power(self):
+        e = self.engine
+        if not backend_for(e).requires_power:
+            return self.blocked('unsupported_adapter_capability', 'eda_state')
+        if getattr(e,'physical_only',False) and (e.stage_index<3 or e.failed):
+            return self.blocked('stage_not_ready','eda_advance')
+        prior = backend_for(e).power_evidence(e)
+        if (self.verdict or {}).get('passed') and prior is not None:
+            return prior
+        return self.measure_power()
+
+    def _review(self, args):
+        e = self.engine
+        phase = args['phase']
+        if phase not in ('route', 'signoff', 'failure'): raise ValueError('Invalid review phase')
+        physical=getattr(e,'physical_only',False)
+        if physical and ((phase=='route' and e.stage_index<2) or (phase=='signoff' and e.stage_index<3)):
+            return self.blocked('stage_not_ready','eda_advance')
+        if physical and phase=='failure' and not e.failed and not (self.verdict and not self.verdict['passed']):
+            return self.blocked('failure_required','eda_advance')
+        if phase == 'route' and e.stage_index < 2: raise ValueError('Route has not completed')
+        if phase == 'signoff' and e.stage_index < 3: raise ValueError('Signoff has not completed')
+        if phase == 'failure' and not e.failed and not (self.verdict and not self.verdict['passed']): raise ValueError('No current failure')
+        refs = args.get('evidence_refs', [])
+        if args.get('automatic') or (physical and not refs):
+            names=backend_for(e).review_sources(e,phase)
+            refs=[str((e.work/name).relative_to(e.job)) for name in names if (e.work/name).is_file()]
+            failure = self.stage_failure() if phase=='failure' else None
+            if failure:
+                refs = [failure['report'], *[ref for ref in refs if ref.replace('\\','/') != failure['report']]][:6]
+            lvs = (self.verdict or {}).get('lvs_diagnosis') if phase=='failure' else None
+            if lvs and lvs.get('stage'):
+                checks = sorted(e.work.glob('verification-[0-9]*/physical-checks.json'))
+                if checks:
+                    refs = [checks[-1].relative_to(e.job).as_posix(), *refs][:6]
+                args = {**args, 'findings':args.get('findings') or
+                        f"LVS {lvs['status']} at {lvs['stage']}; evaluate other completed checks independently."}
+            if physical and phase!='failure':
+                refs=list(dict.fromkeys([*refs,*(row['path'] for row in review_metric_files(e,phase))]))[:6]
+            elif phase!='failure' and e.timing_evidence()['source']:
+                refs.append(e.timing_evidence()['source'])
+            args={**args,'findings':args.get('findings') or 'Harness measured review'}
+        if physical and (not isinstance(refs,list) or not refs or len(refs)>6):
+            return self.blocked('review_evidence_missing','eda_state')
+        if not refs or len(refs)>6: raise ValueError('Cite 1–6 current-attempt report paths')
+        cited = []
+        for ref in refs:
+            p = (e.job/ref).resolve()
+            if not p.is_relative_to(e.work) or not p.is_file(): raise ValueError('Review must reference current-attempt evidence')
+            cited.append(dict(path=ref, sha256=sha(p)))
+        findings=args.get('findings') or ('Harness measured review' if physical else '')
+        if not isinstance(findings, str) or not findings.strip() or len(findings)>2400: raise ValueError('Concise findings required')
+        power=read(e.work/'power-estimate.json') if (e.work/'power-estimate.json').is_file() else None
+        selected=[]
+        if physical:
+            try:
+                selected=select_metrics(e,phase,args.get('metric_ids'))
+                facts=backend_for(e).review_metrics(e, phase, args.get('claims'))
+            except (OSError,ValueError,TypeError,KeyError) as error:
+                return self.blocked('review_evidence_invalid','eda_state',error=str(error),
+                                    available_metrics=review_metric_files(e,phase))
+        else:
+            facts=backend_for(e).review_functional(e, power, findings, args.get('claims'))
+        self.reviewed.add(phase)
+        record=dict(phase=phase, findings=findings, evidence=cited, attempt=e.attempt,
+                    metric_refs=selected, analysis_evidence=dict(power=power, metrics=facts, timing=e.timing_evidence(), claims=args.get('claims'),
+                                           raw_metrics_power_corner='unspecified-do-not-infer',
+                                           comparison_tool='eda_compare',scope='Current attempt only; text is not independent acceptance'))
+        save(e.work/('harness-review-'+phase+'.json'), record)
+        if phase=='failure': self.assess_frontend_feedback()
+        if physical:
+            receipt=e.work/('harness-review-'+phase+'.json')
+            summary={**record,'metric_refs':selected[:12], 'metric_count':len(selected),
+                     'metric_index':review_metric_files(e,phase), 'review_receipt':receipt.relative_to(e.job).as_posix()}
+            return e.event('review',summary)
+        return e.event('review', record)
+
+    def _verify(self):
+        e = self.engine
+        if getattr(e,'physical_only',False):
+            if e.stage_index!=3 or e.failed:
+                return self.blocked('stage_not_ready','eda_advance')
+            if 'signoff' not in self.reviewed:
+                return self.blocked('signoff_review_required','eda_review',{'phase':'signoff'})
+        if e.stage_index != 3 or not (getattr(e,'physical_only',False) or self.functional_ok or self.functional_deferred) or 'signoff' not in self.reviewed: raise ValueError('All stages and current signoff review required before independent verification')
+        backend = backend_for(e)
+        if backend.requires_power and not backend.power_ready(e):
+            measured = self.measure_power()
+            if e.failed:
+                return measured
+        e.activity('Independent acceptance')
+        verdict_file = e.work/'verdict.json'
+        previous_id = read(verdict_file).get('acceptance_id') if verdict_file.is_file() else None
+        try:
+            self.verdict = e.audit()
+        except OSError:
+            recovered = recover_failed_verdict(e.job, e.work, e.attempt)
+            if not recovered or recovered['acceptance_id'] == previous_id:
+                raise
+            self.verdict = recovered
+        after_verification = getattr(backend_for(e), 'after_verification', None)
+        if after_verification:
+            after_verification(e, self.verdict)
+        self.write_summary()
+        e.event('final_report', dict(result_status=self.verdict.get('result_status'), verdict_sha256=sha(e.work/'verdict.json')))
+        e.ui_state='passed' if self.verdict['passed'] else 'running';e.activity('Independent acceptance passed' if self.verdict['passed'] else 'Acceptance failed, pending diagnosis')
+        return compact(self.verdict)
 
     def write_summary(self, model_calls=0, error=None):
         e=self.engine; v=self.verdict or {}
