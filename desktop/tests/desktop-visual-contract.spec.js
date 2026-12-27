@@ -93,7 +93,14 @@ test('task actions remain readable and compact navigation keeps the work area us
           return {foreground:parse(style.color),background:parse(style.backgroundColor),opacity:style.opacity,
             rect:{...el.getBoundingClientRect().toJSON(),viewportWidth:innerWidth,viewportHeight:innerHeight}};
         });
-        await button.evaluate(el=>Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{}))));
+        // The dialog fades in separately from the button's theme transition.
+        // Sample the composited frame once both are fully opaque.
+        await button.evaluate(async el=>{
+          const dialog=el.closest('dialog');
+          await Promise.all([...dialog.getAnimations(),...el.getAnimations()].map(animation=>animation.finished.catch(()=>{})));
+          await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+        });
+        await expect(dialog).toHaveCSS('opacity','1');
         const {foreground,background,opacity,rect}=await readStyle();
         expect(opacity).toBe('1');
         expect(background[3]??1).toBe(1);

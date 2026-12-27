@@ -1471,7 +1471,7 @@ test('physical signoff stages and scope in both languages',async()=>{
         await expect(details).toBeHidden();
       }
       await expect(card.locator('[data-eda-gate=klayout-drc] .eda-stage-record-detail')).toHaveText(locale==='zh'?'最终版图 DRC 报告':'Final layout DRC report');
-      await expect(card.locator('[data-eda-gate=lvs] .eda-stage-record-detail')).toHaveText(locale==='zh'?'最终版图与参考网表比对':'Final layout compared with reference netlist');
+      await expect(card.locator('[data-eda-gate=lvs] .eda-stage-record-detail')).toHaveText(locale==='zh'?'最终版图与参考网表比对':'Final layout vs. reference netlist');
       const gateStatus=card.locator('[data-eda-badge-state=pass]');
       await expect(card.locator('[data-eda-badge-state=pass].is-pill')).toHaveCount(7);
       await expect(gateStatus.first()).toHaveCSS('font-weight','600');

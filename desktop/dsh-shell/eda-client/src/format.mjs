@@ -779,6 +779,7 @@ export function overviewAcceptanceChecks(run) {
   const combine = rows => rows.some(row => row.result === false) ? false
     : rows.every(row => row.result === true) ? true : null;
   const missing = lz('未核验','Unverified');
+  const lvsBasis = lz('最终版图与参考网表比对','Final layout vs. reference netlist');
   const registered=run.acceptanceProtocol==='registered';
   const timing = [['Setup','setup'],['Hold','hold']].map(([label,key]) => {
     const value=registered ? metrics.checks?.[key]?.slack : metrics[key];
@@ -799,7 +800,7 @@ export function overviewAcceptanceChecks(run) {
       measured('electrical',lz('电气约束 DRV','DRV'),lz('独立验证器的电气规则检查','Independent electrical rule checks')),
       measured('antenna',lz('天线效应','Antenna'),lz('天线规则违例数','Antenna rule violations')),
       measured('drc',lz('版图 DRC','Layout DRC'),lz('最终版图设计规则','Final layout design rules')),
-      measured('lvs',lz('版图 LVS','Layout LVS'),lz('最终版图与参考网表比对','Final layout compared with reference netlist')),
+      measured('lvs',lz('版图 LVS','Layout LVS'),lvsBasis),
       gates.find(gate=>gate.id==='acceptance'),
     ];
   }
@@ -845,7 +846,7 @@ export function overviewAcceptanceChecks(run) {
     check('drv',lz('电气约束 DRV','DRV'),lz('最大转换时间、最大电容与最大扇出','Maximum slew, capacitance and fanout'),
       electrical === true && drv?.passed === false ? false : electrical,rules),
     check('klayout-drc',lz('版图 DRC','Layout DRC'),lz('最终版图 DRC 报告','Final layout DRC report'),violations(metrics.layoutDrc),layoutResults),
-    check('lvs',lz('版图 LVS','Layout LVS'),lz('最终版图与参考网表比对','Final layout compared with reference netlist'),metrics.lvsPass),
+    check('lvs',lz('版图 LVS','Layout LVS'),lvsBasis,metrics.lvsPass),
     gates.find(gate => gate.id === 'acceptance'),
   ];
 }
