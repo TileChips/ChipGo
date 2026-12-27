@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import compatibility from '../src/runtime/compatibility.cjs';
-import series from '../src/runtime/release-series.json' with {type: 'json'};
+import {compatibility} from '../tooling/components.mjs';
+import {releaseSeries as series} from '../tooling/setup.mjs';
 
 export const channel = series.channel === 'private' ? 'preview' : 'stable';
 

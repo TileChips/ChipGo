@@ -3,8 +3,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {readStableSetupPublicKey} from '../src/setup/toolchain-manifest.cjs';
-import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
+import {manifest, releaseSeries} from '../tooling/setup.mjs';
 import {INTEGRITY, setupReleaseInventory} from './verify-setup-release.mjs';
 
 const [directory,keyFile,distribution,...extra] = process.argv.slice(2);
@@ -13,7 +12,7 @@ if (!directory || !keyFile || extra.length || (distribution && distribution !== 
 }
 const privateCollaborators = distribution === '--private-collaborators';
 const pkg = JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url)));
-const publicKey = readStableSetupPublicKey();
+const publicKey = manifest.readStableSetupPublicKey();
 const key = fs.readFileSync(keyFile);
 const sourceCommit = execFileSync('git',['rev-parse','HEAD'],
   {cwd:fileURLToPath(new URL('../..',import.meta.url)),encoding:'utf8'}).trim();

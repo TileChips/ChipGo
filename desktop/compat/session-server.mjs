@@ -5,7 +5,7 @@ import {JsonRpcLineTransport} from '@deepseek-ai/dsh-sdk-protocol';
 import {brandString} from '@deepseek-ai/dsh-brand';
 import {createUserMessage} from '@deepseek-ai/dsh-llm';
 import {createRequire} from 'node:module';
-const require=createRequire(import.meta.url),{SkillLibrary}=require('../skills.js');
+const require=createRequire(import.meta.url),{SkillLibrary}=require('./skills.js');
 export const name='studio-session-server';
 export const inject=['agents','sessions','sessionPersistence','llm','commands','goals','planMode','tokenMeter','compaction'];
 export function apply(ctx){

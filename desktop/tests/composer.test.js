@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
-const {SkillLibrary}=require('../skills'),{StudioStore}=require('../compat/store'),refs=require('../compat/references'),{recordUsage}=require('../compat/usage');
+const {SkillLibrary}=require('../compat/skills'),{StudioStore}=require('../compat/store'),refs=require('../compat/references'),{recordUsage}=require('../compat/usage');
 test('bundled skills install once, survive restart, respect removal, and can be restored',()=>{
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-skills-')),lib=new SkillLibrary(root),source=path.resolve(__dirname,'../builtin-skills');
  const first=lib.installBundled(source);assert.equal(first.length,11);assert.deepEqual(lib.installBundled(source),first);

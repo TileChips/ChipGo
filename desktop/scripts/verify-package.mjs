@@ -3,8 +3,7 @@ import {verifyRuntime, verifyBindings} from './stage-dsh-runtime.mjs';
 import {verifyWorkbench} from './stage-workbench.mjs';
 import {platformFiles} from '../../engine/runner/platform-files.mjs';
 import {PDK_PLATFORMS as platforms} from '../../engine/runner/platforms.mjs';
-import runtimeFiles from '../src/runtime/runtime-files.cjs';
-import compatibility from '../src/runtime/compatibility.cjs';
+import {runtimeFiles, compatibility} from '../tooling/components.mjs';
 import releases from '../../engine/runner/api/runtime.cjs';
 import inventory from '../../engine/runner/engine-inventory.cjs';
 // Run after packaging and before publishing: stale unpacked runtime code must

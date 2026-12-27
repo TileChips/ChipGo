@@ -211,3 +211,22 @@ test('sibling checkouts are all surfaced and an invalid override never falls bac
     rmSync(temp, {recursive:true, force:true});
   }
 });
+
+test('an invalid explicit workspace blocks automatic selection', (t) => {
+  const {selectWorkspace} = require('../src/profile.cjs');
+  const root = tmp('chipgo-explicit-');
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const requested = path.join(root, 'missing');
+  const previous = process.env.EDA_WORKSPACE;
+  try {
+    process.env.EDA_WORKSPACE = requested;
+    const selection = selectWorkspace({}, {isPackaged:false}, root, {discover:true});
+    assert.equal(selection.workspace, null);
+    assert.ok(selection.binding.reason);
+    assert.equal(selection.detected, undefined);
+    assert.equal(fs.existsSync(path.join(root, 'dsh-home')), false);
+  } finally {
+    if (previous === undefined) delete process.env.EDA_WORKSPACE;
+    else process.env.EDA_WORKSPACE = previous;
+  }
+});

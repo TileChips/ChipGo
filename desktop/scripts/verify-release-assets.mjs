@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import integrity from '../src/update-integrity.cjs';
+import {updateIntegrity as integrity} from '../tooling/setup.mjs';
 import {requiresSetupRelease} from './verify-setup-release.mjs';
 
 // Verify the entire remote draft before making it public, including retried uploads.

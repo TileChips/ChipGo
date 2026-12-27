@@ -2,9 +2,8 @@ import {createHash, verify} from 'node:crypto';
 import {createReadStream} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import toolchain from '../src/setup/toolchain-manifest.cjs';
+import {manifest as toolchain, releaseSeries} from '../tooling/setup.mjs';
 import {isNewerVersion} from '../../plugins/dsh/workbench/tooling.mjs';
-import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
 import {NATIVE_SETUP_SCHEMA, NATIVE_SETUP_TARGETS, SETUP_INTEGRITY, SETUP_MODES as MODES, isSetupVersion, setupInstallerName} from '../../plugins/dsh/shared/setup-release-contract.mjs';
 
 export const QUALIFICATION = 'setup-qualification.json';

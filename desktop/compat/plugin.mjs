@@ -62,7 +62,7 @@ import {createUserMessage} from '@deepseek-ai/dsh-llm';
 import {createRequire} from 'node:module';
 import {authorize,accessLevel} from '../../engine/runner/access.mjs';
 import {createAccessReviewer} from './access-review.mjs';
-const {SkillLibrary}=createRequire(import.meta.url)('../skills.js');
+const {SkillLibrary}=createRequire(import.meta.url)('./skills.js');
 import {StudioAdapter} from './adapter.mjs';
 import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy} from '@chipgo/core/policy/verification-policy';
 import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';

@@ -6,8 +6,7 @@ import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
-import integrity from '../src/setup/toolchain-manifest.cjs';
-import manuals from '../src/manual-library.cjs';
+import {manifest as integrity, manuals} from '../tooling/setup.mjs';
 
 const VOLUME_SIZE = 256 * 1024 ** 2;
 const catalog = new URL('../../toolchain/'+manuals.asset,import.meta.url);

@@ -2,7 +2,7 @@
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import series from '../src/runtime/release-series.json' with {type:'json'};
+import {releaseSeries as series} from '../tooling/setup.mjs';
 import {checkReleaseDocuments} from './release-source.mjs';
 import pkg from '../package.json' with {type:'json'};
 

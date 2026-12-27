@@ -1,5 +1,5 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{pathToFileURL}=require('node:url');
-const {SkillLibrary}=require('../skills');
+const {SkillLibrary}=require('../compat/skills');
 const {StudioStore}=require('../compat/store');
 const moduleUrl=rel=>pathToFileURL(path.join(__dirname,'..',rel)).href;
 test('EDA child processes inherit tool configuration without Host model credentials',async t=>{

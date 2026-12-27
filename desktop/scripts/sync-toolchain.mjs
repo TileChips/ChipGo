@@ -5,7 +5,7 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import toolchains from '../../engine/runner/toolchain.cjs';
-import registry from '../src/setup/registry.cjs';
+import {registry} from '../tooling/setup.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');

@@ -219,21 +219,7 @@ function nativePathAllowed(target) {
   });
 }
 
-function runtimeSelection(prefs, {discover = !process.env.EDA_STUDIO_TEST_DATA} = {}) {
-  let binding = null;
-  const configured = profile.resolveWorkspace(prefs, app, value => { binding = value; });
-  if (configured || binding || !discover || app.isPackaged) return {workspace:configured, binding};
-
-  const registryFile = workspaceDetect.workspaceRegistryFile(path.join(userData, 'dsh-home'));
-  const options = {prefs, registryFile};
-  const candidates = workspaceDetect.detectWorkspaceCandidates(options);
-  const detected = workspaceDetect.autoBindWorkspace(options, candidates);
-  if (detected) return {workspace:detected.workspace, binding:detected.binding ?? null, detected};
-  if (candidates.length > 1) {
-    binding = {workspace:null, reason:'ambiguous-detected', candidates:candidates.map(({workspace}) => workspace)};
-  }
-  return {workspace:null, binding};
-}
+const runtimeSelection = (prefs, options) => profile.selectWorkspace(prefs, app, userData, options);
 
 function workbenchWorkspace() {
   return hostInfo?.workspace ?? null;

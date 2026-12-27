@@ -6,15 +6,14 @@ import {pathToFileURL} from 'node:url';
 import {adaptHarness} from './harness-adapters.mjs';
 import {adaptClientBrand} from './build-client-brand.mjs';
 import {verifyHarnessTree} from './harness-lock.mjs';
-import runtimeFiles from '../src/runtime/runtime-files.cjs';
-import launch from '../src/runtime/launch.cjs';
+import {runtimeFiles, launch} from '../tooling/components.mjs';
 import manifest from '../runtime/dsh/package.json' with {type: 'json'};
 import lock from '../runtime/dsh/package-lock.json' with {type: 'json'};
 
 const desktop = path.resolve(import.meta.dirname, '..');
 const development = path.join(desktop, '.runtime/dsh-runtime');
 const inputs = ['runtime/dsh/package.json', 'runtime/dsh/package-lock.json', 'assets/icon.svg',
-  'scripts/stage-dsh-runtime.mjs', 'scripts/harness-adapters.mjs', 'scripts/client-adapters.json',
+  'scripts/stage-dsh-runtime.mjs', 'tooling/components.mjs', 'scripts/harness-adapters.mjs', 'scripts/client-adapters.json',
   'scripts/build-client-brand.mjs', 'scripts/build-dsh-keyboard.mjs', 'src/runtime/runtime-files.cjs'];
 
 function receipt(platform, arch) {

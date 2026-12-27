@@ -4,8 +4,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {verifyDistribution} from './verify-distribution.mjs';
 import {buildComponentSet, channel} from './build-component-set.mjs';
-import security from '../src/setup/toolchain-manifest.cjs';
-import staging from '../src/setup/stage-toolchain.cjs';
+import {manifest as security, staging} from '../tooling/setup.mjs';
 
 const desktop = fileURLToPath(new URL('..', import.meta.url));
 const resources = path.join(desktop,'build','ubuntu-setup');

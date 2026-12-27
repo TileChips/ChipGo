@@ -105,6 +105,7 @@ test('production adapters consume only public module entry points', async () => 
     'desktop/src',
     'desktop/compat',
     'desktop/scripts',
+    'desktop/tooling',
   ].flatMap((dir) =>
     readdirSync(resolve(root, dir), {recursive: true})
       .filter((p) => /\.[mc]?jsx?$/.test(p))
@@ -134,6 +135,12 @@ test('production adapters consume only public module entry points', async () => 
       const edge = file + ' -> ' + path;
       const desktop = file.startsWith('desktop/');
       const plugin = file.startsWith('plugins/dsh/');
+      if (file.startsWith('desktop/scripts/') && path.startsWith('desktop/src/'))
+        assert.fail('Use the Desktop tooling API: ' + edge);
+      if (path.startsWith('desktop/tooling/'))
+        assert.ok(file.startsWith('desktop/scripts/'), edge);
+      if (file.startsWith('desktop/src/') && path !== 'desktop/scripts/client-adapters.json')
+        assert.doesNotMatch(path, /^desktop\/(?:scripts|compat)\//, edge);
       if (tooling.has(path)) {
         assert.ok(file.startsWith('desktop/scripts/') || tooling.has(file), edge);
         continue;

@@ -1,10 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {execFileSync} from 'node:child_process';
-import distributionPolicy from '../src/distribution.cjs';
+import {distributionPolicy, releaseSeries as series, manifest as security} from '../tooling/setup.mjs';
 import repositories from '../harness/repositories.json' with {type:'json'};
-import series from '../src/runtime/release-series.json' with {type:'json'};
-import security from '../src/setup/toolchain-manifest.cjs';
 
 export function verifyDistribution(resources, privateBuild, {mac = false, testOnly = false, target} = {}) {
   const read = file => JSON.parse(fs.readFileSync(path.join(resources,file),'utf8'));

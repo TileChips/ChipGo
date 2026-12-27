@@ -1,11 +1,10 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import fs from 'node:fs';
-import {readConnection, checkHostConnection} from '../src/api-connection.cjs';
+import {readConnection, checkHostConnection, DEFAULT_SUBDIR, MAC_STORAGE_NAME, SOURCE_STORAGE_NAME, readPointer} from '../tooling/local.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import {createRequire} from 'node:module';
-import {DEFAULT_SUBDIR, MAC_STORAGE_NAME, SOURCE_STORAGE_NAME, readPointer} from '../src/data-dir.cjs';
 
 const {name, build} = createRequire(import.meta.url)('../package.json');
 

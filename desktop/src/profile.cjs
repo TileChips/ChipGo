@@ -204,6 +204,23 @@ function resolveWorkspace(prefs, app, onBinding = () => {}) {
   return null;
 }
 
+function selectWorkspace(prefs, app, userData, {discover = !process.env.EDA_STUDIO_TEST_DATA} = {}) {
+  const workspaceDetect = require('./workspace-detect.cjs');
+  let binding = null;
+  const configured = resolveWorkspace(prefs, app, value => { binding = value; });
+  if (configured || binding || !discover || app.isPackaged) return {workspace:configured, binding};
+
+  const registryFile = workspaceDetect.workspaceRegistryFile(path.join(userData, 'dsh-home'));
+  const options = {prefs, registryFile};
+  const candidates = workspaceDetect.detectWorkspaceCandidates(options);
+  const detected = workspaceDetect.autoBindWorkspace(options, candidates);
+  if (detected) return {workspace:detected.workspace, binding:detected.binding ?? null, detected};
+  if (candidates.length > 1) {
+    binding = {workspace:null, reason:'ambiguous-detected', candidates:candidates.map(({workspace}) => workspace)};
+  }
+  return {workspace:null, binding};
+}
+
 function projectKey(workspace) {
   if (!workspace) return null;
   const envFile = path.join(workspace, '.env');
@@ -805,7 +822,7 @@ function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {
 
 module.exports = {
   PROFILE_ID, DEFAULT_SETTINGS, shellRoot, runtimeRoot, pluginRoot, componentRoot,
-  loadPrefs, repairStorage, assertProfileRoots, resolveWorkspace, providerKey, ensureProfile, resetPluginConfiguration, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
+  loadPrefs, repairStorage, assertProfileRoots, resolveWorkspace, selectWorkspace, providerKey, ensureProfile, resetPluginConfiguration, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
   isCustomProvider, gatewayBaseUrl, providerPatchRows, removeProfileLink, pluginEntryPresent,
   publicSettings, validateSettingsInput, saveSettings,
 };

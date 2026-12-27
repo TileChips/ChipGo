@@ -5,9 +5,7 @@ import {createHash} from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import compatibility from '../src/runtime/compatibility.cjs';
-import feed from '../src/runtime/component-feed.cjs';
-import {openDesktopSet} from '../src/runtime/desktop-components.cjs';
+import {compatibility, feed, openDesktopSet} from '../tooling/components.mjs';
 
 const probes = {
   client: 'chipgo-workbench/lib/client.js',

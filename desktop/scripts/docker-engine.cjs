@@ -4,10 +4,9 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
-const {setupDocker} = require('../src/setup/docker-runtime.cjs');
+const {setupDocker, sourceDataRoot} = require('../tooling/local.mjs');
 const {dockerCommand,containerPath} = require('../../engine/runner/api/runtime.cjs');
 const {toolEnvironment} = require('../../engine/runner/environment-command.cjs');
-const {sourceDataRoot} = require('../src/data-dir.cjs');
 
 async function sourceDocker() {
   const home=os.homedir();

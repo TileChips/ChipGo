@@ -17,14 +17,13 @@ module.exports = async ({appOutDir,packager}) => {
   await fs.writeFile(path.join(resources,'eda-setup','engine-release.json'),
     JSON.stringify({version,...identity})+'\n',{mode:0o644});
   // The marker is part of the signed application. Never patch a signed app.
-  const series = require('../src/runtime/release-series.json');
+  const {releaseSeries: series, manifest} = await import('../tooling/setup.mjs');
   {
     // All native installers bootstrap the same signed Linux container assets.
     const {verifyInstallerToolchain} = await import('./pack-toolchain.mjs');
-    const {readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
     const file = path.join(packager.getResourcesDir(appOutDir),'eda-setup','toolchain-linux-x64.json');
     await verifyInstallerToolchain(JSON.parse(await fs.readFile(file,'utf8')), {
-      appVersion:series.toolchainManifestVersion, target:'linux-x64', publicKey:readStableSetupPublicKey(),
+      appVersion:series.toolchainManifestVersion, target:'linux-x64', publicKey:manifest.readStableSetupPublicKey(),
     },path.join(target,'orfs-lock.json'));
   }
   if (!['private','public'].includes(series.channel)) throw Error('Unknown distribution channel');

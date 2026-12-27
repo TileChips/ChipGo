@@ -6,9 +6,8 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {INTEGRITY,installerUploads,verifySetupRelease,verifySetupUpload} from './verify-setup-release.mjs';
-import {readStableSetupPublicKey} from '../src/setup/toolchain-manifest.cjs';
+import {manifest, releaseSeries} from '../tooling/setup.mjs';
 import {verifyRegistry} from './verify-registry.mjs';
-import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
 import repositories from '../harness/repositories.json' with {type:'json'};
 
 const desktop = fileURLToPath(new URL('..',import.meta.url));
@@ -55,7 +54,7 @@ if (!remote.split('\n').some(line => line.split(/\s+/)[0] === exec('git',['rev-p
 const directory = path.resolve(values.assets);
 const schemaVersion = releaseSeries.schemaVersion;
 const rows = await verifySetupRelease(directory,{version:pkg.version,sourceCommit,schemaVersion,
-  publicKey:readStableSetupPublicKey(),privateCollaborators});
+  publicKey:manifest.readStableSetupPublicKey(),privateCollaborators});
 const appRows = installerUploads(rows,pkg.version,schemaVersion);
 await verifyRegistry(directory);
 let release;
