@@ -119,10 +119,10 @@ export function externalProjectRow(workspace, binding) {
         detail: [x.requirement, x.note, JSON.stringify(x.measured ?? null)].filter(Boolean).join('\n'), evidence: x.evidence,
       })) : [];
     const criteria = rawCriteria.slice(0,100).filter(x => x && typeof x === 'object').map(x => {
-      const evidence = (Array.isArray(x.evidence) ? x.evidence : []).slice(0,30).filter(v => typeof v === 'string');
-      const files = evidence.map(v => referencedFile(dir, binding.session.cwd, v));
+      const citedPaths = (Array.isArray(x.evidence) ? x.evidence : []).slice(0,30).filter(v => typeof v === 'string');
+      const files = citedPaths.map(v => referencedFile(dir, binding.session.cwd, v));
       references.push(...files.filter(Boolean));
-      return {criterion: String(x.criterion || '').slice(0,200), status: String(x.status || '').toLowerCase().slice(0,40), detail: String(x.detail || '').slice(0,4000), evidence: files.filter(Boolean).map(f => f.path), missingEvidence: evidence.filter((_, i) => !files[i])};
+      return {criterion: String(x.criterion || '').slice(0,200), status: String(x.status || '').toLowerCase().slice(0,40), detail: String(x.detail || '').slice(0,4000), evidence: files.filter(Boolean).map(f => f.path), missingEvidence: citedPaths.filter((_, i) => !files[i])};
     });
     const verdictPassed = authoritativePassed(verdict, null);
     const reported = typeof verdict.result_status === 'string'

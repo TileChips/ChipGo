@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import desktopContract from '../../../shared/desktop-contract.cjs';
 import {engineDirectory} from '../../../../../engine/runner/engine-directory.cjs';
 import {taskAcceptance, remember, enforceRequirements} from '../../../../../engine/runner/api/tasks.mjs';
-import {reportIndex, verifiedLefArtifact} from '../../../../../engine/runner/api/evidence.mjs';
+import {reportIndex, verifiedLefArtifact} from '../../../../../engine/runner/api/results.mjs';
 import {confined, prepareDesign} from '../../../../../engine/runner/api/projects.mjs';
 import {PHYSICAL_POLICY, isAdaptive} from '@chipgo/core/policy/verification-policy';
 import {flowStages, orfsCommandArgs, orfsProfileForPdk, environmentCommand, linuxPath, runVerifierCommand} from '../../../../../engine/runner/api/execution.mjs';
@@ -15,8 +15,8 @@ import {runPort} from '../run-port.mjs';
 import {sshDelivery} from '../ssh-delivery.mjs';
 import {reviewStoppedFailure} from '../stopped-review.mjs';
 import {apiOperationContext} from '../api-context.mjs';
-import {evidenceReference, readSessionEvidence, resolveSessionEvidence, presentEvidence, PRESENT_FILES_DESCRIPTION} from '../session-evidence.mjs';
-import {attemptEvidence, queryEvidence, diagnosticSources, physicalHintSummary} from '../evidence-query.mjs';
+import {artifactReference, readSessionArtifact, resolveSessionArtifact, presentArtifacts, PRESENT_FILES_DESCRIPTION} from '../session-artifacts.mjs';
+import {attemptResults, queryReports, diagnosticSources, physicalHintSummary} from '../report-query.mjs';
 import {repairCandidates} from '../repair-candidates.mjs';
 import {costCommandArgs} from '../task-cost.mjs';
 import {claimProbe, planProbe, probeReceipts, probeSummary} from '../route-probes.mjs';
@@ -48,7 +48,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
         physicalHints:physicalHintSummary(job,recovered.run.tag,attempt),details:{name:'eda_state',arguments:{run:recovered.runId,detail:true}}};
     }
     return {started:true,...snapshot,progress,verificationProgress,state:args.detail?recovered.state?.engineState??engineState:engineState,
-      receipts:attemptEvidence(job,recovered.run.tag,attempt,recovered.state?.status==='running'
+      receipts:attemptResults(job,recovered.run.tag,attempt,recovered.state?.status==='running'
         ? recovered.state.actionStage || readJson(path.join(job,'desktop-status.json'))?.activity?.replace(/^EDA · /,'') : null),
       source: 'supervisor-snapshot', snapshotAt: recovered.state?.updatedAt ?? null,
       stateReflects: 'last completed action; active action may still be running'};
@@ -143,7 +143,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
     description:'Query indexed owned-run evidence by attempt, stage, or metric key such as setup_ns or hold_ns. For stage=synthesis, returns measured memory initialization coverage and mapped cell count. Other measurements include worst timing, observed endpoints, KLayout counts, config differences and stable evidence IDs. Returns at most 40 entries per page. Read full files with eda_read(evidence_id).',
     parameters:{run:{type:'string'},attempt:{type:'integer'},stage:{type:'string',enum:['run',...flowStages,'functional','verify']},
       check:{type:'string',enum:['max_cap','max_slew','max_fanout','setup','hold','electrical','antenna','drc','lvs']},object:{type:'string',description:'Exact pin, instance, net or rule'},metric:{type:'string'},offset:{type:'integer'},limit:{type:'integer'}},
-  },(args,{session})=>queryEvidence(session,args));
+  },(args,{session})=>queryReports(session,args));
 
   register({
     name: 'eda_inspect',
@@ -172,7 +172,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
     parameters: {run:{type:'string'}, path: {type: 'string'},evidence_id:{type:'string'}, mode: {type: 'string', enum: ['text', 'metadata', 'bytes']},offset:{type:'integer'},limit:{type:'integer'}},
     isConcurrencySafe: true,
   }, (args, {session}) => {
-    try{return readSessionEvidence(session,args);}catch(error){
+    try{return readSessionArtifact(session,args);}catch(error){
       if(!error.message.startsWith('EVIDENCE_NOT_FOUND:'))throw error;
       const run=error.tag??args.run,requested=error.evidencePath??args.path;
       const active=run?runPort(session).readRun(run):runPort(session).currentRun();
@@ -181,7 +181,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
       const attempt=ordinal?Number(ordinal[1]):active.state?.engineState?.attempt;
       const sources=diagnosticSources(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt,requested);
       return {blocked:true,failure_category:'evidence_not_found',error:error.message,sources,
-        receipts:apiOperationContext.getStore()?attemptEvidence(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt):sources,
+        receipts:apiOperationContext.getStore()?attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt):sources,
         next_action:sources[0]?.read??{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
     }
   });
@@ -210,7 +210,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
     }
     const artifact=existing ?? verifiedLefArtifact(work,readJson(path.join(work,'verdict.json'),{}));
     if(!artifact)throw Error('Abstract LEF export receipt is missing or invalid');
-    const reference=evidenceReference(`attempt-${String(attempt).padStart(2,'0')}/${artifact.path}`,tag);
+    const reference=artifactReference(`attempt-${String(attempt).padStart(2,'0')}/${artifact.path}`,tag);
     return {exported:true,reused:Boolean(existing),runId,tag,...reference,bytes:artifact.bytes,sha256:artifact.sha256};
   });
 
@@ -227,9 +227,9 @@ export function registerStages({reportAttempt, store, probeResources, register})
     description: 'Return bounded metadata or base64 bytes for a current-run artifact. Use metadata for GDS/ODB/DEF/SPEF delivery evidence; bytes are capped at 4 MiB and never interpreted as text.',
     parameters: {run:{type:'string'}, path: {type: 'string', required: true}, mode: {type: 'string', enum: ['metadata', 'bytes']}},
     isConcurrencySafe: true,
-  }, (args, {session}) => readSessionEvidence(session,{...args,mode:args.mode||'metadata'}));
+  }, (args, {session}) => readSessionArtifact(session,{...args,mode:args.mode||'metadata'}));
 
-  register({name:'eda_present',description:'Present metadata and paths of files owned by this session; no publication or cross-session access.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},isConcurrencySafe:true},(args,{session})=>presentEvidence(session,args.files));
+  register({name:'eda_present',description:'Present metadata and paths of files owned by this session; no publication or cross-session access.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},isConcurrencySafe:true},(args,{session})=>presentArtifacts(session,args.files));
 
   register({
     name: 'eda_review',
@@ -244,22 +244,22 @@ export function registerStages({reportAttempt, store, probeResources, register})
         engineState.current_verdict?.passed!==false && active.run.begin?.model_supervised){
       const probes=probeReceipts(engineRunDir(store.workspace,active.run.tag),attempt);
       if(probes.length)return {blocked:true,failure_category:'probe_is_diagnostic',completedProbes:probes.map(p=>probeSummary(p,active.run.tag)),
-        next_action:{name:'eda_review',arguments:{phase:'placement',evidence_refs:probes.map(p=>evidenceReference(p.receipt,active.run.tag).evidenceId)}},
+        next_action:{name:'eda_review',arguments:{phase:'placement',evidence_refs:probes.map(p=>artifactReference(p.receipt,active.run.tag).evidenceId)}},
         instruction:'Placement passed. Select a physical action using the probe evidence.'};
     }
     const reviewArgs = {...args, findings:args.findings ?? args.decision?.observation ?? args.decision?.reason,
       evidence_refs: Array.isArray(args.evidence_refs) ? args.evidence_refs.map(ref => {
       if (typeof ref !== 'string' || (!ref.startsWith('ev1-') && !path.isAbsolute(ref))) return ref;
-      const evidence = resolveSessionEvidence(session, ref);
-      if (evidence.scope !== 'run' || evidence.tag !== active.run.tag)
+      const artifact = resolveSessionArtifact(session, ref);
+      if (artifact.scope !== 'run' || artifact.tag !== active.run.tag)
         throw Error('Review requires evidence from the current run');
-      return evidence.path;
+      return artifact.path;
     }) : args.evidence_refs};
     if(active.run.begin?.model_supervised && Number.isInteger(attempt) && Array.isArray(reviewArgs.evidence_refs)){
       const prefix=`attempt-${String(attempt).padStart(2,'0')}/`;
       if(reviewArgs.evidence_refs.some(ref=>typeof ref!=='string'||!ref.replaceAll('\\','/').startsWith(prefix)))
         return {blocked:true,failure_category:'stale_review_evidence',attempt,
-          receipts:attemptEvidence(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt),
+          receipts:attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt),
           next_action:{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
     }
     const result = !active.live && !canResumeRun(active) && args.phase === 'failure'

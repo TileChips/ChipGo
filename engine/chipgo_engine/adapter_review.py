@@ -109,7 +109,7 @@ class RegisteredReview:
         facts, corners = projection(self.metric_index(engine, phase, verify=True))
         return validate_claims(facts, corners, '', claims)
 
-    def timing_evidence(self, engine):
+    def timing_results(self, engine):
         rows = self.metric_index(engine, 'current')
         _, corners = projection(rows)
         last = next((row for row in reversed(rows) if row['key'] in ('setup_ns', 'hold_ns')), None)
@@ -120,7 +120,7 @@ class RegisteredReview:
                                 for corner, fields in corners.items()
                                 for key, value in fields.items() if value < 0])
 
-    def power_evidence(self, engine):
+    def power_results(self, engine):
         rows = [row for row in self.metric_index(engine, 'current') if row['key'] == 'power_w']
         if not rows:
             return None

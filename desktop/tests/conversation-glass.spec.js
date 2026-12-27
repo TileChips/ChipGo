@@ -1285,7 +1285,7 @@ test('Workbench distinguishes physical violation totals from issue groups', asyn
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await save(`groups-${locale}`);
       await native('workbench-action',{action:'focus-section',section:'reports'});
-      const reports=page.locator('#eda-page-issues .eda-card').filter({has:page.getByRole('heading',{name:locale==='zh'?'证据与报告':'Evidence and reports',exact:true})});
+      const reports=page.locator('#eda-page-issues .eda-card').filter({has:page.getByRole('heading',{name:locale==='zh'?'产物与报告':'Artifacts and reports',exact:true})});
       await expect(reports.locator('.eda-card-head')).toBeInViewport();
       await expect(reports.locator('.eda-card-head .eda-card-extra')).toHaveCount(0);
       await expect(reports.locator('[data-eda-report-files]')).toContainText('route.log');
@@ -1644,7 +1644,7 @@ test('Flow details use one time scale, pill actions and a single decision divide
       const inspection=timeline.locator('[data-eda-execution-inspection="req-5/0"]');
       await expect(inspection.locator('[data-eda-badge-state="pass"].is-pill')).toHaveText(locale==='zh'?'通过':'Pass');
       const buttons=inspection.locator('.eda-execution-call-actions button');
-      await expect(buttons).toHaveText(locale==='zh'?['打开证据','定位工具调用']:['Open evidence','Locate tool call']);
+      await expect(buttons).toHaveText(locale==='zh'?['打开报告','定位工具调用']:['Open report','Locate tool call']);
       expect(await buttons.evaluateAll(items=>items.map(item=>getComputedStyle(item).borderRadius))).toEqual(['999px','999px']);
       const decision=page.locator('[data-eda-stage-decision]');
       const borders=await decision.evaluate(card=>({header:getComputedStyle(card.querySelector('header')).borderBottomWidth,

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 
-export const TEXT_EVIDENCE = /\.(json|jsonl|log|console|rep|sp|rpt|sdc|txt|md|v|sv|vh|tcl|def|lef|il|rtlil|lyrdb|mk|c|cpp|py)$/i;
+export const TEXT_REPORT = /\.(json|jsonl|log|console|rep|sp|rpt|sdc|txt|md|v|sv|vh|tcl|def|lef|il|rtlil|lyrdb|mk|c|cpp|py)$/i;
 
 // JSON starts with its verdict/summary; logs default to their recent tail.
 // Explicit byte offsets permit reading every report without a host shell.

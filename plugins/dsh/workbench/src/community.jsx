@@ -2,7 +2,6 @@ import {clientStyles} from './community-styles.js';
 
 import {
   name, inject, diagnostics,
-  NS,
   installLocale,
   installSurface,
   describeRemote,

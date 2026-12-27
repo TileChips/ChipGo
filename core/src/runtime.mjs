@@ -2,7 +2,7 @@ import {feedbackEvent} from './feedback.mjs';
 import {lifecycle, roundState, enriched, evaluateVersion} from './state/evaluation.mjs';
 import {checked} from './contracts/index.mjs';
 import {event, hash} from './state/database.mjs';
-import {summary} from './adapters/evidence.mjs';
+import {summary} from './adapters/design-summary.mjs';
 import {frontier, promotion, delta, propose, termination} from './optimization/search.mjs';
 import {mappings} from './perception/graph.mjs';
 
@@ -451,7 +451,7 @@ export class AgentCore {
     const profile = this.ports.flow(task);
     if (name === 'hypothesis_propose') {
       // Resolve compact aliases only against an explicit, validated frozen snapshot.
-      const evidence =
+      const referenceIds =
         q.snapshot === s.id && Array.isArray(q.evidence)
           ? q.evidence.map((ref) =>
               typeof ref === 'string' && /^E[1-9]\d{0,4}$/.test(ref)
@@ -460,7 +460,7 @@ export class AgentCore {
             )
           : q.evidence;
       const h = propose(
-        {...q, evidence},
+        {...q, evidence: referenceIds},
         {...s, objects: q.target && q.target !== 'design' ? [...this.graph(s).nodes.keys()] : []},
         task,
         this.scope.owner,

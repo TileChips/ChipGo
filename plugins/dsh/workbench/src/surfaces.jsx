@@ -25,7 +25,7 @@ export function TableRegion({className = '', ...props}) {
   return <ScrollRegion className={`eda-data-surface eda-table-region ${className}`} {...props}/>;
 }
 
-export function EvidenceEmpty({title, children}) {
+export function NoResults({title, children}) {
   return <div className="eda-empty eda-evidence-empty" data-eda-evidence-empty>
     <strong>{title}</strong>
     <p>{children}</p>

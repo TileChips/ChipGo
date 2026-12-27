@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createScope} from '@deepseek-ai/dsh-scope';
 import {defineTool} from '@deepseek-ai/dsh-tools';
-import {presentEvidence,PRESENT_FILES_DESCRIPTION} from './session-evidence.mjs';
+import {presentArtifacts,PRESENT_FILES_DESCRIPTION} from './session-artifacts.mjs';
 import {confined, assertOutsideSource} from '../../../../engine/runner/api/projects.mjs';
 
 const hidden=['present','read','glob','grep','working_directory','job_output','job_list','job_kill','write','edit','apply_patch','bash','pwsh','powershell','shell','exec','run_code'];
@@ -22,7 +22,7 @@ export function relativeProjectPath(project,value=''){
 export function fileAliases(session){
   const project=()=>session.projectOrThrow();
   return [
-    {name:'present',description:'Present only this session’s project and implementation artifacts.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},run:args=>presentEvidence(session,args.files)},
+    {name:'present',description:'Present only this session’s project and implementation artifacts.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},run:args=>presentArtifacts(session,args.files)},
     {name:'working_directory',description:'Return this session’s project/work-copy directory, never the host checkout.',parameters:{},run:()=>({path:project().root,containerPath:'/project'})},
     {name:'read',description:'Read a project file. For EDA run reports use eda_evidence and eda_read(evidence_id). offset/limit are one-based lines.',parameters:{file_path:{type:'string',required:true},offset:{type:'integer'},limit:{type:'integer'}},run:args=>{
       const p=project();

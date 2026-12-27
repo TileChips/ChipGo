@@ -156,7 +156,7 @@ class PhysicalChecks:
         result = command(argv, log, remaining, monitor=monitor if self.project_progress else None) if remaining > 0 else dict(returncode=124, seconds=0)
         rc = result['returncode']
         category = result.get('failure_category')
-        evidence = {file.relative_to(self.work).as_posix(): sha(file)
+        report_hashes = {file.relative_to(self.work).as_posix(): sha(file)
                     for file in (*reports, log) if file.is_file()}
         if rc:
             status = 'timeout' if rc == 124 else category or 'process_error'
@@ -164,7 +164,7 @@ class PhysicalChecks:
                 status = 'out_of_memory'
         else:
             status = 'completed' if all(file.is_file() and file.stat().st_size for file in reports) else 'missing_report'
-        self.record(stage, status, returncode=rc, seconds=result['seconds'], evidence=evidence,
+        self.record(stage, status, returncode=rc, seconds=result['seconds'], evidence=report_hashes,
                     cache_key=cache_key,
                     remaining_at_start_seconds=round(max(0,remaining),2),
                     timeout_stage=stage if status=='timeout' else None,

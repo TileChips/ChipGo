@@ -1,6 +1,6 @@
 import {sessionIdentity} from '../../shared/session-id.cjs';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
-import {evidenceOrfsPdk,PDK_PLATFORMS} from '../../../../engine/runner/platforms.mjs';
+import {recordedOrfsPdk,PDK_PLATFORMS} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -12,8 +12,8 @@ import {
   adapterRules,
   optimizationPatch,
   parameterValue,
-  singleImplementationEvidence,
-} from '../../../../engine/runner/api/evidence.mjs';
+} from '../../../../engine/runner/api/planning.mjs';
+import {implementationResults} from '../../../../engine/runner/api/results.mjs';
 import {canonical} from '../../../../engine/runner/api/tasks.mjs';
 import {confirmedFlow,flowStages as checkpointOrder,isBuiltinOrfs} from '../../../../engine/runner/api/execution.mjs';
 import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
@@ -57,7 +57,7 @@ export function optimizationCatalog({root, attempt, sessionDir, runId}) {
   } else {
     supported &&= isBuiltinOrfs(profile?.id) && isBuiltinOrfs(task?.definition?.flowProfile);
   }
-  const technology = registered ? null : PDK_PLATFORMS[evidenceOrfsPdk(config?.PDK)];
+  const technology = registered ? null : PDK_PLATFORMS[recordedOrfsPdk(config?.PDK)];
   if (!registered && !technology) supported = false;
   const latest = current?.currentRunId === runId && state?.engineState?.attempt === attempt;
   const sameTask = task?.requirementsStatus === 'confirmed' && task.id && identity?.id === task.id &&
@@ -66,7 +66,7 @@ export function optimizationCatalog({root, attempt, sessionDir, runId}) {
   const active = ['running','starting','preparing','queued','cancelling'].includes(state?.status) || Boolean(state?.action);
   const accepted = record(root,`${folder(attempt)}/verdict.json`)?.passed === true && state?.engineState?.current_verdict?.passed === true;
   if (registered && accepted) {
-    try { supported &&= singleImplementationEvidence(path.join(root,folder(attempt))).accepted === true; }
+    try { supported &&= implementationResults(path.join(root,folder(attempt))).accepted === true; }
     catch { supported = false; }
   }
   const failed = state?.engineState?.failed === true || state?.engineState?.current_verdict?.passed === false || state?.engineState?.result_status === 'FAIL';

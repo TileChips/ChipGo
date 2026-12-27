@@ -547,7 +547,7 @@ def route_diagnosis(work, result, stage='route'):
     result['failure_diagnosis'] = facts
 
 
-def evidence_metrics(work, config, *, final, schema=METRICS_SCHEMA):
+def read_flow_metrics(work, config, *, final, schema=METRICS_SCHEMA):
     log = output_path(work, config, 'logs')
     route = log/ROUTE_REPORT
     source = log/FINISH_REPORT if final else route

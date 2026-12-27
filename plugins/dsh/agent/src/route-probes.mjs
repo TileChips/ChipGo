@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {confined,digest} from '../../../../engine/runner/api/projects.mjs';
 import {canonical} from '../../../../engine/runner/api/tasks.mjs';
-import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
+import {artifactReference} from '../../../../engine/runner/api/results.mjs';
 import {readJson} from './state.mjs';
 
 const attemptFolder = n=>'attempt-'+String(n).padStart(2,'0');
@@ -19,11 +19,11 @@ export function probeSummary(row,tag) {
       overflow:sample.overflow_sum,peak:sample.peak}:null,
     finalCongestion:row.final_congestion??null,formalRouteVerified:false,
     reviewPhaseAtProbe:({placement:'placement',cts:'failure'})[row.checkpoint?.checkpoint_stage]??null,
-    evidence:evidenceReference(row.receipt,tag),
+    evidence:artifactReference(row.receipt,tag),
     comparisons:(row.comparisons??[]).map(c=>{
       const m=c.measurements;
       const reduction=c.status==='comparable'&&m?.before>0&&Number.isFinite(m.after)?100*(m.before-m.after)/m.before:null;
-      return {status:c.status,measurements:m??null,overflowReductionPct:reduction,baseline:evidenceReference(c.baseline,tag)};
+      return {status:c.status,measurements:m??null,overflowReductionPct:reduction,baseline:artifactReference(c.baseline,tag)};
     })};
 }
 

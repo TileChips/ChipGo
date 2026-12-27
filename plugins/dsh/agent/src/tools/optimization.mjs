@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {supportsOptimization, implementationPlan, taskParameterLocks} from '../../../../../engine/runner/api/evidence.mjs';
+import {supportsOptimization, implementationPlan, taskParameterLocks} from '../../../../../engine/runner/api/planning.mjs';
 import {confined} from '../../../../../engine/runner/api/projects.mjs';
-import {memory, remember, canonical} from '../../../../../engine/runner/api/tasks.mjs';
+import {memory, remember} from '../../../../../engine/runner/api/tasks.mjs';
 import {PHYSICAL_POLICY} from '@chipgo/core/policy/verification-policy';
 import {confirmedFlow, flowCapabilities, isBuiltinOrfs} from '../../../../../engine/runner/api/execution.mjs';
 import {readJson} from '../state.mjs';

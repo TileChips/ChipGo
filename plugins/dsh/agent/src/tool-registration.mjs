@@ -12,8 +12,8 @@ import {currentRun, readRun} from './runs.mjs';
 import {scheduleClientStateRefresh} from './read-model.mjs';
 import {confirmationReason} from './confirmation.mjs';
 import {apiOperationContext} from './api-context.mjs';
-import {evidenceReference} from './session-evidence.mjs';
-import {stageFindings} from './evidence-query.mjs';
+import {artifactReference} from './session-artifacts.mjs';
+import {stageFindings} from './report-query.mjs';
 import {progressVersion} from './run-progress.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {costBudget, costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
@@ -59,7 +59,7 @@ function operationReply(result, id) {
     ...(result.probe ? {probe: result.probe, reused: result.reused} : {}),
     executionSummary: result.executionSummary,
     ...(typeof result.reason === 'string' ? {reason: result.reason.slice(0, 800)} : {}),
-    evidence: [evidenceReference(`operations/${id}/result.json`)],
+    evidence: [artifactReference(`operations/${id}/result.json`)],
     truncated: true,
     next_actions: ['eda_read', 'eda_operation', 'eda_status'],
   };
@@ -109,7 +109,7 @@ function appendTrajectory(
         payload.evidence_refs ||
         payload.evidence ||
         (payload.result?.diagnostic?.observations ?? []).map((row) =>
-          evidenceReference(
+          artifactReference(
             'attempt-' + String(state.attempt).padStart(2, '0') + '/' + row.path,
             current?.run?.tag,
           ),
@@ -280,7 +280,7 @@ export function executionSummary(session, active, args, defaultTimeout) {
     activeOperationId: pending ? (drive?.operationId ?? null) : null,
     activeActionId: active?.state?.actionId ?? null,
     blocker: state?.stage_failure?.category ?? null,
-    evidence: latest ? evidenceReference(latest, active.run.tag) : null,
+    evidence: latest ? artifactReference(latest, active.run.tag) : null,
     nextActions: pending ? ['eda_operation', 'eda_status'] : (state?.next_actions ?? []),
     budget: {
       stageSeconds,
@@ -752,7 +752,7 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
                     executionStatus: 'failed',
                     deliveryStatus: 'available',
                     evidence_refs: [
-                      evidenceReference('operations/' + operation.id + '/operation.json'),
+                      artifactReference('operations/' + operation.id + '/operation.json'),
                     ],
                   }
                 : null),

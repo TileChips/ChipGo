@@ -6,20 +6,22 @@ import {
   optimizationPatch,
   orfsCheckpointOrder,
   checkpointPlan,
+} from '../../../../engine/runner/api/planning.mjs';
+import {
   powerIdentity,
   exploratoryPower,
-  singleImplementationEvidence,
-  compareImplementationEvidence,
-} from '../../../../engine/runner/api/evidence.mjs';
+  implementationResults,
+  compareImplementationResults,
+} from '../../../../engine/runner/api/results.mjs';
 import {digest, confined} from '../../../../engine/runner/api/projects.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {readJson} from './state.mjs';
-import {evidenceRoots} from './session-evidence.mjs';
+import {artifactRoots} from './session-artifacts.mjs';
 import {hash} from '@chipgo/core';
 
 const attempt = (n) => 'attempt-' + String(n).padStart(2, '0');
 const stages = definition.stages;
-const evidenceNames = [
+const artifactNames = [
   'input-lock.json',
   'input/config.json',
   'input/task-requirements.json',
@@ -66,7 +68,7 @@ export function checkpointChoices(snapshot, changes, directory, profile) {
 }
 
 export function resolveWork(session, s) {
-  const root = evidenceRoots(session).find((r) => r.tag === s.tag && r.runId === s.runId)?.root;
+  const root = artifactRoots(session).find((r) => r.tag === s.tag && r.runId === s.runId)?.root;
   if (!root) throw Error('Unknown run');
   return confined(root, attempt(s.attempt));
 }
@@ -75,7 +77,7 @@ export function validate(session, s) {
   for (const e of s.evidence)
     if (digest(confined(dir, e.path)) !== e.sha) throw Error('Stale evidence: ' + e.path);
   if (s.accepted) {
-    const facts = singleImplementationEvidence(dir);
+    const facts = implementationResults(dir);
     if (
       facts.accepted !== true ||
       (s.powerBasis &&
@@ -87,7 +89,7 @@ export function validate(session, s) {
   return dir;
 }
 export function compare(session, a, b) {
-  return compareImplementationEvidence(validate(session, a), validate(session, b));
+  return compareImplementationResults(validate(session, a), validate(session, b));
 }
 export function snapshots(session, scope, options) {
   const {roots, rows} = refreshAttemptLedger(session, options);
@@ -107,7 +109,7 @@ export function snapshots(session, scope, options) {
           profile.id !== frozen?.flowProfile)
       )
         return [];
-      const evidence = [],
+      const records = [],
         geometry = [];
       for (const receipt of [
         'layout-view-source.json',
@@ -133,7 +135,7 @@ export function snapshots(session, scope, options) {
           if (/^power-[\w-]+\/[\w.-]+\/power\.rpt$/.test(c.path)) geometry.push(c.path);
       for (const name of [
         ...new Set([
-          ...evidenceNames,
+          ...artifactNames,
           ...(profile?.adapters ? stages : orfsCheckpointOrder()).map(
             (key) => 'checkpoints/' + key + '.json',
           ),
@@ -143,7 +145,7 @@ export function snapshots(session, scope, options) {
       ]) {
         if (!fs.existsSync(path.join(dir, name))) continue;
         const sha = digest(confined(dir, name));
-        evidence.push({id: hash([scope, row.tag, row.attempt, name, sha]), path: name, sha});
+        records.push({id: hash([scope, row.tag, row.attempt, name, sha]), path: name, sha});
       }
       const {
         tag,
@@ -166,7 +168,7 @@ export function snapshots(session, scope, options) {
       );
       let facts;
       try {
-        facts = singleImplementationEvidence(dir);
+        facts = implementationResults(dir);
         if (!facts.accepted && row.failure?.category === 'independent_acceptance_failed')
           facts.power = exploratoryPower(dir);
       } catch {
@@ -239,7 +241,7 @@ export function snapshots(session, scope, options) {
         stage,
         status,
         accepted,
-        evidence,
+        evidence: records,
         basis,
       };
       return [

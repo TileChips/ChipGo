@@ -104,7 +104,7 @@ def changed_file(relative, file, known, *, expected_hash=None):
     return None
 
 
-def workbench_evidence(work):
+def write_workbench_summary(work):
     """Mirror small excerpts from this attempt without transferring full logs or DRC databases."""
     config = read(work/'input/config.json')
     top, platform = config.get('DESIGN_NAME', ''), config.get('PDK', '')
@@ -184,7 +184,7 @@ def select_outputs(job, known, *, cost=False, project=False):
     for work in job.glob('attempt-*'):
         if (work/'placement-execution.json').is_file() or (work/'route-execution.json').is_file():
             try:
-                workbench_evidence(work)
+                write_workbench_summary(work)
                 if (work/"signoff-execution.json").is_file():
                     from analysis.design_graph import publish
                     publish(work)
@@ -257,7 +257,7 @@ def get_artifact(job, relative):
     file = job.joinpath(*parts)
     if (parts[1:] == ['workbench-evidence.json'] and file.resolve() == file and
             (file.parent/'route-execution.json').is_file()):
-        workbench_evidence(file.parent)
+        write_workbench_summary(file.parent)
     if file.resolve() != file or not file.is_file():
         raise ValueError('Remote run artifact is unavailable: '+relative)
     return changed_file(relative,file,{})

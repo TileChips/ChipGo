@@ -99,8 +99,8 @@ def declared_checks(*values) -> int | None:
 
 
 def observed_checks(text: str) -> int | None:
-    from evidence_protocol import check_evidence
-    return check_evidence(text)['count']
+    from simulation_protocol import parse_simulation_checks
+    return parse_simulation_checks(text)['count']
 
 
 def contract_hash(input_dir: Path, contract: dict | None) -> str | None:

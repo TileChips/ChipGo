@@ -36,7 +36,7 @@ def wrap_docker(argv, image):
     args[index:index]=['-v',f'{Path(__file__).resolve()}:/eda-container-watch.py:ro']
     return args
 
-def merge_evidence(state, evidence):
+def merge_resource_records(state, evidence):
     state=dict(state)
     state['CgroupMemoryEvents']=evidence
     if state.get('OOMKilled') or (evidence or {}).get('oomKillDelta',0)>0:

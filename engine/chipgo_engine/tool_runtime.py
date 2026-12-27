@@ -8,7 +8,7 @@ from uuid import uuid4
 import signal
 import subprocess
 import time
-from container_watch import merge_evidence, MARKER
+from container_watch import merge_resource_records, MARKER
 from task_cost import allocated_cores, command_budget, CostExhausted
 
 HERE = Path(__file__).resolve().parent
@@ -177,7 +177,7 @@ def _command(argv, log, timeout, *, monitor, extend_until, hard_stop, cwd=None):
                 if line.startswith(MARKER):
                     try:evidence=json.loads(line[len(MARKER):])
                     except ValueError:pass
-            result['container_state']=merge_evidence(result['container_state'],evidence)
+            result['container_state']=merge_resource_records(result['container_state'],evidence)
         except (subprocess.TimeoutExpired, json.JSONDecodeError) as error:
             result['container_state']={'inspection_error':str(error)}
         finally:

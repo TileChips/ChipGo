@@ -6,7 +6,7 @@ import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {attemptBudget} from '@chipgo/core/policy/execution-policy';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {atomicJsonWrite,readJson} from './state.mjs';
-import {evidenceRoots,evidenceReference} from './session-evidence.mjs';
+import {artifactRoots,artifactReference} from './session-artifacts.mjs';
 import {repairCandidates,compareRepairObservations,hypothesisFingerprint,checkpointSourceAttempt} from './repair-candidates.mjs';
 import definition from '../../../../engine/chipgo_engine/flow-stages.json' with {type:'json'};
 
@@ -20,7 +20,7 @@ const fingerprint=value=>createHash('sha256').update(canonical(value)).digest('h
 const shortened=value=>value===undefined?null:JSON.stringify(value).length>320?{inConfigEvidence:true}:value;
 const id=(tag,attempt)=>tag+'/'+attempt;
 
-function attemptEvidenceKey(root){
+function attemptRecordKey(root){
   if(!fs.existsSync(root))return [];
   const registered=Boolean(readJson(path.join(root,'manifest.json'))?.flowProfile?.adapters);
   return fs.readdirSync(root,{withFileTypes:true})
@@ -56,7 +56,7 @@ function runProjection({root,tag,runId},taskId,lifecycle){
     const target=file(relative);
     return target?readJson(target,fallback):fallback;
   };
-  const ref=relative=>file(relative)?evidenceReference(relative,tag):null;
+  const ref=relative=>file(relative)?artifactReference(relative,tag):null;
   const manifest=read('manifest.json');
   const harness=read('desktop-task.json')?.harness ?? manifest?.harness ?? {};
   if (!manifest) return [];
@@ -113,7 +113,7 @@ function runProjection({root,tag,runId},taskId,lifecycle){
 export function refreshAttemptLedger(session,{readOnly=false}={}){
   const task=session.task();
   if(!task?.id)return {roots:[],rows:[]};
-  const roots=evidenceRoots(session).filter(row=>row.tag);
+  const roots=artifactRoots(session).filter(row=>row.tag);
   const target=path.join(session.taskDir,'attempt-ledger.json');
   const saved=readJson(target,{});
   const prior=saved.schema===1 && saved.taskId===task.id?saved.runs:{};
@@ -121,7 +121,7 @@ export function refreshAttemptLedger(session,{readOnly=false}={}){
     const {root,tag,runId}=row;
     const lifecycle=/^run-[A-Za-z0-9_-]+$/.test(runId??'')?readJson(path.join(session.runsDir,runId,'state.json'),{})?.status??null:null;
     const files=['manifest.json','desktop-task.json','status.json','repair-attempts.json'];
-    const key=fingerprint([runId,lifecycle,statKey(root),...files.map(file=>statKey(path.join(root,file))),attemptEvidenceKey(root)]);
+    const key=fingerprint([runId,lifecycle,statKey(root),...files.map(file=>statKey(path.join(root,file))),attemptRecordKey(root)]);
     return [tag,prior?.[tag]?.key===key?prior[tag]:{key,rows:runProjection(row,task.id,lifecycle)}];
   }));
   if(!readOnly && (Object.keys(prior??{}).length!==Object.keys(runs).length ||

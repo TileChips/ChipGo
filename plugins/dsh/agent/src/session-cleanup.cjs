@@ -51,7 +51,7 @@ function artifactRoot(run, owner) {
     typeof file === 'string' && path.isAbsolute(file) && fs.existsSync(file));
 }
 
-function purgeSessionEvidence(workspace, sessionIds, execute=false) {
+function purgeSessionArtifacts(workspace, sessionIds, execute=false) {
   if (!Array.isArray(sessionIds) || !sessionIds.length ||
       sessionIds.some(id => typeof id !== 'string' || !SESSION_ID_PATTERN.test(id) || id.includes('..'))) throw Error('Invalid session IDs');
   const root = fs.realpathSync(workspace), targets = new Set();
@@ -110,4 +110,4 @@ function purgeSessionEvidence(workspace, sessionIds, execute=false) {
   return {executed:execute, sessionIds, paths, sourceDirectoriesDeleted:false};
 }
 
-module.exports = {purgeSessionEvidence};
+module.exports = {purgeSessionArtifacts};

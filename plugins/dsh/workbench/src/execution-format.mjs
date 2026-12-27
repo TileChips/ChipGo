@@ -15,12 +15,12 @@ const EXTRA_STAGES = {
 const ACTIONS = {
   stage:['继续','Continue'], continue:['继续','Continue'], restart:['重启','Restart'],
   repair:['修复','Repair'], route_probe:['运行布线探针','Run route probe'], power:['分析功耗','Analyze power'],
-  verify:['执行独立验收','Run independent acceptance'], inspect:['检查证据','Inspect evidence'],
+  verify:['执行独立验收','Run independent acceptance'], inspect:['检查结果','Inspect results'],
   finish:['完成运行','Finish run'], terminate:['终止运行','Terminate run'],
 };
 const TOOL_TITLES = {
   eda_begin:['启动设计运行','Start design run'], eda_advance:['推进流水线','Advance design flow'],
-  eda_stage:['执行阶段','Execute stage'], eda_review:['审阅证据','Review evidence'],
+  eda_stage:['执行阶段','Execute stage'], eda_review:['审阅结果','Review results'],
   eda_route_probe:['运行布线探针','Run route probe'], eda_restart:['重启尝试','Restart attempt'],
   eda_verify:['执行独立验收','Run independent acceptance'], eda_power:['分析功耗','Analyze power'],
   eda_autopilot:['运行流水线','Run design flow'], eda_recover:['恢复运行','Recover run'],
@@ -66,7 +66,7 @@ export function verifierVerdictLabel(verdict) {
 
 export function executionEventTitle(event) {
   if (event.kind === 'decision') return decisionLabel(event.decision) ||
-    (event.stage ? lz(`审阅${phaseLabel(event.stage)}`, `Review ${phaseLabel(event.stage)}`) : lz('审阅证据','Review evidence'));
+    (event.stage ? lz(`审阅${phaseLabel(event.stage)}`, `Review ${phaseLabel(event.stage)}`) : lz('审阅结果','Review results'));
   if (event.kind === 'stage') return phaseLabel(event.stage);
   if (event.kind === 'reuse') return lz('复用阶段检查点','Reuse stage checkpoint');
   if (event.action === 'begin') return lz('启动设计运行','Start design run');

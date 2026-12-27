@@ -8,7 +8,7 @@ const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).diges
 const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,typeof value==='string'?value:JSON.stringify(value));};
 
 test('a backfilled LEF is visible only when it matches the accepted ODB and export hash',async t=>{
-  const {verifiedLefArtifact}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {verifiedLefArtifact}=await import('../../../../engine/runner/implementation-results.mjs');
   const work=fs.mkdtempSync(path.join(os.tmpdir(),'harness-lef-'));
   t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
   const rel='input/runs/flow/final/lef/chip.lef';
@@ -25,7 +25,7 @@ test('a backfilled LEF is visible only when it matches the accepted ODB and expo
 });
 
 test('physical boundary freezes numerical geometry and coverage is explicitly declarative',async()=>{
-  const {enforcePhysical,physicalDefinition,coverageDeclaration}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {enforcePhysical,physicalDefinition,coverageDeclaration}=await import('../../../../engine/runner/implementation-results.mjs');
   const definition={physical:{die_area_um:[0,0,281.22,291.94]}};
   enforcePhysical({FP_SIZING:'absolute',DIE_AREA:'0 0 281.22 291.94'},definition);
   assert.throws(()=>enforcePhysical({FP_CORE_UTIL:45},definition),/PHYSICAL_BOUNDARY_CHANGED/);
@@ -54,11 +54,11 @@ function fixture(root,name,area,power){
 }
 
 test('same-contract comparison exposes regression and blocks mismatched/stale power evidence',async t=>{
-  const {compareImplementationEvidence}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {compareImplementationResults}=await import('../../../../engine/runner/implementation-results.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-ppa-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const a=fixture(root,'baseline',43050,.001821723),b=fixture(root,'candidate',43641.9,.001911620);
-  const result=compareImplementationEvidence(a,b);
+  const result=compareImplementationResults(a,b);
   assert.equal(result.basis,'matched');assert.equal(result.powerComparable,true);
   assert.equal(result.recommendation,'retain-baseline');assert.equal(result.improvement,false);
   assert.ok(Math.abs(result.delta.areaPct-1.374913)<.00001);
@@ -67,18 +67,18 @@ test('same-contract comparison exposes regression and blocks mismatched/stale po
   const file=path.join(b,'power-estimate.json'), original=JSON.parse(fs.readFileSync(file));
   for(const change of [{method:'other'},{activity_assumption:'workload'}, {expected_corners:['nom_tt_025C_1v80']},{corners:null}]){
     put(file,{...original,...change});
-    const mismatch=compareImplementationEvidence(a,b);
+    const mismatch=compareImplementationResults(a,b);
     assert.equal(mismatch.powerComparable,false);assert.equal(mismatch.delta.powerPct,null);
   }
   put(file,original);
   put(path.join(b,original.corners[0].path),'changed report');
-  assert.equal(compareImplementationEvidence(a,b).powerComparable,false);
+  assert.equal(compareImplementationResults(a,b).powerComparable,false);
   put(path.join(b,'input/constraints.sdc'),'create_clock -period 40 [get_ports clk]');
-  assert.equal(compareImplementationEvidence(a,b).basis,'insufficient');
+  assert.equal(compareImplementationResults(a,b).basis,'insufficient');
 });
 
 test('209 added physical cells are decomposed without claiming a causal proof',async()=>{
-  const {physicalOverhead}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {physicalOverhead}=await import('../../../../engine/runner/implementation-results.mjs');
   const a={design__instance__count:7021,route__wirelength:92603},b={design__instance__count:7230,route__wirelength:94960};
   for(const [k,x,y] of [['tap_cell',1010,1113],['antenna_cell',2139,2229],['clock_buffer',48,54],['clock_inverter',36,41],['timing_repair_buffer',438,443]]){
     a['design__instance__count__class:'+k]=x;b['design__instance__count__class:'+k]=y;
@@ -89,11 +89,11 @@ test('209 added physical cells are decomposed without claiming a causal proof',a
 });
 
 test('a single accepted baseline is reportable in both languages with hash-checked facts',async t=>{
-  const {singleImplementationEvidence,renderSingleReport}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {implementationResults,renderSingleReport}=await import('../../../../engine/runner/implementation-results.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-baseline-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const work=fixture(root,'baseline',146181,.003482868);
-  const result=singleImplementationEvidence(work);
+  const result=implementationResults(work);
   assert.equal(result.accepted,true);
   assert.equal(result.power.available,true);
   const vectorPower={...result,power:{...result.power,measurementType:'gate_vcd'}};
@@ -102,13 +102,13 @@ test('a single accepted baseline is reportable in both languages with hash-check
   assert.match(renderSingleReport(result,'run-123-abc',1,'zh'),/实现基线验收报告[\s\S]*146181/);
   assert.match(renderSingleReport(result,'run-123-abc',1,'en'),/Implementation baseline report[\s\S]*3.482868/);
   put(path.join(work,'power-analysis/max_ff_n40C_1v95/power.rpt'),'changed');
-  assert.equal(singleImplementationEvidence(work).power.available,false);
+  assert.equal(implementationResults(work).power.available,false);
   put(path.join(work,'input/runs/flow/final/metrics.json'),{});
-  assert.equal(singleImplementationEvidence(work).accepted,false);
+  assert.equal(implementationResults(work).accepted,false);
 });
 
 test('explicit optimization priorities accept only supported tradeoffs and render authoritative deltas',async t=>{
-  const {compareImplementationEvidence,renderComparisonReport}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {compareImplementationResults,renderComparisonReport}=await import('../../../../engine/runner/implementation-results.mjs');
   const {objectiveDecision}=await import('../../../../core/src/policy/optimization-objective.mjs');
   const d={areaPct:1.37,powerPct:4.93,setupNs:.3,holdNs:.01};
   assert.equal(objectiveDecision({mode:'timing',max_power_pct:5},d,{setup:3,hold:.2},20).improvement,true);
@@ -116,7 +116,7 @@ test('explicit optimization priorities accept only supported tradeoffs and rende
   assert.equal(objectiveDecision({mode:'weighted',weights:{area:1,timing:4}},d,{setup:3,hold:.2},20).improvement,true);
   assert.equal(objectiveDecision({mode:'area'},d,{setup:3,hold:-.01},20).improvement,false);
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-report-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const result=compareImplementationEvidence(fixture(root,'a',43050,.001821723),fixture(root,'b',43641.9,.001911620));
+  const result=compareImplementationResults(fixture(root,'a',43050,.001821723),fixture(root,'b',43641.9,.001911620));
   for(const locale of ['zh','en']){
     const report=renderComparisonReport(result,['run-a','run-b'],locale);
     assert.match(report,/43050 \| 43641\.9 \| 1\.374913%/);
@@ -153,7 +153,7 @@ test('advance results remain lossless JSON when the bridge omits stage-specific 
 });
 
 test('physical reports accept null functional status and comparisons require matching RTL',async t=>{
-  const {compareImplementationEvidence,singleImplementationEvidence,renderSingleReport}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {compareImplementationResults,implementationResults,renderSingleReport}=await import('../../../../engine/runner/implementation-results.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-physical-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const a=fixture(root,'a',500,0.001),b=fixture(root,'b',480,0.0009);
@@ -166,12 +166,12 @@ test('physical reports accept null functional status and comparisons require mat
     put(lock,{...JSON.parse(fs.readFileSync(lock)),'task-requirements.json':hash(task)});
   };
   mark(a,'hash-a');
-  const accepted=singleImplementationEvidence(a);
+  const accepted=implementationResults(a);
   assert.equal(accepted.accepted,true);
   assert.match(renderSingleReport(accepted,'run-physical',1,'en'),/Physical acceptance passed/);
-  assert.ok(compareImplementationEvidence(a,b).reasons.includes('acceptance-policy-mismatch'));
+  assert.ok(compareImplementationResults(a,b).reasons.includes('acceptance-policy-mismatch'));
   mark(b,'hash-b');
-  assert.ok(compareImplementationEvidence(a,b).reasons.includes('rtl-identity-mismatch'));
+  assert.ok(compareImplementationResults(a,b).reasons.includes('rtl-identity-mismatch'));
   mark(b,'hash-a');
-  assert.equal(compareImplementationEvidence(a,b).basis,'matched');
+  assert.equal(compareImplementationResults(a,b).basis,'matched');
 });

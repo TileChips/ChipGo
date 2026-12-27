@@ -1,9 +1,9 @@
 import {orfsReports} from './orfs-reports.mjs';
-import {evidenceOrfsPdk} from '../../../../engine/runner/platforms.mjs';
+import {recordedOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
 import {confined} from '../../../../engine/runner/api/projects.mjs';
-import {evidenceReference} from './session-evidence.mjs';
+import {artifactReference} from './session-artifacts.mjs';
 import {readJson} from './state.mjs';
 
 const parsed = new Map();
@@ -99,7 +99,7 @@ export function violationIndex(root,tag,attempt,{stage,check,object,offset=0,lim
   const read=relative=>{try{return readJson(confined(root,folder+'/'+relative));}catch{return null;}};
   const config=read('input/config.json');
   const top=config?.DESIGN_NAME;
-  const platform=evidenceOrfsPdk(config?.PDK);
+  const platform=recordedOrfsPdk(config?.PDK);
   if(!top || !/^[\w$.-]+$/.test(top) || !platform)return null;
   const binding=orfsReports(readJson(confined(root,'manifest.json',true),{})?.flowProfile);
   const route=stage==='route', prefix=route?'globalroute':'finish';
@@ -111,7 +111,7 @@ export function violationIndex(root,tag,attempt,{stage,check,object,offset=0,lim
   const verdict=read('verdict.json');
   const expectedHash=verdict?.physical_checks?.electrical?.evidence?.[path.slice(folder.length+1)];
   const valid=report && (!expectedHash || report.sha256===expectedHash);
-  const source=(rel,sha256)=>({...evidenceReference(rel,tag),sha256});
+  const source=(rel,sha256)=>({...artifactReference(rel,tag),sha256});
   let rows=[], summary={};
   if(sta){
     const netPath=base+'results'+suffix+'6_final.v';

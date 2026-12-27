@@ -4,7 +4,7 @@ import {fmtBytes} from './format.mjs';
 import {lz} from './i18n.js';
 import {TableRegion} from './surfaces.jsx';
 
-export function SshEvidence({sessionId,runId,actions}) {
+export function SshArtifacts({sessionId,runId,actions}) {
   const panel = useRef(null);
   const [query,setQuery] = useState('');
   const [page,setPage] = useState(null);

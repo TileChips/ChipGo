@@ -176,9 +176,9 @@ async function restoreWorkbenchSession({workspace, sourceWorkspace, sessionId, c
     }
     for (const tag of tags) {
       if (fs.existsSync(path.join(runtime, 'runs', tag))) throw Error('Destination engine run already exists');
-      const evidence = path.join(oldRuntime,'runs',tag);
-      if (fs.realpathSync(evidence)!==evidence) throw Error('Linked source run');
-      await copy(evidence, path.join(staging, tag));
+      const sourceRunDir = path.join(oldRuntime,'runs',tag);
+      if (fs.realpathSync(sourceRunDir)!==sourceRunDir) throw Error('Linked source run');
+      await copy(sourceRunDir, path.join(staging, tag));
       await fsp.writeFile(path.join(staging, tag, 'workbench-restoration.json'), JSON.stringify({transactionId, sourceWorkspace:source, sessionId:record.sessionId}));
     }
     // Location metadata changes, while verifier evidence and its hashes remain

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const {readHistoryRoots, sessionEvidenceWorkspace} = require('../src/workbench-evidence.cjs');
+const {readHistoryRoots, sessionResultsWorkspace} = require('../src/workbench-results.cjs');
 const {createWorkbenchProjection} = require('../../plugins/dsh/agent/src/workbench-projection.cjs');
 const {restoreWorkbenchSession,restoreManagedHistory} = require('../src/restore-workbench-session.cjs');
 
@@ -27,15 +27,15 @@ test('a completed session keeps its task and run after switching source checkout
   t.after(() => {reader.close();fs.rmSync(base, {recursive:true, force:true});});
   for (const status of ['running', 'completed']) {
     write(path.join(stateDir, 'runs/run-finished/state.json'), {status});
-    const workspace = sessionEvidenceWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId, cwd});
+    const workspace = sessionResultsWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId, cwd});
     assert.equal(workspace, fs.realpathSync(oldRoot));
     const model = await reader.read(workspace, {sessionId, cwd});
     assert.equal(model.sessions[0].currentRunId, 'run-finished');
     assert.equal(model.runs[0].id, 'run-finished');
   }
-  assert.equal(sessionEvidenceWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId:'completed-evidence', cwd}), fs.realpathSync(oldRoot));
-  assert.equal(sessionEvidenceWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId, cwd:path.join(base,'another-design')}), newRoot);
-  assert.equal(sessionEvidenceWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId:'session-another-design', cwd}), newRoot);
+  assert.equal(sessionResultsWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId:'completed-evidence', cwd}), fs.realpathSync(oldRoot));
+  assert.equal(sessionResultsWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId, cwd:path.join(base,'another-design')}), newRoot);
+  assert.equal(sessionResultsWorkspace({workspace:newRoot, candidates:[oldRoot], sessionId:'session-another-design', cwd}), newRoot);
   // An explicitly confirmed task in the new checkout owns the current view.
   const newState = path.join(newRoot, 'desktop/eda/.runtime/dsh', sessionId);
   write(path.join(newState, 'session.json'), {sessionId, workspace:newRoot, cwd});
@@ -43,14 +43,14 @@ test('a completed session keeps its task and run after switching source checkout
   const registry = path.join(base, 'workbench-evidence-roots.json');
   write(registry, [oldRoot, '../untrusted']);
   const scope = {workspace:newRoot, candidates:readHistoryRoots(registry), sessionId, cwd};
-  assert.equal(sessionEvidenceWorkspace(scope), fs.realpathSync(oldRoot), 'a new task stub cannot hide the original run');
+  assert.equal(sessionResultsWorkspace(scope), fs.realpathSync(oldRoot), 'a new task stub cannot hide the original run');
   write(path.join(stateDir, 'session.json'), {sessionId, workspace:oldRoot, cwd, currentRunId:null});
-  assert.equal(sessionEvidenceWorkspace(scope), fs.realpathSync(oldRoot), 'the run remains discoverable when the current pointer is cleared');
+  assert.equal(sessionResultsWorkspace(scope), fs.realpathSync(oldRoot), 'the run remains discoverable when the current pointer is cleared');
   write(path.join(newState, 'runs/run-new/run.json'), {runId:'run-new', sessionId, workspace:newRoot, cwd});
-  assert.equal(sessionEvidenceWorkspace(scope), fs.realpathSync(newRoot), 'native runs retain precedence');
-  assert.equal(sessionEvidenceWorkspace({...scope, detailRunId:'run-finished'}), fs.realpathSync(oldRoot));
+  assert.equal(sessionResultsWorkspace(scope), fs.realpathSync(newRoot), 'native runs retain precedence');
+  assert.equal(sessionResultsWorkspace({...scope, detailRunId:'run-finished'}), fs.realpathSync(oldRoot));
   write(path.join(stateDir, 'runs/run-finished/run.json'), {runId:'run-finished', sessionId:'session-other', tag:'dsh-finished'});
-  assert.equal(sessionEvidenceWorkspace({...scope, detailRunId:'run-finished'}), fs.realpathSync(newRoot), 'foreign evidence cannot resolve the request');
+  assert.equal(sessionResultsWorkspace({...scope, detailRunId:'run-finished'}), fs.realpathSync(newRoot), 'foreign evidence cannot resolve the request');
 });
 
 test('restoration publishes complete evidence, preserves originals and rejects live runs', async t => {

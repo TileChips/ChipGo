@@ -103,12 +103,12 @@ def compare_sram_hierarchy(out, checks, klayout, deck, top, gds, cdl, views):
     result = read(receipt)
     if result['passed'] and not masters.keys() <= set(result['matched_circuits']):
         raise ValueError('Final comparison did not match every checked SRAM')
-    evidence = {name: dict(sram_master=name, macro_gds_sha256=source_hashes[name+'.gds'],
+    macro_records = {name: dict(sram_master=name, macro_gds_sha256=source_hashes[name+'.gds'],
         macro_cdl_sha256=source_hashes[name+'.cdl'], sram_topology=read(path))
         for name, path in topologies.items()}
-    legacy = next(iter(evidence.values())) if len(evidence) == 1 else {}
+    legacy = next(iter(macro_records.values())) if len(macro_records) == 1 else {}
     # The signoff manifest and SSH artifact collector both retain this file.
-    save(out/'topology.json', legacy.get('sram_topology', {'masters': evidence}))
-    return receipt, report, dict(method='sram_transistor_topology', sram_masters=evidence, **legacy,
+    save(out/'topology.json', legacy.get('sram_topology', {'masters': macro_records}))
+    return receipt, report, dict(method='sram_transistor_topology', sram_masters=macro_records, **legacy,
         comparison_deck_sha256=sha(combined), comparison_gds_sha256=sha(norm_gds),
         comparison_reference_sha256=sha(norm_cdl), normalization=read(proof))

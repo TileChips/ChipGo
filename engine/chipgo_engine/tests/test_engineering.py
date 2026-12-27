@@ -8,13 +8,13 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engineering import physical_contract_check, verification_scope
-from orfs_review import placement_admission, review_power_evidence
+from orfs_review import placement_admission, review_power_report
 from acceptance import publish_acceptance
 from common import save, read, sha
 from power import collect
-from coverage_evidence import coverage_evidence
+from coverage_results import parse_coverage_bins
 from workflow import next_action
-from orfs_review import review_metric_evidence
+from orfs_review import review_metric_reports
 
 
 class EngineeringTests(unittest.TestCase):
@@ -33,8 +33,8 @@ class EngineeringTests(unittest.TestCase):
 
     def test_required_coverage_requires_real_hits_on_both_simulators(self):
         c={'coverage_bins':{'saturation127':1}}
-        missing=coverage_evidence(c,'FUNCTIONAL_PASS checks=22\n')
-        hit=coverage_evidence(c,'COVERAGE_HIT saturation127 count=32\n')
+        missing=parse_coverage_bins(c,'FUNCTIONAL_PASS checks=22\n')
+        hit=parse_coverage_bins(c,'COVERAGE_HIT saturation127 count=32\n')
         self.assertFalse(missing['passed'])
         self.assertTrue(hit['passed'])
         task={'acceptanceSource':'maintainer'}
@@ -55,22 +55,22 @@ class EngineeringTests(unittest.TestCase):
 
     def test_review_rejects_wrong_area_and_unverified_percentage(self):
         m={'design__instance__area':43641.9,'timing__setup__ws__corner:ss':3.372}
-        review_metric_evidence(m,'Area 43641.9 um2; setup 3.372 ns',{'area_um2':43641.9})
+        review_metric_reports(m,'Area 43641.9 um2; setup 3.372 ns',{'area_um2':43641.9})
         with self.assertRaisesRegex(ValueError,'METRIC_VALUE_MISMATCH'):
-            review_metric_evidence(m,'面积 43050 μm²')
+            review_metric_reports(m,'面积 43050 μm²')
         with self.assertRaisesRegex(ValueError,'CROSS_RUN_CLAIM_REQUIRES_COMPARE'):
-            review_metric_evidence(m,'面积增加 +0.9%')
+            review_metric_reports(m,'面积增加 +0.9%')
 
     def test_review_validates_named_timing_corner_and_accepts_density_percent(self):
         m={'timing__setup__ws__corner:nom_tt_025C_1v80':30.9778,'timing__setup__ws__corner:max_ss_100C_1v60':-4.245436}
-        facts=review_metric_evidence(m,'nom_tt_025C_1v80 setup 30.9778 ns。目标密度 45%',
+        facts=review_metric_reports(m,'nom_tt_025C_1v80 setup 30.9778 ns。目标密度 45%',
             {'timing_corner':'nom_tt_025C_1v80','setup_ns':30.9778,'target_density_pct':45}, {'PL_TARGET_DENSITY_PCT':45})
         self.assertEqual(facts['setup_ns'],-4.245436)
-        review_metric_evidence(m,'setup 30.9778 ns',{'timing_corner':'nom_tt_025C_1v80','setup_ns':30.9778})
+        review_metric_reports(m,'setup 30.9778 ns',{'timing_corner':'nom_tt_025C_1v80','setup_ns':30.9778})
         with self.assertRaisesRegex(ValueError,'METRIC_VALUE_MISMATCH'):
-            review_metric_evidence(m,'setup 30.9778 ns')
+            review_metric_reports(m,'setup 30.9778 ns')
         with self.assertRaisesRegex(ValueError,'METRIC_CORNER_NOT_AVAILABLE'):
-            review_metric_evidence(m,'min_ss_100C_1v60 setup 30.9778 ns')
+            review_metric_reports(m,'min_ss_100C_1v60 setup 30.9778 ns')
     def test_density_failure_is_detected_before_any_route_process(self):
         config = dict(FP_CORE_UTIL=45, PL_TARGET_DENSITY_PCT=40)
         check = placement_admission(config, {'design__core__area':80547.3, 'design__instance__area':37891.3})
@@ -96,31 +96,31 @@ class EngineeringTests(unittest.TestCase):
     def test_worst_power_mislabeled_as_nominal_corner_is_rejected_in_either_language(self):
         power={'status':'estimated','corners':[{'corner':'nom_tt_025C_1v80','total_w':.001626838},{'corner':'max_ff_n40C_1v95','total_w':.00191162}]}
         for text in ('nom_tt_025C_1v80 power 1.9116 mW','nom_tt_025C_1v80 功耗 1.9116 mW'):
-            with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'): review_power_evidence(power,text)
-        review_power_evidence(power,'max_ff_n40C_1v95 功耗 1.9116 mW; nom_tt_025C_1v80 power 1.6268 mW')
-        review_power_evidence(power,'max_ff_n40C_1v95 power 1.9116 mW, nom_tt_025C_1v80 power 1.6268 mW')
+            with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'): review_power_report(power,text)
+        review_power_report(power,'max_ff_n40C_1v95 功耗 1.9116 mW; nom_tt_025C_1v80 power 1.6268 mW')
+        review_power_report(power,'max_ff_n40C_1v95 power 1.9116 mW, nom_tt_025C_1v80 power 1.6268 mW')
 
     def test_power_corner_after_amount_does_not_bind_to_an_earlier_timing_corner(self):
         power={'status':'estimated','corners':[{'corner':'min_ff_n40C_1v95','total_w':.001779636},{'corner':'max_ff_n40C_1v95','total_w':.001821723,'internal_w':.00123227,'switching_w':.0005894082,'leakage_w':4.408483e-8}]}
         for text in ('Worst hold at min_ff_n40C_1v95. Power total 1.8217 mW at max_ff_n40C_1v95 (internal 1.2323 mW, switching .5894 mW, leakage 44.1 nW).',
                      '最差 hold 为 min_ff_n40C_1v95。功耗 1.8217 mW 对应 max_ff_n40C_1v95'):
-            review_power_evidence(power,text)
+            review_power_report(power,text)
         with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'):
-            review_power_evidence(power,'Power 1.8217 mW at min_ff_n40C_1v95; max_ff_n40C_1v95 was also analyzed')
+            review_power_report(power,'Power 1.8217 mW at min_ff_n40C_1v95; max_ff_n40C_1v95 was also analyzed')
 
     def test_power_groups_are_cited_against_their_own_corner_and_component(self):
         power={'status':'estimated','corners':[{'corner':'max_ff_n40C_1v95','total_w':.001821723,'groups':{'clock':{'total_w':.000769266,'switching_w':.0004130684},'sequential':{'total_w':.0007817763}}}]}
-        review_power_evidence(power,'max_ff_n40C_1v95 clock group is 0.000769266 W, sequential group 0.0007817763 W')
-        review_power_evidence(power,'max_ff_n40C_1v95 时钟组功耗为 0.7693 mW；时序组功耗为 0.7818 mW')
-        review_power_evidence(power,'max_ff_n40C_1v95 clock group switching 0.4130684 mW')
+        review_power_report(power,'max_ff_n40C_1v95 clock group is 0.000769266 W, sequential group 0.0007817763 W')
+        review_power_report(power,'max_ff_n40C_1v95 时钟组功耗为 0.7693 mW；时序组功耗为 0.7818 mW')
+        review_power_report(power,'max_ff_n40C_1v95 clock group switching 0.4130684 mW')
         for text in ('max_ff_n40C_1v95 clock group 1.821723 mW','max_ff_n40C_1v95 clock group 0.7817763 mW'):
-            with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'):review_power_evidence(power,text)
+            with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'):review_power_report(power,text)
 
     def test_field_style_power_and_fractional_notation_cannot_bypass_corner_checks(self):
         power={'status':'estimated','corners':[{'corner':'max_ff_n40C_1v95','total_w':.001821723,'switching_w':.0005894082}]}
-        review_power_evidence(power,'max_ff_n40C_1v95 total_w: 0.001821723; switching .5894082 mW')
+        review_power_report(power,'max_ff_n40C_1v95 total_w: 0.001821723; switching .5894082 mW')
         for text in ('max_ff_n40C_1v95 total_w: 0.002000000', 'max_ff_n40C_1v95 switching .9 mW', 'max_ff_n40C_1v95 switching_w=0.001821723','max_ff_n40C_1v95 total 0 W'):
-            with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'):review_power_evidence(power,text)
+            with self.assertRaisesRegex(ValueError,'POWER_VALUE_MISMATCH'):review_power_report(power,text)
 
     def test_power_report_exposes_groups_and_job_relative_read_references(self):
         with tempfile.TemporaryDirectory() as td:
@@ -130,7 +130,7 @@ class EngineeringTests(unittest.TestCase):
             result=collect(work,folder)
             self.assertEqual(result['corners'][0]['groups']['clock']['total_w'],.0005)
             self.assertEqual(result['evidence_refs'][0],{'path':'attempt-01/power-analysis/max_ff_n40C_1v95/power.rpt','sha256':sha(report)})
-            review_power_evidence(result,'max_ff_n40C_1v95 clock group 0.5 mW')
+            review_power_report(result,'max_ff_n40C_1v95 clock group 0.5 mW')
             report.write_text('Power (Watts)\nClock 0.0004 0.0001 0 0.0007 50.0%\nTotal 0.0008 0.0002 0 0.001 100.0%\n')
             with self.assertRaisesRegex(ValueError,'Invalid power group'):collect(work,folder)
 

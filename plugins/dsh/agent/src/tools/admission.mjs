@@ -10,7 +10,13 @@ import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy, FINAL_P
 import {confirmedFlow, flowSchema, isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk, environmentCommand, linuxPath, runVerifierCommand} from '../../../../../engine/runner/api/execution.mjs';
 import {DEFAULT_PDK, PDK_PLATFORMS, platformId} from '../../../../../engine/runner/platforms.mjs';
 import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';
-import {implementationIntent, orfsCheckpointOrder, projectCheckpointEdits, recoveryConfigFromRun, taskParameterLocks} from '../../../../../engine/runner/api/evidence.mjs';
+import {
+  implementationIntent,
+  orfsCheckpointOrder,
+  projectCheckpointEdits,
+  recoveryConfigFromRun,
+  taskParameterLocks,
+} from '../../../../../engine/runner/api/planning.mjs';
 import {unchangedVerificationStop} from '../verification-recovery.mjs';
 import {readJson, atomicJsonWrite} from '../state.mjs';
 import {sendRunRequest, closeRun, engineRunDir} from '../runs.mjs';
@@ -19,7 +25,7 @@ import {runPort} from '../run-port.mjs';
 import {writePreflight, runOrfsSshDiagnostic} from '../preflight.mjs';
 import {compactAdvanceResult} from '../advance-result.mjs';
 import {attemptBudget, DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/execution-policy';
-import {evidenceReference} from '../session-evidence.mjs';
+import {artifactReference} from '../session-artifacts.mjs';
 import {costConfig, costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
 import {confirmPhysicalRerun, executionSummary, select} from '../tool-registration.mjs';
 import {ownedTags, bindTag, taskOf, sessionFlow} from './support.mjs';
@@ -255,7 +261,7 @@ export function registerAdmission({ctx, store, pluginSha, admissionWorkload, pro
       const measurementFile=path.join(admissionDir,'memory-preflight.json');
       atomicJsonWrite(measurementFile,preflight.memory??{status:'unverified'});
       if(preflight.failure_category==='synthesis_memory_limit')return {started:false,blocked:true,failure_category:preflight.failure_category,
-        memory:preflight.memory,evidence:evidenceReference(path.relative(session.dir,measurementFile).split(path.sep).join('/')),
+        memory:preflight.memory,evidence:artifactReference(path.relative(session.dir,measurementFile).split(path.sep).join('/')),
         next_actions:preflight.memory.suggested_changes?['project_edit','eda_config_check']:['eda_repair_policy'],
         instruction:'Review the measured single-memory limit before admitting a run.'};
     }
@@ -279,7 +285,7 @@ export function registerAdmission({ctx, store, pluginSha, admissionWorkload, pro
       const admissionBudget=executionSummary(session,{run:{begin:{flowProfile:flow,timeout:limits.timeout}}},{name:'synthesis'},limits.timeout).budget;
       if(!args.reuse_from && !args.recovery_reason && admissionBudget.effectiveSeconds<admissionBudget.minimumSeconds)return {started:false,blocked:true,failure_category:'insufficient_stage_budget',budget:admissionBudget,next_actions:['task_budget']};
       const {record,file}=await writePreflight({workspace:store.workspace,sessionDir:session.dir,distro:session.provider.distro,flow});
-      if(!record.passed)return {started:false,blocked:true,failure_category:record.failure_category??'adapter_preflight',retryAfterEpoch:record.retryAfterEpoch,sharedReceipt:record.sharedReceipt,probe:record.probe,checks:record.checks,evidence:[evidenceReference('preflight.json')],file,next_actions:['eda_preflight']};
+      if(!record.passed)return {started:false,blocked:true,failure_category:record.failure_category??'adapter_preflight',retryAfterEpoch:record.retryAfterEpoch,sharedReceipt:record.sharedReceipt,probe:record.probe,checks:record.checks,evidence:[artifactReference('preflight.json')],file,next_actions:['eda_preflight']};
     }
     const intent = implementationIntent(session.projectOrThrow().root, args.design, admitted.config, args.expected_config);
     checkDesignAdmission(admitted, intent.expected);
@@ -395,7 +401,7 @@ export function registerAdmission({ctx, store, pluginSha, admissionWorkload, pro
       taskIdentity:Buffer.byteLength(JSON.stringify(taskIdentity))<=8000 ? taskIdentity :
         select(taskIdentity,['id','version','requirementHash','implementationHash','timingConditions','verificationPolicy','verificationBudget','netlistVerificationStage','acceptanceSource','acceptanceScope']),
       evidence:['manifest.json','attempt-01/input/task-requirements.json'].filter(file=>
-        fs.existsSync(path.join(engineRunDir(store.workspace,tag),file))).map(file=>evidenceReference(file,tag)),
+        fs.existsSync(path.join(engineRunDir(store.workspace,tag),file))).map(file=>artifactReference(file,tag)),
       admission,
       deprecatedDesignFields:admitted.deprecated,
       acceptancePreparation:{required:false,functional_simulation_required:!physical,verificationPolicy:taskIdentity?.verificationPolicy || 'rtl-simulation-before-synthesis',

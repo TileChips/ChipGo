@@ -54,7 +54,7 @@ class PhysicalSignoff(unittest.TestCase):
                     export_lef(work,'chip',entry,120)
 
     def test_delivery_metrics_preserve_historical_schema_and_missing_electrical_checks(self):
-        from orfs_flow import evidence_metrics, output_path
+        from orfs_flow import read_flow_metrics, output_path
         with tempfile.TemporaryDirectory() as tmp:
             work=Path(tmp)
             config={'DESIGN_NAME':'chip','CLOCK_PERIOD':20}
@@ -64,9 +64,9 @@ class PhysicalSignoff(unittest.TestCase):
             save(logs/'6_report.json',{'finish__timing__setup__ws':1,'finish__timing__hold__ws':.1,
                 'finish__design__instance__count__stdcell':12,'finish__timing__drv__max_slew':0,
                 'finish__timing__drv__max_fanout':0,'finish__timing__drv__max_fanout_limit':0})
-            metrics,_=evidence_metrics(work,config,final=True)
-            schema2,_=evidence_metrics(work,config,final=True,schema=2)
-            legacy,_=evidence_metrics(work,config,final=True,schema=1)
+            metrics,_=read_flow_metrics(work,config,final=True)
+            schema2,_=read_flow_metrics(work,config,final=True,schema=2)
+            legacy,_=read_flow_metrics(work,config,final=True,schema=1)
             self.assertEqual(metrics['route__drc_errors'],legacy['route__drc_errors'])
             self.assertEqual(metrics['antenna__violating__nets'],0)
             self.assertEqual(metrics['design__instance__count'],12)

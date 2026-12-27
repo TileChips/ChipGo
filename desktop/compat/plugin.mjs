@@ -17,7 +17,7 @@ import {
 } from '../../engine/runner/task.mjs';
 import {proposalExecution,attemptBudget,recordPolicy,validateExecution} from '@chipgo/core/policy/execution-policy';
 import {installProtocolRecovery} from '../../plugins/dsh/agent/src/protocol-recovery.mjs';
-import {commandEvidence} from '../../engine/runner/evidence.mjs';
+import {resolveCommandLog} from '../../engine/runner/command-logs.mjs';
 // EDA extension mounted into the upstream sdk-minimal profile; not an imitation loop.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -167,7 +167,7 @@ export function apply(ctx){
     if(!args.evidence_refs.length||args.evidence_refs.length>6||args.text.length>2400)throw Error('Provide a concise explanation and 1–6 pieces of evidence');
     const evidence=[];for(const ref of args.evidence_refs){
       if(ref.startsWith('project:')){const rel=ref.slice(8),file=confined(project.root,rel);if(!fs.statSync(file).isFile())throw Error('Evidence must be a file');evidence.push({path:rel,scope:'project',sha256:digest(file)});}
-      else if(ref.startsWith('command:')){const file=commandEvidence(spec.traceDir,ref.slice(8));evidence.push({path:file,scope:'command',sha256:digest(file)});}
+      else if(ref.startsWith('command:')){const file=resolveCommandLog(spec.traceDir,ref.slice(8));evidence.push({path:file,scope:'command',sha256:digest(file)});}
       else{if(!currentRun)throw Error('No formal run yet. Reference project: or command: evidence.');const r=await req('read',{path:ref});evidence.push({run:currentRun,path:ref,sha256:r.sha256});}
     }
     remember(spec.taskDir,{kind:args.kind,text:args.text,evidence,run:currentRun});return {saved:true};

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {confined,blocked,digest} from './project.mjs';
 import {buildBenchmarkSpec,writeBenchmarkSpec} from './benchmark-spec.mjs';
-import {coverageDeclaration} from './engineering-evidence.mjs';
+import {coverageDeclaration} from './implementation-results.mjs';
 import {PDK_PLATFORMS, platformId} from './platforms.mjs';
 import {assertOracleIdentity, oracleFiles} from './oracle-identity.mjs';
 import {adaptSdc,renderSdc} from './sdc.mjs';

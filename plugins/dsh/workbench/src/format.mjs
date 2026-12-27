@@ -19,7 +19,7 @@ export function executionMessage(value) {
   if(/verification_stalled/.test(text))return lz('验证进展停滞，查看最后有效进展','Verification stalled. Review the last measured progress.');
   if(/routing_stagnation/.test(text))return lz('布线违例长期停滞，等待调整物理方案','Routing violations plateaued; physical repair required');
   if(/用户停止|用户取消|user cancelled/i.test(text))return lz('用户已停止运行','Run stopped by user');
-  if(/阶段执行超时|EDA action timed out|EDA 动作超时/.test(text))return lz('执行超时；已停止所属进程，请检查证据后恢复','Execution timed out; owned processes stopped. Review evidence before recovery.');
+  if(/阶段执行超时|EDA action timed out|EDA 动作超时/.test(text))return lz('执行超时；已停止所属进程，请检查结果后恢复','Execution timed out; owned processes stopped. Review results before recovery.');
   const exited=text.match(/EDA 执行器退出[：:]\s*(\d+)/);
   if(exited)return lz('EDA 执行器退出：'+exited[1],'EDA executor exited: '+exited[1]);
   return lz(text,text.replace(' 阶段执行失败；请检查实际报告。',' stage failed. Check the execution report.').replace('阶段执行超时','Stage timed out'));
@@ -318,7 +318,7 @@ export function flowPresentation(run) {
   }
   if (run.batchWait) return {...result('review',lz('准备继续','Prepare continuation'),lz('本批自动动作已用完，可从当前阶段继续同一运行。','The action batch is complete. Continue the same run from its current stage.')),tone:'warn'};
   if (['paused','blocked','waiting','waiting-for-user','waiting_for_user'].includes(state)) return {...result('conversation',lz('查看等待项','Review pending request'),executionMessage(run.lastError) || run.lifecycleNote || lz('本次证据未记录具体等待原因。打开设计对话，核对待答问题与外部依赖。','The evidence does not record a specific blocking reason. Open the design chat to review pending requests and external dependencies.')),tone:'warn'};
-  if (state==='idle')return result('review',lz('审查并准备继续','Review and prepare continuation'),lz('运行尚未继续。核对当前证据与原验收条件后准备草稿。','The run is awaiting continuation. Review evidence and original acceptance conditions before preparing a draft.'));
+  if (state==='idle')return result('review',lz('审查并准备继续','Review and prepare continuation'),lz('运行尚未继续。核对当前证据与原验收条件后准备草稿。','The run is awaiting continuation. Review results and original acceptance conditions before preparing a draft.'));
   if (['failed','timed-out','interrupted','cancelled'].includes(state)) return result('review',lz('审查并准备恢复','Review and prepare recovery'),executionMessage(run.lastError) || run.lifecycleNote || lz('审查失败证据后准备恢复草稿；发送前核对原验收条件。','Review failure evidence and prepare a recovery draft; check the original acceptance conditions before sending.'));
   return result('delivery',lz('查看验收证据','Review acceptance evidence'),lz('流程尚未获得独立验收通过结论，请核对验收报告。','Independent acceptance has not passed. Review the acceptance report.'));
 }
@@ -674,7 +674,7 @@ function findReportPath(run, id) {
  * outside the active Session workspace, while the projection still contains
  * the exact report paths discovered by the EDA host.
  */
-export function projectedEvidenceEntries(run) {
+export function projectedReportEntries(run) {
   if (!run || typeof run !== 'object') return [];
   const entries = [];
   const seen = new Set();
@@ -696,7 +696,7 @@ export function projectedEvidenceEntries(run) {
   return entries.slice(0, 12);
 }
 
-export const isJsonEvidence = fileName => /\.jsonl?$/i.test(fileName);
+export const isJsonReport = fileName => /\.jsonl?$/i.test(fileName);
 
 /** Unified issue list with category and evidence guidance for the violation center. */
 export function issueList(run) {

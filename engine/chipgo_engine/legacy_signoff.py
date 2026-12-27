@@ -3,7 +3,7 @@
 import math
 import re
 
-from adapter_evidence import drc_coverage
+from adapter_reports import drc_coverage
 from signoff_protocol import pinned_file
 
 

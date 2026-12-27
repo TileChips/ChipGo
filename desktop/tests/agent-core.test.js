@@ -658,16 +658,16 @@ async function runBranch(t, scenario) {
         /unavailable/,
       );
       write(sealed, original);
-      const {singleImplementationEvidence} = await import('../../engine/runner/engineering-evidence.mjs');
+      const {implementationResults} = await import('../../engine/runner/implementation-results.mjs');
       write(path.join(work, 'power.rpt'), 'changed');
-      assert.equal(singleImplementationEvidence(work).power.available, false);
+      assert.equal(implementationResults(work).power.available, false);
       write(path.join(work, 'power.rpt'), 'power-' + tag);
       const verdictFile = path.join(work, 'verdict.json');
       const originalVerdict = fs.readFileSync(verdictFile, 'utf8');
       const edited = JSON.parse(originalVerdict);
       edited.checks.setup.slackNs.typical = 99;
       write(verdictFile, edited);
-      assert.equal(singleImplementationEvidence(work).accepted, false);
+      assert.equal(implementationResults(work).accepted, false);
       assert.throws(
         () => previewOptimization(scope, changes, 'not verified'),
         /no longer available/,

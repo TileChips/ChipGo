@@ -6,7 +6,7 @@ import {createWorkbenchCache, workbenchSelectionKey} from '../workbench-cache.mj
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../../shared/verification-log.mjs';
 import {sameSessionId} from '../../../shared/session-id.cjs';
 import {absolutePath, readRunSummary, readWholeJson, unwrap} from '../runs.js';
-import {isJsonEvidence} from '../format.mjs';
+import {isJsonReport} from '../format.mjs';
 import {lz} from '../i18n.js';
 
 const {errorMessage, hasDesktopBridge, loadBootstrap} = optionalBridge;
@@ -27,7 +27,7 @@ async function readWholeText(files, sessionId, filePath, signal, maxPages = 10) 
   return {text: chunks.join('\n'), truncated: true};
 }
 
-function missingEvidence(error) {
+function missingArtifact(error) {
   return /not-found|ENOENT|不存在|does not exist/i.test(errorMessage(error));
 }
 
@@ -49,7 +49,7 @@ export async function readSessionTask(remote, sessionId, workspaceRoot, stateDir
     try {
       const task = await readWholeJson(files, sessionId, absolutePath(workspaceRoot, `${stateDir.replace(/[\\/]+$/, '')}/task/task.json`));
       return {status: 'ok', task};
-    } catch (error) { if (!missingEvidence(error)) throw error; }
+    } catch (error) { if (!missingArtifact(error)) throw error; }
   }
   return {status: 'empty'};
 }
@@ -191,14 +191,14 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
       const stateDir = absolutePath(workspace, projectedStateDir);
       try {
         result.state = {status: 'ok', data: await readWholeJson(files, sessionId, `${stateDir}/session.json`)};
-      } catch (error) { if (!missingEvidence(error)) result.state = {status: 'error', error: errorMessage(error)}; }
+      } catch (error) { if (!missingArtifact(error)) result.state = {status: 'error', error: errorMessage(error)}; }
       try {
         const text = await readWholeText(files, sessionId, `${stateDir}/task/memory.jsonl`);
         const records = text.text.split('\n').filter(line => line.trim() !== '').map(line => JSON.parse(line));
         const counts = {};
         for (const record of records) counts[record.kind] = (counts[record.kind] || 0) + 1;
         result.memory = {status: 'ok', records: records.slice(-500), total: records.length, counts};
-      } catch (error) { if (!missingEvidence(error)) result.memory = {status:'error', error:errorMessage(error)}; }
+      } catch (error) { if (!missingArtifact(error)) result.memory = {status:'error', error:errorMessage(error)}; }
     }
     // Poll only the projected file revision. The canvas loads a new PNG when it changes.
     if (chosen?.layoutPath && files?.readBytes) {
@@ -238,21 +238,21 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
       } catch { /* The check may not have opened its log yet. */ }
     }
     if (files && typeof files.read === 'function' && chosen?.evidenceDir) {
-      result.readReportFile = async (relPath, evidenceRun = chosen) => {
+      result.readReportFile = async (relPath, reportRun = chosen) => {
         if (typeof relPath !== 'string' || !relPath || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relPath)) throw Error(lz('报告路径无效', 'Invalid report path'));
-        if (!evidenceRun?.evidenceDir || !runMatchesSession(evidenceRun,sessionId)) throw Error(lz('报告不属于当前会话','Report does not belong to the current conversation'));
-        const target = absolutePath(workspace, `${evidenceRun.evidenceDir}/${relPath}`);
+        if (!reportRun?.evidenceDir || !runMatchesSession(reportRun,sessionId)) throw Error(lz('报告不属于当前会话','Report does not belong to the current conversation'));
+        const target = absolutePath(workspace, `${reportRun.evidenceDir}/${relPath}`);
         if (/\.pdf$/i.test(relPath)) {
-          const scopeRoot=absolutePath(workspace,evidenceRun.evidenceDir);
+          const scopeRoot=absolutePath(workspace,reportRun.evidenceDir);
           const bytes=unwrap(await optionalBridge.readWorkbenchBytes(target,{scopeRoot}));
           return {path:target,format:'pdf',encoded:bytes.data};
         }
-        if (nativeFiles && evidenceRun.source !== 'external-project') {
+        if (nativeFiles && reportRun.source !== 'external-project') {
           const {text, truncated} = unwrap(await nativeFiles.read(sessionId, target, {preview:true}));
           const readWindow=async reportWindow=>unwrap(await nativeFiles.read(sessionId,target,{reportWindow}));
           return {path:target, text, truncated,readWindow};
         }
-        const reader = isJsonEvidence(relPath) && evidenceRun.source === 'external-project' ? remote?.workspaceFiles : files;
+        const reader = isJsonReport(relPath) && reportRun.source === 'external-project' ? remote?.workspaceFiles : files;
         if (typeof reader?.read !== 'function') throw Error(lz('文件读取服务未就绪', 'The file reader is not ready'));
         const page = await readWholeText(reader, sessionId, target, undefined, 2);
         return {path: target, text: page.text, truncated: page.truncated};

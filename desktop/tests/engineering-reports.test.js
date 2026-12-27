@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
 test('engineering projection reads actual steps, per-corner timing, power and marker sources without claiming acceptance',async()=>{
-  const {engineeringEvidence}=await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
+  const {engineeringReports}=await import('../../plugins/dsh/agent/src/engineering-reports.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-engineering-'));
   const write=(relative,value)=>{const file=path.join(root,relative);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,typeof value==='string'?value:JSON.stringify(value));};
   try {
@@ -14,14 +14,14 @@ test('engineering projection reads actual steps, per-corner timing, power and ma
     write('attempt-01/timing.rpt','Startpoint: u_a/Q\nEndpoint: u_b/D\nPath Group: clk\nPath Type: max\n  5.2 data arrival time\n  5.0 data required time\n -0.2 slack (VIOLATED)');
     write('attempt-01/drc.json',{violations:[{rule:'metal-spacing',layer:'met2',x:1.5,y:3,net:'n1'}]});
     write('attempt-01/power-estimate.json',{total_w:0.001,activity_assumption:'default activity',corners:[{corner:'tt',total_w:0.001,internal_w:0.0004}]});
-    const facts=engineeringEvidence(root,'attempt-01',[{relPath:'attempt-01/timing.rpt'},{relPath:'attempt-01/drc.json'},{relPath:'../secret.json'}]);
+    const facts=engineeringReports(root,'attempt-01',[{relPath:'attempt-01/timing.rpt'},{relPath:'attempt-01/drc.json'},{relPath:'../secret.json'}]);
     assert.equal(facts.steps[0].status,'output-recorded');assert.equal(facts.steps[0].seconds,12.5);
     assert.equal(facts.timing[0].setupTns,-3);assert.equal(facts.paths[0].slack,-0.2);
     assert.equal(facts.paths[0].arrival,5.2); assert.equal(facts.paths[0].required,5);
     assert.equal(facts.markers[0].x,1.5);assert.equal(facts.markers[0].reportPath,'attempt-01/drc.json');
     assert.equal(facts.power.totalW,0.001);assert.equal(facts.provenance.pdk,'nangate45');
     assert.equal(Object.hasOwn(facts,'passed'),false);
-    assert.equal(engineeringEvidence(root,'../outside').steps.length,0);
+    assert.equal(engineeringReports(root,'../outside').steps.length,0);
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
 
@@ -54,7 +54,7 @@ test('design inputs distinguish declared files, missing dependencies and discove
 });
 
 test('registered reports project typed paths, markers, power and authenticated stage views',async t=>{
-  const {engineeringEvidence}=await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
+  const {engineeringReports}=await import('../../plugins/dsh/agent/src/engineering-reports.mjs');
   const {readLayoutJson}=await import('../../plugins/dsh/workbench/src/layout-chunks.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-evidence-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
@@ -82,7 +82,7 @@ test('registered reports project typed paths, markers, power and authenticated s
       {key:'power_w',value:0.15,unit:'W',corner:'slow',report:'power.rpt'}]};
   const file=attempt+'/placement-execution.json';
   write(file,receipt);
-  const facts=engineeringEvidence(root,attempt);
+  const facts=engineeringReports(root,attempt);
   assert.equal(facts.paths[0].slack,-0.3);
   assert.equal(facts.markers[0].x,1.2);
   assert.equal(facts.timing[0].setupTns,-3);
@@ -94,12 +94,12 @@ test('registered reports project typed paths, markers, power and authenticated s
   const clean='steps/route/0-tool/locations.json';
   write(attempt+'/route-execution.json',{passed:true,steps:[{adapter:'tool',returncode:0,
     observationReports:[{format:'markers-v1',path:clean,sha256:write(attempt+'/'+clean,[])}]}]});
-  const routed=engineeringEvidence(root,attempt);
+  const routed=engineeringReports(root,attempt);
   assert.deepEqual(routed.markers,[]);
   assert.equal(routed.paths[0].endpoint,'B');
   write(attempt+'/'+step+'paths.json',[{slackNs:2}]);
-  assert.deepEqual(engineeringEvidence(root,attempt).paths,[]);
+  assert.deepEqual(engineeringReports(root,attempt).paths,[]);
   receipt.passed=false;
   write(file,receipt);
-  assert.equal(engineeringEvidence(root,attempt).layoutAvailable,false);
+  assert.equal(engineeringReports(root,attempt).layoutAvailable,false);
 });

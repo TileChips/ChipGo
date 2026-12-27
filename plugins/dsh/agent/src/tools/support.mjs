@@ -2,18 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {confined, digest} from '../../../../../engine/runner/api/projects.mjs';
 import {PHYSICAL_POLICY} from '@chipgo/core/policy/verification-policy';
-import {commandEvidence} from '../../../../../engine/runner/api/evidence.mjs';
+import {resolveCommandLog} from '../../../../../engine/runner/api/results.mjs';
 import {readJson} from '../state.mjs';
 import {summarizeRun, canResumeRun, engineRunDir} from '../runs.mjs';
 import {runPort} from '../run-port.mjs';
 import {compactAdvanceResult} from '../advance-result.mjs';
-import {reportText, TEXT_EVIDENCE} from '../report-text.mjs';
+import {reportText, TEXT_REPORT} from '../report-text.mjs';
 import {progressVersion} from '../run-progress.mjs';
 export {sessionFlow, proposalTarget} from '../services/flow-selection.mjs';
 
 export const MAX_TEXT = 24000;
-export const RUN_EVIDENCE_SUFFIX = TEXT_EVIDENCE;
-export function runEvidencePath(job,relative){
+export const RUN_REPORT_SUFFIX = TEXT_REPORT;
+export function runReportPath(job,relative){
   // Verifier artifact paths are relative to the attempt; accept that documented
   // input/... form too, and always return the resolved run-relative path.
   if(typeof relative==='string'&&relative.startsWith('input/')&&!fs.existsSync(path.join(job,relative))){
@@ -23,24 +23,24 @@ export function runEvidencePath(job,relative){
   return {file:confined(job,relative),relative};
 }
 
-export function engineEvidenceRead(workspace, tag, relative, options={}) {
+export function readRunReport(workspace, tag, relative, options={}) {
   const job = engineRunDir(workspace, tag);
   if (!fs.existsSync(job)) throw Error('Run directory missing: ' + tag);
-  const resolved=runEvidencePath(job,relative),file=resolved.file;
-  if (!RUN_EVIDENCE_SUFFIX.test(file)) throw Error('Select a text evidence file, e.g. .json, .log, .rpt or .mk');
+  const resolved=runReportPath(job,relative),file=resolved.file;
+  if (!RUN_REPORT_SUFFIX.test(file)) throw Error('Select a text evidence file, e.g. .json, .log, .rpt or .mk');
   if (!fs.statSync(file).isFile()) throw Error('Select a file');
   return {tag, path: resolved.relative, sha256: digest(file), ...reportText(file,options)};
 }
 
-export function projectEvidenceRead(session, relative) {
+export function readProjectReport(session, relative) {
   const root = session.projectOrThrow().root;
   const file = confined(root, relative);
   if (!fs.statSync(file).isFile()) throw Error('Evidence must be a file');
   return {path: relative, scope: 'project', sha256: digest(file)};
 }
 
-export function commandEvidenceRead(session, reference) {
-  const file = commandEvidence(session.traceDir, reference);
+export function readCommandLog(session, reference) {
+  const file = resolveCommandLog(session.traceDir, reference);
   return {path: file, scope: 'command', sha256: digest(file)};
 }
 

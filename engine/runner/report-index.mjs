@@ -1,12 +1,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export function evidenceReference(relative,tag=null) {
+export function artifactReference(relative,tag=null) {
   return {evidenceId:'ev1-'+Buffer.from(JSON.stringify([tag,relative])).toString('base64url'),
     path:relative,...(tag?{tag}:{})};
 }
 
-export function evidenceStage(relative) {
+export function reportStage(relative) {
   const name=relative.toLowerCase();
   if (/\/rtl-functional\/|\/synthesis-functional\//.test(name)) return 'functional';
   if (/metrics-route-|routing-progress|(?:global|detailed)routing|stamidpnr|\/route(?:[-./]|$)|\/congestion[^/]*\.rpt$/.test(name)) return 'route';
@@ -37,7 +37,7 @@ export function reportIndex(job, {prefix = '', offset = 0, limit = 100, stage, f
       if (entry.isDirectory()) {
         if (!prefix || prefix.startsWith(relative + '/') || relative.startsWith(prefix)) walk(full, depth+1);
       } else if (entry.isFile() && relative.startsWith(prefix) && /\.(json|jsonl|log|rpt|sdc|txt|md|lyrdb|lvsdb)$/i.test(entry.name) &&
-          (!stage || evidenceStage(relative)===stage) && (typeof filter!=='function' || filter(relative))) reports.push(relative);
+          (!stage || reportStage(relative)===stage) && (typeof filter!=='function' || filter(relative))) reports.push(relative);
     }
   };
   if (fs.existsSync(job)) walk(job, 0);

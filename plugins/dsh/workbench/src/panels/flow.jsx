@@ -1,11 +1,11 @@
 import React from 'react';
 import {useEffect, useState} from 'react';
 import {useViewOption} from '../view-options.js';
-import {ColumnLabel, EvidenceEmpty, RunStatusSurface, StageLedger, TableRegion} from '../surfaces.jsx';
+import {ColumnLabel, NoResults, RunStatusSurface, StageLedger, TableRegion} from '../surfaces.jsx';
 import {DetailButton} from '../details.jsx';
 import {TimingPathDetail} from '../timing-details.jsx';
 import {RoutingConvergence} from '../routing-convergence.jsx';
-import {endpointLabel, issueCategories, markerIssueLocation, prioritizedTimingPaths, timingIssueEvidence} from '../physical-locations.mjs';
+import {endpointLabel, issueCategories, markerIssueLocation, prioritizedTimingPaths, timingIssueReports} from '../physical-locations.mjs';
 import {tr, lz} from '../i18n.js';
 import {acceptanceDetailsMissing, flowPresentation, remoteStatusUnconfirmed, finite, fmt, fmtMetric, fmtDate, fmtDuration, fmtNs, fmtRelativeTime, overviewAcceptanceChecks, issueGroupLabel, physicalViolationCount, stageStates, violationCountLabel} from '../format.mjs';
 import {baseName} from '../bridge.js';
@@ -130,7 +130,7 @@ export function FlowConsole({run, logTail, onOpenRunDir, onOpenLog, onOpenLogLin
   );
 }
 
-export function AnalysisEvidencePanel({run}) {
+export function AnalysisResultsPanel({run}) {
   const power = run?.power;
   const rows = power?.corners || [];
   const unknown = lz('未记录', 'Not recorded');
@@ -204,9 +204,9 @@ export function ViolationCenter({run, issues, onRepair, onOpenReport, onOpenRunD
           <input className="eda-input" aria-label={tr('wbpanel.issues.searchAria', 'Search design issues')} placeholder={tr('wbpanel.issues.searchPlaceholder', 'Search issues, categories, or evidence…')} value={query} onChange={event => setQuery(event.target.value)} />
         </div>}
         {!run ? (
-          <EvidenceEmpty title={tr('wbpanel.issues.startTitle', 'Start with a run that has evidence')}>
+          <NoResults title={tr('wbpanel.issues.startTitle', 'Start with a run that has evidence')}>
             {lz('开始设计运行后，检查结果会显示在这里。', 'Start a design run to see its check results here.')}
-          </EvidenceEmpty>
+          </NoResults>
         ) : noIssues ? (
           <>
             <div className="eda-empty"><strong>{lz('没有待处理的违例','No open violations')}</strong></div>
@@ -214,16 +214,16 @@ export function ViolationCenter({run, issues, onRepair, onOpenReport, onOpenRunD
               data-eda-issue-acceptance onClick={onAcceptance}>{tr('mission.action.delivery','View artifacts and acceptance')}<IconArrowRight size={13}/></button>}
           </>
         ) : shown.length === 0 ? (
-          <EvidenceEmpty title={issues.length ? tr('wbpanel.issues.noMatches', 'No matching issues') : tr('wbpanel.issues.noResults', 'No check results yet')}>
+          <NoResults title={issues.length ? tr('wbpanel.issues.noMatches', 'No matching issues') : tr('wbpanel.issues.noResults', 'No check results yet')}>
             {issues.length ? lz('修改搜索词或切换筛选条件。', 'Change the search term or choose a different filter.') : lz('等相关检查完成后查看结果。', 'Check back when the checks complete.')}
-          </EvidenceEmpty>
+          </NoResults>
         ) : (
           <ul className="eda-issue-list">
             {shown.map(issue => {
               const isTiming = ['setup','hold'].includes(issue.id);
-              const evidence = isTiming ? timingIssueEvidence(run,issue.id,issue.metric,paths) : null;
-              const location = evidence?.locate ?? markerIssueLocation(run?.engineering?.markers,issue);
-              const reportPath = evidence?.reportPath || issue.reportPath || (isTiming && run?.reportFiles?.find(row=>row.kind==='timing' || /timing|sta|checks/i.test(row.relPath))?.relPath);
+              const timingReport = isTiming ? timingIssueReports(run,issue.id,issue.metric,paths) : null;
+              const location = timingReport?.locate ?? markerIssueLocation(run?.engineering?.markers,issue);
+              const reportPath = timingReport?.reportPath || issue.reportPath || (isTiming && run?.reportFiles?.find(row=>row.kind==='timing' || /timing|sta|checks/i.test(row.relPath))?.relPath);
               return (
               <li key={issue.id} className={`eda-issue-row is-${issue.severity}`} data-eda-issue={issue.id} data-eda-issue-category={issue.category}>
                 <span className="eda-issue-icon" aria-hidden="true">{issue.severity === 'error' ? <IconAlert size={13} /> : <IconWarning size={13} />}</span>
@@ -233,18 +233,18 @@ export function ViolationCenter({run, issues, onRepair, onOpenReport, onOpenRunD
                     <span className="eda-pill eda-pill-muted">{issue.category}</span>
                     <span className="eda-pill eda-pill-muted">{issue.severity === 'error' ? tr('wbpanel.filter.error', 'To fix') : tr('wbpanel.filter.pending', 'To verify')}</span>
                   </div>
-                  {evidence ? <dl className="eda-issue-facts" data-eda-issue-timing>
+                  {timingReport ? <dl className="eda-issue-facts" data-eda-issue-timing>
                     <div><dt>WNS</dt><dd>{fmtNs(issue.metric)}</dd></div>
-                    <div><dt>TNS</dt><dd>{finite(evidence.tns) ? fmtNs(evidence.tns) : '—'}</dd></div>
-                    <div><dt>{lz('违例端点','Failing endpoints')}</dt><dd>{finite(evidence.endpoints) ? fmt(evidence.endpoints,0) : '—'}</dd></div>
-                    <div><dt>{lz('时钟组','Clock group')}</dt><dd>{evidence.path?.group || '—'}</dd></div>
-                    <div className="eda-issue-endpoint"><dt>{lz('最差路径起点','Worst path start')}</dt><dd>{endpointLabel(evidence.path?.startpoint)}</dd></div>
-                    <div className="eda-issue-endpoint"><dt>{lz('最差路径终点','Worst path end')}</dt><dd>{endpointLabel(evidence.path?.endpoint)}</dd></div>
+                    <div><dt>TNS</dt><dd>{finite(timingReport.tns) ? fmtNs(timingReport.tns) : '—'}</dd></div>
+                    <div><dt>{lz('违例端点','Failing endpoints')}</dt><dd>{finite(timingReport.endpoints) ? fmt(timingReport.endpoints,0) : '—'}</dd></div>
+                    <div><dt>{lz('时钟组','Clock group')}</dt><dd>{timingReport.path?.group || '—'}</dd></div>
+                    <div className="eda-issue-endpoint"><dt>{lz('最差路径起点','Worst path start')}</dt><dd>{endpointLabel(timingReport.path?.startpoint)}</dd></div>
+                    <div className="eda-issue-endpoint"><dt>{lz('最差路径终点','Worst path end')}</dt><dd>{endpointLabel(timingReport.path?.endpoint)}</dd></div>
                   </dl> : <p className="eda-issue-detail">{issue.detail}</p>}
                 </div>
                 <div className="eda-issue-actions">
                   {onLocate && location && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-issue-locate onClick={()=>onLocate(location.kind,location.value)}>{lz('在版图中定位','Locate in layout')}</button>}
-                  {evidence?.path && <TimingPathDetail row={evidence.path} id={`issue-path:${issue.id}`} title={lz('显示关键路径','Show critical path')} onOpenReport={onOpenReport}/>}
+                  {timingReport?.path && <TimingPathDetail row={timingReport.path} id={`issue-path:${issue.id}`} title={lz('显示关键路径','Show critical path')} onOpenReport={onOpenReport}/>}
                   {reportPath && (
                     <button type="button" className="eda-btn eda-btn-sm eda-btn-quiet" onClick={() => onOpenReport?.(reportPath, issue.title)}>{tr('wbpanel.action.viewReport', 'View report')}</button>
                   )}

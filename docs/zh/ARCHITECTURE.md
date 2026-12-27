@@ -32,9 +32,13 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 | 综合、布局布线、仿真和验收 | [engine/chipgo_engine](../../engine/chipgo_engine/) | Python 引擎、工艺平台、工具调用与独立验证 |
 | 镜像与工具链清单 | [toolchain](../../toolchain/) | 固定工具版本、镜像和发布资源 |
 
-跨模块改动从公开入口开始。Desktop 通过 [Agent 接口](../../plugins/dsh/agent/desktop.cjs) 和 [Workbench 接口](../../plugins/dsh/workbench/desktop.mjs) 调用插件。所有原生 IPC 通道共用[来源与试运行校验](../../desktop/src/ipc/registry.cjs)。[桌面入口](../../plugins/dsh/workbench/src/client.jsx)和[社区入口](../../plugins/dsh/workbench/src/community.jsx)共用会话导航与证据展示。桌面专属设置、更新和应用外观由桌面入口加载。
+跨模块改动从公开入口开始。Desktop 通过 [Agent 接口](../../plugins/dsh/agent/desktop.cjs) 和 [Workbench 接口](../../plugins/dsh/workbench/desktop.mjs) 调用插件。所有原生 IPC 通道共用[来源与试运行校验](../../desktop/src/ipc/registry.cjs)。[桌面入口](../../plugins/dsh/workbench/src/client.jsx)和[社区入口](../../plugins/dsh/workbench/src/community.jsx)共用会话导航与结果展示。桌面专属设置、更新和应用外观由桌面入口加载。
 
 新增工具时，在 [Agent 工具目录](../../plugins/dsh/agent/src/tools/)选择对应流程，在[工具策略表](../../engine/runner/tool-policies.mjs)声明权限和可见性。Agent 只引用 [Runner 公开导出](../../engine/runner/package.json)指向的文件，源码、独立 Supervisor 和打包后的文件布局一致。会话 ID 的比较统一使用[共享函数](../../plugins/dsh/shared/session-id.cjs)，原始标识和磁盘目录保持原样。
+
+[Agent 服务](../../plugins/dsh/agent/src/services/)处理资源准入、任务提案、修订与恢复。[验收读取](../../plugins/dsh/agent/src/results/)直接读取指定尝试的判定。工作台的[命令](../../plugins/dsh/workbench/src/commands/)和[报告阅读器](../../plugins/dsh/workbench/src/reader/)负责交互。
+
+Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](../../engine/runner/api/results.mjs)分开。内部命名用 `results` 表示实测结果，`verdict` 表示验收判定，`reports` 表示分析报告，`artifacts` 表示生成文件，`logs` 表示命令日志。既有工具 `eda_evidence`、API 路径、存储字段与运行目录内的历史文件名保持兼容。旧的 `@chipgo/runner/evidence` 导出仅供已有调用方使用。
 
 在仓库根目录执行 `npm ci`。按[源码启动说明](../../README.zh.md#从源码启动桌面应用)准备解析组件后，执行 `npm run dev`。`npm run test:structure` 检查模块边界，`npm run test:core` 独立打包并验证 Core，`npm run check` 运行源码检查。
 
@@ -42,7 +46,7 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 
 开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。Agent 和工作台都不直接导入桌面源码。用户自装 DSH 可使用[社区版插件](../../plugins/dsh/README.md#社区版安装)，其他插件与自定义配置可能导致冲突，项目不保证可靠性或兼容性。详见 [Harness 升级](HARNESS_UPGRADE.md)。
 
-`desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和证据。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。新增任务还会记录 Supervisor 实际使用的 Runner 和 Core 代码摘要。依赖变化时同步更新[执行文件清单](../../engine/runner/execution-files.json)，结构测试会比对实际依赖图。旧记录按原有字段核对执行快照和组件摘要。若执行代码不匹配，仍可查阅历史证据，恢复执行需要匹配的版本。
+`desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和产物。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。新增任务还会记录 Supervisor 实际使用的 Runner 和 Core 代码摘要。依赖变化时同步更新[执行文件清单](../../engine/runner/execution-files.json)，结构测试会比对实际依赖图。旧记录按原有字段核对执行快照和组件摘要。若执行代码不匹配，仍可查阅历史结果，恢复执行需要匹配的版本。
 
 ### 运行时目录
 
@@ -51,7 +55,7 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 | `desktop/src/runtime/` | 桌面端管理运行时组件的源码 |
 | `desktop/runtime/dsh/` | 随仓库维护的 DSH 生产依赖和锁文件 |
 | `desktop/.runtime/` | 本机暂存的运行时、工具和构建产物 |
-| `<工作区>/desktop/eda/.runtime/` | 各工作区独立的会话、运行记录与验收证据 |
+| `<工作区>/desktop/eda/.runtime/` | 各工作区独立的会话、运行记录与验收记录 |
 
 Desktop 通过 [Runner 运行时入口](../../engine/runner/api/runtime.cjs)读取发行信息、引擎清单和 Docker 配置。原生任务从主机 PATH 选择 Python 3.11 或更高版本，容器任务使用容器内的解释器和路径。源码测试版和安装版使用各自的配置及工作区。
 
@@ -59,7 +63,7 @@ Desktop 通过 [Runner 运行时入口](../../engine/runner/api/runtime.cjs)读�
 
 1. [执行桥](../../engine/chipgo_engine/harness_bridge.py)检查权限和执行状态，再分派具体动作。[物理流程](../../engine/chipgo_engine/physical_flow.py)选择后端并读取指标。[阶段定义](../../engine/chipgo_engine/flow-stages.json)供引擎、时间轴、优化和导航共用。导航单独保留验证入口，旧记录沿用原有阶段顺序。
 2. [脚本入口](../../engine/chipgo_engine/script_flow.py)选择[本地适配器](../../engine/chipgo_engine/script_adapter.py)或继承它的 [SSH 适配器](../../engine/chipgo_engine/ssh_flow.py)。移动 Python 文件时，核对引擎清单、注册流程的源码清单与远程工作包。引擎的循环依赖检查包括函数内导入。
-3. Agent 扫描[持久运行目录与心跳](../../plugins/dsh/agent/src/durable-runs.mjs)，再[整理验收证据和进度](../../plugins/dsh/agent/src/read-model.mjs)。工作台[阅读器](../../plugins/dsh/workbench/src/reader/report-reader.jsx)负责操作与选择，[视口](../../plugins/dsh/workbench/src/reader/use-report-viewport.js)按文件版本管理分块缓存，[行索引](../../plugins/dsh/workbench/src/reader/reader-model.mjs)处理折叠与搜索。
+3. Agent 扫描[持久运行目录与心跳](../../plugins/dsh/agent/src/durable-runs.mjs)，再[整理验收记录和进度](../../plugins/dsh/agent/src/read-model.mjs)。工作台[阅读器](../../plugins/dsh/workbench/src/reader/report-reader.jsx)负责操作与选择，[视口](../../plugins/dsh/workbench/src/reader/use-report-viewport.js)按文件版本管理分块缓存，[行索引](../../plugins/dsh/workbench/src/reader/reader-model.mjs)处理折叠与搜索。
 4. Desktop 和 Community 复用[工作台页面](../../plugins/dsh/workbench/src/client-surface.jsx)。缺少兼容的原生桥时，用户可从浏览器侧栏打开工作台，原生操作保持关闭。推荐使用独立桌面版。自行安装到 DSH 的插件按尽力支持，第三方插件和自定义配置可能影响行为。
 
 ## 应用与执行边界

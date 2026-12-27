@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest.mock import patch
 
-from adapter_evidence import diagnose, drc_coverage, routed_geometry
+from adapter_reports import diagnose, drc_coverage, routed_geometry
 from common import save, sha
 from legacy_signoff import findings
 from script_adapter import ScriptFlow
@@ -28,11 +28,11 @@ class AdapterEvidenceTests(unittest.TestCase):
         )
 
     def test_adapter_report_requires_both_measurement_and_matching_report(self):
-        from adapter_verification import check_evidence
+        from adapter_verification import validate_measurement
         report = self.root / 'setup.rpt'
         report.write_text('fixture')
         measurement = dict(report=report.name, sha256=sha(report), passed=True, slackNs={'slow': 1})
-        check = lambda: check_evidence('setup', measurement, self.root, self.root, ['slow'])
+        check = lambda: validate_measurement('setup', measurement, self.root, self.root, ['slow'])
         self.assertTrue(check()['accepted'])
         report.write_text('replaced')
         self.assertIsNone(check()['accepted'])

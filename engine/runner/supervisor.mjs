@@ -24,7 +24,7 @@ import {DEFAULT_REPAIR_POLICY} from '@chipgo/core/policy/execution-policy';
 import {toolEnvironment, stageDirectory, linuxPath, environmentCommand} from './transport.mjs';
 import {orfsCommandArgs} from './flow-profiles.mjs';
 import {appendEvaluationEvent, cancelCategory, failureClass, reviewedStageKey} from './run-events.mjs';
-import {evidenceReference} from './report-index.mjs';
+import {artifactReference} from './report-index.mjs';
 
 const configFile = process.argv[2];
 if (!configFile) {
@@ -338,7 +338,7 @@ async function handleAction(action, args, request) {
   if(stageResult?.log && engineState?.attempt && completedStage){
     const folder=`attempt-${String(engineState.attempt).padStart(2,'0')}`;
     stageResult.evidence=[stageResult.log,`${folder}/${completedStage}-execution.json`]
-      .map(file=>({...evidenceReference(file,state.tag || cfg.tag),status:'available'}));
+      .map(file=>({...artifactReference(file,state.tag || cfg.tag),status:'available'}));
   }
   if (!result?.blocked && (action === 'verify' || result?.executed?.action === 'verify')) {
     const verdict = action === 'verify' ? result : result.result;

@@ -22,7 +22,7 @@ def timing_corners(metrics):
     return corners
 
 
-def review_metric_evidence(metrics, findings, claims=None, config=None):
+def review_metric_reports(metrics, findings, claims=None, config=None):
     """Quantitative review claims must match current-attempt metrics."""
     facts={'area_um2':metrics.get('design__instance__area'),
            'cells':metrics.get('design__instance__count'),'wirelength_um':metrics.get('route__wirelength')}
@@ -55,7 +55,7 @@ def placement_admission(config, metrics=None):
                 failure_category='placement_density_infeasible' if ready is False else None)
 
 
-def review_power_evidence(power, findings):
+def review_power_report(power, findings):
     """Numeric review claims must be traceable to a named analyzed corner."""
     number=r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
     claims=[dict(start=m.start(),end=m.end(),literal=m[1],unit=m[2],component=None)
@@ -191,4 +191,4 @@ def review_metrics(engine, phase, claims):
             if timing:
                 metrics = {k:v for k,v in metrics.items() if '__corner:' not in k}
                 metrics.update(read(max(timing, key=lambda p:int(p.parent.name.split('-')[0]))))
-    return review_metric_evidence(metrics, '', claims, engine.config)
+    return review_metric_reports(metrics, '', claims, engine.config)

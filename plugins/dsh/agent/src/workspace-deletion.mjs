@@ -3,7 +3,7 @@ import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {getHost} from './host-services.cjs';
 import {sessionIdsOf} from './harness-events.mjs';
-import {purgeSessionEvidence} from './purge-evidence.mjs';
+import {purgeSessionArtifacts} from './purge-run-data.mjs';
 import {cancelRun, HEARTBEAT_STALE_MS, pidAlive, readRun} from './runs.mjs';
 import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';
 
@@ -63,7 +63,7 @@ export function installWorkspaceDeletion(ctx, store, dshHome) {
       }
     }
     // Validate every session before permanently removing the first conversation.
-    if (sessionIds.length) purgeSessionEvidence(store.workspace,sessionIds);
+    if (sessionIds.length) purgeSessionArtifacts(store.workspace,sessionIds);
     for (const id of sessionIds) {
       const result = sessionStore.deleteSession({dshHome,sessionId:id,workspace:store.workspace});
       if (!result.ok) throw Error(result.message);

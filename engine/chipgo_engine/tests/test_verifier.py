@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 from common import IMAGE, PINS, read, save, sha
 from orfs_adapter import OrfsAdapter
-from orfs_flow import ARTIFACTS, METRICS_SCHEMA, clock_matches, config_text, evidence_metrics, grt_margin_commands, output_path, verified_inputs
+from orfs_flow import ARTIFACTS, METRICS_SCHEMA, clock_matches, config_text, read_flow_metrics, grt_margin_commands, output_path, verified_inputs
 from verify import audit, report_count
 from repair_policy import validate_changes
 from electrical import repair_observation
@@ -61,7 +61,7 @@ def signoff_fixture(root, antenna_fields, fanout_fields, schema):
         with patch('orfs_flow.publish_final',return_value=artifacts):
             OrfsAdapter.execute(engine,'signoff')
     else:
-        metrics,raw=evidence_metrics(work,config,final=True,schema=schema)
+        metrics,raw=read_flow_metrics(work,config,final=True,schema=schema)
         save(flow/'final/metrics.json',metrics)
         save(work/'physical-evidence.json',dict(metrics_schema=schema,artifacts=artifacts,metrics_sha256=sha(raw)))
     return work,route_report,artifacts

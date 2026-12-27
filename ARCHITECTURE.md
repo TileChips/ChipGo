@@ -11,15 +11,20 @@ desktop/                        Electron shell, setup, packaging and native brid
   runtime/dsh/                  Independent production CLI manifest and lock
 plugins/dsh/
   workbench/                    Desktop and Community clients, panels and layout viewer
-    src/data/                   Evidence and session loading
+    src/data/                   Session and result loading
+    src/commands/               File, layout and section actions
+    src/reader/                 Report navigation, search and controls
   agent/                        Session binding, Host API and recovery
     src/tools/                  Registrations grouped by workflow
+    src/services/               Admission, proposals, revisions and recovery
+    src/results/                Bounded reads of recorded verdicts
+    src/api/                    Desktop UI routes
   shared/                       Project files, session IDs and presentation contracts
   build-community.mjs           Standalone npm packages for stock DSH
 core/                           Design state, optimization and execution policy
 engine/
   runner/                       Node supervisor, tool transport and run snapshots
-    api/                        Public entry points for projects, tasks, evidence, execution and runtime
+    api/                        Public entry points for projects, tasks, plans, results, execution and runtime
   chipgo_engine/                Python flows, technology data and verification
 toolchain/                      Pinned tool distributions and provisioning
 tests/                          Repository boundary checks
@@ -30,11 +35,15 @@ tests/                          Repository boundary checks
 1. [Desktop](desktop/src/profile.cjs) prepares the private profile. The [workbench](plugins/dsh/workbench/src/client.jsx) uses DSH services and the versioned [native bridge](plugins/dsh/workbench/src/bridge.js).
 2. The [Agent](plugins/dsh/agent/src/tool-registration.mjs) binds tools to a session. [Core](core/src/index.mjs) exposes the confirmed task scope, analysis and policy through `@chipgo/core`.
 3. [Run control](plugins/dsh/agent/src/runs.mjs) freezes the inputs and starts the [supervisor](engine/runner/supervisor.mjs). The supervisor communicates with the [Python bridge](engine/chipgo_engine/harness_bridge.py) and persists progress across Host restarts.
-4. The [verifier](engine/chipgo_engine/verify.py) checks the artifacts. The Host projects recorded evidence back into the UI.
+4. The [verifier](engine/chipgo_engine/verify.py) checks the artifacts. The Host projects recorded results back into the UI.
 
 Core has no DSH, Electron or runner dependency. The runner imports public Core exports and engine files. [Architecture tests](tests/architecture.test.mjs) enforce this direction. [Plugin tests](tests/dsh-plugins.test.mjs) reject imports from Desktop in both plugins. The [Desktop adapter](desktop/src/agent-host.cjs) installs the versioned [Host API](plugins/dsh/agent/src/host-services.cjs) before DSH loads the Agent. The browser receives native capabilities through the preload bridge.
 
 Desktop is the supported distribution. The [Community packages](plugins/dsh/README.md) reuse the same Agent and Workbench in a user-managed DSH profile. They share the running CLI's services and leave profile settings, native session deletion, local API startup and application updates to the user. Compatibility with third-party plugins and custom configuration is best effort.
+
+## Run data
+
+[Planning](engine/runner/api/planning.mjs) prepares changes and checkpoints. [Results](engine/runner/api/results.mjs) reads completed runs. Use `results` for measured values, `verdict` for acceptance, `reports` for readable analysis, `artifacts` for generated files and `logs` for command output. Keep the `eda_evidence` tool, serialized fields, existing file names in run directories and the legacy `@chipgo/runner/evidence` alias stable for existing clients.
 
 ## Extension points
 
@@ -50,13 +59,13 @@ Desktop is the supported distribution. The [Community packages](plugins/dsh/READ
 | `desktop/src/runtime/` | Shell code that manages installed components |
 | `desktop/runtime/dsh/` | Versioned production CLI manifest and npm lock |
 | `desktop/.runtime/` | Local build output and staged tools |
-| `<workspace>/desktop/eda/.runtime/` | Per-workspace sessions, runs and verification evidence |
+| `<workspace>/desktop/eda/.runtime/` | Per-workspace sessions, runs and verification reports |
 
 Desktop setup uses the [Runner runtime API](engine/runner/api/runtime.cjs) for release identity, inventory and Docker commands. Native execution selects a Python 3.11+ interpreter on the host. Container execution uses its own interpreter and path mapping.
 
 The [stage list](engine/chipgo_engine/flow-stages.json) governs the physical flow, timeline and operation schemas. The [bridge](engine/chipgo_engine/harness_bridge.py) checks authorization and state before dispatching actions. [Physical flow](engine/chipgo_engine/physical_flow.py) selects the backend and reads its metrics. The [script entry](engine/chipgo_engine/script_flow.py) selects a [local adapter](engine/chipgo_engine/script_adapter.py) or its [SSH subclass](engine/chipgo_engine/ssh_flow.py). Keep the engine inventory and the registered and SSH worker manifests in sync when moving Python files.
 
-The Agent [discovers durable runs](plugins/dsh/agent/src/durable-runs.mjs) and [projects their evidence](plugins/dsh/agent/src/read-model.mjs). The Workbench [reader](plugins/dsh/workbench/src/reader/report-reader.jsx) delegates virtual rows and revision-scoped caching to [its viewport hook](plugins/dsh/workbench/src/reader/use-report-viewport.js). [DSH DOM bindings](plugins/dsh/workbench/src/dsh-dom.mjs) isolate private client class names. The browser entry remains available without a compatible native bridge, with native actions disabled.
+The Agent [discovers durable runs](plugins/dsh/agent/src/durable-runs.mjs) and [projects their results](plugins/dsh/agent/src/read-model.mjs). The Workbench [reader](plugins/dsh/workbench/src/reader/report-reader.jsx) delegates virtual rows and revision-scoped caching to [its viewport hook](plugins/dsh/workbench/src/reader/use-report-viewport.js). [DSH DOM bindings](plugins/dsh/workbench/src/dsh-dom.mjs) isolate private client class names. The browser entry remains available without a compatible native bridge, with native actions disabled.
 
 ## What changes together
 

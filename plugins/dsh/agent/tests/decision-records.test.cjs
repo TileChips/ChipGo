@@ -101,9 +101,9 @@ test('route probe calls join in flight and reuse only matching sealed observatio
 });
 
 test('missing report suggestions resolve to actual evidence and distinguish physical hints from effective config',async t=>{
-  const {diagnosticSources,physicalHintSummary}=await import('../src/evidence-query.mjs');
-  const {resolveSessionEvidence}=await import('../src/session-evidence.mjs');
-  const {TEXT_EVIDENCE}=await import('../src/report-text.mjs');
+  const {diagnosticSources,physicalHintSummary}=await import('../src/report-query.mjs');
+  const {resolveSessionArtifact}=await import('../src/session-artifacts.mjs');
+  const {TEXT_REPORT}=await import('../src/report-text.mjs');
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'eda-sources-')),tag='owned';
   t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
   const job=path.join(workspace,'desktop/eda/.runtime/runs',tag),attempt=path.join(job,'attempt-02');
@@ -115,8 +115,8 @@ test('missing report suggestions resolve to actual evidence and distinguish phys
   fs.writeFileSync(path.join(attempt,'input/project-physical-hints.json'),JSON.stringify({
     source:'config.mk',sha256:'source-digest',applied:false,changes:{PLACE_DENSITY:0.54}}));
   const [suggestion]=diagnosticSources(job,tag,2,'wrong/base/config.mk');
-  const file=resolveSessionEvidence(session,undefined,{evidenceId:suggestion.read.arguments.evidence_id}).file;
-  assert.ok(TEXT_EVIDENCE.test(file));
+  const file=resolveSessionArtifact(session,undefined,{evidenceId:suggestion.read.arguments.evidence_id}).file;
+  assert.ok(TEXT_REPORT.test(file));
   assert.match(fs.readFileSync(file,'utf8'),/0\.63/);
   const hints=physicalHintSummary(job,tag,2);
   assert.equal(hints.applied,false);
@@ -127,8 +127,8 @@ test('missing report suggestions resolve to actual evidence and distinguish phys
   fs.writeFileSync(path.join(job,'attempt-01',logs,'1_1_yosys_canonicalize.log'),'sealed synthesis');
   fs.writeFileSync(path.join(attempt,'checkpoint-reuse.json'),JSON.stringify({stage:'synthesis',source_attempt:1}));
   const missing='attempt-02/'+logs+'/1_1_yosys.log';
-  const {evidenceReference}=await import('../../../../engine/runner/report-index.mjs');
-  assert.throws(()=>resolveSessionEvidence(session,undefined,{evidenceId:evidenceReference(missing,tag).evidenceId}),
+  const {artifactReference}=await import('../../../../engine/runner/report-index.mjs');
+  assert.throws(()=>resolveSessionArtifact(session,undefined,{evidenceId:artifactReference(missing,tag).evidenceId}),
     err=>err.message.startsWith('EVIDENCE_NOT_FOUND:') && err.tag===tag && err.evidencePath===missing);
   const [original]=diagnosticSources(job,tag,2,missing);
   assert.equal(original.sourceAttempt,1);
@@ -136,7 +136,7 @@ test('missing report suggestions resolve to actual evidence and distinguish phys
 });
 
 test('synthesis decisions expose measured INIT coverage and mapped cells without copying the evidence',async t=>{
-  const {synthesisEvidence}=await import('../src/evidence-query.mjs');
+  const {synthesisResults}=await import('../src/report-query.mjs');
   const {noticeSnapshot}=await import('../src/decision-context.mjs');
   const job=fs.mkdtempSync(path.join(os.tmpdir(),'eda-synth-'));
   t.after(()=>fs.rmSync(job,{recursive:true,force:true}));
@@ -145,12 +145,12 @@ test('synthesis decisions expose measured INIT coverage and mapped cells without
     fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,body);
   }
   write('input/config.json','{"DESIGN_NAME":"top"}');
-  assert.equal(synthesisEvidence(job,'tag',1).memories,null);
+  assert.equal(synthesisResults(job,'tag',1).memories,null);
   const cell=INIT=>({type:'$mem_v2',parameters:{SIZE:'10',WIDTH:'10',INIT}});
   write('implementation/results/nangate45/top/base/mem.json',JSON.stringify({modules:{top:{cells:{
     rom:cell('1010'),ram:cell('xxxx'),partial:cell('1x00')}}}}));
   write('implementation/reports/nangate45/top/base/synth_stat.txt','=== other ===\n  9 - 9 - cells\n=== top ===\n  27 1.2E+02 27 1.2E+02 cells\n');
-  const summary=synthesisEvidence(job,'tag',1);
+  const summary=synthesisResults(job,'tag',1);
   assert.equal(summary.mappedCells,27);
   assert.deepEqual([summary.memories.fullyInitialized,summary.memories.partial,summary.memories.unknown],[1,1,1]);
   assert.equal(summary.memories.largest.bits,4);
@@ -166,7 +166,7 @@ test('synthesis decisions expose measured INIT coverage and mapped cells without
 
 test('ordinary congestion repairs preserve qualitative hypotheses; controlled comparisons require a measured target',async t=>{
   const {repairHypothesis,compareRepairObservations}=await import('../src/repair-candidates.mjs');
-  const {evidenceReference}=await import('../../../../engine/runner/report-index.mjs');
+  const {artifactReference}=await import('../../../../engine/runner/report-index.mjs');
   const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'eda-hypothesis-')),tag='owned';
   t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
   const job=path.join(workspace,'desktop/eda/.runtime/runs',tag);
@@ -176,7 +176,7 @@ test('ordinary congestion repairs preserve qualitative hypotheses; controlled co
   const receipt='attempt-01/route-execution.json';
   fs.writeFileSync(path.join(job,receipt),'{"failure_category":"global_route_timeout"}');
   const input={cause:'Global routing exhausted its deadline',side_effects:'Increased wire length',
-    falsify:'Formal route hits the same deadline',evidence_ids:[evidenceReference(receipt,tag).evidenceId]};
+    falsify:'Formal route hits the same deadline',evidence_ids:[artifactReference(receipt,tag).evidenceId]};
   const result=repairHypothesis(session,input,tag);
   assert.equal(result.cause,input.cause);
   assert.deepEqual(result.guardrails,[]);

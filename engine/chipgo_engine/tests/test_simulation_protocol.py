@@ -2,8 +2,8 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from evidence_protocol import check_evidence
-from coverage_evidence import coverage_evidence
+from simulation_protocol import parse_simulation_checks
+from coverage_results import parse_coverage_bins
 from acceptance_preflight import fault_detected
 from functional import simulation_summary
 
@@ -25,15 +25,15 @@ class EvidenceProtocolTests(unittest.TestCase):
 
     def test_equivalent_summaries(self):
         for text in ['FUNCTIONAL_PASS checks=37', 'CHECKS_PASSED=37 CHECKS_TOTAL=37', 'FUNCTIONAL_PASS\nCHECKS=37 FAILS=0']:
-            self.assertEqual(check_evidence(text)['count'],37)
-        self.assertEqual(coverage_evidence({'coverage_bins':{'arithmetic':3}},'COVERAGE_BIN arithmetic 3')['hits'],{'arithmetic':3})
+            self.assertEqual(parse_simulation_checks(text)['count'],37)
+        self.assertEqual(parse_coverage_bins({'coverage_bins':{'arithmetic':3}},'COVERAGE_BIN arithmetic 3')['hits'],{'arithmetic':3})
 
     def test_failure_conflict_and_missing_are_not_repaired(self):
         for text in ['FUNCTIONAL_PASS checks=37\nCHECKS=37 FAILS=1', 'FUNCTIONAL_PASS checks=37\nCHECKS_PASSED=36 CHECKS_TOTAL=37', 'FUNCTIONAL_PASS checks=37\nFUNCTIONAL_PASS checks=38', 'CHECKS=37', 'WITNESS count=37']:
-            self.assertIsNone(check_evidence(text)['count'],text)
-        self.assertFalse(coverage_evidence({'coverage_bins':{'arithmetic':3}},'COVERAGE_BIN arithmetic 2')['passed'])
-        self.assertFalse(coverage_evidence({'coverage_bins':{'arithmetic':3}},'WITNESS arithmetic')['passed'])
+            self.assertIsNone(parse_simulation_checks(text)['count'],text)
+        self.assertFalse(parse_coverage_bins({'coverage_bins':{'arithmetic':3}},'COVERAGE_BIN arithmetic 2')['passed'])
+        self.assertFalse(parse_coverage_bins({'coverage_bins':{'arithmetic':3}},'WITNESS arithmetic')['passed'])
         with self.assertRaises(ValueError):
-            coverage_evidence({'coverage_bins':{'arithmetic':3}},'COVERAGE_BIN arithmetic 3\nCOVERAGE_HIT arithmetic count=3')
+            parse_coverage_bins({'coverage_bins':{'arithmetic':3}},'COVERAGE_BIN arithmetic 3\nCOVERAGE_HIT arithmetic count=3')
 
 if __name__=='__main__': unittest.main()

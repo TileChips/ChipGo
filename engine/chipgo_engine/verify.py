@@ -25,11 +25,11 @@ from physical_checks import (
     PhysicalChecks, antenna_check, electrical_checks, repeated_verification, signoff_budget, verifier_identity,
 )
 from physical_repair import measured_repairs
-from orfs_flow import ARTIFACTS, METRICS_SCHEMA, check_image, evidence_metrics, macro_view_paths, output_path, verified_inputs, verified_lef
+from orfs_flow import ARTIFACTS, METRICS_SCHEMA, check_image, read_flow_metrics, macro_view_paths, output_path, verified_inputs, verified_lef
 from verification_admission import physical_only
 
 
-WELL_EVIDENCE = ('well-unsplit.drc','well-unsplit.lyrdb','well-geometry.json','well-review.json')
+WELL_REPORTS = ('well-unsplit.drc','well-unsplit.lyrdb','well-geometry.json','well-review.json')
 
 
 def read_drc_report(file, expected_top):
@@ -136,7 +136,7 @@ def layout_verification(work, gds, top, out, checks, rules=None):
             '-v', f'{HERE/"well_geometry.py"}:/well_geometry.py:ro',
             '--entrypoint', 'python3', IMAGE, '/parallel_drc.py', '--review-wells',
             str(deck), deck_hash, relative, digest, top, prefix]
-        files = tuple(out/name for name in WELL_EVIDENCE)
+        files = tuple(out/name for name in WELL_REPORTS)
         native_hash = sha(report)
         native_markers = sum(n for key,n in categories.items() if key.strip("'") == 'WELL.4')
         checks.outcome('drc','violations',count=count,categories=categories,review_status='INCONCLUSIVE')
@@ -176,6 +176,106 @@ def functional_verdict(inputs, out, netlist, models, timeout):
     gate = simulate(inputs,out/'gate-functional',netlist=netlist,cell_models=models,execution_timeout=timeout)
     passed = rtl.get('passed') is True and gate.get('passed') is True
     return rtl,gate,passed
+
+
+def _verify_frozen_inputs(work, config):
+    verified_inputs(work)
+    verify_reuse(work)
+    manifest=read(work.parent/'manifest.json')
+    if manifest.get('image') != IMAGE or manifest.get('pins') != PINS:
+        raise ValueError('Execution toolchain does not match the verifier pin')
+    if config.get('PDK',PLATFORM) != PLATFORM or config.get('STD_CELL_LIBRARY',LIBRARY) != LIBRARY:
+        raise ValueError('Frozen design technology differs from the verifier pin')
+    return manifest
+
+
+def _verify_artifacts(work, sources, implementation, top, artifacts):
+    # Keep already checked entries for the incomplete verdict if a later file fails.
+    for kind,suffix in ARTIFACTS.items():
+        entry=implementation['artifacts'][kind]
+        file=(work/entry['path']).resolve()
+        if not file.is_relative_to(work) or not file.stat().st_size or sha(file)!=entry['sha256'] or sha(sources/('6_final'+suffix))!=entry['sha256']:
+            raise ValueError('Final artifact differs from the implementation receipt: '+kind)
+        artifacts[kind]=entry
+    if implementation.get('artifact_schema')==2 or 'lef' in implementation['artifacts']:
+        lef=verified_lef(work,top,artifacts['odb'])
+        if lef!=implementation['artifacts'].get('lef'):
+            raise ValueError('Abstract LEF differs from the implementation receipt')
+        artifacts['lef']=lef
+
+
+def _verify_metric_files(work, implementation, metrics_schema, metrics, raw):
+    if sha(raw)!=implementation['metrics_sha256'] or metrics!=read(work/'input/runs/flow/final/metrics.json'):
+        raise ValueError('Final timing or routing metrics changed')
+    route_metrics=raw.with_name(ROUTE_REPORT)
+    route_digest=sha(route_metrics) if route_metrics.is_file() else None
+    if metrics_schema>=4 and route_digest!=implementation['route_metrics_sha256']:
+        raise ValueError('Detailed routing evidence changed')
+    return route_metrics, route_digest
+
+
+def _verify_stage_receipts(work, manifest):
+    stages=('synthesis','floorplan','placement','route','extracted_sta','signoff')
+    for stage in stages:
+        if read(work/f'{stage}-execution.json').get('returncode')!=0:
+            raise ValueError('Stage did not complete: '+stage)
+    for name,digest in manifest['inputs'].items():
+        if manifest.get('project_design'):
+            if sha(work.parent/'admitted-input'/name)!=digest or (name!='config.json' and sha(work/'input'/name)!=digest):
+                raise ValueError('Admission evidence changed: '+name)
+
+
+def _check_design_boundary(work, sources, artifacts, config, definition, metrics, problems):
+    top = config["DESIGN_NAME"]
+    mapped=mapped_ports(sources/'1_2_yosys.v',top)
+    routed=mapped_ports(work/artifacts['nl']['path'],top)
+    if mapped!=routed:
+        problems.append('final_netlist_interface_changed')
+    sdc=(work/artifacts['sdc']['path']).read_text(encoding='utf-8')
+    if not primary_clock_matches(sdc,config):
+        problems.append('final_clock_does_not_match_frozen_contract')
+    if not re.search(r'^\s*set_propagated_clock\b',sdc,re.M):
+        problems.append('final_clock_is_not_propagated')
+    die=(definition.get('physical') or {}).get('die_area_um') or config.get('DIE_AREA')
+    if die:
+        expected=[float(x) for x in (die.split() if isinstance(die,str) else die)]
+        observed,tolerance=measured_die_area(work/artifacts['def']['path'])
+        if not all(math.isclose(a,b,rel_tol=0,abs_tol=tolerance) for a,b in zip(expected,observed)):
+            problems.append('final_die_boundary_does_not_match')
+    max_area=(definition.get('limits') or {}).get('max_area')
+    instance=metrics.get('design__instance__area')
+    if max_area is not None and (instance is None or instance>max_area):
+        problems.append('standard_cell_area_limit')
+
+
+def _record_physical_checks(checks, work, config, metrics, raw, route_metrics, route_digest, timing, route, antenna, electrical):
+    timing_reports = {raw.relative_to(work).as_posix():sha(raw)}
+    report = output_path(work,config,'reports')/'6_finish.rpt'
+    if report.is_file():
+        timing_reports[report.relative_to(work).as_posix()] = sha(report)
+    checks.record('sta','passed' if timing else 'violations',metrics_sha256=sha(raw),evidence=timing_reports)
+    route_count=metrics.get('route__drc_errors')
+    route_reports={route_metrics.relative_to(work).as_posix():route_digest} if route_digest else {}
+    checks.record('openroad_drc','passed' if route else 'unverified' if route_count is None else 'violations',
+                  count=route_count,evidence=route_reports)
+    checks.record('antenna',**antenna,evidence=route_reports)
+    checks.record('electrical','passed' if all(row['status'] in ('passed','not_applicable') for row in electrical.values())
+                  else 'violations' if any(row['status']=='violations' for row in electrical.values()) else 'unverified',
+                  checks=electrical,metrics_sha256=sha(raw),evidence=timing_reports)
+
+
+def _physical_failures(route, count, lvs_pass, antenna, electrical):
+    physical_failures=[]
+    if not route or count!=0:
+        physical_failures.append('route_or_klayout_drc')
+    if lvs_pass is not True:
+        physical_failures.append('klayout_lvs')
+    if antenna['status']!='passed':
+        physical_failures.append('antenna')
+    electrical_pass=all(row['status'] in ('passed','not_applicable') for row in electrical.values())
+    if not electrical_pass:
+        physical_failures.append('electrical')
+    return physical_failures, electrical_pass
 
 
 def audit(work, *, diagnostic=False, reverify=False):
@@ -218,85 +318,28 @@ def audit(work, *, diagnostic=False, reverify=False):
     antenna=antenna_check({})
     electrical=electrical_checks({}, {})
     try:
-        verified_inputs(work)
-        verify_reuse(work)
-        manifest=read(work.parent/'manifest.json')
-        if manifest.get('image') != IMAGE or manifest.get('pins') != PINS:
-            raise ValueError('Execution toolchain does not match the verifier pin')
-        if config.get('PDK',PLATFORM) != PLATFORM or config.get('STD_CELL_LIBRARY',LIBRARY) != LIBRARY:
-            raise ValueError('Frozen design technology differs from the verifier pin')
+        manifest = _verify_frozen_inputs(work, config)
         implementation=read(work/'physical-evidence.json')
         sources=output_path(work,config,'results')
-        for kind,suffix in ARTIFACTS.items():
-            entry=implementation['artifacts'][kind]
-            file=(work/entry['path']).resolve()
-            if not file.is_relative_to(work) or not file.stat().st_size or sha(file)!=entry['sha256'] or sha(sources/('6_final'+suffix))!=entry['sha256']:
-                raise ValueError('Final artifact differs from the implementation receipt: '+kind)
-            artifacts[kind]=entry
-        if implementation.get('artifact_schema')==2 or 'lef' in implementation['artifacts']:
-            lef=verified_lef(work,top,artifacts['odb'])
-            if lef!=implementation['artifacts'].get('lef'):
-                raise ValueError('Abstract LEF differs from the implementation receipt')
-            artifacts['lef']=lef
+        _verify_artifacts(work, sources, implementation, top, artifacts)
         metrics_schema=implementation.get('metrics_schema',1)
         if type(metrics_schema) is not int or not 1<=metrics_schema<=METRICS_SCHEMA:
             raise ValueError('Unsupported implementation metrics schema')
-        metrics,raw=evidence_metrics(work,config,final=True,schema=metrics_schema)
-        if sha(raw)!=implementation['metrics_sha256'] or metrics!=read(work/'input/runs/flow/final/metrics.json'):
-            raise ValueError('Final timing or routing metrics changed')
-        route_metrics=raw.with_name(ROUTE_REPORT)
-        route_digest=sha(route_metrics) if route_metrics.is_file() else None
-        if metrics_schema>=4 and route_digest!=implementation['route_metrics_sha256']:
-            raise ValueError('Detailed routing evidence changed')
-        stages=('synthesis','floorplan','placement','route','extracted_sta','signoff')
-        for stage in stages:
-            if read(work/f'{stage}-execution.json').get('returncode')!=0:
-                raise ValueError('Stage did not complete: '+stage)
-        for name,digest in manifest['inputs'].items():
-            if manifest.get('project_design'):
-                if sha(work.parent/'admitted-input'/name)!=digest or (name!='config.json' and sha(work/'input'/name)!=digest):
-                    raise ValueError('Admission evidence changed: '+name)
-        mapped=mapped_ports(sources/'1_2_yosys.v',top)
-        routed=mapped_ports(work/artifacts['nl']['path'],top)
-        if mapped!=routed:
-            problems.append('final_netlist_interface_changed')
-        sdc=(work/artifacts['sdc']['path']).read_text(encoding='utf-8')
-        if not primary_clock_matches(sdc,config):
-            problems.append('final_clock_does_not_match_frozen_contract')
-        if not re.search(r'^\s*set_propagated_clock\b',sdc,re.M):
-            problems.append('final_clock_is_not_propagated')
-        die=(definition.get('physical') or {}).get('die_area_um') or config.get('DIE_AREA')
-        if die:
-            expected=[float(x) for x in (die.split() if isinstance(die,str) else die)]
-            observed,tolerance=measured_die_area(work/artifacts['def']['path'])
-            if not all(math.isclose(a,b,rel_tol=0,abs_tol=tolerance) for a,b in zip(expected,observed)):
-                problems.append('final_die_boundary_does_not_match')
-        max_area=(definition.get('limits') or {}).get('max_area')
-        instance=metrics.get('design__instance__area')
-        if max_area is not None and (instance is None or instance>max_area):
-            problems.append('standard_cell_area_limit')
+        metrics,raw=read_flow_metrics(work,config,final=True,schema=metrics_schema)
+        route_metrics, route_digest = _verify_metric_files(work, implementation, metrics_schema, metrics, raw)
+        _verify_stage_receipts(work, manifest)
+        _check_design_boundary(work, sources, artifacts, config, definition, metrics, problems)
         route=metrics.get('route__drc_errors')==0
         timing=all(type(value) in (int,float) and math.isfinite(value) and value>=0
                    for value in (metrics.get('timing__setup__ws'), metrics.get('timing__hold__ws')))
-        measured=metrics if metrics_schema>=2 else evidence_metrics(work,config,final=True,schema=2)[0]
+        measured=metrics if metrics_schema>=2 else read_flow_metrics(work,config,final=True,schema=2)[0]
         antenna=antenna_check(measured)
         electrical=electrical_checks(measured,read(raw))
         complete=True
         checks=PhysicalChecks(work,out,signoff_budget(manifest) if physical else None,
                               artifacts,started,project_progress=not diagnostic)
-        timing_reports = {raw.relative_to(work).as_posix():sha(raw)}
-        report = output_path(work,config,'reports')/'6_finish.rpt'
-        if report.is_file():
-            timing_reports[report.relative_to(work).as_posix()] = sha(report)
-        checks.record('sta','passed' if timing else 'violations',metrics_sha256=sha(raw),evidence=timing_reports)
-        route_count=metrics.get('route__drc_errors')
-        route_evidence={route_metrics.relative_to(work).as_posix():route_digest} if route_digest else {}
-        checks.record('openroad_drc','passed' if route else 'unverified' if route_count is None else 'violations',
-                      count=route_count,evidence=route_evidence)
-        checks.record('antenna',**antenna,evidence=route_evidence)
-        checks.record('electrical','passed' if all(row['status'] in ('passed','not_applicable') for row in electrical.values())
-                      else 'violations' if any(row['status']=='violations' for row in electrical.values()) else 'unverified',
-                      checks=electrical,metrics_sha256=sha(raw),evidence=timing_reports)
+        _record_physical_checks(checks, work, config, metrics, raw, route_metrics,
+                                route_digest, timing, route, antenna, electrical)
         rules=unpack_rules(out)
         try:
             layout=layout_verification(work,work/artifacts['gds']['path'],top,out,checks,rules)
@@ -322,16 +365,7 @@ def audit(work, *, diagnostic=False, reverify=False):
         problems.append(str(error))
     count=layout.get('violations') if layout else None
     lvs_pass=lvs.get('passed') is True if lvs is not None else None
-    physical_failures=[]
-    if not route or count!=0:
-        physical_failures.append('route_or_klayout_drc')
-    if lvs_pass is not True:
-        physical_failures.append('klayout_lvs')
-    if antenna['status']!='passed':
-        physical_failures.append('antenna')
-    electrical_pass=all(row['status'] in ('passed','not_applicable') for row in electrical.values())
-    if not electrical_pass:
-        physical_failures.append('electrical')
+    physical_failures, electrical_pass = _physical_failures(route, count, lvs_pass, antenna, electrical)
     physical_pass=not physical_failures and not problems
     passed=bool(complete and timing and physical_pass and (physical or functional is True))
     scope=verification_scope(contract,identity,rtl,gate) if not physical else dict(
@@ -364,12 +398,12 @@ def audit(work, *, diagnostic=False, reverify=False):
         verdict['measured_repairs']=measured_repairs(work,verdict,top)
     if lvs is not None:
         verdict['physical_metrics']['design__lvs_error__count']=len(lvs['failed_circuits']) or int(not lvs_pass)
-    evidence_files=[out/name for name in ('drc.lyrdb','drc-reviewed.lyrdb',*WELL_EVIDENCE,'stream.json','layout.lvsdb','lvs.json','reference.cdl','physical-checks.json')]
+    report_files=[out/name for name in ('drc.lyrdb','drc-reviewed.lyrdb',*WELL_REPORTS,'stream.json','layout.lvsdb','lvs.json','reference.cdl','physical-checks.json')]
     if lvs is not None and lvs.get('method')=='sram_transistor_topology':
-        evidence_files.extend(out/name for name in ('layout-sram.lvsdb','lvs-sram.json','lvs-sram-normalization.json','topology.json'))
+        report_files.extend(out/name for name in ('layout-sram.lvsdb','lvs-sram.json','lvs-sram-normalization.json','topology.json'))
     if constraint_report:
-        evidence_files.append(work/constraint_report)
-    verdict['evidence']=[dict(path=p.relative_to(work).as_posix(),sha256=sha(p)) for p in evidence_files if p.is_file()]
+        report_files.append(work/constraint_report)
+    verdict['evidence']=[dict(path=p.relative_to(work).as_posix(),sha256=sha(p)) for p in report_files if p.is_file()]
     save(out/'verdict.json',verdict)
     if not diagnostic:
         save(work/'verdict.json',verdict)

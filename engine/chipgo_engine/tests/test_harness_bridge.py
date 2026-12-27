@@ -21,7 +21,7 @@ class EngineStub:
     def event(self,action,record):return record
     def activity(self,text):pass
     def metrics(self):return {}
-    def timing_evidence(self):return {'scope':'pre-pnr','source':None,'corners':{}}
+    def timing_results(self):return {'scope':'pre-pnr','source':None,'corners':{}}
     def stage(self,name):self.stage_index+=1;return {'returncode':0}
     def new_attempt(self,changes,**_):
         self.attempt+=1;self.work=self.job/'attempt-02';self.work.mkdir();self.stage_index=0;self.failed=False;return changes

@@ -395,7 +395,7 @@ test('admitted analysts read the lead SDS and owned reports without committing, 
   const f=await teamFixture(t,true);
   const {runPaths,engineRunDir}=await import('../../plugins/dsh/agent/src/runs.mjs');
   const {coreFor}=await import('../../plugins/dsh/agent/src/core-binding.mjs');
-  const {evidenceReference}=await import('../../engine/runner/report-index.mjs');
+  const {artifactReference}=await import('../../engine/runner/report-index.mjs');
   const {owner,store}=f,child=f.start(),task=owner.task();
   const core=coreFor(store,owner);
   try{
@@ -419,7 +419,7 @@ test('admitted analysts read the lead SDS and owned reports without committing, 
     const state=JSON.stringify({status:'running',supervisorPid:0});
     fs.writeFileSync(paths.stateFile,state);
     fs.writeFileSync(path.join(job,'timing.rpt'),'Timing evidence sample');
-    const ref=evidenceReference('timing.rpt',tag);
+    const ref=artifactReference('timing.rpt',tag);
     for(const args of [{run:runId,path:'timing.rpt'},{evidence_id:ref.evidenceId}]){
       const read=await f.call('eda_read',args,child);
       assert.equal(read.isError,false,JSON.stringify(read));

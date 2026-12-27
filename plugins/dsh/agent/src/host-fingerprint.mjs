@@ -12,7 +12,7 @@ export function hostFingerprint(root = repository, profile) {
     'plugins/dsh/agent/package.json',
     'plugins/dsh/agent/host.mjs',
     ...getHost().fingerprintFiles,
-    'engine/chipgo_engine/evidence-protocol.json',
+    'engine/chipgo_engine/simulation-protocol.json',
     'engine/chipgo_engine/flow-stages.json',
     'engine/chipgo_engine/flow-providers.json',
     ...(profile?.adapters

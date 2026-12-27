@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from resources import resource_policy, docker_resources
-from container_watch import merge_evidence, MARKER
+from container_watch import merge_resource_records, MARKER
 from common import prepare_docker_command
 from task_cost import command_budget, CostExhausted
 
@@ -44,8 +44,8 @@ def run(deadline):
         raise CostExhausted('TASK_COST_BUDGET_EXHAUSTED: project command')
     state = subprocess.run(['docker', 'inspect', '--format', '{{json .State}}', name],
                            capture_output=True, text=True, timeout=20)
-    evidence = json.loads(state.stdout) if state.returncode == 0 else {'inspectionError': state.stderr}
-    print('EDA_CONTAINER_STATE=' + json.dumps(merge_evidence(evidence,cgroup)), flush=True)
+    inspection = json.loads(state.stdout) if state.returncode == 0 else {'inspectionError': state.stderr}
+    print('EDA_CONTAINER_STATE=' + json.dumps(merge_resource_records(inspection,cgroup)), flush=True)
     return code
 
 try:

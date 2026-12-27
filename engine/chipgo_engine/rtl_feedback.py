@@ -69,16 +69,16 @@ def frontend_feedback(engine, verdict, repair_available):
             if matches and len(source_refs)<32:
                 source_refs.append(dict(path=rel,line=index,signals=matches,text=line.strip()[:200],sha256=rtl_hashes[rel],
                                         confidence='name_match_requires_semantic_review'))
-    evidence=[]
+    references=[]
     for name in ('verdict.json','input-lock.json','harness-review-failure.json'):
         path=engine.work/name
-        if path.is_file(): evidence.append(dict(path=path.relative_to(engine.job).as_posix(),sha256=sha(path)))
+        if path.is_file(): references.append(dict(path=path.relative_to(engine.job).as_posix(),sha256=sha(path)))
     return dict(schema=1,status='physical_only_scope_exhausted' if physical_only else 'rtl_revision_required',reason=reason,run=engine.job.name,attempt=engine.attempt,
         rtl_edit_authorized=not physical_only,proof_of_infeasibility=False,
         requirement_hash=(manifest.get('task') or {}).get('requirementHash'),rtl_hashes=rtl_hashes,
         failed_timing=failed,structural_sources=roots,persistent_sources=sorted(persistent),
         netlist_evidence=(verdict.get('artifacts') or {}).get('nl'),
-        rtl_search_locations=source_refs,previous_attempts=previous,evidence=evidence,
+        rtl_search_locations=source_refs,previous_attempts=previous,evidence=references,
         diagnosis_limit='Netlist buffer connectivity is measured; RTL name matches are hypotheses. Inspect logic and timing paths before editing.',
         next_action='Read the cited reports and record a causal hypothesis. Only with existing RTL-edit authorization, edit the task working copy, run the frozen functional tests, then eda_restart(design, reason, autonomous=true) to re-admit the candidate.',
         optimization_guidance=[

@@ -77,7 +77,7 @@ function packAgent(stage, output) {
     copy(stage, file);
   for (const file of [
     ...platformFiles,
-    'evidence-protocol.json',
+    'simulation-protocol.json',
     'flow-stages.json',
     'flow-providers.json',
     'implementation-parameters.json',

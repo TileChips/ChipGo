@@ -1,8 +1,8 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {AnalysisEvidencePanel} from './panels/flow.jsx';
+import {AnalysisResultsPanel} from './panels/flow.jsx';
 import {Card} from './panels/card.jsx';
 import {IconChevronDown, IconClose, IconFile, IconFlow, IconOverview, IconSpec, IconStar} from './icons.jsx';
-import {ColumnLabel, EvidenceEmpty, MetricTile, ScrollRegion, StatusBadge, TableRegion} from './surfaces.jsx';
+import {ColumnLabel, NoResults, MetricTile, ScrollRegion, StatusBadge, TableRegion} from './surfaces.jsx';
 import {DetailButton, closeWorkbenchDetail} from './details.jsx';
 import {lz} from './i18n.js';
 import {finite, fmtByUnit, metricUnit, runBadgeState, statusBadgeLabel, violatesMetric} from './format.mjs';
@@ -85,7 +85,7 @@ function ChangeReason({row, change, onOpen}) {
     <div className="eda-row">
       {change.source && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" onClick={()=>open(change.source)}>{lz('改动记录','Change record')}</button>}
       {change.evidence?.map((path,index) => <button key={path} type="button" className="eda-btn eda-btn-sm eda-btn-outline"
-        title={path} onClick={()=>open(path)}>{lz('证据','Evidence')} {index+1}</button>)}
+        title={path} onClick={()=>open(path)}>{lz('关联文件','Related files')} {index+1}</button>)}
     </div>
   </DetailButton>;
 }
@@ -192,9 +192,9 @@ function Matrix({baseline,candidate,activeStage,onOpen,onStage,areaLimit,childre
     aria-pressed={showEmpty} onClick={()=>setShowEmpty(!showEmpty)}>{lz('显示空指标','Show empty metrics')}</button>;
   if (!hasData && !showEmpty) return <Card className="eda-opt-section" title={lz('各阶段 QoR','QoR by stage')} icon={IconFlow}
     extra={toggleEmpty} data-eda-opt-matrix="empty">
-    <EvidenceEmpty title={lz('暂无阶段指标','No stage metrics yet')}>
+    <NoResults title={lz('暂无阶段指标','No stage metrics yet')}>
       {lz('所选尝试没有记录阶段指标。可切换到已有报告的尝试，或等待当前阶段完成。','The selected attempts have no stage metrics. Select an attempt with reports or wait for the current stage to finish.')}
-    </EvidenceEmpty>
+    </NoResults>
     {candidate?.n && <div className="eda-row">
       {stages.filter(stage=>Object.hasOwn(candidate.optimization?.stages ?? {},stage)).map(stage=>
         <button key={stage} type="button" className="eda-btn eda-btn-sm eda-btn-outline" aria-expanded={activeStage===stage}
@@ -326,7 +326,7 @@ export function Optimization({run,runs,task,spec,scope,baselineRunId,actions,onO
     </Matrix>
     <Pareto rows={rows} selected={selected} toggle={toggle} rowLabel={rowLabel} targets={targets}
       stateText={row=>statusBadgeLabel(runBadgeState(row))}/>
-    {candidateRun?.power?.corners?.length > 0 && <AnalysisEvidencePanel run={candidateRun}/>}
+    {candidateRun?.power?.corners?.length > 0 && <AnalysisResultsPanel run={candidateRun}/>}
     <OptimizationParameters key={candidate.id} scope={scope} candidate={candidate} runState={candidateRun?.state}
       parameterActions={parameterActions} active={active}/>
   </div>;

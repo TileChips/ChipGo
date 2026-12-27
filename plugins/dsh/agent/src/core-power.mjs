@@ -4,7 +4,7 @@ import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
 import {readJson} from './state.mjs';
 import {isSshOrfsRun, sshDelivery} from './ssh-delivery.mjs';
 import {readRun} from './runs.mjs';
-import {resolveWork} from './core-evidence.mjs';
+import {resolveWork} from './design-results.mjs';
 
 // The SSH summary contains only the estimate. Fetch just the indexed corner
 // reports, never VCDs or arbitrary model-supplied paths.

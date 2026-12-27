@@ -42,7 +42,7 @@ export function reviewStoppedFailure(active, job, args) {
     throw Error('Cite 1–6 current-attempt reports');
   const attempt = `attempt-${String(engine.attempt).padStart(2, '0')}`;
   const work = fs.realpathSync(path.join(job, attempt));
-  const evidence = args.evidence_refs.map((ref) => {
+  const reportRefs = args.evidence_refs.map((ref) => {
     if (
       typeof ref !== 'string' ||
       !ref.startsWith(attempt + '/') ||
@@ -67,7 +67,7 @@ export function reviewStoppedFailure(active, job, args) {
   const record = {
     phase: 'failure',
     findings: args.findings,
-    evidence,
+    evidence: reportRefs,
     attempt: engine.attempt,
     stopped: true,
     runId: active.runId,

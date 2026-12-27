@@ -13,7 +13,7 @@ function registerWorkbench({
   ownedOptimizationAttempt,
   pathInside,
   uiText,
-  workbenchEvidenceRoots,
+  workbenchArtifactRoots,
   workbenchTarget,
   workbenchWorkspace,
 }) {
@@ -26,7 +26,7 @@ function registerWorkbench({
     ),
   );
   handle('eda-desktop:restore-workbench-session', async (_event, incoming = {}) => {
-    const sourceWorkspace = workbenchEvidenceRoots().find(
+    const sourceWorkspace = workbenchArtifactRoots().find(
       (root) => root === path.resolve(incoming.sourceWorkspace || ''),
     );
     if (!sourceWorkspace) throw Error('Source must be a registered EDA workspace');
@@ -63,7 +63,7 @@ function registerWorkbench({
     );
     const {root, folder} = await ownedOptimizationAttempt(incoming);
     const {optimizationStageFiles, optimizationStageDirectories, optimizationCommands} =
-      await require('../../../plugins/dsh/agent/desktop.cjs').evidence();
+      await require('../../../plugins/dsh/agent/desktop.cjs').results();
     const files = optimizationStageFiles(root, folder, incoming.stage);
     return {
       ok: true,

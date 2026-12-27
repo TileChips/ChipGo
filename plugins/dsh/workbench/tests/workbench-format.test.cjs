@@ -47,7 +47,7 @@ test('density bins split cell area at boundaries and exclude physical filler', a
 });
 
 test('physical timing highlights use the reported launch-to-capture data route', async () => {
-  const {parseTimingPaths} = await import('../../agent/src/engineering-evidence.mjs');
+  const {parseTimingPaths} = await import('../../agent/src/engineering-reports.mjs');
   const [path] = parseTimingPaths([
     'Startpoint: cpu/launch (flip-flop clocked by clk)',
     'Endpoint: cpu/capture (flip-flop clocked by clk)',
@@ -452,8 +452,8 @@ test('formatting helpers keep unknown values explicit', async () => {
 });
 
 test('projected evidence keeps shared-workspace runs visible when listing is refused', async () => {
-  const {projectedEvidenceEntries} = await load();
-  const entries = projectedEvidenceEntries({
+  const {projectedReportEntries} = await load();
+  const entries = projectedReportEntries({
     tag: 'run-1',
     reportFiles: [
       {relPath: 'attempt-01/summary.json', kind: 'summary', bytes: 42},

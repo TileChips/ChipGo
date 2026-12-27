@@ -6,7 +6,7 @@ import {canonical} from '../../../../engine/runner/api/tasks.mjs';
 import {atomicJsonWrite,readJson} from './state.mjs';
 import {probeSummary} from './route-probes.mjs';
 import {executionOutcome} from './execution-outcome.mjs';
-import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
+import {artifactReference} from '../../../../engine/runner/api/results.mjs';
 
 export const operationContext = new AsyncLocalStorage();
 const idFor = key => 'op-'+createHash('sha256').update(key).digest('hex');
@@ -84,7 +84,7 @@ export function observeOperation(session, record, includeResult = false) {
     ? observed : view.executionStatus;
   return {...view,executionStatus,actions,...(probe?{probe}:{}),
     runId:resultRunId ?? latest?.runId ?? legacyResult?.runId ?? null,
-    ...(fs.existsSync(path.join(session.dir,resultPath))?{resultEvidence:evidenceReference(resultPath)}:{}),
+    ...(fs.existsSync(path.join(session.dir,resultPath))?{resultEvidence:artifactReference(resultPath)}:{}),
     ...(includeResult && result && Buffer.byteLength(JSON.stringify(result))<=24000 ? {result} : {}),
     next_actions:probe?['eda_review','eda_repair_policy']:['eda_status','eda_inspect']};
 }

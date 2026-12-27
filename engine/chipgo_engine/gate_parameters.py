@@ -44,11 +44,11 @@ def simulation_netlist(bench, netlist, out, top):
     config=json.loads((bench/'config.json').read_text()) if (bench/'config.json').is_file() else {}
     text, clock = clock_view(text,top,config.get('CLOCK_PORT'))
     if clock:
-        evidence=out/'functional-clock-view.json'
-        evidence.write_text(json.dumps(clock,indent=2))
+        clock_view_file=out/'functional-clock-view.json'
+        clock_view_file.write_text(json.dumps(clock,indent=2))
         adaptation=adaptation or dict(kind='functional-clock-view')
         adaptation['functional_clocks']=dict(kind=clock['kind'],clock=clock['clock'],normalized_pins=len(clock['changed_clock_pins']),
-            unresolved_clocks=clock['unresolved_clocks'],evidence=str(evidence),evidence_sha256=sha(evidence),
+            unresolved_clocks=clock['unresolved_clocks'],evidence=str(clock_view_file),evidence_sha256=sha(clock_view_file),
             adapter_sha256=sha(Path(__file__).with_name('functional_clocks.py')),scope=clock['scope'])
     if text==original: return netlist,None
     target=out/'mapped-simulation.v';target.write_text(text)

@@ -2,10 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {engineRunDir} from './runs.mjs';
 import {readJson} from './state.mjs';
-import {
-  evidenceReference,
-  singleImplementationEvidence,
-} from '../../../../engine/runner/api/evidence.mjs';
+import {artifactReference, implementationResults} from '../../../../engine/runner/api/results.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {appendEvaluationEvent,failureClass} from './evaluation-events.mjs';
 
@@ -75,9 +72,9 @@ export function evaluateTask(session,task=session.task()){
           at:date(binding.createdAt)!==null && Number.isFinite(engine.elapsed_seconds)?
             new Date(date(binding.createdAt)+engine.elapsed_seconds*1000).toISOString():binding.createdAt,
           failureClass:failureClass(engine.result??engine),failureCategory:engine.failure_category??null,
-          evidence:evidenceReference('events.jsonl',binding.tag)});
+          evidence:artifactReference('events.jsonl',binding.tag)});
       }
-      actions.push(...events.map(row=>({...row,evidence:evidenceReference(runRef)})));
+      actions.push(...events.map(row=>({...row,evidence:artifactReference(runRef)})));
       const pending=state.status==='starting'||state.status==='running'||state.status==='idle'||state.status==='cancelling';
       const status=state.status??'unknown';
       const started=date(state.startedAt??binding.createdAt);
@@ -85,7 +82,7 @@ export function evaluateTask(session,task=session.task()){
       if(started!==null && stop!==null)intervals.push([started,stop]);
       const independentlyAccepted=rows.some(row=>{
         if(row.kind!=='implementation' || !row.accepted)return false;
-        try{return singleImplementationEvidence(path.join(job,'attempt-'+String(row.attempt).padStart(2,'0'))).accepted;}
+        try{return implementationResults(path.join(job,'attempt-'+String(row.attempt).padStart(2,'0'))).accepted;}
         catch{return false;}
       });
       const latestFailure=events.findLast(row=>row.failureClass && row.failureClass!=='batch_limit' && row.kind!=='delivery-failure');
@@ -107,7 +104,7 @@ export function evaluateTask(session,task=session.task()){
           .reduce((sum,row)=>sum+row.seconds,0),
         unknownRequests:pending?0:[...dispatched].filter(request=>/^req-[\w-]+$/.test(request??'') &&
           !fs.existsSync(path.join(folder,'responses',request+'.json'))).length,
-        evidence:raw.length?evidenceReference(runRef):null});
+        evidence:raw.length?artifactReference(runRef):null});
     }
   }
   const runIds=new Set(runs.map(row=>row.runId));
@@ -116,7 +113,7 @@ export function evaluateTask(session,task=session.task()){
     actions.push({kind:'tool-call',source:trace.source??'unknown',callId:trace.call_id??null,runId:trace.run_id??null,
       action:trace.tool,at:trace.at,attempt:trace.attempt??null,outcome:trace.execution_status??null,
       mutating:trace.mutating??null,
-      failureClass:trace.failure_class??null,failureCategory:trace.failure_category??null,evidence:evidenceReference('trace/trajectory.jsonl')});
+      failureClass:trace.failure_class??null,failureCategory:trace.failure_category??null,evidence:artifactReference('trace/trajectory.jsonl')});
   }
   const answers=new Map();
   for(const event of readLines(path.join(session.traceDir,'evaluation-events.jsonl'))){
@@ -126,7 +123,7 @@ export function evaluateTask(session,task=session.task()){
       if(!answers.has(key) || answers.get(key).source==='unknown')answers.set(key,event);
     }else actions.push(event);
   }
-  actions.push(...[...answers.values()].map(row=>({...row,evidence:evidenceReference('trace/evaluation-events.jsonl')})));
+  actions.push(...[...answers.values()].map(row=>({...row,evidence:artifactReference('trace/evaluation-events.jsonl')})));
   actions.sort((a,b)=>(date(a.at)??0)-(date(b.at)??0));
   runs.sort((a,b)=>(date(a.startedAt)??0)-(date(b.startedAt)??0));
   const bySource={},failures={};

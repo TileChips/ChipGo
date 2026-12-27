@@ -1,6 +1,6 @@
 import {orfsReports} from './orfs-reports.mjs';
 import {adapterStepDirs} from './adapter-projection.mjs';
-import {evidenceOrfsPdk} from '../../../../engine/runner/platforms.mjs';
+import {recordedOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
 import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {readMetricsJson} from './state.mjs';
@@ -75,28 +75,28 @@ const fieldAliases = {
   clock__skew__hold: 'clock__skew__worst_hold',
 };
 
-export function optimizationEvidence(root, attempt, config = null, verdict = null, power = null, adapterStages = null) {
+export function optimizationResults(root, attempt, config = null, verdict = null, power = null, adapterStages = null) {
   if (!validAttempt(attempt)) return null;
   const changePath = `${attempt}/attempt-change.json`;
   const change = read(root, changePath) ?? (read(root, 'repair-attempts.json') ?? [])?.find?.(row => row.attempt === Number(attempt.slice(8)));
   const reusePath = `${attempt}/checkpoint-reuse.json`;
   const reuse = read(root, reusePath);
-  const result = adapterStages ?? orfsStageEvidence(root, attempt, config, verdict, power);
+  const result = adapterStages ?? orfsStageResults(root, attempt, config, verdict, power);
   const changeSource = fileAt(root, changePath) ? changePath : 'repair-attempts.json';
-  const evidence = Array.isArray(change?.evidence_refs) ? change.evidence_refs.filter(row => fileAt(root, row?.path)).slice(0, 20).map(row => normalize(row.path)) : [];
+  const reportRefs = Array.isArray(change?.evidence_refs) ? change.evidence_refs.filter(row => fileAt(root, row?.path)).slice(0, 20).map(row => normalize(row.path)) : [];
   return {
     stages: result,
     change: change ? {reason: typeof change.reason === 'string' ? change.reason.slice(0, 2400) : null,
-      params: change.diff ?? change.changes ?? {}, source: changeSource, evidence} : null,
+      params: change.diff ?? change.changes ?? {}, source: changeSource, evidence: reportRefs} : null,
     reuse: reuse ? {stage: reuse.stage, completed: reuse.completed, sourceRun: reuse.source_run ?? null,
       sourceAttempt: reuse.source_attempt ?? reuse.baseline_attempt ?? null, source: reusePath} : null,
   };
 }
 
-function orfsStageEvidence(root, attempt, config, verdict, power) {
+function orfsStageResults(root, attempt, config, verdict, power) {
   const design = /^[a-zA-Z0-9_.-]+$/.test(config?.DESIGN_NAME ?? '') ? config.DESIGN_NAME : null;
   const result = {};
-  const platform=evidenceOrfsPdk(config?.PDK);
+  const platform=recordedOrfsPdk(config?.PDK);
   const binding=orfsReports(read(root,'manifest.json')?.flowProfile);
   for (const [stage, [folder, ...logs]] of Object.entries(stages)) {
     const stageRoot = `${attempt}/stages/${folder}`;
@@ -209,3 +209,6 @@ export function optimizationCommands(root, relative) {
     }).slice(0,30);
   } catch {return [];}
 }
+
+// Kept for callers of the original Desktop adapter.
+export {optimizationResults as optimizationEvidence};

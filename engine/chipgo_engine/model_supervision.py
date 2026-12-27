@@ -68,19 +68,19 @@ def review(engine, args):
     max_refs = 32 if phase == 'failure' and getattr(engine, 'adapter', None) and engine.adapter.repair_actions() else 6
     if not isinstance(refs,list) or not 1<=len(refs)<=max_refs:
         raise ValueError(f'Provide 1–{max_refs} current-attempt receipts in top-level evidence_refs, outside decision')
-    evidence=[]
+    report_refs=[]
     for ref in refs:
         target=(engine.job/ref).resolve()
         if not target.is_relative_to(engine.work) or not target.is_file():
             raise ValueError('Review requires current-attempt evidence')
-        evidence.append(dict(path=ref,sha256=sha(target)))
+        report_refs.append(dict(path=ref,sha256=sha(target)))
     origin=ACTION_PROVENANCE.get()
     source=decision_origin(origin)
     prior=decision(engine)
     if (source=='model' and prior and prior.get('used') and
             prior.get('model_step')==origin['model_step']):
         raise ValueError('Read the completed action in a new model step before reviewing it')
-    result=dict(phase=phase,findings=findings,decision=chosen,evidence=evidence,
+    result=dict(phase=phase,findings=findings,decision=chosen,evidence=report_refs,
                 generation=generation(engine),model_step=origin['model_step'] if source=='model' else None,used=False,
                 attempt=engine.attempt,source=source)
     if source=='external-api':

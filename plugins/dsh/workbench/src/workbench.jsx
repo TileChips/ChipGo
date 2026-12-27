@@ -17,7 +17,7 @@ import {KpiGrid, StatusBanner, TaskLauncher} from './mission.jsx';
 import {OverviewMetrics} from './overview-metrics.jsx';
 import {getEnabledPanels, subscribeAppearance} from './appearance.js';
 import {EnvironmentCheckCard} from './environment-check.jsx';
-import {SshEvidence} from './ssh-evidence.jsx';
+import {SshArtifacts} from './ssh-artifacts.jsx';
 import {ManualLibraryCard} from './manual-library.jsx';
 import {SurfaceHeaderActions} from './surface-header-actions.jsx';
 import {lz} from './i18n.js';
@@ -199,7 +199,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
   const [comparisonBaseline,setComparisonBaseline]=useState('');
   const optimizationActions = useRef(null);
   const environmentActions = useRef(null);
-  const sshEvidenceActions = useRef(null);
+  const sshArtifactActions = useRef(null);
   const manualActions = useRef(null);
   const specActions = useRef(null);
   const loadedSelection = useRef(null);
@@ -364,18 +364,18 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     setReport(null);
     await navigation.select('chat',effectiveSessionId);
   } : undefined;
-  const openReport = useCallback(async (relPath, title, evidenceRun, field, anchor) => {
+  const openReport = useCallback(async (relPath, title, reportRun, field, anchor) => {
     const request=++reportRequest.current;
     setReport({status: 'loading', title: title || baseName(relPath), path: relPath});
     try {
       if (typeof data.readReportFile !== 'function') throw Error(lz('文件读取服务未就绪', 'The file reader is not ready'));
-      const loaded = await data.readReportFile(relPath,evidenceRun);
+      const loaded = await data.readReportFile(relPath,reportRun);
       if(request!==reportRequest.current)return;
       if(loaded.format==='pdf'){
         setReport(null);
-        return showSidebarFile({...loaded,path:relPath,absolutePath:loaded.path,runId:evidenceRun?.id??data.selectedRunId});
+        return showSidebarFile({...loaded,path:relPath,absolutePath:loaded.path,runId:reportRun?.id??data.selectedRunId});
       }
-      setReport({status:'ok', title:title||baseName(relPath),path:loaded.path,displayPath:relPath,runId:evidenceRun?.id??data.selectedRunId,text:loaded.text??'',
+      setReport({status:'ok', title:title||baseName(relPath),path:loaded.path,displayPath:relPath,runId:reportRun?.id??data.selectedRunId,text:loaded.text??'',
         kind:/\.(?:svh?|vh?|sdc|tcl)$/i.test(relPath)?'code':'report',
         truncated:loaded.truncated===true,field,anchor,readWindow:loaded.readWindow});
       return {path:loaded.path,text:loaded.text,truncated:loaded.truncated};
@@ -551,16 +551,16 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
   };
 
   const readerOptions=(document,sidebar=false)=>{
-    const evidenceRun=sessionRuns.find(item=>item.id===document.runId);
-    const config={live:evidenceRun?.live===true,breadcrumbRoot:baseName(sessionCwd),
+    const reportRun=sessionRuns.find(item=>item.id===document.runId);
+    const config={live:reportRun?.live===true,breadcrumbRoot:baseName(sessionCwd),
       referencedLines:referenceRecords.filter(entry=>entry.path===(document.absolutePath??document.path)).map(entry=>entry.range)};
     if(document.kind==='diff')return config;
-    if(evidenceRun?.evidenceDir){
-      const root=absolutePath(workspace,evidenceRun.evidenceDir);
+    if(reportRun?.evidenceDir){
+      const root=absolutePath(workspace,reportRun.evidenceDir);
       const list=async directory=>{
         if(typeof directory!=='string'||/^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(directory))
           throw Error(lz('目录不属于当前运行','Folder is outside the current run'));
-        const folder=absolutePath(workspace,[evidenceRun.evidenceDir,directory].filter(Boolean).join('/'));
+        const folder=absolutePath(workspace,[reportRun.evidenceDir,directory].filter(Boolean).join('/'));
         const result=await collectTreePages(async offset=>{
           const response=await optionalBridge.listWorkbenchFiles(folder,root,offset);
           if(!response?.ok)throw Error(response?.message??lz('无法读取目录','Cannot read folder'));
@@ -570,9 +570,9 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       };
       config.browseFiles=async directory=>(await list(directory)).rows.filter(item=>item.kind==='file'&&item.previewable!==false).map(({name,path})=>({name,path}));
       config.openSibling=async relative=>{
-        if(!sidebar)return openReport(relative,baseName(relative),evidenceRun);
-        const loaded=await data.readReportFile(relative,evidenceRun);
-        return showSidebarFile({...loaded,path:relative,absolutePath:loaded.path,displayPath:relative,runId:evidenceRun.id,
+        if(!sidebar)return openReport(relative,baseName(relative),reportRun);
+        const loaded=await data.readReportFile(relative,reportRun);
+        return showSidebarFile({...loaded,path:relative,absolutePath:loaded.path,displayPath:relative,runId:reportRun.id,
           kind:/\.(?:svh?|vh?|sdc|tcl)$/i.test(relative)?'code':'report'});
       };
       config.treeSource={key:root,absoluteRoot:root,label:baseName(root),list,open:config.openSibling};
@@ -609,7 +609,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     return config;
   };
 
-  const openExecutionEvidence = event => openReport(event.evidencePath, executionEventTitle(event));
+  const openExecutionReport = event => openReport(event.evidencePath, executionEventTitle(event));
   const openExecutionCall = async event => {
     try {
       await navigation.openToolCall(effectiveSessionId, event.callId);
@@ -618,7 +618,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     }
   };
   const openExecutionEvent = event => {
-    if (event.evidencePath) return openExecutionEvidence(event);
+    if (event.evidencePath) return openExecutionReport(event);
     if (event.callId) return openExecutionCall(event);
   };
 
@@ -715,14 +715,14 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
             await navigation.openToolCall(effectiveSessionId,event.callId);
           } else if(args.destination==='evidence'){
             if(!event.evidencePath)throw Error('This event has no evidence');
-            await openExecutionEvidence(event);
+            await openExecutionReport(event);
           } else await openExecutionEvent(event);
           return {event};
         }
         case 'flow-cancel-stop':return cancelFlowStop();
         case 'ssh-evidence-open':
-          if(tab!=='flow' || !sshEvidenceActions.current)throw Error(lz('请先打开 SSH 运行的流程页','Open the SSH run in the Flow page first'));
-          return sshEvidenceActions.current();
+          if(tab!=='flow' || !sshArtifactActions.current)throw Error(lz('请先打开 SSH 运行的流程页','Open the SSH run in the Flow page first'));
+          return sshArtifactActions.current();
         case 'flow-next':if(tab!=='flow')throw Error('Flow action is only available in the flow page');return controlFlow(flowPresentation(run).action);
         case 'stage-open':
           if(tab!=='overview')throw Error(lz('请先打开工作台总览','Open the workbench overview first'));
@@ -817,7 +817,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       <ConstraintChecks id="constraints:issues" checks={run?.engineering?.constraintChecks} onOpenReport={openReport}/>
       <PhysicalLocations run={run} onOpenReport={openReport} onLocate={locateFromIssue} inspection={layoutInspection} active={tab==='issues'}/>
       <div className="eda-stack">
-        <Card title={lz('证据与报告', 'Evidence and reports')} icon={IconFile}>
+        <Card title={lz('产物与报告', 'Artifacts and reports')} icon={IconFile}>
           {Array.isArray(run?.reportFiles) && run.reportFiles.length > 0 ? (
             <ul tabIndex={0} className="eda-file-list" data-eda-report-files>
               {run.reportFiles.map(reportFile => (
@@ -851,9 +851,9 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
           </div>
         </div>}
         {run && <ExecutionSwimlane key={run.id} run={run} onEvent={openExecutionEvent}
-          onEvidence={openExecutionEvidence} onCall={openExecutionCall} />}
+          onOpenReport={openExecutionReport} onCall={openExecutionCall} />}
       </FlowConsole>
-      {run?.sshEvidence && run.sessionId && <SshEvidence key={run.id} runId={run.id} sessionId={run.sessionId} actions={sshEvidenceActions}/>}
+      {run?.sshEvidence && run.sessionId && <SshArtifacts key={run.id} runId={run.id} sessionId={run.sessionId} actions={sshArtifactActions}/>}
       {memory.records?.length > 0 && <DecisionMemory memory={memory} run={run} onOpenReport={openReport}/>}
     </div>
   );
@@ -905,13 +905,13 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       <Optimization key={effectiveSessionId} run={run} runs={sessionRuns} task={task} spec={spec.spec} active={tab==='ppa'}
         scope={{sessionId:effectiveSessionId,cwd:sessionCwd}} baselineRunId={comparisonBaseline} actions={optimizationActions}
         onOpen={async (row,source) => {
-          const evidenceRun = sessionRuns.find(item=>item.id===row.runId);
-          if(!evidenceRun) throw Error(lz('运行不属于当前会话','Run does not belong to the current conversation'));
-          return openReport(source.path,undefined,evidenceRun,source.field);
+          const reportRun = sessionRuns.find(item=>item.id===row.runId);
+          if(!reportRun) throw Error(lz('运行不属于当前会话','Run does not belong to the current conversation'));
+          return openReport(source.path,undefined,reportRun,source.field);
         }} onOpenDirectory={(row,relative) => {
-          const evidenceRun = sessionRuns.find(item=>item.id===row.runId);
-          if(!evidenceRun?.evidenceDir || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relative)) throw Error(lz('目录不属于当前会话','Directory does not belong to the current conversation'));
-          return openPath(absolutePath(workspace,`${evidenceRun.evidenceDir}/${relative}`));
+          const reportRun = sessionRuns.find(item=>item.id===row.runId);
+          if(!reportRun?.evidenceDir || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relative)) throw Error(lz('目录不属于当前会话','Directory does not belong to the current conversation'));
+          return openPath(absolutePath(workspace,`${reportRun.evidenceDir}/${relative}`));
         }}/>
       </>}
     </div>

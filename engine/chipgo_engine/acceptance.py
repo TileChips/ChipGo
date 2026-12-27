@@ -40,18 +40,18 @@ def repair_publication(job, work, verdict, acceptance_id):
     physical = verdict.get('verification_policy') == 'physical-signoff'
     successful = (physical or verdict.get('functional_pass') is True) and all(verdict.get(k) is True for k in ('passed', 'physical_pass', 'timing_pass')) and verdict.get('verifier_exit', 0) == 0
     successful = successful and (verdict.get('acceptance_schema') != 2 or verdict.get('electrical_pass') is True)
-    evidence = {}
+    file_hashes = {}
     try:
         for name in (('synthesis-admission.json',) if physical else ('rtl-functional/verdict.json', 'synthesis-admission.json')):
             p = work / name
             recorded = read(p)
             actual = verdict.get('rtl' if name.startswith('rtl-') else 'gate', {}) if recorded.get('deferred') else recorded
             if actual.get('passed') is not True: successful = False
-            evidence[name] = sha(p)
+            file_hashes[name] = sha(p)
         for stage in ('synthesis', 'route', 'signoff'):
             p = work / (stage + '-execution.json')
             if read(p).get('returncode') != 0: successful = False
-            evidence[p.name] = sha(p)
+            file_hashes[p.name] = sha(p)
         for phase in ('route', 'signoff'):
             p = work / ('harness-review-' + phase + '.json')
             review = read(p)
@@ -66,17 +66,17 @@ def repair_publication(job, work, verdict, acceptance_id):
                     if not target.is_file(): successful = False
                 elif sha(target) != ref['sha256']:
                     successful = False
-            evidence[p.name] = sha(p)
+            file_hashes[p.name] = sha(p)
         lock = read(work / 'input-lock.json')
         for rel, expected in lock.items():
             p = (work / 'input' / rel).resolve()
             if not p.is_relative_to(work / 'input') or sha(p) != expected: successful = False
-        evidence['input-lock.json'] = sha(work / 'input-lock.json')
+        file_hashes['input-lock.json'] = sha(work / 'input-lock.json')
     except (OSError, ValueError, KeyError, TypeError):
         successful = False
     status = 'passed' if successful else 'failed' if verdict.get('passed') is False else 'pending'
     current['reacceptance'] = dict(required=True, status=status, attempt=attempt,
-        acceptance_id=acceptance_id, evidence=evidence,
+        acceptance_id=acceptance_id, evidence=file_hashes,
         next_actions=[] if successful else ['inspect-current-attempt-evidence', 'independent_verify'])
     if successful:
         for repair in repairs:

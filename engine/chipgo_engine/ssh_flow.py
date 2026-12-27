@@ -18,7 +18,7 @@ from task_cost import CostExhausted, effective_budget, reserve_remote, settle_re
 
 FILES = (
     'ssh_worker.py',
-    'adapter_evidence.py',
+    'adapter_reports.py',
     'adapter_review.py',
     'engineering.py',
     'adapter_tool.py',

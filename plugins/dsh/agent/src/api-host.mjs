@@ -11,7 +11,7 @@ import {apiError, startAgentApi} from './agent-api.mjs';
 import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';
 import {getHost} from './host-services.cjs';
 import {createUiApi} from './ui-api.mjs';
-import {purgeSessionEvidence} from './purge-evidence.mjs';
+import {purgeSessionArtifacts} from './purge-run-data.mjs';
 import {readOperations} from './tool-operations.mjs';
 import workbenchProjection from './workbench-projection.cjs';
 import {fileURLToPath} from 'node:url';
@@ -198,7 +198,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
         if(live&&!['idle','detached'].includes(live.status))throw apiError(409,'SESSION_ACTIVE','Stop the conversation first');
         if(!deleted(id)&&(await ctx.sessionPersistence.stat(id))?.header)throw apiError(409,'SESSION_NOT_DELETED','Delete the conversation before its evidence');
       }
-      const result=purgeSessionEvidence(store.workspace,sessionIds,execute===true);
+      const result=purgeSessionArtifacts(store.workspace,sessionIds,execute===true);
       if(result.executed)for(const id of sessionIds){store.sessions.get(id)?.dispose();store.sessions.delete(id);}
       return result;
     },

@@ -7,7 +7,7 @@ function normalize(scope, receipt, before, after, now = Date.now()) {
   const failed = execution === 'failed' || transport === 'failed',
     pending = transport === 'unknown' || ['pending', 'running', 'unknown'].includes(execution);
   const unresolved = timeout || pending || partial || !after;
-  const evidence = after?.evidence?.map((e) => e.id) ?? [];
+  const recordIds = after?.evidence?.map((e) => e.id) ?? [];
   const violations = [];
   const drc = after?.metrics?.drc;
   if (drc > 0)
@@ -48,7 +48,7 @@ function normalize(scope, receipt, before, after, now = Date.now()) {
     measurements,
     observation: {status, acceptance, metrics: after?.metrics ?? {}},
     state_delta: {measurements, previous: before?.id, current: after?.id},
-    evidence,
+    evidence: recordIds,
     violations,
     uncertainty: unresolved ? [status] : [],
     cost: {wallMs: wallMs ?? null, secondsCumulative: after?.cost ?? null},

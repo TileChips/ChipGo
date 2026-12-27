@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {readRun} from './runs.mjs';
-import {decodeEvidenceId} from './session-evidence.mjs';
+import {decodeArtifactId} from './session-artifacts.mjs';
 import {confirmedScope} from './core-scope.mjs';
 import {costBudget, deliveryOnly} from '@chipgo/core/policy/cost-budget';
 import {planModeActive, readJson} from './state.mjs';
@@ -126,7 +126,7 @@ function reportQuery(session, scope, args) {
   if (id != null) {
     if (args.run || (args.evidence_id !== undefined && args.path !== undefined))
       throw Error('Use an evidence ID on its own');
-    const [tag, relative] = decodeEvidenceId(id);
+    const [tag, relative] = decodeArtifactId(id);
     if (!tag || relative.startsWith('ev1-')) throw Error('ANALYST_RUN_REQUIRED');
     query = {...args, evidence_id: undefined, run: tag, path: relative};
   }

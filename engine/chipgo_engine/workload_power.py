@@ -185,13 +185,13 @@ if __name__ == '__main__':
 
 
 def evaluate_power(engine):
-    from orfs_flow import evidence_metrics, number
+    from orfs_flow import read_flow_metrics, number
     if requires_vector_power(engine.work):
         estimate = run_power(engine)
         save(engine.work/'power-estimate.json', estimate)
         return engine.event('power', estimate)
     # Frozen attempts created before workload admission retain their original policy.
-    metrics, source = evidence_metrics(engine.work, engine.config, final=True)
+    metrics, source = read_flow_metrics(engine.work, engine.config, final=True)
     value = metrics.get('power__total')
     estimate = dict(status='unavailable', total_w=None)
     if value is not None and value >= 0:

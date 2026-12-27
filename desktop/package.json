@@ -169,7 +169,7 @@
           "engine/chipgo_engine/power_window.py",
           "engine/chipgo_engine/power_activity.py",
           "engine/chipgo_engine/workload_sim.py",
-          "engine/chipgo_engine/evidence-protocol.json",
+          "engine/chipgo_engine/simulation-protocol.json",
           "engine/chipgo_engine/flow-stages.json",
           "engine/chipgo_engine/flow-providers.json",
           "engine/chipgo_engine/implementation-parameters.json",

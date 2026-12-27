@@ -8,17 +8,17 @@ import {confirmedFlow, flowCapabilities, orfsProfileForPdk} from '../../../../..
 import {DEFAULT_ORFS_PROFILE, DEFAULT_PDK, platformId} from '../../../../../engine/runner/platforms.mjs';
 import {currentUserRequest, readJson, atomicJsonWrite} from '../state.mjs';
 import {engineRunDir} from '../runs.mjs';
-import {snapshots as designSnapshots} from '../core-evidence.mjs';
+import {snapshots as designSnapshots} from '../design-results.mjs';
 import {designSummary} from '@chipgo/core';
 import {runPort} from '../run-port.mjs';
 import {apiOperationContext} from '../api-context.mjs';
 import {applyLauncherOptions, attemptBudget, EXECUTION_OPTIONS_DESCRIPTION} from '@chipgo/core/policy/execution-policy';
-import {readSessionEvidence} from '../session-evidence.mjs';
+import {readSessionArtifact} from '../session-artifacts.mjs';
 import {taskAttemptSummary} from '../attempt-ledger.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {evaluateTask} from '../task-evaluation.mjs';
 import {askUser, questionText} from '../tool-registration.mjs';
-import {engineEvidenceRead, projectEvidenceRead, commandEvidenceRead, ownedTags, taskOf} from './support.mjs';
+import {readRunReport, readProjectReport, readCommandLog, ownedTags, taskOf} from './support.mjs';
 import {prepareProposal, confirmProposal} from '../services/task-proposal.mjs';
 import {reviseTask} from '../services/task-revision.mjs';
 
@@ -184,26 +184,26 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     if (!Array.isArray(args.evidence_refs) || !args.evidence_refs.length || args.evidence_refs.length > 6) throw Error('Provide 1–6 pieces of evidence');
     if (typeof args.text !== 'string' || !args.text.trim() || args.text.length > 2400) throw Error('Provide a concise explanation (up to 2400 characters)');
     const active = runPort(session).currentRun();
-    const evidence = [];
+    const references = [];
     for (const reference of args.evidence_refs) {
       if (typeof reference !== 'string' || !reference) throw Error('Invalid evidence reference');
       if (reference.startsWith('project:')) {
-        evidence.push(projectEvidenceRead(session, reference.slice(8)));
+        references.push(readProjectReport(session, reference.slice(8)));
       } else if (reference.startsWith('command:')) {
-        evidence.push(commandEvidenceRead(session, reference.slice(8)));
+        references.push(readCommandLog(session, reference.slice(8)));
       } else if (reference.startsWith('ev1-')) {
-        const item=readSessionEvidence(session,{evidence_id:reference,mode:'metadata'});
+        const item=readSessionArtifact(session,{evidence_id:reference,mode:'metadata'});
         if(item.directory)throw Error('Select a file for task evidence');
-        evidence.push({...(item.tag?{run:item.tag}:{}),path:item.path,sha256:item.sha256,evidenceId:item.evidenceId});
+        references.push({...(item.tag?{run:item.tag}:{}),path:item.path,sha256:item.sha256,evidenceId:item.evidenceId});
       } else {
         if (!active) throw Error('No formal run yet. Reference project: or command: evidence.');
         const tag = active.run.tag;
         try {
-          const read = engineEvidenceRead(store.workspace, tag, reference);
-          evidence.push({run: tag, path: reference, sha256: read.sha256});
+          const read = readRunReport(store.workspace, tag, reference);
+          references.push({run: tag, path: reference, sha256: read.sha256});
         } catch (error) {
           if (error.code !== 'ENOENT' || /^attempt-\d+(?:\/|\\)/.test(reference)) throw error;
-          try { evidence.push(projectEvidenceRead(session, reference)); }
+          try { references.push(readProjectReport(session, reference)); }
           catch (fallback) {
             if (fallback.code !== 'ENOENT') throw fallback;
             throw Error(`Evidence not found: ${reference}. Use project:<path>, command:<id>.json, or an existing run report.`);
@@ -211,8 +211,8 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
         }
       }
     }
-    remember(session.taskDir, {kind: args.kind, text: args.text, evidence, run: active?.run?.tag ?? null});
-    return {saved: true, evidence};
+    remember(session.taskDir, {kind: args.kind, text: args.text, evidence: references, run: active?.run?.tag ?? null});
+    return {saved: true, evidence: references};
   });
 
   register({
@@ -243,7 +243,7 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     taskOf(session);
     if (!Array.isArray(args.evidence_refs) || !args.evidence_refs.length || args.evidence_refs.length>6 || args.evidence_refs.some(r=>typeof r!=='string'))
       throw Error('Cite 1–6 project: original-source/correction files');
-    const evidence=args.evidence_refs.map(ref=>projectEvidenceRead(session,ref.startsWith('project:')?ref.slice(8):ref));
+    const references=args.evidence_refs.map(ref=>readProjectReport(session,ref.startsWith('project:')?ref.slice(8):ref));
     const ids = [session.runsDir, path.join(session.runsDir, '_archived-cancelled-runs')].flatMap(dir =>
       fs.existsSync(dir) ? fs.readdirSync(dir, {withFileTypes:true})
         .filter(entry => entry.isDirectory() && /^run-[A-Za-z0-9-]{1,80}$/.test(entry.name))
@@ -259,11 +259,11 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
       return row.task_id === current.id && row.task_version === current.version &&
         row.mutating === true && !store.scopedTools.has(row.tool);
     })) throw Error('ADMISSION_ALREADY_EXECUTED: a prior mutating tool has no current run journal');
-    const task=correctUnexecutedAdmission(session.taskDir,{...args,runs,evidence});
+    const task=correctUnexecutedAdmission(session.taskDir,{...args,runs,evidence: references});
     session.currentRunId=null;session.currentImplementationHash=null;
     session.persist({currentRunId:null,currentImplementationHash:null});
     session.switchToWorkCopy(task);
-    remember(session.taskDir,{kind:'admission-correction',text:args.reason,evidence,previousVersion:args.expected_version});
+    remember(session.taskDir,{kind:'admission-correction',text:args.reason,evidence: references,previousVersion:args.expected_version});
     return {corrected:true,task:publicTask(session.taskDir),workFolder:task.workFolder,instruction:'Original runs/contracts retained. Same confirmed definition; validate the corrected self-test and configuration before eda_begin.'};
   });
 

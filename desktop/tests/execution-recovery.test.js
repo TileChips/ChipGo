@@ -197,18 +197,18 @@ test('real DSH loop retries a malformed response without replaying tools or addi
 });
 
  test('operator evidence purge rejects active runs and preserves project source',async t=>{
-  const root=temp(t),{purgeSessionEvidence}=await import('../../plugins/dsh/agent/src/purge-evidence.mjs');
+  const root=temp(t),{purgeSessionArtifacts}=await import('../../plugins/dsh/agent/src/purge-run-data.mjs');
   const id='session-purge-fixture',base=path.join(root,'desktop/eda/.runtime'),dir=path.join(base,'dsh',id),run=path.join(dir,'runs/run-one'),job=path.join(base,'runs/dsh-123-abc');
   fs.mkdirSync(run,{recursive:true});fs.mkdirSync(job,{recursive:true});fs.writeFileSync(path.join(root,'source.v'),'untouched');
   fs.writeFileSync(path.join(dir,'session.json'),JSON.stringify({sessionId:id,workspace:root}));
   fs.writeFileSync(path.join(run,'run.json'),JSON.stringify({sessionId:id,tag:'dsh-123-abc'}));
   fs.writeFileSync(path.join(run,'state.json'),JSON.stringify({status:'running'}));
-  assert.throws(()=>purgeSessionEvidence(root,[id],true),/Active/);assert.ok(fs.existsSync(job));
+  assert.throws(()=>purgeSessionArtifacts(root,[id],true),/Active/);assert.ok(fs.existsSync(job));
   fs.writeFileSync(path.join(run,'state.json'),JSON.stringify({status:'failed'}));
-  assert.equal(purgeSessionEvidence(root,[id]).executed,false);assert.ok(fs.existsSync(dir));
-  assert.throws(()=>purgeSessionEvidence(root,['../escape'],true),/Invalid/);
-  assert.equal(purgeSessionEvidence(root,[id],true).paths.length,2);assert.equal(fs.existsSync(dir),false);assert.equal(fs.readFileSync(path.join(root,'source.v'),'utf8'),'untouched');
-  assert.deepEqual(purgeSessionEvidence(root,[id],true).paths,[]);
+  assert.equal(purgeSessionArtifacts(root,[id]).executed,false);assert.ok(fs.existsSync(dir));
+  assert.throws(()=>purgeSessionArtifacts(root,['../escape'],true),/Invalid/);
+  assert.equal(purgeSessionArtifacts(root,[id],true).paths.length,2);assert.equal(fs.existsSync(dir),false);assert.equal(fs.readFileSync(path.join(root,'source.v'),'utf8'),'untouched');
+  assert.deepEqual(purgeSessionArtifacts(root,[id],true).paths,[]);
  });
 
  test('large JSON reports expose their summary and can be read completely by byte pages',async t=>{
@@ -221,22 +221,22 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  });
 
 test('partial workspace deletion can retry terminal session remnants without following unowned run records', async t => {
-  const {purgeSessionEvidence} = await import('../../plugins/dsh/agent/src/purge-evidence.mjs');
+  const {purgeSessionArtifacts} = await import('../../plugins/dsh/agent/src/purge-run-data.mjs');
   const root = temp(t), id = 'session-orphan-fixture';
   const dir = path.join(root,'desktop/eda/.runtime/dsh',id), control = path.join(dir,'runs/run-one');
   fs.mkdirSync(control,{recursive:true});
   const state = path.join(control,'state.json'), run = path.join(control,'run.json');
   fs.writeFileSync(state,JSON.stringify({status:'running'}));
-  assert.throws(() => purgeSessionEvidence(root,[id],true), /Active/);
+  assert.throws(() => purgeSessionArtifacts(root,[id],true), /Active/);
   fs.writeFileSync(state,JSON.stringify({status:'closed'}));
   fs.writeFileSync(run,JSON.stringify({sessionId:id,tag:'dsh-123-abc'}));
-  assert.throws(() => purgeSessionEvidence(root,[id],true), /ownership mismatch/);
+  assert.throws(() => purgeSessionArtifacts(root,[id],true), /ownership mismatch/);
   fs.unlinkSync(run);
   fs.writeFileSync(path.join(dir,'session.json'),JSON.stringify({sessionId:'someone-else',workspace:root}));
-  assert.throws(() => purgeSessionEvidence(root,[id],true), /ownership mismatch/);
+  assert.throws(() => purgeSessionArtifacts(root,[id],true), /ownership mismatch/);
   fs.unlinkSync(path.join(dir,'session.json'));
-  assert.deepEqual(purgeSessionEvidence(root,[id],true).paths, [path.join(fs.realpathSync(root),'desktop/eda/.runtime/dsh',id)]);
-  assert.deepEqual(purgeSessionEvidence(root,[id],true).paths, []);
+  assert.deepEqual(purgeSessionArtifacts(root,[id],true).paths, [path.join(fs.realpathSync(root),'desktop/eda/.runtime/dsh',id)]);
+  assert.deepEqual(purgeSessionArtifacts(root,[id],true).paths, []);
 });
 
 test('a later ownership conflict preserves earlier session data and the workspace deletion can retry', async t => {

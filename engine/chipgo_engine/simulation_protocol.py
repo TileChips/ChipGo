@@ -1,12 +1,12 @@
-"""Versioned simulation evidence protocol; normalize syntax, never invent results."""
+"""Parse the versioned simulation transcript without inferring missing checks."""
 import json
 import re
 from pathlib import Path
 
-PROTOCOL = json.loads(Path(__file__).with_name('evidence-protocol.json').read_text())
+PROTOCOL = json.loads(Path(__file__).with_name('simulation-protocol.json').read_text())
 
 
-def check_evidence(text):
+def parse_simulation_checks(text):
     values = []
     formats = []
     errors = []

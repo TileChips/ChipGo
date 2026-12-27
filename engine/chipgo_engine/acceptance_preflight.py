@@ -7,7 +7,7 @@ import shutil
 from pathlib import Path
 from common import read, save, sha, IMAGE, PINS
 from functional import verify
-from evidence_protocol import PROTOCOL
+from simulation_protocol import PROTOCOL
 from benchmark_spec import oracle_identity_errors
 
 
@@ -27,7 +27,7 @@ def snapshot(inputs):
 
 def controller():
     return {name: sha(Path(__file__).with_name(name)) for name in
-            ('acceptance_preflight.py', 'functional.py', 'benchmark_spec.py', 'coverage_evidence.py', 'reference_model.py', 'evidence_protocol.py', 'evidence-protocol.json')}
+            ('acceptance_preflight.py', 'functional.py', 'benchmark_spec.py', 'coverage_results.py', 'reference_model.py', 'simulation_protocol.py', 'simulation-protocol.json')}
 
 
 def receipt_valid(inputs, receipt):

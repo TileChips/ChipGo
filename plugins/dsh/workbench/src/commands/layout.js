@@ -1,5 +1,5 @@
 import * as optionalBridge from '../bridge.js';
-import {markerIssueLocation, timingIssueEvidence} from '../physical-locations.mjs';
+import {markerIssueLocation, timingIssueReports} from '../physical-locations.mjs';
 
 export async function layoutCommand(
   args,
@@ -21,7 +21,7 @@ export async function layoutCommand(
       const location =
         issue &&
         (['setup', 'hold'].includes(issue.id)
-          ? timingIssueEvidence(run, issue.id, issue.metric).locate
+          ? timingIssueReports(run, issue.id, issue.metric).locate
           : markerIssueLocation(run?.engineering?.markers, issue));
       if (!location || !layoutInspection.available)
         throw Error('Issue has no available layout location');

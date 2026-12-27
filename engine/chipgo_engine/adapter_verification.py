@@ -4,14 +4,14 @@ import math
 import time
 from uuid import uuid4
 
-from adapter_evidence import artifact, drc_coverage
+from adapter_reports import artifact, drc_coverage
 import signoff_protocol
 from tool_runtime import read, save, sha
 
 CHECKS = ('setup', 'hold', 'electrical', 'antenna', 'drc', 'lvs')
 
 
-def check_evidence(name, measurement, work, directory, corners):
+def validate_measurement(name, measurement, work, directory, corners):
     """Distinguish a measured violation from missing or unauthenticated data."""
     if not isinstance(measurement, dict):
         return dict(accepted=None, reason='missing measurement')
@@ -95,7 +95,7 @@ def verify_delivery(flow, engine):
         if not isinstance(measurements, dict):
             raise ValueError('Independent checks missing')
         for check in CHECKS:
-            row = check_evidence(
+            row = validate_measurement(
                 check,
                 measurements.get(check),
                 engine.work,

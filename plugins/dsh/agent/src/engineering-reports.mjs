@@ -1,7 +1,7 @@
 import {orfsReports} from './orfs-reports.mjs';
 // Bounded, read-only engineering facts. No inferred completion or signoff.
 import {adapterProjection} from './adapter-projection.mjs';
-import {evidenceOrfsPdk} from '../../../../engine/runner/platforms.mjs';
+import {recordedOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {readMetricsJson} from './state.mjs';
@@ -101,21 +101,21 @@ function streamMarkers(source, reportPath) {
   return rows;
 }
 
-export function engineeringEvidence(root, attempt, reports = []) {
+export function engineeringReports(root, attempt, reports = []) {
   if (!/^attempt-\d+$/.test(attempt || '')) return {steps:[], timing:[], paths:[], markers:[], provenance:null};
   const profile=json(root,'manifest.json')?.flowProfile;
-  const evidenceFile = relative => {
+  const artifactFile = relative => {
     try {
       const stat=fs.statSync(directory(root,relative));
       return stat.isFile() && stat.size>0 ? {path:relative, stamp:`${relative}:${stat.mtimeMs}:${stat.size}`} : null;
     } catch { return null; }
   };
   if(profile?.adapters)
-    return adapterProjection(profile,attempt,file=>json(root,file,4*1024*1024),evidenceFile,file=>text(root,file,1024*1024));
+    return adapterProjection(profile,attempt,file=>json(root,file,4*1024*1024),artifactFile,file=>text(root,file,1024*1024));
   const flow = `${attempt}/input/runs/flow`;
   const config = json(root, `${attempt}/input/config.json`);
   const top = config?.DESIGN_NAME;
-  const platform = evidenceOrfsPdk(config?.PDK);
+  const platform = recordedOrfsPdk(config?.PDK);
   const impl = platform && typeof top === 'string' && /^[\w$.-]+$/.test(top) ? `${attempt}/implementation` : null;
   const base = `${platform}/${top}/base`;
   const binding = orfsReports(profile);
@@ -210,21 +210,21 @@ export function engineeringEvidence(root, attempt, reports = []) {
     .filter(item=>item.kind==='stage' && item.path?.startsWith(attempt+'/')).map(item=>[item.path,item.stamp]));
   const liveOutputs=json(root,`${attempt}/ssh-stage-outputs.json`);
   const stageViews = Object.entries(checkpoints).flatMap(([stage,name])=>{
-    const file=evidenceFile(`${attempt}/ssh-layout-${stage}.json.gz`);
+    const file=artifactFile(`${attempt}/ssh-layout-${stage}.json.gz`);
     const odbPath=impl && `${impl}/results/${base}/${name}.odb`;
-    const odb=odbPath && evidenceFile(odbPath);
+    const odb=odbPath && artifactFile(odbPath);
     const catalogStamp=remoteCheckpoints.get(odbPath);
     const remoteStamp=odbPath && (liveOutputs?.[name+'.odb'] || catalogStamp);
     const receipt=json(root,`${attempt}/ssh-layout-${stage}-source.json`);
     const cached=/^layout-data-[a-f0-9]{24}$/.test(receipt?.directory) &&
-      (!catalogStamp || receipt.checkpointStamp===catalogStamp) && !!evidenceFile(`${attempt}/${receipt.directory}/summary.json${receipt.format==='json'?'':'.gz'}`);
+      (!catalogStamp || receipt.checkpointStamp===catalogStamp) && !!artifactFile(`${attempt}/${receipt.directory}/summary.json${receipt.format==='json'?'':'.gz'}`);
     if (!file && !odb && !remoteStamp && !cached) return [];
     return [{stage,path:file?.path,stamp:file?.stamp,odb,odbPath,remoteStamp,cached,
       congestionStamp:stage==='route' && cached ? receipt.congestionSha256 || receipt.overflowSha256 || null : null}];
   });
   const layoutCheckpoint = impl && ['5_route','5_1_grt','4_cts','3_place']
-    .map(name=>evidenceFile(`${impl}/results/${base}/${name}.odb`)).find(Boolean) || null;
-  const layoutStream = impl && evidenceFile(`${impl}/results/${base}/6_final.gds`) || null;
+    .map(name=>artifactFile(`${impl}/results/${base}/${name}.odb`)).find(Boolean) || null;
+  const layoutStream = impl && artifactFile(`${impl}/results/${base}/6_final.gds`) || null;
   return {steps,timing:timing.slice(0,32),paths:paths.slice(0,20),markers,stageViews,layoutAvailable:!!layoutCheckpoint || stageViews.length>0,layoutCheckpoint,layoutStream,constraintChecks,slackSamples, provenance: config ? {pdk:config.PDK || null, library:config.STD_CELL_LIBRARY || null, clock:config.CLOCK_PORT || null, period:config.CLOCK_PERIOD || null, corners:config.STA_CORNERS || [], image:manifest?.image || null,toolVersions:manifest?.tool_identity || null,acceptanceScope:identity?.acceptanceScope || null,requirementHash:identity?.requirementHash || null,inputLockPath:`${attempt}/input-lock.json`, configPath:`${attempt}/input/config.json`} : null,
     power:power ? {totalW:Number.isFinite(power.total_w)?power.total_w:null,corner:power.corner || null,measurementType:power.measurement_type || null,method:power.method || null,activityAssumption:power.activity_assumption || null,coverageScope:power.coverage_scope || null,configSha256:power.config_sha256 || null,corners:(Array.isArray(power.corners)?power.corners:[]).slice(0,32).map(row=>({corner:row.corner,totalW:row.total_w,internalW:row.internal_w,switchingW:row.switching_w,leakageW:row.leakage_w}))} : null};
 }

@@ -13,14 +13,14 @@ import {adapterMemory, sshResources, inspectCheckpoints} from '../preflight.mjs'
 import {sealReusedCts} from '../reused-cts.mjs';
 import {compactAdvanceResult} from '../advance-result.mjs';
 import {attemptBudget} from '@chipgo/core/policy/execution-policy';
-import {orfsCheckpointOrder, checkpointReviewPhase} from '../../../../../engine/runner/api/evidence.mjs';
+import {orfsCheckpointOrder, checkpointReviewPhase} from '../../../../../engine/runner/api/planning.mjs';
 import {taskAttemptSummary} from '../attempt-ledger.mjs';
 import {costConfig} from '@chipgo/core/policy/cost-budget';
 import {costCommandArgs} from '../task-cost.mjs';
 import {confirmPhysicalRerun, executionSummary} from '../tool-registration.mjs';
 import {authoritativePassed} from '../../../shared/result-state.mjs';
 
-import {engineEvidenceRead, ownedTags, bindTag, flowState, requireLiveRun} from './support.mjs';
+import {readRunReport, ownedTags, bindTag, flowState, requireLiveRun} from './support.mjs';
 
 export function registerVerification({ctx, store, probeResources, log, register}) {
   register({
@@ -39,22 +39,22 @@ export function registerVerification({ctx, store, probeResources, log, register}
     const result = await sendRunRequest(session, active.runId, 'verify', {}, {signal: exec.signal});
     if(result.running||result.blocked)return result;
     if (session.task()) {
-      let evidence = [];
+      let verdictRefs = [];
       const attempt = Number.isInteger(result?.attempt) ? result.attempt : (Number.isInteger(preState?.attempt) ? preState.attempt : null);
       if (attempt) {
         try {
           const relative = `attempt-${String(attempt).padStart(2, '0')}/verdict.json`;
-          const read = engineEvidenceRead(store.workspace, active.run.tag, relative);
-          evidence = [{run: active.run.tag, path: relative, sha256: read.sha256}];
+          const read = readRunReport(store.workspace, active.run.tag, relative);
+          verdictRefs = [{run: active.run.tag, path: relative, sha256: read.sha256}];
         } catch {}
       }
       // The task vault requires evidence references; a missing verifier report
       // is recorded in the tool result, not papered over with an empty record.
-      if (evidence.length) {
+      if (verdictRefs.length) {
         remember(session.taskDir, {
           kind: 'result', run: active.run.tag,
           text: result?.passed ? 'Independent acceptance passed' : 'Independent acceptance failed',
-          evidence, result: {passed: result?.passed === true, problems: result?.problems ?? null},
+          evidence: verdictRefs, result: {passed: result?.passed === true, problems: result?.problems ?? null},
         });
       } else {
         store.log(`[flow] verify evidence missing for ${active.run.tag}; task memory record skipped`);

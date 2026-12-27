@@ -4,7 +4,7 @@ import json
 import sys
 from pathlib import Path
 
-from adapter_evidence import artifact
+from adapter_reports import artifact
 from flow_contract import STAGES
 from script_adapter import ScriptFlow
 from tool_runtime import read, save, sha

@@ -2,7 +2,7 @@
 import re
 
 
-def coverage_evidence(contract, text):
+def parse_coverage_bins(contract, text):
     required = contract.get('coverage_bins') or {}
     if not isinstance(required, dict) or any(not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,79}', k) or type(v) is not int or v < 1 for k,v in required.items()):
         raise ValueError('Invalid required coverage bins')

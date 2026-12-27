@@ -25,11 +25,11 @@ import {durableRuns, durableStatus, hasVerifierVerdict} from './durable-runs.mjs
 import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from '../../shared/result-state.mjs';
 import {externalBindings, externalProjectRow} from './external.mjs';
 import {adapterMeasurements, adapterStepDirs, applyStageMetrics} from './adapter-projection.mjs';
-import {engineeringEvidence} from './engineering-evidence.mjs';
-import {optimizationEvidence} from './optimization-evidence.mjs';
+import {engineeringReports} from './engineering-reports.mjs';
+import {optimizationResults} from './optimization-results.mjs';
 import {projectExecutionTimeline} from './execution-timeline.mjs';
 import {readRoutingConvergence} from './routing-convergence.mjs';
-import {verifiedLefArtifact} from '../../../../engine/runner/api/evidence.mjs';
+import {verifiedLefArtifact} from '../../../../engine/runner/api/results.mjs';
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../shared/verification-log.mjs';
 
 export const CLIENT_STATE_SCHEMA = 1;
@@ -597,7 +597,7 @@ function attemptRow(jobDir, attempt, includeOptimization) {
   );
   return {
     n: attempt.n,
-    ...(includeOptimization ? {optimization:optimizationEvidence(jobDir, attempt.name, config, verdict, power, adapterStages),
+    ...(includeOptimization ? {optimization:optimizationResults(jobDir, attempt.name, config, verdict, power, adapterStages),
       targets:{maxArea:finiteNumber(limits?.max_area),maxPowerMw:finiteNumber(limits?.max_power)}} : {}),
     analysis: {requirementHash:identity?.requirementHash || null,period:finiteNumber(config?.CLOCK_PERIOD),
       ...(config?.CLOCK_PORT ? {clock:config.CLOCK_PORT} : {}),
@@ -1006,7 +1006,7 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
   };
 }
 
-function durableEvidence({run, state, tag, includeDetails}, engineDir, attempt, progressOnly) {
+function durableResults({run, state, tag, includeDetails}, engineDir, attempt, progressOnly) {
   const engineState = state?.engineState || {};
   const manifest=readJson(path.join(engineDir,'manifest.json'), {});
   const profile=run.begin?.flowProfile ?? manifest?.flowProfile;
@@ -1021,15 +1021,15 @@ function durableEvidence({run, state, tag, includeDetails}, engineDir, attempt, 
   // evidence for a durable run lives in the classic runs/<tag> directory. Read it
   // read-only here so GDS/layout/verdict facts are real, never inferred.
   const rawSummary = progressOnly ? null : readJson(path.join(engineDir, 'summary.json'), null);
-  const evidenceVerdict = attempt ? readJson(path.join(engineDir, attempt, 'verdict.json'), null) : null;
-  const evidencePower = scripted ? adapterPower : attempt && !progressOnly ? readJson(path.join(engineDir, attempt, 'power-estimate.json'), null) : null;
-  const verdict = evidenceVerdict || engineState.current_verdict || state?.verdict || null;
+  const recordedVerdict = attempt ? readJson(path.join(engineDir, attempt, 'verdict.json'), null) : null;
+  const recordedPower = scripted ? adapterPower : attempt && !progressOnly ? readJson(path.join(engineDir, attempt, 'power-estimate.json'), null) : null;
+  const verdict = recordedVerdict || engineState.current_verdict || state?.verdict || null;
   const artifacts=!progressOnly && verdict?.artifacts ? {...verdict.artifacts} : null;
   if (!scripted && artifacts && !artifacts.lef && attempt) {
     const lef=verifiedLefArtifact(path.join(engineDir,attempt),verdict);
     if (lef) artifacts.lef=lef;
   }
-  const evidenceSummary = acceptanceSummary(rawSummary, verdict);
+  const recordedSummary = acceptanceSummary(rawSummary, verdict);
   const layoutStat = !progressOnly && attempt ? safeStat(path.join(engineDir, attempt, 'layout.png')) : null;
   const layoutRel = layoutStat?.isFile()
     ? `${EDA_RUNTIME_RELATIVE}/runs/${tag}/${attempt}/layout.png`
@@ -1049,10 +1049,10 @@ function durableEvidence({run, state, tag, includeDetails}, engineDir, attempt, 
     metricsProvisional: !verdict && ['starting','running','idle'].includes(state?.status),
     attempts: Number.isInteger(engineState.attempt) ? engineState.attempt : (attempt ? Number(attempt.slice(8)) : null),
     verdictPassed: authoritativePassed(verdict, null),
-    verdictRecorded: hasVerifierVerdict(evidenceVerdict) || typeof verdict?.result_status === 'string'
+    verdictRecorded: hasVerifierVerdict(recordedVerdict) || typeof verdict?.result_status === 'string'
       || (typeof verdict?.acceptance_id === 'string' && hasVerifierVerdict(verdict)),
     acceptanceMetrics: projectAcceptanceMetrics(verdict,profile),
-    resultStatus: typeof verdict?.result_status === 'string' ? verdict.result_status : (typeof evidenceSummary?.result_status === 'string' ? evidenceSummary.result_status : null),
+    resultStatus: typeof verdict?.result_status === 'string' ? verdict.result_status : (typeof recordedSummary?.result_status === 'string' ? recordedSummary.result_status : null),
     metrics: {...metrics, violations},
     overviewMetrics: !scripted && includeDetails && attempt ? readOrfsOverviewMetrics(path.join(engineDir, attempt)) : null,
     physicalDetails,
@@ -1064,19 +1064,19 @@ function durableEvidence({run, state, tag, includeDetails}, engineDir, attempt, 
       die:layoutMetadata.die_bbox_um, image:layoutMetadata.image_bbox_um,
       umPerPixel:layoutMetadata.um_per_pixel, gdsSha:layoutMetadata.gds_sha256,
     } : null,
-    summary: projectAcceptanceSummary(evidenceSummary),
-    power: evidencePower ? {
-      method: evidencePower.method || null,
-      activityAssumption: evidencePower.activity_assumption || null,
-      coverageScope: evidencePower.coverage_scope || null,
-      measurementType: evidencePower.measurement_type || null,
-      window:evidencePower.window, annotation:evidencePower.annotation, scope:evidencePower.scope,
-      configSha256: evidencePower.config_sha256 || null,
-      status: evidencePower.status || null,
-      corner: evidencePower.corner || null,
-      totalW: Number.isFinite(evidencePower.total_w) ? evidencePower.total_w : null,
-      corners: Array.isArray(evidencePower.corners)
-        ? evidencePower.corners.map(corner => ({corner: corner.corner || null, totalW: Number.isFinite(corner.total_w) ? corner.total_w : null, internalW: finiteNumber(corner.internal_w), switchingW: finiteNumber(corner.switching_w), leakageW: finiteNumber(corner.leakage_w)}))
+    summary: projectAcceptanceSummary(recordedSummary),
+    power: recordedPower ? {
+      method: recordedPower.method || null,
+      activityAssumption: recordedPower.activity_assumption || null,
+      coverageScope: recordedPower.coverage_scope || null,
+      measurementType: recordedPower.measurement_type || null,
+      window:recordedPower.window, annotation:recordedPower.annotation, scope:recordedPower.scope,
+      configSha256: recordedPower.config_sha256 || null,
+      status: recordedPower.status || null,
+      corner: recordedPower.corner || null,
+      totalW: Number.isFinite(recordedPower.total_w) ? recordedPower.total_w : null,
+      corners: Array.isArray(recordedPower.corners)
+        ? recordedPower.corners.map(corner => ({corner: corner.corner || null, totalW: Number.isFinite(corner.total_w) ? corner.total_w : null, internalW: finiteNumber(corner.internal_w), switchingW: finiteNumber(corner.switching_w), leakageW: finiteNumber(corner.leakage_w)}))
         : [],
     } : null,
     artifacts: artifacts
@@ -1164,10 +1164,10 @@ function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly 
     const {dir, runId, run, state, tag, includeDetails, session, sessionDir, sessionName, usage} = record;
     const engineDir = path.join(engineRunsRoot(workspace), tag);
     const attempt = newestAttempt(engineDir);
-    const evidence = durableEvidence(record, engineDir, attempt, progressOnly);
-    const status = durableStatus(record, evidence.verdict);
+    const results = durableResults(record, engineDir, attempt, progressOnly);
+    const status = durableStatus(record, results.verdict);
     const {runStatus, live, heartbeatAt} = status;
-    const progress = durableProgress(record, engineDir, attempt, evidence, status, progressOnly);
+    const progress = durableProgress(record, engineDir, attempt, results, status, progressOnly);
     const {activeStage, stageStartedAt} = progress;
     const row = {
       id: runId,
@@ -1186,7 +1186,7 @@ function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly 
       benchmark: run.begin?.benchmark || state?.engineState?.tag || null,
       tokenUsage: usage?.tokenUsage ?? null,
       modelCalls: usage?.modelCalls ?? null,
-      ...evidence.fields,
+      ...results.fields,
       lastError: executionError(state?.lastError),
       lifecycleNote: state?.lifecycleNote || (isIdleNotice(state?.lastError) ? IDLE_NOTE : null),
       updatedAt: state?.updatedAt || run.createdAt || new Date(0).toISOString(),
@@ -1345,7 +1345,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
     if (detailRunId!==undefined && row!==detailed) continue;
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(row.tag || '')) continue;
     const attempt = newestAttempt(path.join(classicRoot, row.tag));
-    row.engineering = engineeringEvidence(path.join(classicRoot,row.tag), attempt, row.reportFiles || []);
+    row.engineering = engineeringReports(path.join(classicRoot,row.tag), attempt, row.reportFiles || []);
     if (row.engineering.power) row.power = {...row.power, ...row.engineering.power};
   }
   return {

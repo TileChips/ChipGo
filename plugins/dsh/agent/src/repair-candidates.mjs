@@ -1,13 +1,13 @@
 import definition from '../../../../engine/chipgo_engine/flow-stages.json' with {type:'json'};
-import {evidenceOrfsPdk} from '../../../../engine/runner/platforms.mjs';
+import {recordedOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {digest,confined} from '../../../../engine/runner/api/projects.mjs';
 import {canonical} from '../../../../engine/runner/api/tasks.mjs';
-import {singleImplementationEvidence} from '../../../../engine/runner/api/evidence.mjs';
+import {implementationResults} from '../../../../engine/runner/api/results.mjs';
 import {readJson,readMetricsJson} from './state.mjs';
-import {evidenceReference,resolveSessionEvidence} from './session-evidence.mjs';
+import {artifactReference,resolveSessionArtifact} from './session-artifacts.mjs';
 import {violationIndex} from './violation-index.mjs';
 
 const directions={setupNs:1,holdNs:1,slewViolations:-1,capViolations:-1};
@@ -24,14 +24,14 @@ export function repairHypothesis(session,value,tag,{comparison=false}={}) {
   };
   if(!Array.isArray(value?.evidence_ids)||value.evidence_ids.length<1||value.evidence_ids.length>6)
     throw Error('Provide 1–6 supporting evidence IDs');
-  const evidence=value.evidence_ids.map(id=>{
+  const references=value.evidence_ids.map(id=>{
     const source=typeof id==='string'&&/^attempt-\d+\//.test(id)
-      ? resolveSessionEvidence(session,id,{run:tag})
-      : resolveSessionEvidence(session,undefined,{evidenceId:id});
+      ? resolveSessionArtifact(session,id,{run:tag})
+      : resolveSessionArtifact(session,undefined,{evidenceId:id});
     if(!fs.statSync(source.file).isFile())throw Error('Hypothesis evidence must be a file');
     return {evidenceId:source.evidenceId,tag:source.tag ?? null,path:source.path,sha256:digest(source.file)};
   });
-  if(!evidence.some(row=>row.tag===tag))throw Error('Cite evidence from the repaired run');
+  if(!references.some(row=>row.tag===tag))throw Error('Cite evidence from the repaired run');
   const expected=value.expected;
   const quantitative=expected!=null || comparison || value.transfer_from!=null;
   if(quantitative && (!Object.hasOwn(directions,expected?.metric) || !Number.isFinite(expected?.min_gain) || expected.min_gain<=0))
@@ -44,7 +44,7 @@ export function repairHypothesis(session,value,tag,{comparison=false}={}) {
   if(value.transfer_from!=null){
     const reference=value.transfer_from;
     if(!Number.isSafeInteger(reference?.attempt) || reference.attempt<1)throw Error('Invalid transfer source attempt');
-    const source=resolveSessionEvidence(session,undefined,{evidenceId:reference.evidence_id});
+    const source=resolveSessionArtifact(session,undefined,{evidenceId:reference.evidence_id});
     const perAttempt='attempt-'+String(reference.attempt).padStart(2,'0')+'/attempt-change.json';
     if(!['repair-attempts.json',perAttempt].includes(source.path) || !source.tag || source.tag===tag)
       throw Error('Transfer requires another owned run repair receipt');
@@ -58,7 +58,7 @@ export function repairHypothesis(session,value,tag,{comparison=false}={}) {
       fingerprint:hypothesisFingerprint(repair.hypothesis,repair.diff),changes:repair.diff};
   }
   const diagnosis=Object.fromEntries(['target','observation','counterevidence','effect_evidence'].filter(key=>value[key]!=null).map(key=>[key,text(key)]));
-  return {...diagnosis,cause:text('cause'),sideEffects:text('side_effects'),falsify:text('falsify'),evidence,
+  return {...diagnosis,cause:text('cause'),sideEffects:text('side_effects'),falsify:text('falsify'),evidence: references,
     ...(transferFrom?{transferFrom}:{}),
     expected:expected?{metric:expected.metric,min_gain:expected.min_gain}:null,guardrails:guardrails.map(({metric,max_regression})=>({metric,max_regression}))};
 }
@@ -113,7 +113,7 @@ function targetObservation(job,tag,row,baseline) {
   const config=readJson(path.join(job,location,'input/config.json'));
   const top=config?.DESIGN_NAME;
   if(!top || !/^[\w$.-]+$/.test(top))return null;
-  const platform=evidenceOrfsPdk(config?.PDK);
+  const platform=recordedOrfsPdk(config?.PDK);
   if(!platform)return null;
   const log=location+'/implementation/logs/'+platform+'/'+top+'/base/5_1_grt.log';
   let execution;
@@ -122,7 +122,7 @@ function targetObservation(job,tag,row,baseline) {
     const marker='CHIPGO_REPAIR_APPLIED '+[change.instance,change.from,change.to].join(' ');
     const line=execution?.split(/\r?\n/).findIndex(s=>s.trim()===marker);
     return {instance:change.instance,requested:change.to,status:line>=0?'observed':'unverified',
-      ...(line>=0?{line:line+1,source:evidenceReference(log,tag)}:{})};
+      ...(line>=0?{line:line+1,source:artifactReference(log,tag)}:{})};
   });
   const check={capViolations:'max_cap',slewViolations:'max_slew',setupNs:'setup',holdNs:'hold'}[row.hypothesis?.expected?.metric];
   if(!check||!target||!baseline)return {applied:applied??[]};
@@ -142,7 +142,7 @@ function registeredCandidate(job, name, tag, manifest, read) {
   const metrics = {setupNs:null,holdNs:null,slewViolations:null,capViolations:null};
   const profile = manifest.flowProfile;
   const checkpoint = [];
-  let evidence = null;
+  let metricRef = null;
   const fields = new Map([
     ['setup_ns',['setupNs','ns']], ['hold_ns',['holdNs','ns']],
     ['slew_violations',['slewViolations','count']], ['cap_violations',['capViolations','count']],
@@ -158,7 +158,7 @@ function registeredCandidate(job, name, tag, manifest, read) {
       if (seal.stage!==stage || receipt.stage!==stage || receipt.passed!==true ||
           seal.inputLock!==hash('input-lock.json') || seal.completedReceipts?.[stage]!==hash(file) ||
           canonical(seal.toolIdentity)!==canonical(manifest.tool_identity)) break;
-      checkpoint.push({stage,...evidenceReference(boundary,tag)});
+      checkpoint.push({stage,...artifactReference(boundary,tag)});
       const groups = new Map();
       const hashes = new Map();
       for (const row of receipt.metrics ?? []) {
@@ -179,11 +179,11 @@ function registeredCandidate(job, name, tag, manifest, read) {
           metrics[key]={value:worst.value,corner:worst.corner,stage,
             corners:[...new Set(rows.map(row=>row.corner))].sort()};
         }
-        evidence = evidenceReference(name+'/'+file,tag);
+        metricRef = artifactReference(name+'/'+file,tag);
       }
     } catch { break; }
   }
-  return {metrics,evidence,checkpoint};
+  return {metrics,evidence: metricRef,checkpoint};
 }
 
 export function repairCandidates(job,tag,{includeFrontier=true}={}) {
@@ -217,19 +217,19 @@ export function repairCandidates(job,tag,{includeFrontier=true}={}) {
       const repair=durable ?? repairs.find(row=>row.attempt===attempt);
       let accepted=false;
       if(verdict?.passed===true){
-        try {accepted=singleImplementationEvidence(path.join(job,name)).accepted;} catch {}
+        try {accepted=implementationResults(path.join(job,name)).accepted;} catch {}
       }
       return {attempt,verdict:verdict?.result_status ?? null,accepted,
         implementation:verdict?.artifacts?.nl?.sha256 && verdict?.artifacts?.def?.sha256?
           {netlist:verdict.artifacts.nl.sha256,def:verdict.artifacts.def.sha256,sdc:verdict.artifacts.sdc?.sha256,spef:verdict.artifacts.spef?.sha256}:null,
         ...(registered ? registeredCandidate(job,name,tag,manifest,read) : {
-        metrics:observations(raw,verdict),evidence:raw?evidenceReference(relative,tag):null,
+        metrics:observations(raw,verdict),evidence:raw?artifactReference(relative,tag):null,
         checkpoint:['synthesis','floorplan','placement'].filter(stage=>read(name+'/checkpoint-'+stage+'.json'))
-          .map(stage=>({stage,...evidenceReference(name+'/checkpoint-'+stage+'.json',tag)})),
+          .map(stage=>({stage,...artifactReference(name+'/checkpoint-'+stage+'.json',tag)})),
         }),
         hypothesis:repair?.hypothesis ?? null,comparison:repair?.comparison ?? null,
         changes:repair?.diff??null,reason:repair?.reason??null,
-        repairEvidence:repair?evidenceReference(durable?attemptChange:'repair-attempts.json',tag):null};
+        repairEvidence:repair?artifactReference(durable?attemptChange:'repair-attempts.json',tag):null};
     }).sort((a,b)=>a.attempt-b.attempt);
   for(const row of candidates){
     const base=candidates.find(other=>other.attempt===(row.comparison?.attempt ?? row.attempt-1));

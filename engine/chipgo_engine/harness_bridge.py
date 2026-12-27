@@ -49,7 +49,7 @@ class Bridge:
         return dict(blocked=True, failure_category=category, next_actions=[action],
                     next_action=dict(name=action,arguments=arguments or {}), **details)
 
-    def evidence(self):
+    def report_refs(self):
         e = self.engine
         return [{'path': str(p.relative_to(e.job)), 'sha256': sha(p)}
                 for p in sorted(e.work.glob('*.json')) if p.is_file()]
@@ -210,9 +210,9 @@ class Bridge:
                     stage_failure=failure,automatic_repair=self.automatic_repair(failure),
                     next_actions=(['state','read','inspect','optimize_rtl','begin:rtl_candidate'] if self.frontend_feedback and self.frontend_feedback.get('status')=='rtl_revision_required' else
                                   actions),
-                    repair_parameters=backend.repair_parameters(), timing_evidence=e.timing_evidence(),
+                    repair_parameters=backend.repair_parameters(), timing_evidence=e.timing_results(),
                     repair_observation=backend.repair_observation(e), requires_power=backend.requires_power,
-                    evidence=self.evidence(), metrics=e.metrics(), power=backend.power_evidence(e), current_verdict=compact(self.verdict) if self.verdict else None,
+                    evidence=self.report_refs(), metrics=e.metrics(), power=backend.power_results(e), current_verdict=compact(self.verdict) if self.verdict else None,
                      result_status=(self.verdict or {}).get('result_status') if self.verdict else None,
                      verifier_updated=bool(not getattr(e,'adapter',None) and self.verdict and self.verdict.get('verifier_sha256')!=sha(HERE/'verify.py')))
 
@@ -478,7 +478,7 @@ class Bridge:
             return self.blocked('unsupported_adapter_capability', 'eda_state')
         if getattr(e,'physical_only',False) and (e.stage_index<3 or e.failed):
             return self.blocked('stage_not_ready','eda_advance')
-        prior = backend_for(e).power_evidence(e)
+        prior = backend_for(e).power_results(e)
         if (self.verdict or {}).get('passed') and prior is not None:
             return prior
         return self.measure_power()
@@ -511,8 +511,8 @@ class Bridge:
                         f"LVS {lvs['status']} at {lvs['stage']}; evaluate other completed checks independently."}
             if physical and phase!='failure':
                 refs=list(dict.fromkeys([*refs,*(row['path'] for row in review_metric_files(e,phase))]))[:6]
-            elif phase!='failure' and e.timing_evidence()['source']:
-                refs.append(e.timing_evidence()['source'])
+            elif phase!='failure' and e.timing_results()['source']:
+                refs.append(e.timing_results()['source'])
             args={**args,'findings':args.get('findings') or 'Harness measured review'}
         if physical and (not isinstance(refs,list) or not refs or len(refs)>6):
             return self.blocked('review_evidence_missing','eda_state')
@@ -537,7 +537,7 @@ class Bridge:
             facts=backend_for(e).review_functional(e, power, findings, args.get('claims'))
         self.reviewed.add(phase)
         record=dict(phase=phase, findings=findings, evidence=cited, attempt=e.attempt,
-                    metric_refs=selected, analysis_evidence=dict(power=power, metrics=facts, timing=e.timing_evidence(), claims=args.get('claims'),
+                    metric_refs=selected, analysis_evidence=dict(power=power, metrics=facts, timing=e.timing_results(), claims=args.get('claims'),
                                            raw_metrics_power_corner='unspecified-do-not-infer',
                                            comparison_tool='eda_compare',scope='Current attempt only; text is not independent acceptance'))
         save(e.work/('harness-review-'+phase+'.json'), record)

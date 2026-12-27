@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
-import {validate} from './core-evidence.mjs';
+import {validate} from './design-results.mjs';
 
 function load(dir, name) {
   const f = confined(dir, name);
@@ -14,7 +14,7 @@ function load(dir, name) {
     name.endsWith('.gz') ? gunzipSync(bytes, {maxOutputLength: 128 * 1024 * 1024}) : bytes,
   );
 }
-export function markerEvidence(work) {
+export function markerReports(work) {
   const xml = readJson(confined(work, 'workbench-evidence.json'))?.markerItems;
   const artifact = readJson(confined(work, 'verdict.json'))?.artifacts?.def;
   if (!xml || !artifact?.path || !artifact.sha256) return [];
@@ -32,7 +32,7 @@ export function graphFor(session, s) {
     paths.find((p) => p === 'layout-view.json.gz');
   const layout = file ? load(dir, file) : {};
   if (paths.includes('workbench-evidence.json') && paths.includes('verdict.json')) {
-    for (const marker of markerEvidence(dir)) {
+    for (const marker of markerReports(dir)) {
       (graph.objects ??= []).push(marker);
       for (const net of marker.nets)
         (graph.edges ??= []).push([

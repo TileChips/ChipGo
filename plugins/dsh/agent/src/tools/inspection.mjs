@@ -13,15 +13,15 @@ import {runPort} from '../run-port.mjs';
 import {inspectResources} from '../services/resources.mjs';
 import {sshDelivery, isSshOrfsRun} from '../ssh-delivery.mjs';
 import {registerExternal} from '../external.mjs';
-import {physicalOverhead} from '../../../../../engine/runner/api/evidence.mjs';
+import {physicalOverhead} from '../../../../../engine/runner/api/results.mjs';
 import {toolAvailability} from '../confirmation.mjs';
-import {reportText, TEXT_EVIDENCE} from '../report-text.mjs';
-import {evidenceReference} from '../session-evidence.mjs';
-import {diagnosticSources} from '../evidence-query.mjs';
+import {reportText, TEXT_REPORT} from '../report-text.mjs';
+import {artifactReference} from '../session-artifacts.mjs';
+import {diagnosticSources} from '../report-query.mjs';
 import {select} from '../tool-registration.mjs';
 import {authoritativePassed} from '../../../shared/result-state.mjs';
 
-import {engineEvidenceRead, ownedTags, flowState, sessionFlow} from './support.mjs';
+import {readRunReport, ownedTags, flowState, sessionFlow} from './support.mjs';
 
 export function registerInspection({store, toolsInventory, probeResources, register}) {
   register({
@@ -85,7 +85,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     const index = readJson(path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/desktop-index.json`), {});
     const runsRoot = path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`);
     const owned = ownedTags(session);
-    const evidence = [];
+    const runRecords = [];
     for (const id of fs.existsSync(runsRoot) ? fs.readdirSync(runsRoot) : []) {
       if (!owned.has(id)) continue;
       if (!/^[A-Za-z0-9_-]{1,60}$/.test(id)) continue;
@@ -101,7 +101,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
       const verdictPassed = authoritativePassed(latestVerdict, summary?.passed ?? null);
       const resultStatus = typeof latestVerdict?.result_status === 'string' ? latestVerdict.result_status : summary?.result_status ?? null;
       const terminalState = typeof latestVerdict?.passed === 'boolean' || resultStatus ? (verdictPassed === true ? 'passed' : 'failed') : null;
-      evidence.push({
+      runRecords.push({
         id, title: index[id]?.title || id,
         state: terminalState || status.state || (summary ? (summary.passed ? 'passed' : 'failed') : 'historical-incomplete'),
         benchmark: manifest.benchmark || status.benchmark || null,
@@ -113,11 +113,11 @@ export function registerInspection({store, toolsInventory, probeResources, regis
         evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/` + id,
       });
     }
-    evidence.sort((a, b) => b.id.localeCompare(a.id));
+    runRecords.sort((a, b) => b.id.localeCompare(a.id));
     return {
       workspace: store.workspace, sessionId: session.sessionId, durable,
-      evidence: evidence.slice(0, limit),
-      durableTruncated: durable.length >= limit, evidenceTruncated: evidence.length > limit,
+      evidence: runRecords.slice(0, limit),
+      durableTruncated: durable.length >= limit, evidenceTruncated: runRecords.length > limit,
     };
   });
 
@@ -208,7 +208,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     const runDir = confined(runsRoot, tag);
     let relative = args.path;
     let file = confined(runDir, relative, true);
-    if (!TEXT_EVIDENCE.test(file))
+    if (!TEXT_REPORT.test(file))
       throw Error('Text reports only. Use eda_evidence for structured results.');
     if (!fs.existsSync(file) && isSshOrfsRun(owned?.run)) {
       const index = readJson(path.join(runDir,'ssh-artifacts.json'),{})?.files || [];
@@ -288,7 +288,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     const runId=findRunId(session,args.tag);
     const tag=runId?runPort(session).readRun(runId).run.tag:args.tag;
     if (!ownedTags(session).has(tag)) throw Error('Run does not belong to this session');
-    try{return {...engineEvidenceRead(store.workspace,tag,args.path,args),runId,tag};}
+    try{return {...readRunReport(store.workspace,tag,args.path,args),runId,tag};}
     catch(error){
       if(error.code!=='ENOENT')throw error;
       const job=engineRunDir(store.workspace,tag),attempt=readJson(path.join(job,'status.json'))?.attempt;
@@ -327,7 +327,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
       manifest:select(manifest,['benchmark','mode','max_attempts','verificationPolicy','image']),
       status:select(status,['state','attempt','stage','phase','passed','result_status']),
       evidence:[summary&&'summary.json',manifest&&'manifest.json',status&&'desktop-status.json',
-        verdict&&attempts.at(-1)+'/verdict.json'].filter(Boolean).map(file=>evidenceReference(file,tag)),
+        verdict&&attempts.at(-1)+'/verdict.json'].filter(Boolean).map(file=>artifactReference(file,tag)),
       note: summary ? null : 'Missing summary.json. The run may be active, cancelled or interrupted. Completion and acceptance are unverified.',
     };
   });

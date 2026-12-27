@@ -69,8 +69,8 @@ class OrfsAdapter:
 
     @staticmethod
     def review_functional(engine, power, findings, claims):
-        orfs_review.review_power_evidence(power, findings)
-        return orfs_review.review_metric_evidence(engine.metrics(), findings, claims, getattr(engine,'config',None))
+        orfs_review.review_power_report(power, findings)
+        return orfs_review.review_metric_reports(engine.metrics(), findings, claims, getattr(engine,'config',None))
 
     automatic_repair = staticmethod(orfs_control.automatic_repair)
     repair_parameters = staticmethod(orfs_control.parameter_schema)
@@ -92,7 +92,7 @@ class OrfsAdapter:
         return checkpoints.available(engine, changes or {})
 
     @staticmethod
-    def power_evidence(engine):
+    def power_results(engine):
         file = engine.work/'power-estimate.json'
         return read(file) if file.is_file() else None
 
@@ -108,7 +108,7 @@ class OrfsAdapter:
         final = engine.flow/'final/metrics.json'
         if final.is_file():
             return read(final)
-        return orfs.evidence_metrics(engine.work, engine.config,
+        return orfs.read_flow_metrics(engine.work, engine.config,
             final=engine.physical_stage_index > stages(engine).index('extracted_sta'))[0]
 
     @staticmethod
@@ -137,8 +137,8 @@ class OrfsAdapter:
         return checkpoints.restore(engine, target, selection, read(target/'input/config.json'), source_job=source_job)
 
     @staticmethod
-    def timing_evidence(engine):
-        metrics, source = orfs.evidence_metrics(engine.work, engine.config, final=engine.physical_stage_index > stages(engine).index('extracted_sta'))
+    def timing_results(engine):
+        metrics, source = orfs.read_flow_metrics(engine.work, engine.config, final=engine.physical_stage_index > stages(engine).index('extracted_sta'))
         corners = timing_corners(metrics)
         return dict(scope='extracted-post-route' if engine.physical_stage_index > stages(engine).index('extracted_sta') else 'implementation',
                     source=source.relative_to(engine.job).as_posix() if source.is_file() else None,
@@ -160,7 +160,7 @@ class OrfsAdapter:
         if step == 'signoff':
             orfs.verified_inputs(engine.work)
             artifacts = orfs.publish_final(engine.work, engine.config, engine.timeout)
-            metrics, source = orfs.evidence_metrics(engine.work, engine.config, final=True)
+            metrics, source = orfs.read_flow_metrics(engine.work, engine.config, final=True)
             route_metrics = source.with_name(orfs.ROUTE_REPORT)
             save(engine.flow / 'final/metrics.json', metrics)
             save(

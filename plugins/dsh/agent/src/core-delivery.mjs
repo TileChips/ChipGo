@@ -2,7 +2,7 @@ import {seal, selectDelivery} from '@chipgo/core';
 import path from 'node:path';
 import {readJson} from './state.mjs';
 import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
-import {validate} from './core-evidence.mjs';
+import {validate} from './design-results.mjs';
 export function deliveryReceipt(session, view) {
   const s = selectDelivery(view),
     work = validate(session, s);

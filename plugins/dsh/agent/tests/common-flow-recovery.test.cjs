@@ -40,14 +40,14 @@ test('nested failures cannot become command success; warnings and explicit negat
  assert.equal(commandOutcome('EXPECTED_BAD_INPUT',124,{exit_codes:[124],marker:'EXPECTED_BAD_INPUT'}).diagnosticCompleted,false);
 });
 test('owned evidence directories and present cannot expose another session',async t=>{
- const root=temp(t),{readSessionEvidence,presentEvidence}=await import('../src/session-evidence.mjs');
+ const root=temp(t),{readSessionArtifact,presentArtifacts}=await import('../src/session-artifacts.mjs');
  const session={dir:path.join(root,'session'),runsDir:path.join(root,'session/runs'),sessionFile:path.join(root,'session/session.json'),workspace:root,projectOrThrow:()=>({root:path.join(root,'project')})};
  write(root,'session/session.json',{});write(root,'project/DELIVERY.md','real report');write(root,'other/secret.txt','private');
- assert.equal(presentEvidence(session,[{path:'DELIVERY.md'}]).files.length,1);
- assert.equal(presentEvidence(session,['DELIVERY.md']).files[0].sha256,presentEvidence(session,[{path:'DELIVERY.md'}]).files[0].sha256);
- assert.throws(()=>presentEvidence(session,[null]),/PRESENT_FILES_INVALID/);
- assert.throws(()=>presentEvidence(session,[{path:path.join(root,'other/secret.txt')}]),/EVIDENCE_NOT_FOUND/);
- assert.equal(readSessionEvidence(session,{path:path.join(root,'project')}).directory,true);
+ assert.equal(presentArtifacts(session,[{path:'DELIVERY.md'}]).files.length,1);
+ assert.equal(presentArtifacts(session,['DELIVERY.md']).files[0].sha256,presentArtifacts(session,[{path:'DELIVERY.md'}]).files[0].sha256);
+ assert.throws(()=>presentArtifacts(session,[null]),/PRESENT_FILES_INVALID/);
+ assert.throws(()=>presentArtifacts(session,[{path:path.join(root,'other/secret.txt')}]),/EVIDENCE_NOT_FOUND/);
+ assert.equal(readSessionArtifact(session,{path:path.join(root,'project')}).directory,true);
 });
 test('verifier timeout requests cooperative cleanup before reporting termination',async t=>{
  const {runVerifierCommand}=await import('../../../../engine/runner/run-verifier.mjs');const root=temp(t),cancel=path.join(root,'cancel');

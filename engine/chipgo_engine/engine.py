@@ -324,8 +324,8 @@ class Engine:
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             return None
 
-    def timing_evidence(self):
-        return self.stage_backend.timing_evidence(self)
+    def timing_results(self):
+        return self.stage_backend.timing_results(self)
 
     def metrics(self):
         return self.stage_backend.metrics(self)

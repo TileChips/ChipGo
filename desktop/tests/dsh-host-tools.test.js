@@ -674,8 +674,8 @@ test('cancelled run can be re-admitted through eda_restart with persisted timeou
   assert.equal(configured.restartRequired, false);
   const relative='attempt-01/verification-01/drc.lyrdb';
   write(path.join(durableWorkspace,'desktop/eda/.runtime/runs',begun.tag,relative),'fixture layout report');
-  const {evidenceReference}=await import('../../plugins/dsh/agent/src/session-evidence.mjs');
-  const ref=evidenceReference(relative,begun.tag);
+  const {artifactReference}=await import('../../plugins/dsh/agent/src/session-artifacts.mjs');
+  const ref=artifactReference(relative,begun.tag);
   const note=await call(durableTools,'task_note',{kind:'finding',text:'Use verifier evidence by ID',evidence_refs:[ref.evidenceId]},exec);
   assert.equal(note.evidence[0].path,relative);
   const hypothesis={cause:'Fixture diagnosis',evidence_ids:[relative],expected:{metric:'setupNs',min_gain:.1},

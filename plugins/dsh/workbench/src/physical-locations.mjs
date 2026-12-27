@@ -27,7 +27,7 @@ export function prioritizedTimingPaths(rows = []) {
 export const issueCategories = () => ({timing:lz('时序','Timing'),physical:lz('物理','Physical'),flow:lz('流程','Flow'),
   external:lz('外部验收','External acceptance'),functional:lz('功能','Functional'),power:lz('功耗','Power'),acceptance:lz('验收','Acceptance')});
 
-export function timingIssueEvidence(run, kind, wns, paths = prioritizedTimingPaths(run?.engineering?.paths)) {
+export function timingIssueReports(run, kind, wns, paths = prioritizedTimingPaths(run?.engineering?.paths)) {
   const index = paths.findIndex(row=>timingPathKind(row)===kind && Number.isFinite(row.slack) && row.slack < 0);
   const path = paths[index];
   const timing = run?.engineering?.timing ?? [];

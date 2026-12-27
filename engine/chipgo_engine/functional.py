@@ -10,20 +10,20 @@ from common import HERE, PINS, command, read, save, sha
 from gate_parameters import simulation_netlist, verilog_defines
 from resources import resource_policy, docker_resources
 from diagnostics import log_tail
-from evidence_protocol import PROTOCOL, check_evidence
+from simulation_protocol import PROTOCOL, parse_simulation_checks
 from benchmark_spec import load as load_benchmark_spec, oracle_identity_errors
-from coverage_evidence import coverage_evidence
+from coverage_results import parse_coverage_bins
 
 from controller_runtime import effective_timeout as effective_timeout
 
 def simulation_summary(text, returncode, marker, contract, *, lightweight=False):
-    checks = check_evidence(text)
+    checks = parse_simulation_checks(text)
     warnings = []
     error = re.search(r'(?im)^\s*(?:ERROR:|FATAL:|%Error:|%Fatal:|ASSERT(?:ION)?_FAIL(?:_[A-Za-z0-9_]+)?(?:\s|:|$))|\$readmem[hb].*Unable to open|\bFUNCTIONAL_FAIL\b', text)
     failed_counts = any(e in ('failed_checks','partial_checks') for e in checks['errors'])
     passed = returncode == 0 and marker in text and not error and not failed_counts and checks['count'] != 0
     try:
-        coverage = coverage_evidence(contract or {}, text)
+        coverage = parse_coverage_bins(contract or {}, text)
     except ValueError as exc:
         coverage = dict(passed=False, hits={}, missing=list((contract or {}).get('coverage_bins') or {}), error=str(exc))
     expected = (contract or {}).get('expected_checks')
@@ -210,7 +210,7 @@ def verify(bench, out, netlist=None, acceptance=False, cancel_event=None, contai
         else:
             verdict['passed']=result.returncode==0 and marker in result.stdout
             verdict['evidence_protocol']=PROTOCOL
-            verdict['check_evidence']=check_evidence(result.stdout)
+            verdict['check_evidence']=parse_simulation_checks(result.stdout)
             verdict['observed_checks']=verdict['check_evidence']['count']
             simulation_error = re.search(r'(?im)^\s*(?:ERROR:|FATAL:)|\$readmem[hb].*Unable to open|\bFUNCTIONAL_FAIL\b', result.stdout)
             if simulation_error or verdict['observed_checks'] == 0 or verdict['check_evidence']['errors']:
@@ -229,7 +229,7 @@ def verify(bench, out, netlist=None, acceptance=False, cancel_event=None, contai
                 verdict['error'] = (f"test contract expects {verdict['expected_checks']} checks, "
                                     f"but the frozen testbench emitted {verdict['observed_checks']}")
             verdict['simulation_returncode']=result.returncode
-            verdict['coverage_evidence']=coverage_evidence(contract or {},result.stdout)
+            verdict['coverage_evidence']=parse_coverage_bins(contract or {},result.stdout)
             if result.returncode == 0 and verdict['coverage_evidence']['missing']:
                 verdict['passed']=False
                 verdict['contract_mismatch']='required_coverage_missing'

@@ -273,14 +273,14 @@ path = Path(req['outputDir'])
         self.assertEqual(json.loads(gzip.decompress((work/view['path']).read_bytes()))['nets'][0][0],'signal')
         self.assertNotIn('layoutView',result['artifacts'])
         self.assertIn(view['path'], read(work/'checkpoints/synthesis.json')['files'])
-        timing = self.flow.timing_evidence(self.engine)
+        timing = self.flow.timing_results(self.engine)
         self.assertEqual(timing['corners'], {'typical': {'setup_ns': -0.123}})
         self.assertEqual(timing['source'], 'attempt-01/synthesis-execution.json')
         self.assertEqual(timing['violations'][0]['check'], 'setup_ns')
         from physical_flow import select_metrics
         self.engine.adapter = self.flow
         self.assertEqual(self.flow.metrics(self.engine)['setup_ns'], -0.123)
-        self.assertAlmostEqual(self.flow.power_evidence(self.engine)['total_w'], 0.0023)
+        self.assertAlmostEqual(self.flow.power_results(self.engine)['total_w'], 0.0023)
         selected = select_metrics(self.engine, 'synthesis', None)
         self.assertEqual({row['key'] for row in selected}, {'setup_ns', 'power_w'})
         self.flow.review_metrics(self.engine, 'synthesis', {'setup_ns':-0.123,'timing_corner':'typical'})
@@ -295,7 +295,7 @@ path = Path(req['outputDir'])
             select_metrics(self.engine, 'synthesis', None)
         report.write_bytes(original)
         save(work/'synthesis-execution.json', {'metrics':[{**step['metrics'][0], 'value': 100}]})
-        self.assertIsNone(self.flow.timing_evidence(self.engine)['source'])
+        self.assertIsNone(self.flow.timing_results(self.engine)['source'])
 
     def test_postprocessor_cannot_hide_failed_tool_or_manufacture_success(self):
         spec=self.profile['adapters']['synthesis']

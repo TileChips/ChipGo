@@ -223,7 +223,7 @@ for (const name of ['skills.js','compat','eda/references','adaptation','.runtime
   if (fs.existsSync(path.join(unpacked,name))) throw Error('Unexpected packaged data: '+name);
 }
 verify('desktop/src');
-for (const name of ['evidence-protocol.json', 'implementation-parameters.json', 'flow-stages.json', 'flow-providers.json', 'docker-identities.json', 'orfs-lock.json',
+for (const name of ['simulation-protocol.json', 'implementation-parameters.json', 'flow-stages.json', 'flow-providers.json', 'docker-identities.json', 'orfs-lock.json',
   ...Object.values(inventory.powerHelpers), ...platformFiles]) {
   const relative = path.join('engine/chipgo_engine', name);
   const packaged = path.join(unpacked, relative);

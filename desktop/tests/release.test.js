@@ -428,7 +428,7 @@ test('Host fingerprint covers admission modules and is independent of directory 
   for (const file of ['plugins/dsh/agent', 'engine/runner', 'core/src', 'core/package.json', 'plugins/dsh/shared',
     'desktop/src/setup', 'desktop/src/runtime/trial-gate.cjs', 'engine/chipgo_engine/docker-identities.json',
     'desktop/src/manual-library.cjs', 'desktop/src/agent-host.cjs', 'desktop/src/host-bootstrap.cjs',
-    'desktop/src/session-store.cjs', 'engine/chipgo_engine/evidence-protocol.json', 'engine/chipgo_engine/flow-stages.json', 'engine/chipgo_engine/flow-providers.json',
+    'desktop/src/session-store.cjs', 'engine/chipgo_engine/simulation-protocol.json', 'engine/chipgo_engine/flow-stages.json', 'engine/chipgo_engine/flow-providers.json',
     'engine/chipgo_engine/implementation-parameters.json', 'engine/chipgo_engine/orfs-lock.json', 'engine/chipgo_engine/platforms']) {
     fs.mkdirSync(path.dirname(path.join(parent, file)), {recursive:true});
     fs.cpSync(path.join(source, file), path.join(parent, file), {recursive:true});

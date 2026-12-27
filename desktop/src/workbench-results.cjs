@@ -9,7 +9,7 @@ function inside(root, target) {
   return relative === '' || (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep));
 }
 
-function evidenceRoots(workspaces) {
+function artifactRoots(workspaces) {
   const roots = [];
   for (const workspace of workspaces) {
     try {
@@ -51,11 +51,11 @@ function ownsRun(dir, root, record, identity, runId) {
 // Prefer a run with an owned identity over a task-only record left behind when
 // a conversation is opened from a new checkout. Keep evidence in its original
 // runtime and give an explicitly requested run priority over other bindings.
-function sessionEvidenceWorkspace({workspace, candidates = [], sessionId, cwd = '', detailRunId}) {
+function sessionResultsWorkspace({workspace, candidates = [], sessionId, cwd = '', detailRunId}) {
   if (!SESSION_ID_PATTERN.test(sessionId || '')) return workspace;
   const identity = sessionIdentity(sessionId);
   let runRoot = null, taskRoot = null;
-  for (const root of evidenceRoots([workspace, ...candidates])) {
+  for (const root of artifactRoots([workspace, ...candidates])) {
     let sessions;
     try { sessions = fs.realpathSync(path.join(root, `${EDA_RUNTIME_RELATIVE}/dsh`)); } catch { continue; }
     if (!inside(root, sessions)) continue;
@@ -92,4 +92,4 @@ function sessionEvidenceWorkspace({workspace, candidates = [], sessionId, cwd = 
   return runRoot || taskRoot || workspace;
 }
 
-module.exports = {evidenceRoots, readHistoryRoots, sessionEvidenceWorkspace};
+module.exports = {artifactRoots, readHistoryRoots, sessionResultsWorkspace};

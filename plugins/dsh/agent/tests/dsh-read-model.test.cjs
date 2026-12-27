@@ -407,7 +407,7 @@ test('registered live and historical QoR read stage receipts even with conflicti
     assert.equal(row.verdictPassed,null);
   }
   assert.equal(live.logTail.text,'registered log');
-  const {optimizationStageFiles}=await import('../src/optimization-evidence.mjs');
+  const {optimizationStageFiles}=await import('../src/optimization-results.mjs');
   assert.deepEqual(optimizationStageFiles(runDir(workspace,tag),'attempt-01','route').map(r=>r.path),
     ['attempt-01/route-execution.json','attempt-01/steps/route/0-sta/tool.log']);
   assert.equal(history.analysis.pdk,'other');

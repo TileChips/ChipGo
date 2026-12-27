@@ -3,7 +3,7 @@ import path from 'node:path';
 
 // A resumed model may cite a command from an earlier turn of this same session.
 // Resolve only UUID-named command artifacts, never arbitrary sibling paths.
-export function commandEvidence(traceDir, reference) {
+export function resolveCommandLog(traceDir, reference) {
   const match = /^(?:command-)?([a-f0-9-]+)\.(json|log)$/.exec(reference);
   if (!match) throw Error('Use command:command-ID.json or ID.json without a path');
   const name = `command-${match[1]}.${match[2]}`;

@@ -7,8 +7,13 @@ import {runPort} from '../run-port.mjs';
 import {compactAdvanceResult} from '../advance-result.mjs';
 import {apiOperationContext} from '../api-context.mjs';
 import {attemptBudget, recordPolicy, validateExecution} from '@chipgo/core/policy/execution-policy';
-import {stageFindings, diagnosticSources, physicalHintSummary} from '../evidence-query.mjs';
-import {projectCheckpointEdits, implementationPlan, orfsParameters, taskParameterLocks} from '../../../../../engine/runner/api/evidence.mjs';
+import {stageFindings, diagnosticSources, physicalHintSummary} from '../report-query.mjs';
+import {
+  projectCheckpointEdits,
+  implementationPlan,
+  orfsParameters,
+  taskParameterLocks,
+} from '../../../../../engine/runner/api/planning.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {deliveryOnly} from '../task-cost.mjs';
 import {probeReceipts, probeSummary} from '../route-probes.mjs';

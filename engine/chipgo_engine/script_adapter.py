@@ -16,7 +16,7 @@ from tool_runtime import command, copy_verified, manifest_path, read, save, sha
 from flow_contract import STAGES
 from adapter_review import RegisteredReview
 from file_lock import exclusive_lock
-from adapter_evidence import artifact, diagnose, routed_geometry
+from adapter_reports import artifact, diagnose, routed_geometry
 from adapter_verification import verify_delivery
 import adapter_tool
 
@@ -341,13 +341,13 @@ class ScriptFlow(RegisteredReview):
                 or not metric.get('unit')
             ):
                 raise ValueError('Invalid stage measurement')
-            evidence = artifact(directory, metric['report'])
+            report_file = artifact(directory, metric['report'])
             metrics.append(
                 {
                     **metric,
                     'adapter': adapter,
-                    'sha256': sha(evidence),
-                    'report': evidence.relative_to(engine.work).as_posix(),
+                    'sha256': sha(report_file),
+                    'report': report_file.relative_to(engine.work).as_posix(),
                 }
             )
         observations = list(adapter_tool.observation_reports(binding, directory, engine.work, artifact))

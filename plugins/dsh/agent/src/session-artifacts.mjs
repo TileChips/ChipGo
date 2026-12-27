@@ -3,11 +3,11 @@ import path from 'node:path';
 import {confined,digest} from '../../../../engine/runner/api/projects.mjs';
 import {readJson} from './state.mjs';
 import {currentRun,engineRunDir,readRun} from './runs.mjs';
-import {reportText,TEXT_EVIDENCE} from './report-text.mjs';
-import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
-export {evidenceReference};
+import {reportText,TEXT_REPORT} from './report-text.mjs';
+import {artifactReference} from '../../../../engine/runner/api/results.mjs';
+export {artifactReference};
 
-export function evidenceRoots(session) {
+export function artifactRoots(session) {
   const roots=[{root:session.dir,scope:'session'}];
   try{roots.push({root:session.projectOrThrow().root,scope:'project'});}catch{}
   const tags=new Map((readJson(session.sessionFile,{})?.boundTags||[]).map(tag=>[tag,null]));
@@ -23,7 +23,7 @@ export function evidenceRoots(session) {
   return roots.filter(r=>r.root&&fs.existsSync(r.root));
 }
 
-export function decodeEvidenceId(id) {
+export function decodeArtifactId(id) {
     if (typeof id!=='string' || !/^ev1-[A-Za-z0-9_-]{1,4096}$/.test(id)) throw Error('Invalid evidence ID');
     let decoded;
     try { decoded=JSON.parse(Buffer.from(id.slice(4),'base64url').toString('utf8')); }
@@ -34,16 +34,16 @@ export function decodeEvidenceId(id) {
     return decoded;
 }
 
-export function resolveSessionEvidence(session, reference, {projectFirst=false,run,evidenceId}={}) {
+export function resolveSessionArtifact(session, reference, {projectFirst=false,run,evidenceId}={}) {
   if (evidenceId !== undefined || reference?.startsWith?.('ev1-')) {
     if (run || evidenceId!==undefined && reference!==undefined)
       throw Error('Use an evidence ID on its own, or supply run and path');
     const id=evidenceId ?? reference;
-    const decoded=decodeEvidenceId(id);
+    const decoded=decodeArtifactId(id);
     const [tag,relative]=decoded;
     const operationResult=/^operations\/op-[a-f0-9]{64}\/result\.json$/.test(relative);
     const audit=/^(?:trace\/(?:trajectory|evaluation-events)\.jsonl|runs\/run-[\w-]+\/evaluation-events\.jsonl)$/.test(relative);
-    const root=tag ? evidenceRoots(session).find(row=>row.tag===tag)?.root :
+    const root=tag ? artifactRoots(session).find(row=>row.tag===tag)?.root :
       operationResult || audit || /^(?:trace\/verified-reports|admissions)\//.test(relative) ? session.dir : null;
     if (!root) throw Error('EVIDENCE_NOT_FOUND: evidence is unavailable in this session');
     let file;
@@ -52,17 +52,17 @@ export function resolveSessionEvidence(session, reference, {projectFirst=false,r
     }
     if (!file || !fs.existsSync(file)) throw Object.assign(Error('EVIDENCE_NOT_FOUND: '+relative),{tag,evidencePath:relative});
     return {file,scope:tag?'run':operationResult?'operation-result':audit?'session-evaluation':relative.startsWith('admissions/')?'session-admission':'session-verified-report',
-      ...evidenceReference(relative,tag)};
+      ...artifactReference(relative,tag)};
   }
   if(typeof reference!=='string' || !reference)throw Error('Provide path or evidence_id');
   const selected=run ? readRun(session,run) : null;
   const tag=selected?.run.tag;
-  const roots=selected ? [{root:engineRunDir(session.workspace,tag),scope:'run'}] : evidenceRoots(session);
+  const roots=selected ? [{root:engineRunDir(session.workspace,tag),scope:'run'}] : artifactRoots(session);
   const candidates=[];
   const add=(root,ref,scope,ownedTag)=>{try{const file=confined(root,ref);if(fs.existsSync(file)){
     const relative=ref.replaceAll('\\','/');
     const classification=scope==='session'?(relative.startsWith('admissions/')?'session-admission':relative.startsWith('trace/verified-reports/')?'session-verified-report':scope):scope;
-    candidates.push({file,scope:classification,path:relative,...(ownedTag||classification==='session-admission'||classification==='session-verified-report'?evidenceReference(relative,ownedTag):{})});
+    candidates.push({file,scope:classification,path:relative,...(ownedTag||classification==='session-admission'||classification==='session-verified-report'?artifactReference(relative,ownedTag):{})});
   }}catch{}};
   if(path.isAbsolute(reference)){
     for(const r of roots){const rel=path.relative(r.root,reference);if(rel!=='..'&&!rel.startsWith('..'+path.sep)&&!path.isAbsolute(rel))add(r.root,rel,r.scope,r.tag??tag);}
@@ -81,11 +81,11 @@ export function resolveSessionEvidence(session, reference, {projectFirst=false,r
   return {...candidates[0],...(selected ? {runId:selected.runId,tag} : {})};
 }
 
-export function readSessionEvidence(session,args) {
-  const {file,scope,path:reference,...identity}=resolveSessionEvidence(session,args.path,{run:args.run,evidenceId:args.evidence_id});
+export function readSessionArtifact(session,args) {
+  const {file,scope,path:reference,...identity}=resolveSessionArtifact(session,args.path,{run:args.run,evidenceId:args.evidence_id});
   const stat=fs.statSync(file);
   if(stat.isDirectory())return {...identity,path:file,scope,directory:true,entries:fs.readdirSync(file,{withFileTypes:true}).filter(e=>!e.isSymbolicLink()).slice(0,200).map(e=>({name:e.name,path:path.join(file,e.name),directory:e.isDirectory()}))};
-  const isText=TEXT_EVIDENCE.test(file);
+  const isText=TEXT_REPORT.test(file);
   const metadata={...identity,path:reference,absolutePath:file,scope,bytes:stat.size,sha256:digest(file),binary:!isText};
   if(args.mode==='metadata')return metadata;
   if(args.mode==='bytes'){
@@ -97,10 +97,10 @@ export function readSessionEvidence(session,args) {
 }
 
 export const PRESENT_FILES_DESCRIPTION='Array of paths, evidence IDs, or {evidenceId,path,run,description} objects. Supply either evidenceId or path; run is optional for an owned run path.';
-export function presentEvidence(session,files) {
+export function presentArtifacts(session,files) {
   if(!Array.isArray(files)||files.length>30)throw Error('Provide at most 30 owned files');
   files=files.map((item,index)=>{if(typeof item==='string')return {path:item};if(item&&(typeof item.path==='string'||typeof item.evidenceId==='string'))return item;throw Error('PRESENT_FILES_INVALID at '+index+': '+PRESENT_FILES_DESCRIPTION);});
-  return {files:files.map(item=>{const {file,scope,evidenceId}=resolveSessionEvidence(session,item.path,{projectFirst:true,run:item.run,evidenceId:item.evidenceId});
+  return {files:files.map(item=>{const {file,scope,evidenceId}=resolveSessionArtifact(session,item.path,{projectFirst:true,run:item.run,evidenceId:item.evidenceId});
     if(!fs.statSync(file).isFile())throw Error('Select a file');
     return {path:file,description:item.description||path.basename(file),scope,...(evidenceId?{evidenceId}:{}),bytes:fs.statSync(file).size,sha256:digest(file)};}),scope:'current-session-owned-evidence'};
 }

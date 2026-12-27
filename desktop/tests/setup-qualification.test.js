@@ -34,7 +34,7 @@ test('the distributed engine excludes design sources and qualification requires 
 });
 
 test('qualification verifies GDS, DRC and LVS files inside the sample attempt', async t => {
-  const {readSampleEvidence} = await import('../scripts/setup-qualification.mjs');
+  const {readSampleResults} = await import('../scripts/setup-qualification.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-qualification-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const attempt = path.join(root, 'attempt-01');
@@ -54,18 +54,18 @@ test('qualification verifies GDS, DRC and LVS files inside the sample attempt', 
   };
   const writeVerdict = value => fs.writeFileSync(path.join(attempt, 'verdict.json'), JSON.stringify(value));
   writeVerdict(verdict);
-  assert.equal((await readSampleEvidence(root)).lvsPassed, true);
+  assert.equal((await readSampleResults(root)).lvsPassed, true);
   for (const [name, bytes] of [['out.gds',gds], ['out.lyrdb',drc], ['out.lvsdb',lvs]]) {
     const file = path.join(attempt, name);
     fs.unlinkSync(file);
-    await assert.rejects(readSampleEvidence(root), {code:'ENOENT'});
+    await assert.rejects(readSampleResults(root), {code:'ENOENT'});
     fs.writeFileSync(file, 'tampered');
-    await assert.rejects(readSampleEvidence(root), /differs from the independent verifier/);
+    await assert.rejects(readSampleResults(root), /differs from the independent verifier/);
     fs.writeFileSync(file, bytes);
   }
   for (const patch of [{report:'../out.lvsdb'}, {gds_sha256:hash('different layout')}]) {
     writeVerdict({...verdict, lvs_verification:{...verdict.lvs_verification, ...patch}});
-    await assert.rejects(readSampleEvidence(root), /Invalid sample evidence path|differs from the independent verifier/);
+    await assert.rejects(readSampleResults(root), /Invalid sample evidence path|differs from the independent verifier/);
   }
 });
 

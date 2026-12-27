@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from resources import resource_policy, docker_resources
 from report_summary import summarize
 from common import command, IMAGE, LOCAL_IMAGE, PINS, prepare_docker_command
-from container_watch import MARKER, wrap_docker, merge_evidence
+from container_watch import MARKER, wrap_docker, merge_resource_records
 from environment_support import docker_unavailable_reason
 
 class EvidenceTests(unittest.TestCase):
@@ -109,9 +109,9 @@ class EvidenceTests(unittest.TestCase):
         wrapped=wrap_docker(original,IMAGE)
         self.assertEqual(json.loads(wrapped[-1]),['sh',*original[-2:]])
         self.assertEqual(original[original.index('--entrypoint')+1],'sh')
-        self.assertIsNone(merge_evidence({'OOMKilled':False},None)['OOMObserved'])
-        self.assertFalse(merge_evidence({'OOMKilled':False},{'after':{'oom_kill':0},'oomKillDelta':0})['OOMObserved'])
-        self.assertTrue(merge_evidence({'OOMKilled':False},{'after':{'oom_kill':1},'oomKillDelta':1})['OOMObserved'])
+        self.assertIsNone(merge_resource_records({'OOMKilled':False},None)['OOMObserved'])
+        self.assertFalse(merge_resource_records({'OOMKilled':False},{'after':{'oom_kill':0},'oomKillDelta':0})['OOMObserved'])
+        self.assertTrue(merge_resource_records({'OOMKilled':False},{'after':{'oom_kill':1},'oomKillDelta':1})['OOMObserved'])
     def test_offline_orfs_runs_by_pinned_image_id_without_a_pull(self):
         import json
         original=['docker','run','--entrypoint','sh',IMAGE,'-c','echo '+IMAGE]

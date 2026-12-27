@@ -3,12 +3,12 @@ import re
 
 
 def summarize(text):
-    evidence=[]
+    failure_lines=[]
     for line in text.splitlines():
         if line.startswith(('EDA_CGROUP_EVIDENCE=','EDA_CONTAINER_STATE=','EDA_RESOURCES=')):continue
         if re.search(r'(?i)(?:\bERROR:|\[ERROR\b|Assert.*failed|Assertion.*failed|out of memory|oom|SIGKILL|timed? ?out|\brc\s*[=:]\s*(?:-?[1-9]\d*|timeout)\b|returncode.*(?:124|137))',line):
-            evidence.append(line[:600])
-        elif re.search(r'\bERROR\s+\[|\[(?:ERROR )?(?:PPL|GPL|DRT)-\d+\]|pin_geometry_invalid|routing_stagnation',line):evidence.append(line[:600])
+            failure_lines.append(line[:600])
+        elif re.search(r'\bERROR\s+\[|\[(?:ERROR )?(?:PPL|GPL|DRT)-\d+\]|pin_geometry_invalid|routing_stagnation',line):failure_lines.append(line[:600])
     # Yosys prints many partial module statistics. Return only the final block,
     # labelled as generic counts unless an actual mapped area is reported.
     blocks=list(re.finditer(r'(?m)^=== (.+) ===\s*$',text))
@@ -30,7 +30,7 @@ def summarize(text):
         hints.append('Pin capacity exceeded. Check pin count, tracks and die limits. Preserve every port.')
     if 'tool_internal_assertion' in categories:
         hints.append('An internal tool assertion cannot establish invalid RTL. Check pinned frontend compatibility and require a mapped gate regression.')
-    return dict(errors=evidence[-8:],failure_categories=categories,repair_hints=hints,finalStatisticsModule=blocks[-1][1] if blocks else None,
+    return dict(errors=failure_lines[-8:],failure_categories=categories,repair_hints=hints,finalStatisticsModule=blocks[-1][1] if blocks else None,
                 finalCellCounts=cells,cellCountMeaning='cell instances, not bit count or physical area',
                 mappedArea=reported_area if not unknown_area else None,
                 partialMappedArea=reported_area if unknown_area else None,

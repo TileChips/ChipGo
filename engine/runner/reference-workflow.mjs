@@ -9,7 +9,7 @@ import {taskState, canonical, copyInputs} from './task.mjs';
 import {assertOracleIdentity} from './oracle-identity.mjs';
 import {acceptanceReadiness} from './acceptance-readiness.mjs';
 
-const evidenceProtocol = JSON.parse(fs.readFileSync(new URL('../chipgo_engine/evidence-protocol.json',import.meta.url),'utf8'));
+const simulationProtocol = JSON.parse(fs.readFileSync(new URL('../chipgo_engine/simulation-protocol.json',import.meta.url),'utf8'));
 
 function taskForAuthoring(root) {
   const task = taskState(root);
@@ -32,8 +32,8 @@ export function prepareReference(root, relative = 'acceptance-reference') {
   write(path.join(dir,'acceptance.json'),{design_name:'',testbench:'tb.v',top:'tb',pass_marker:'FUNCTIONAL_PASS',
     data_files:{'vectors.hex':'vectors.hex'},coverage_bins:{},scope:''});
   write(path.join(dir,'preflight.json'),{negative_controls:[],instruction:'Use {id, failure_marker, force:{signal:"dut.<output>[bit]",value:"1\u0027b0"}}. Backend injects the force; do not edit assertions.'});
-  write(path.join(dir,'evidence-protocol.json'),evidenceProtocol);
-  return {evidence_protocol:evidenceProtocol,status:'authoring',path:relative,ready:false,
+  write(path.join(dir,'evidence-protocol.json'),simulationProtocol);
+  return {evidence_protocol:simulationProtocol,status:'authoring',path:relative,ready:false,
     next_actions:['project_write: implement model.py, SPEC.md, tb.v, acceptance.json and preflight.json',
       'project_run: generate deterministic vectors from model.py', 'eda_reference_register', 'eda_begin'],
     instruction:'Implement a specification oracle and assertion tests; exact counts, coverage lists and fault controls are optional diagnostics, not startup prerequisites. Backend regenerates vectors without mounting the DUT; registration is not acceptance.'};
@@ -62,6 +62,6 @@ export function registerReference(root, relative) {
   for(const [file,expected] of Object.entries(files)) if(digest(confined(dest,file))!==expected || digest(confined(dir,file))!==expected) throw Error('REFERENCE_CHANGED_DURING_REGISTRATION');
   task.acceptance={...reference,dir:dest};
   const temp=path.join(root,'task.'+crypto.randomUUID()+'.tmp');write(temp,task);fs.renameSync(temp,path.join(root,'task.json'));
-  return {evidence_protocol:evidenceProtocol,registered:true,status:'simulation-required',ready:false,packageHash,source:reference.source,
+  return {evidence_protocol:simulationProtocol,registered:true,status:'simulation-required',ready:false,packageHash,source:reference.source,
     next_actions:['eda_begin'],scope:contract.scope};
 }

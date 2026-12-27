@@ -1,4 +1,4 @@
-import {canonical, equal, powerIdentity, powerMismatch} from '@chipgo/core';
+import {equal, powerIdentity, powerMismatch} from '@chipgo/core';
 // Read-only decisions from immutable run evidence, shared by Harness tools.
 import fs from 'node:fs';
 import flowDefinition from '../chipgo_engine/flow-stages.json' with {type:'json'};
@@ -112,7 +112,7 @@ function snapshot(work) {
     pins: manifest.pins, toolIdentity: manifest.tool_identity}};
 }
 
-function powerEvidence(work, p) {
+function powerReportIssues(work, p) {
   const reasons = [];
   for (const field of ['method', 'measurement_type', 'activity_assumption', 'coverage_scope'])
     if (typeof p?.[field] !== 'string' || !p[field]) reasons.push('missing-power-' + field);
@@ -142,7 +142,7 @@ function verifiedAdapterPower(work, profile, verdict, report, config) {
     const directory=path.dirname(confined(work,verdict.verification_receipt));
     const corners=value.corners.map(row=>({...row,path:path.relative(work,confined(directory,row.path)).split(path.sep).join('/')}));
     const power={...value,corners};
-    return powerEvidence(work,power).length || powerMismatch(power,power).length ? null : power;
+    return powerReportIssues(work,power).length || powerMismatch(power,power).length ? null : power;
   } catch { return null; }
 }
 
@@ -197,16 +197,16 @@ export function exploratoryPower(work){
   const {config,power,verdict,inputsMatch}=snapshot(work);
   if(!inputsMatch || verdict?.passed!==false || !verdict.acceptance_id ||
      !verdict.metrics_sha256 || digest(confined(work,'input/runs/flow/final/metrics.json'))!==verdict.metrics_sha256 ||
-     power?.period_ns!==config.CLOCK_PERIOD || powerEvidence(work,power).length || powerMismatch(power,power).length)return null;
+     power?.period_ns!==config.CLOCK_PERIOD || powerReportIssues(work,power).length || powerMismatch(power,power).length)return null;
   return {available:true,totalW:power.total_w,exploratory:true};
 }
 
-export function singleImplementationEvidence(work) {
+export function implementationResults(work) {
   const manifest=read(path.join(work,'../manifest.json'));
   if(manifest?.flowProfile?.adapters)return scriptDelivery(work,manifest.flowProfile);
   const {accepted, config, verdict, metrics, power, lock, timingConditions} = snapshot(work);
   if (!accepted) return {accepted:false, status:verdict?.result_status ?? 'INCOMPLETE', reasons:['independent-acceptance-or-metrics-hash-missing']};
-  const powerReasons=powerEvidence(work,power);
+  const powerReasons=powerReportIssues(work,power);
   if (power?.period_ns !== config.CLOCK_PERIOD) powerReasons.push('power-period-mismatch');
   const setup=worstTimingRecord(metrics,'setup'), hold=worstTimingRecord(metrics,'hold');
   const count = value => Number.isSafeInteger(value) && value >= 0 ? value : null;
@@ -344,7 +344,7 @@ function comparisonSnapshot(work) {
   };
 }
 
-export function compareImplementationEvidence(baselineWork, candidateWork) {
+export function compareImplementationResults(baselineWork, candidateWork) {
   const a = comparisonSnapshot(baselineWork), b = comparisonSnapshot(candidateWork);
   const reasons = [];
   if ((a.verdict?.verification_policy ?? null)!==(b.verdict?.verification_policy ?? null)) reasons.push('acceptance-policy-mismatch');
@@ -359,7 +359,7 @@ export function compareImplementationEvidence(baselineWork, candidateWork) {
   if(!equal(a.controller,b.controller))reasons.push('analysis-basis-controller');
   if(!equal(a.timingConditions,b.timingConditions))reasons.push('analysis-basis-timing-conditions');
   const matched = !reasons.length;
-  const powerReasons = [...powerEvidence(baselineWork, a.power), ...powerEvidence(candidateWork, b.power)];
+  const powerReasons = [...powerReportIssues(baselineWork, a.power), ...powerReportIssues(candidateWork, b.power)];
   powerReasons.push(...powerMismatch(a.power,b.power));
   if (a.power?.period_ns !== a.config.CLOCK_PERIOD || b.power?.period_ns !== b.config.CLOCK_PERIOD) powerReasons.push('power-period-mismatch');
   const powerComparable = matched && !powerReasons.length;

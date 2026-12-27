@@ -5,7 +5,7 @@ export {checked} from './contracts/index.mjs';
 export {Database, event, hash} from './state/database.mjs';
 export {canonical, equal} from './canonical.mjs';
 export {authorizeFork, runFork} from './adapters/dispatch.mjs';
-export {summary as designSummary} from './adapters/evidence.mjs';
+export {summary as designSummary} from './adapters/design-summary.mjs';
 export {selectDelivery} from './adapters/delivery.mjs';
 export {powerIdentity, powerMismatch} from './adapters/power.mjs';
 export {DesignGraph} from './perception/graph.mjs';

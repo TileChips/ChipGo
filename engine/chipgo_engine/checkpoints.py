@@ -28,14 +28,14 @@ def next_step(name):
     return ORDER[index] if index < len(ORDER) else 'verify'
 
 
-EVIDENCE_FILES = {
+CHECKPOINT_FILES = {
     'synthesis-admission.json', 'design-boundary.json', 'physical-evidence.json',
     'lef-export.json', 'lef-export.log', 'implementation/ANTENNA_BUFFER_PORTS.tcl',
     'implementation/ELECTRICAL_UPSIZE.tcl', 'implementation/GLOBAL_ROUTE_RECOVERY.tcl',
     *('implementation/' + file for hooks in HOOKS.values() for _, file in hooks.values()),
     *(stage + '-execution.json' for stage in STAGES),
 }
-EVIDENCE_DIRS = ('implementation/results/', 'implementation/logs/', 'implementation/reports/',
+CHECKPOINT_DIRS = ('implementation/results/', 'implementation/logs/', 'implementation/reports/',
                  'implementation/objects/', 'input/runs/flow/final/')
 
 
@@ -45,9 +45,9 @@ def identity():
              'port_antenna_repair.tcl','floorplan_constraints.py',TCL_HELPER,'checkpoints.py')}
 
 
-def evidence_path(root, relative):
+def checkpoint_path(root, relative):
     """Only restore the kinds of outputs produced by seal(), never frozen inputs or control records."""
-    if relative not in EVIDENCE_FILES and not relative.startswith(EVIDENCE_DIRS):
+    if relative not in CHECKPOINT_FILES and not relative.startswith(CHECKPOINT_DIRS):
         raise ValueError('Invalid checkpoint evidence path: ' + relative)
     path = manifest_path(root, relative)
     if path != root.resolve() / relative:
@@ -121,7 +121,7 @@ def seal(engine, stage, *, cts_only=False, controller=None, partial=False):
         inventory = boundary_inventory(marker) if marker.is_file() else None
         files = {}
         if inventory is not None:
-            candidates = (evidence_path(engine.work, rel) for rel in inventory)
+            candidates = (checkpoint_path(engine.work, rel) for rel in inventory)
         else:
             candidates = (file for kind in ('results','logs','reports','objects')
                           for file in (engine.work/'implementation'/kind).rglob('*'))
@@ -277,7 +277,7 @@ def available(engine, changes):
                 elapsed=0
                 for rel in manifest['files']:
                     if rel.endswith('-execution.json'):
-                        path=evidence_path(attempt,rel)
+                        path=checkpoint_path(attempt,rel)
                         result=read(path) if path.is_file() else {}
                         elapsed+=result.get('seconds',0)
                 rows.append(dict(attempt=int(attempt.name[8:]),stage=name,sha256=sha(file),
@@ -309,7 +309,7 @@ def seal_published_global_route(source):
         if name != 'checkpoints.py' and cts['controller'].get(name) != digest:
             raise ValueError('Global route checkpoint tool or script identity changed')
     for name, digest in cts['files'].items():
-        file = evidence_path(source,name)
+        file = checkpoint_path(source,name)
         if not file.is_file() or sha(file) != digest:
             raise ValueError('CTS checkpoint evidence changed: '+name)
     substeps = execution.get('tool_commands', [])
@@ -458,8 +458,8 @@ def restore(engine, target, selection, config, *, copy=True, source_job=None):
             raise ValueError('Checkpoint inputs changed: '+rel)
     copied={}
     for rel,digest in manifest['files'].items():
-        file=evidence_path(source,rel)
-        destination=evidence_path(target,rel)
+        file=checkpoint_path(source,rel)
+        destination=checkpoint_path(target,rel)
         if not file.is_file():
             raise ValueError('Checkpoint evidence changed: '+rel)
         if not copy or changed_hook(rel,manifest['config'],config):
@@ -476,12 +476,12 @@ def restore(engine, target, selection, config, *, copy=True, source_job=None):
         if source_job and hook_name not in copied and (source/hook_name).is_file():
             stage = read(source/'stages/05-routing/manifest.json')
             proof = stage['files'].get('scripts/GLOBAL_ROUTE_RECOVERY.tcl', {})
-            hook = evidence_path(source,hook_name)
+            hook = checkpoint_path(source,hook_name)
             digest = sha(hook)
             if (stage.get('image') != IMAGE or proof.get('source') != hook_name
                     or proof.get('sha256') != digest):
                 raise ValueError('Published global route Tcl hook changed or missing')
-            copy_verified(hook, evidence_path(target,hook_name), digest)
+            copy_verified(hook, checkpoint_path(target,hook_name), digest)
             copied[hook_name] = digest
         if hook_name in copied:
             hook = target/hook_name
@@ -566,5 +566,5 @@ def verify_reuse(work):
     if receipt['files']!=expected:
         raise ValueError('Reused file list differs from sealed checkpoint')
     for rel,digest in expected.items():
-        if sha(evidence_path(source,rel))!=digest:
+        if sha(checkpoint_path(source,rel))!=digest:
             raise ValueError('Reused source evidence changed: '+rel)

@@ -3,7 +3,7 @@
 const path = require('node:path');
 const {installHost, HOST_API} = require('./src/host-services.cjs');
 const {modePresetRows, retiredPresets} = require('./src/agent-modes.cjs');
-const {purgeSessionEvidence} = require('./src/session-cleanup.cjs');
+const {purgeSessionArtifacts} = require('./src/session-cleanup.cjs');
 const {createWorkbenchProjection} = require('./src/workbench-projection.cjs');
 
 function createProjection(shellRoot) {
@@ -13,15 +13,19 @@ function createProjection(shellRoot) {
   });
 }
 
+const results = () => import('./src/optimization-results.mjs');
+
 module.exports = {
   HOST_API,
   installHost,
   modePresetRows,
   retiredPresets,
-  purgeSessionEvidence,
+  purgeSessionArtifacts,
+  purgeSessionEvidence: purgeSessionArtifacts,
   createProjection,
   api: () => import('./src/api-host.mjs'),
   runs: () => import('./src/runs.mjs'),
   planning: () => import('./src/optimization-plan.mjs'),
-  evidence: () => import('./src/optimization-evidence.mjs'),
+  results,
+  evidence: results,
 };

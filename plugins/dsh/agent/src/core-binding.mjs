@@ -1,18 +1,18 @@
 import path from 'node:path';
 import {AgentCore, analysisTools, createCore, Database, hash} from '@chipgo/core';
-import {matchesExperiment, optimizationPatch} from '../../../../engine/runner/api/evidence.mjs';
+import {matchesExperiment, optimizationPatch} from '../../../../engine/runner/api/planning.mjs';
 import {confirmedFlow} from '../../../../engine/runner/api/execution.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {attemptBudget} from '@chipgo/core/policy/execution-policy';
 import {scopeOf} from './core-scope.mjs';
 import {hydratePower} from './core-power.mjs';
 import {deliveryReceipt} from './core-delivery.mjs';
-import {snapshots, compare, validate, checkpointChoices} from './core-evidence.mjs';
+import {snapshots, compare, validate, checkpointChoices} from './design-results.mjs';
 import {graphFor} from './core-graph.mjs';
 import {atomicJsonWrite, readJson} from './state.mjs';
 import {engineRunDir, runPaths} from './runs.mjs';
 import {readOperations} from './tool-operations.mjs';
-import {evidenceRoots} from './session-evidence.mjs';
+import {artifactRoots} from './session-artifacts.mjs';
 import {analystAccess, analystDenial} from './collaboration.mjs';
 import {fork} from './run-port.mjs';
 
@@ -25,7 +25,7 @@ function bind(session, scope) {
       return task;
     },
     budget(task) {
-      const roots = evidenceRoots(session)
+      const roots = artifactRoots(session)
         .filter((r) => r.tag)
         .map((r) => r.root);
       return {

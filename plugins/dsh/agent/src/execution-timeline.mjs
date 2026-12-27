@@ -48,7 +48,7 @@ function recentEvents(file) {
   finally { if (fd !== undefined) fs.closeSync(fd); }
 }
 
-function evidence(engineDir, relative) {
+function resolveReportPath(engineDir, relative) {
   if (typeof relative !== 'string' || !/^attempt-\d+\/[\w./-]+$/.test(relative) ||
     relative.split('/').some(segment => !segment || segment === '.' || segment === '..')) return null;
   try {
@@ -60,8 +60,8 @@ function evidence(engineDir, relative) {
   return null;
 }
 
-function evidenceTime(engineDir, relative) {
-  if (!evidence(engineDir, relative)) return null;
+function recordTime(engineDir, relative) {
+  if (!resolveReportPath(engineDir, relative)) return null;
   try { return time(fs.statSync(path.join(engineDir, relative)).mtimeMs); } catch { return null; }
 }
 
@@ -92,7 +92,7 @@ function legacyClockTree(engineDir, dir, route) {
     !Number.isFinite(substep.seconds) || substep.seconds <= 0) return null;
   const artifact = manifest?.files?.['outputs/logs/4_1_cts.json']?.source;
   if (typeof artifact !== 'string' || !artifact.endsWith('/4_1_cts.json')) return null;
-  const endedAt = evidenceTime(engineDir, dir + '/' + artifact);
+  const endedAt = recordTime(engineDir, dir + '/' + artifact);
   const startedAt = endedAt - substep.seconds * 1000;
   if (endedAt === null || startedAt < route.startedAt || endedAt > route.endedAt) return null;
   return {id:relative, kind:'stage', action:'stage', stage:'cts', attempt:route.attempt, startedAt, endedAt,
@@ -176,7 +176,7 @@ export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, 
       const relative = [observed?.receipt, result?.probe?.evidence?.path, stageReceipt,
         ...(action === 'verify' && folder ? [folder + '/verdict.json'] : []),
         ...refs.slice(0, 8).map(ref => typeof ref === 'string' ? ref : ref?.path)]
-        .map(ref => evidence(engineDir, ref)).find(Boolean) ?? null;
+        .map(ref => resolveReportPath(engineDir, ref)).find(Boolean) ?? null;
       const receipt = stageReceipt && relative === stageReceipt ? json(path.join(engineDir, relative)) : null;
       const stageStart = time(receipt?.started_at_ms);
       // Coordinator actions include bridge overhead. Prefer the tool's own
@@ -222,7 +222,7 @@ export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, 
       rows.push({id:rel, kind:'stage', action:'stage', stage, attempt, startedAt:start,
         endedAt:start === null || seconds === null ? null : start + seconds * 1000, status, decision:null,
         reason:short(receipt.error ?? receipt.failure_category), metrics:timelineMetrics(receipt),
-        evidencePath:evidence(engineDir, rel), operationId:null, callId:null});
+        evidencePath:resolveReportPath(engineDir, rel), operationId:null, callId:null});
       covered.add(attempt + '/' + stage);
     }
     if (!covered.has(attempt + '/cts')) {

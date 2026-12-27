@@ -6,9 +6,14 @@ import {digest} from '../../../../../engine/runner/api/projects.mjs';
 import {readJson, atomicJsonWrite} from '../state.mjs';
 import {sendRunRequest, engineRunDir} from '../runs.mjs';
 import {runPort} from '../run-port.mjs';
-import {compareImplementationEvidence, renderComparisonReport, renderSingleReport, singleImplementationEvidence} from '../../../../../engine/runner/api/evidence.mjs';
+import {
+  compareImplementationResults,
+  renderComparisonReport,
+  renderSingleReport,
+  implementationResults,
+} from '../../../../../engine/runner/api/results.mjs';
 import {compactAdvanceResult} from '../advance-result.mjs';
-import {evidenceReference} from '../session-evidence.mjs';
+import {artifactReference} from '../session-artifacts.mjs';
 import {costBudget, costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
 import {deliveryOnly} from '../task-cost.mjs';
 import {operationContext, readOperations} from '../tool-operations.mjs';
@@ -48,7 +53,7 @@ export function registerReports({store, register}) {
     const baseline=reportAttempt(session,args.baseline_run_id,args.baseline_attempt);
     const candidate=reportAttempt(session,args.candidate_run_id,args.candidate_attempt);
     if(baseline.runId===candidate.runId&&baseline.attempt===candidate.attempt)throw Error('Choose two different implementations');
-    return compareImplementationEvidence(baseline.work,candidate.work);
+    return compareImplementationResults(baseline.work,candidate.work);
   };
   const reportTask=(session,work)=>{
     const identity=readJson(path.join(work,'input','task-requirements.json'),{});
@@ -66,7 +71,7 @@ export function registerReports({store, register}) {
     const {attempt,work,runId,tag}=reportAttempt(session,id,selected?.attempt);
     if(selected&&(selected.runId!==runId||selected.tag!==tag))throw Error('Use the selected delivery or compare implementations explicitly');
     id=runId;
-    const result=singleImplementationEvidence(work);
+    const result=implementationResults(work);
     if (!result.accepted) return {generated:false,blocked:true,failure_category:'unaccepted_run',...result};
     const task=reportTask(session,work);
     if (task){
@@ -83,7 +88,7 @@ export function registerReports({store, register}) {
     fs.writeFileSync(file,markdown);
     if (result.taskCost) recordCost(costDirectory(session.taskDir,task),{kind:'tool',phase:'delivery',
       startedAt,endedAt:Date.now(),tool:'single-implementation-report'});
-    const refs=[file,json].map(value=>evidenceReference(path.relative(session.dir,value).replaceAll('\\','/')));
+    const refs=[file,json].map(value=>artifactReference(path.relative(session.dir,value).replaceAll('\\','/')));
     const {rtlHashes,artifacts,checks,stageSeconds,power,verificationScope}=result;
     const inputs=Object.entries(rtlHashes);
     const delivery={selected,attemptDir:work,artifacts,checks,stageSeconds,power,
@@ -157,7 +162,7 @@ export function registerReports({store, register}) {
     atomicJsonWrite(json,{schema:1,runIds,locale,...result});
     const markdown=renderComparisonReport(result,runIds,locale);
     fs.writeFileSync(file,markdown);
-    return {generated:true,file,json,sha256:digest(file),evidence:[file,json].map(value=>evidenceReference(path.relative(session.dir,value).replaceAll('\\','/'))),
+    return {generated:true,file,json,sha256:digest(file),evidence:[file,json].map(value=>artifactReference(path.relative(session.dir,value).replaceAll('\\','/'))),
       comparison:{delta:result.delta,recommendation:result.recommendation,objectiveDecision:result.objectiveDecision}};
   });
   return {autopilot,reportAttempt};

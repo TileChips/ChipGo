@@ -524,9 +524,9 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
     const foreign = store.forExec({
       agent: {id: 'foreign-fixture', session: {header: {cwd: f.root}}},
     });
-    const {readSessionEvidence} = await import('../src/session-evidence.mjs');
+    const {readSessionArtifact} = await import('../src/session-artifacts.mjs');
     assert.throws(
-      () => readSessionEvidence(foreign, {evidence_id: evidence.endpoints[0].source.evidenceId}),
+      () => readSessionArtifact(foreign, {evidence_id: evidence.endpoints[0].source.evidenceId}),
       /EVIDENCE_NOT_FOUND/,
     );
   } finally {
@@ -587,7 +587,7 @@ test('attempt ledger refreshes verdicts and verifies transfer without claiming a
   const original = await f.start();
   const heldout = await f.start({tag: 'heldout', begin: {tag: 'heldout'}});
   const task = f.session.task();
-  const {evidenceReference} = await import('../src/session-evidence.mjs');
+  const {artifactReference} = await import('../src/session-artifacts.mjs');
   const {hypothesisFingerprint} = await import('../src/repair-candidates.mjs');
   const {digest} = await import('../../../../engine/runner/project.mjs');
   const changes = {GRT_ANTENNA_ITERS: 20};
@@ -664,7 +664,7 @@ test('attempt ledger refreshes verdicts and verifies transfer without claiming a
   const transferFrom = {
     tag: 'fixture',
     attempt: 2,
-    evidenceId: evidenceReference('repair-attempts.json', 'fixture').evidenceId,
+    evidenceId: artifactReference('repair-attempts.json', 'fixture').evidenceId,
     fingerprint: hypothesisFingerprint(hypothesis, changes),
     changes,
   };

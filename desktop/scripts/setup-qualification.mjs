@@ -75,7 +75,7 @@ export async function nativeApp(connection) {
   throw Error('Installed workbench did not become ready');
 }
 
-export async function readSampleEvidence(sampleRoot) {
+export async function readSampleResults(sampleRoot) {
   const root = await fs.realpath(sampleRoot);
   if ((await read(await inside(root, 'manifest.json'))).benchmark !== 'chipgo-setup-sample') {
     throw Error('Qualification evidence must come from the setup qualification runner');
@@ -120,7 +120,7 @@ async function record({target, directory, evidence, output, privateCollaborators
   const policy = verifyDistribution(resources, privateCollaborators,{mac:platform === 'macos',target});
   if (storage.distribution?.channel !== policy.channel || storage.distribution?.updates !== policy.updates ||
       storage.distribution?.toolchain !== policy.toolchain) throw Error('Running desktop distribution mismatch');
-  const verdict = await readSampleEvidence(entry.sampleRoot);
+  const verdict = await readSampleResults(entry.sampleRoot);
   const run = {target, mode, channel:policy.channel, installerSha256:installer.sha256, toolchainManifestSha256:manifestFile.sha256,
     cleanDevice:entry.cleanDevice === true, cleanProfile:entry.cleanProfile === true,
     freshToolchain:entry.freshToolchain === true, network:entry.network, hostReady:true, workbenchReady:true,

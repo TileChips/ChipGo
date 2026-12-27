@@ -3,7 +3,7 @@ import {lz} from './i18n.js';
 import {useViewOption} from './view-options.js';
 import {finite, fmt, fmtDate, fmtMetric, metricUnit, memoryKindLabel, asText, violatesMetric} from './format.mjs';
 import {normalizeLayoutName} from './layout-view.mjs';
-import {ColumnLabel, EvidenceEmpty, SectionHeading, ScrollRegion, TableRegion} from './surfaces.jsx';
+import {ColumnLabel, NoResults, SectionHeading, ScrollRegion, TableRegion} from './surfaces.jsx';
 import {IconWave, IconLayers, IconSettings, IconHistory} from './icons.jsx';
 import {endpointLabel, prioritizedTimingPaths, timingPathKind, timingReportLabel} from './physical-locations.mjs';
 import {DetailButton, closeWorkbenchDetail} from './details.jsx';
@@ -44,9 +44,9 @@ export function EngineeringPanel({run, onOpenReport, mode='flow'}) {
         {timingMetrics.map(key=><td className={`is-num${violatesMetric(key,row[key]) ? ' is-bad' : ''}`} key={key}>{fmtMetric(row[key],'ns',{withUnit:false})}</td>)}
         <td className="is-num">{value(row.setupEndpoints)} / {value(row.holdEndpoints)}</td><td className="is-num">{value(row.unconstrained)}</td>
       </tr>)}</tbody></table>
-    </TableRegion> : <EvidenceEmpty title={lz('暂无时序诊断','No timing diagnostics yet')}>
+    </TableRegion> : <NoResults title={lz('暂无时序诊断','No timing diagnostics yet')}>
       {lz('当前运行还没有时序指标。时序分析生成报告后可在此查看。','This run has no timing metrics. Check here once timing analysis produces a report.')}
-    </EvidenceEmpty>}
+    </NoResults>}
   </section>;
 }
 
@@ -109,9 +109,9 @@ export function PhysicalLocations({run,onOpenReport,onLocate,inspection,active})
         <dl className="eda-defs eda-location-facts"><div><dt>{lz('层','Layer')}</dt><dd>{value(row.layer)}</dd></div><div><dt>{lz('坐标','Coordinates')} ({metricUnit('um')})</dt><dd>({value(row.x)}, {value(row.y)})</dd></div><div><dt>{lz('网络','Net')}</dt><dd className="is-mono">{value(row.net)}</dd></div><div><dt>{lz('实例','Instance')}</dt><dd className="is-mono">{value(row.instance)}</dd></div></dl>
         {row.reportPath && <button className="eda-btn eda-btn-sm eda-btn-outline" onClick={()=>onOpenReport?.(row.reportPath)}>{lz('报告','Report')}</button>}
       </article>)}
-    </ScrollRegion> : <EvidenceEmpty title={lz('暂无路径或版图标记','No paths or layout markers yet')}>
-      {lz('当前运行还没有可定位的记录。可到「证据与报告」查看已生成的文件。','This run has no locations to inspect. Check Evidence and reports for available files.')}
-    </EvidenceEmpty>}
+    </ScrollRegion> : <NoResults title={lz('暂无路径或版图标记','No paths or layout markers yet')}>
+      {lz('当前运行还没有可定位的记录。可到「产物与报告」查看已生成的文件。','This run has no locations to inspect. Check Artifacts and reports for available files.')}
+    </NoResults>}
     </div>
     </div>
   </section>;
@@ -133,7 +133,7 @@ export function DecisionMemory({memory, run, onOpenReport}) {
       {shown.map(({row,id})=><DetailButton key={id} id={id} title={memoryKindLabel(row.kind)} className="eda-memory-entry" trigger={<span className="eda-memory-entry-copy"><strong>{memoryKindLabel(row.kind)}</strong><span className="eda-memory-excerpt">{asText(row.text).slice(0,160)}</span></span>}>
         <dl className="eda-defs"><div><dt>{lz('类型','Type')}</dt><dd>{memoryKindLabel(row.kind)}</dd></div><div><dt>{lz('任务版本','Task version')}</dt><dd>{value(row.taskVersion)}</dd></div><div><dt>{lz('运行 ID','Run ID')}</dt><dd className="is-mono">{value(row.run)}</dd></div><div><dt>{lz('时间','Time')}</dt><dd>{fmtDate(row.at)}</dd></div></dl>
         <p className="eda-memory-fulltext">{asText(row.text)}</p>
-        {!!row.evidence?.length&&<h3>{lz('证据','Evidence')}</h3>}
+        {!!row.evidence?.length&&<h3>{lz('关联文件','Related files')}</h3>}
         <div className="eda-memory-evidence">{(Array.isArray(row.evidence)?row.evidence:[]).filter(Boolean).map((ref,j)=>{
           const file=typeof ref==='string'?ref:ref.path;
           return <div key={j} className="eda-row"><code>{file||asText(ref)}</code>{file&&(row.run===run?.id||row.run===run?.tag)&&<button className="eda-btn eda-btn-outline" onClick={()=>{closeWorkbenchDetail();onOpenReport?.(file);}}>{lz('查看证据','View evidence')}</button>}</div>;

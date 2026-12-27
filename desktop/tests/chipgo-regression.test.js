@@ -51,7 +51,7 @@ test('optimization compares failed and cross-condition attempts within their own
 });
 
 test('optimization stage evidence preserves zero, original fields, reuse and failed metrics',async()=>{
-  const {optimizationEvidence,optimizationStageFiles,optimizationCommands}=await import('../../plugins/dsh/agent/src/optimization-evidence.mjs');
+  const {optimizationResults,optimizationStageFiles,optimizationCommands}=await import('../../plugins/dsh/agent/src/optimization-results.mjs');
   const {compareStageMetric}=await import('../../plugins/dsh/workbench/src/optimization-model.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-stage-qor-'));
   const a='attempt-02';
@@ -63,7 +63,7 @@ test('optimization stage evidence preserves zero, original fields, reuse and fai
     write(`${a}/route-commands.jsonl`,'{"argv":["tool","-opt"],"cwd":"/work"}\n{"incomplete":');
     write(`${a}/attempt-change.json`,{reason:'Review of route constraints',diff:{PLACE_DENSITY:0.4}});
     write(`${a}/checkpoint-reuse.json`,{stage:'floorplan',completed:2});
-    const measured=optimizationEvidence(root,a,{DESIGN_NAME:'design'});
+    const measured=optimizationResults(root,a,{DESIGN_NAME:'design'});
     const drc=measured.stages.route.metrics.routing_drc_errors;
     assert.equal(drc.value,0);assert.equal(drc.source.path,`${a}/${source}`);
     assert.equal(measured.stages.route.metrics.wirelength.value,234.5);
@@ -76,7 +76,7 @@ test('optimization stage evidence preserves zero, original fields, reuse and fai
     const after={...drc,value:3};
     assert.equal(compareStageMetric(drc,after,true,'routing_drc_errors').regressed,true);
     assert.deepEqual(compareStageMetric(drc,after,false,'routing_drc_errors'),{delta:3,comparable:false,regressed:false});
-    assert.equal(optimizationEvidence(root,'../unsafe'),null);
+    assert.equal(optimizationResults(root,'../unsafe'),null);
   } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
 
@@ -135,12 +135,12 @@ test('provisional timing does not turn a live flow into a final failure banner',
   assert.equal(stageStates(run).find(stage=>stage.key==='synthesis').state,'done');
 });
 test('engineering metrics keep finite corners when tool output contains Infinity',async()=>{
-  const {engineeringEvidence}=await import('../../plugins/dsh/agent/src/engineering-evidence.mjs');
+  const {engineeringReports}=await import('../../plugins/dsh/agent/src/engineering-reports.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-metrics-'));
   try{
     const dir=path.join(root,'attempt-01/input/runs/flow/final');fs.mkdirSync(dir,{recursive:true});
     fs.writeFileSync(path.join(dir,'metrics.json'),'{"unused":Infinity,"timing__setup__ws__corner:ss":3.27}');
-    assert.equal(engineeringEvidence(root,'attempt-01').timing.find(row=>row.corner==='ss').setup,3.27);
+    assert.equal(engineeringReports(root,'attempt-01').timing.find(row=>row.corner==='ss').setup,3.27);
   }finally{fs.rmSync(root,{recursive:true,force:true});}
 });
 test('the ledger deduplicates shared engine evidence while preserving distinct runs',async()=>{
@@ -154,14 +154,14 @@ test('the ledger deduplicates shared engine evidence while preserving distinct r
 });
 
 test('issue actions preserve both the STA corner and the owning marker report',async()=>{
-  const {timingIssueEvidence,markerIssueLocation}=await import('../../plugins/dsh/workbench/src/physical-locations.mjs');
+  const {timingIssueReports,markerIssueLocation}=await import('../../plugins/dsh/workbench/src/physical-locations.mjs');
   const run={engineering:{paths:[{type:'max',corner:'ss',slack:-0.2,group:'clk',startpoint:'a',endpoint:'b',nets:['n']}],
     timing:[{corner:'ff',setup:-0.2,setupTns:-3,setupEndpoints:9},{corner:'ss',setup:-0.2,setupTns:-0.9,setupEndpoints:4}]}};
-  const evidence=timingIssueEvidence(run,'setup',-0.2);
+  const evidence=timingIssueReports(run,'setup',-0.2);
   assert.equal(evidence.tns,-0.9);
   assert.equal(evidence.endpoints,4);
   assert.deepEqual(evidence.locate,{kind:'path',value:0});
-  assert.equal(timingIssueEvidence(run,'setup',-0.5).tns,undefined);
+  assert.equal(timingIssueReports(run,'setup',-0.5).tns,undefined);
   const markers=[{x:2,y:3,reportPath:'verification-1/drc.lyrdb'}, {net:'data_net',reportPath:'reports/5_route_drc.rpt'}];
   assert.deepEqual(markerIssueLocation(markers,{id:'routeDrc'}),{kind:'net',value:'data_net'});
   assert.equal(markerIssueLocation(markers,{id:'antenna'}),null);

@@ -76,7 +76,7 @@ function AttemptHeading({column,row}) {
   </ChartHint>;
 }
 
-function Inspection({column, entry, gap, before, after, onEvidence, onCall}) {
+function Inspection({column, entry, gap, before, after, onOpenReport, onCall}) {
   const item = entry?.event;
   const heading = item ? executionEventTitle(item) : lz(...labels.gap);
   const context = attemptLabel(column.attempt);
@@ -109,8 +109,8 @@ function Inspection({column, entry, gap, before, after, onEvidence, onCall}) {
       <p>{lz('操作 ID','Operation ID')} <code className="eda-execution-operation-id">{item.operationId}</code></p>
     </details>}
     {(item?.evidencePath || item?.callId) && <div className="eda-execution-call-actions">
-      {item.evidencePath && <button type="button" className="eda-execution-text-button" onClick={() => void onEvidence(item)}>
-        <IconFile size={14} /> {lz('打开证据','Open evidence')}
+      {item.evidencePath && <button type="button" className="eda-execution-text-button" onClick={() => void onOpenReport(item)}>
+        <IconFile size={14} /> {lz('打开报告','Open report')}
       </button>}
       {item.callId && <button type="button" className="eda-execution-text-button" onClick={() => void onCall(item)}>
         <IconArrowRight size={14} /> {lz('定位工具调用','Locate tool call')}
@@ -119,7 +119,7 @@ function Inspection({column, entry, gap, before, after, onEvidence, onCall}) {
   </div>;
 }
 
-export function ExecutionSwimlane({run, onEvent, onEvidence, onCall}) {
+export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
   const [cursor, setCursor] = useState(null);
   const [selected, setSelected] = useState(null);
   const timeline = run?.executionTimeline;
@@ -253,7 +253,7 @@ export function ExecutionSwimlane({run, onEvent, onEvidence, onCall}) {
           </tbody>
         </table>
       </div>
-      {active && (active.entry || active.gap) && <Inspection {...active} onEvidence={onEvidence} onCall={onCall} />}
+      {active && (active.entry || active.gap) && <Inspection {...active} onOpenReport={onOpenReport} onCall={onCall} />}
       {timeline.truncated && <p className="eda-execution-note">{lz('显示最近的执行记录。','Showing the most recent execution records.')}</p>}
     </>}
     {timeline?.untimedEvents?.length > 0 && <details className="eda-evidence-details">
@@ -261,8 +261,8 @@ export function ExecutionSwimlane({run, onEvent, onEvidence, onCall}) {
       <p>{lz('记录缺少时间或超出运行范围，未计入时间轴。','Missing or out-of-range timestamps are excluded from the timeline.')}</p>
       {timeline.untimedEvents.map(item => <div key={item.id} className="eda-execution-call-actions">
         <span>{attemptLabel(item.attempt)} · {executionEventTitle(item)}{item.kind === 'reuse' && ' · '+phaseLabel(item.stage)}</span>
-        {item.evidencePath && <button type="button" className="eda-execution-text-button" onClick={() => void onEvidence(item)}>
-          <IconFile size={14}/> {lz('打开证据','Open evidence')}
+        {item.evidencePath && <button type="button" className="eda-execution-text-button" onClick={() => void onOpenReport(item)}>
+          <IconFile size={14}/> {lz('打开报告','Open report')}
         </button>}
       </div>)}
     </details>}

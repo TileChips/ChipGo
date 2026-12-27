@@ -3,16 +3,16 @@ import {createUserMessage} from '@deepseek-ai/dsh-llm';
 import {adapterFailureLabel} from './evaluation-events.mjs';
 import {attemptBudget} from '@chipgo/core/policy/execution-policy';
 import {readJson} from './state.mjs';
-import {evidenceRoots} from './session-evidence.mjs';
-import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
+import {artifactRoots} from './session-artifacts.mjs';
+import {artifactReference} from '../../../../engine/runner/api/results.mjs';
 import {repairCandidates} from './repair-candidates.mjs';
-import {diagnosticSources,physicalHintSummary,routeFailureEvidence,synthesisEvidence} from './evidence-query.mjs';
+import {diagnosticSources,physicalHintSummary,routeFailureReports,synthesisResults} from './report-query.mjs';
 import {probeSummary,probeReceipts} from './route-probes.mjs';
 import {violationIndex} from './violation-index.mjs';
 
 export function decisionSnapshot(session,run,op,response) {
   const task=session.task(), state=response.result?.state??run.state?.engineState??{};
-  const roots=evidenceRoots(session).filter(row=>row.tag);
+  const roots=artifactRoots(session).filter(row=>row.tag);
   const tag=run.run.tag;
   const root=roots.find(row=>row.tag===tag)?.root;
   const result=response.result??{},isProbe=response.action==='route_probe';
@@ -35,7 +35,7 @@ export function decisionSnapshot(session,run,op,response) {
   const taskRuns=new Set(budget.runs.map(r=>r.run));
   const records=scripted?[]:roots.filter(r=>taskRuns.has(r.tag)).flatMap(r=>repairCandidates(r.root,r.tag,{includeFrontier:false})
     .candidates.map(c=>({...c,run:r.tag})));
-  const reference=file=>evidenceReference(dir+'/'+file,tag);
+  const reference=file=>artifactReference(dir+'/'+file,tag);
   const metrics=state.metrics??{};
   const monitor=task?.version&&session.taskDir&&
     readJson(path.join(session.taskDir,'design-state','v'+task.version,'monitor.json'));
@@ -65,8 +65,8 @@ export function decisionSnapshot(session,run,op,response) {
     ...(routeFacts?{routing:{...routeFacts,source:reference('route-execution.json')}}:{}),
     ...(checkedVerdict?{checkCoverage:checkedVerdict.checkCoverage,acceptanceEvidence:reference('verdict.json')}:{}),
     findings:index?{summary:index.summary,worst:index.worst}:null,
-    ...(!scripted&&root&&attempt&&stage==='synthesis'?{synthesis:synthesisEvidence(root,tag,attempt)}:{}),
-    ...(!scripted&&root&&attempt&&stage==='route'&&state.stage_failure?{routing:routeFailureEvidence(root,tag,attempt)}:{}),
+    ...(!scripted&&root&&attempt&&stage==='synthesis'?{synthesis:synthesisResults(root,tag,attempt)}:{}),
+    ...(!scripted&&root&&attempt&&stage==='route'&&state.stage_failure?{routing:routeFailureReports(root,tag,attempt)}:{}),
     history:records.filter(r=>r.hypothesis||r.identicalImplementation).map(r=>({run:r.run,attempt:r.attempt,
       changes:r.changes,target:r.hypothesis?.target,observation:r.observed,targetObservation:r.targetObservation,identicalImplementation:r.identicalImplementation,
       evidence:r.repairEvidence})),decision:state.model_decision,repairObservation:state.repair_observation,

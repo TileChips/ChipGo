@@ -190,8 +190,8 @@ def prove_partition(proof, name, out, event):
                 dest = target/file.relative_to(strategy)
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(file,dest)
-    evidence = [p.relative_to(out).as_posix() for p in (out/'proof/strategies'/name).rglob('trace.*') if p.is_file()]
-    return name, status, selected, round(time.monotonic()-started, 3), sorted(evidence)
+    proof_files = [p.relative_to(out).as_posix() for p in (out/'proof/strategies'/name).rglob('trace.*') if p.is_file()]
+    return name, status, selected, round(time.monotonic()-started, 3), sorted(proof_files)
 
 
 def snapshot_log(source, target):

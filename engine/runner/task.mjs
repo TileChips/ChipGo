@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import {preparePowerProject} from './power-preflight.mjs';
 import {inventory, digestFile} from './inputs.mjs';
 import {verificationDependencies} from './verification-dependencies.mjs';
-import {physicalDefinition, enforcePhysical} from './engineering-evidence.mjs';
+import {physicalDefinition, enforcePhysical} from './implementation-results.mjs';
 import {buildBenchmarkSpec, writeBenchmarkSpec, expectedChecks} from './benchmark-spec.mjs';
 import {optimizationObjective} from '@chipgo/core/policy/optimization-objective';
 import {confirmedFlow, isBuiltinOrfs, resolveFlow, resolveTaskFlow} from './flow-profiles.mjs';

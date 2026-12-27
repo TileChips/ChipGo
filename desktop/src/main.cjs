@@ -13,8 +13,8 @@ const {resolveLaunch, packagedNode, sourceNode, checkRuntimePackages} = require(
 const sourcePath = process.env.PATH;
 const profile = require('./profile.cjs');
 const workspaceDetect = require('./workspace-detect.cjs');
-const workbenchEvidence = require('./workbench-evidence.cjs');
-const {autoExternalRow} = require('./project-evidence.cjs');
+const workbenchResults = require('./workbench-results.cjs');
+const {autoExternalRow} = require('./project-reports.cjs');
 const sessionStore = require('./session-store.cjs');
 const {isHostUrl, assertDesktopSender, canUseWorkbenchPermission} = require('./navigation.cjs');
 const startupAt = performance.now();
@@ -243,21 +243,21 @@ function managedInstance(workspace) {
   return !!workspace && workspace===require('../../engine/runner/api/runtime.cjs').instanceWorkspace(fs.realpathSync(userData));
 }
 
-function workbenchEvidenceRoots() {
+function workbenchArtifactRoots() {
   const workspace = workbenchWorkspace();
   if (!workspace) return [];
-  if (managedInstance(workspace)) return workbenchEvidence.evidenceRoots([workspace,...hostInfo.historyWorkspaces]);
+  if (managedInstance(workspace)) return workbenchResults.artifactRoots([workspace,...hostInfo.historyWorkspaces]);
   const registryFile = workspaceDetect.workspaceRegistryFile(hostInfo.paths.dshHome);
-  return workbenchEvidence.evidenceRoots([
+  return workbenchResults.artifactRoots([
     workspace,
     ...hostInfo.historyWorkspaces,
-    ...workbenchEvidence.readHistoryRoots(path.join(userData, 'workbench-evidence-roots.json')),
+    ...workbenchResults.readHistoryRoots(path.join(userData, 'workbench-evidence-roots.json')),
     ...workspaceDetect.readWorkspaceRegistry(registryFile).map(row => row.project),
   ]);
 }
 
 function workbenchTarget(incoming, {allowDirectory = false} = {}) {
-  const workspace = workbenchEvidenceRoots().find(root =>
+  const workspace = workbenchArtifactRoots().find(root =>
     typeof incoming?.path === 'string' && pathInside(path.resolve(incoming.path), path.join(root, EDA_RUNTIME_RELATIVE))) || workbenchWorkspace();
   if (!workspace || !incoming || typeof incoming.path !== 'string' || !path.isAbsolute(incoming.path)) {
     throw Object.assign(Error(uiText('工作台路径无效', 'Invalid workbench path')), {code: 'invalid-workbench-path'});
@@ -297,8 +297,8 @@ async function localWorkbenchSummary(sessionId, cwd = '', detailRunId, progressO
   if (typeof sessionId !== 'string' || !/^(?:session-)?[A-Za-z0-9][A-Za-z0-9._-]{7,119}$/.test(sessionId)) {
     return {ok: false, code: 'invalid-session-id', message: uiText('对话 ID 无效', 'Invalid conversation ID')};
   }
-  const workspace = workbenchEvidence.sessionEvidenceWorkspace({
-    workspace: workbenchWorkspace(), candidates: workbenchEvidenceRoots(), sessionId, cwd, detailRunId,
+  const workspace = workbenchResults.sessionResultsWorkspace({
+    workspace: workbenchWorkspace(), candidates: workbenchArtifactRoots(), sessionId, cwd, detailRunId,
   });
   if (!workspace) return {ok: false, code: 'workspace-unbound', message: uiText('未绑定 EDA 工作区', 'No EDA workspace bound')};
   try {
@@ -1021,7 +1021,7 @@ app.whenReady().then(async () => {
     ownedOptimizationAttempt,
     pathInside,
     uiText,
-    workbenchEvidenceRoots,
+    workbenchArtifactRoots,
     workbenchTarget,
     workbenchWorkspace,
   });

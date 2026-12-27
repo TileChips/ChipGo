@@ -1,5 +1,5 @@
 // Keep model, Docker and PDK integration tests separate from the portable
-// policy, evidence and lifecycle checks in default CI.
+// policy, results and lifecycle checks in default CI.
 import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {readdirSync, realpathSync, mkdirSync} from 'node:fs';
@@ -38,14 +38,14 @@ const suites = [
   'dsh-session-store',
   'dsh-session-export',
   'update-notice',
-  'engineering-evidence',
+  'engineering-reports',
   'chipgo-regression',
   'constraint-provenance',
   'data-dir',
-  'project-evidence',
+  'project-reports',
   'update-launcher',
   'workbench-boundary',
-  'workbench-evidence',
+  'workbench-results',
   'workbench-review-fixes',
   'workspace-detect',
 ];

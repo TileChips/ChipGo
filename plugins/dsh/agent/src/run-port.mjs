@@ -2,7 +2,7 @@ import {dispatchFork, authorizeFork, runFork, hash} from '@chipgo/core';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
-import {supportsOptimization} from '../../../../engine/runner/api/evidence.mjs';
+import {supportsOptimization} from '../../../../engine/runner/api/planning.mjs';
 import {confirmedFlow} from '../../../../engine/runner/api/execution.mjs';
 import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {costConfig} from '@chipgo/core/policy/cost-budget';
@@ -14,7 +14,7 @@ import {planModeActive, readJson} from './state.mjs';
 import {adapterMemory, sshResources} from './preflight.mjs';
 import {operationContext} from './tool-operations.mjs';
 import {confirmPhysicalRerun} from './tool-registration.mjs';
-import {validate} from './core-evidence.mjs';
+import {validate} from './design-results.mjs';
 
 export function runPort(session) {
   return {

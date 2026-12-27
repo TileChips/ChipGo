@@ -1,15 +1,4 @@
 export {
-  compareImplementationEvidence,
-  exploratoryPower,
-  physicalOverhead,
-  powerIdentity,
-  renderComparisonReport,
-  renderSingleReport,
-  singleImplementationEvidence,
-  verifiedLefArtifact,
-} from '../engineering-evidence.mjs';
-export {commandEvidence} from '../evidence.mjs';
-export {
   checkpointPlan,
   checkpointReviewPhase,
   implementationPlan,
@@ -29,4 +18,3 @@ export {
   supportsOptimization,
   taskSupportsOptimization,
 } from '../optimization-binding.mjs';
-export {evidenceReference, evidenceStage, reportIndex} from '../report-index.mjs';

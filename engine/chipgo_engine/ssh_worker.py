@@ -179,7 +179,7 @@ def execute_job(job):
         }
         directory = work / 'steps' / req['stage'] / (str(req['index']) + '-' + req['adapter'])
         if directory.is_dir():
-            from adapter_evidence import diagnose
+            from adapter_reports import diagnose
 
             diagnostic = diagnose(work, directory, profile['adapters'][req['adapter']], req['stage'])
             result['execution']['diagnostic'] = diagnostic
