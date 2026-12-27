@@ -188,3 +188,15 @@ test('each module has an independent test command and colocated suites', () => {
     );
   }
 });
+
+test('timeline, optimization and navigation project the engine stage contract', async () => {
+  const {stages} = read('engine/chipgo_engine/flow-stages.json');
+  const {EXECUTION_STAGES} = await import('../plugins/dsh/agent/src/execution-timeline.mjs');
+  const {default: {schemas}} = await import('../plugins/dsh/shared/desktop-contract.cjs');
+  assert.deepEqual(EXECUTION_STAGES, ['functional', ...stages, 'verify']);
+  assert.deepEqual(schemas['optimization-stage'].properties.stage.enum, stages);
+  assert.deepEqual(schemas['optimization-plan'].properties.startStage.enum, stages);
+  const actions = schemas['workbench-action'].properties;
+  assert.deepEqual(actions.qorStage.enum, stages);
+  assert.deepEqual(actions.stage.enum, [...stages.filter((s) => s !== 'signoff'), 'verify']);
+});

@@ -673,37 +673,6 @@ def clock_matches(sdc, config):
                 and math.isclose(float(period[1]), config['CLOCK_PERIOD'], abs_tol=1e-6))
 
 
-def evaluate_power(engine):
-    from workload_power import requires_vector_power, run_power
-    if requires_vector_power(engine.work):
-        estimate = run_power(engine)
-        save(engine.work/'power-estimate.json', estimate)
-        return engine.event('power', estimate)
-    # Frozen attempts created before workload admission retain their original policy.
-    metrics, source = evidence_metrics(engine.work, engine.config, final=True)
-    value = metrics.get('power__total')
-    estimate = dict(status='unavailable', total_w=None)
-    if value is not None and value >= 0:
-        raw=read(source)
-        components={name+'_w':number(raw.get('finish__power__'+name+'__total'))
-                    for name in ('internal','switching','leakage')}
-        if all(component is not None and component>=0 for component in components.values()):
-            total=sum(components.values())
-            if math.isclose(total,value,rel_tol=1e-5,abs_tol=1e-12):
-                relative=source.relative_to(engine.job).as_posix()
-                digest=sha(source)
-                corner=dict(corner=TECHNOLOGY['corner'],total_w=value,**components,
-                            path=source.relative_to(engine.work).as_posix(),sha256=digest)
-                estimate=dict(status='estimated',measurement_type='vectorless',method='ORFS / OpenSTA',
-                              unit='W',corner=TECHNOLOGY['corner'],expected_corners=[TECHNOLOGY['corner']],corners=[corner],
-                              total_w=value,activity_assumption='default vectorless activity',
-                              coverage_scope='post-route standard cells and extracted parasitics',
-                              period_ns=engine.config['CLOCK_PERIOD'],
-                              evidence_refs=[dict(path=relative,sha256=digest)])
-    save(engine.work/'power-estimate.json',estimate)
-    return engine.event('power',estimate)
-
-
 def gate_models(work, out):
     models = out/f'{PLATFORM}-models.v'
     target = '/work/'+models.relative_to(work).as_posix()

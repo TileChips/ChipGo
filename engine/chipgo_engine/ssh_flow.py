@@ -13,7 +13,7 @@ from uuid import uuid4
 
 from tool_runtime import HERE, publish_path, read, save, sha
 from file_lock import exclusive_lock
-from script_flow import ScriptFlow, artifact
+from script_adapter import ScriptFlow, artifact
 from task_cost import CostExhausted, effective_budget, reserve_remote, settle_remote
 
 FILES = (
@@ -23,6 +23,7 @@ FILES = (
     'engineering.py',
     'adapter_tool.py',
     'adapter_verification.py',
+    'script_adapter.py',
     'script_flow.py',
     'signoff_protocol.py',
     'tool_runtime.py',

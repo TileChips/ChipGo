@@ -142,19 +142,31 @@ def record_signoff_delivery(work):
          checks=dict(status='pending'),acceptance=dict(status='pending')))
 
 
-def record_acceptance(engine, verdict):
-    if getattr(engine, 'flow_schema', 1) != 2:
-        return
-    file = engine.work / 'signoff-receipt.json'
-    receipt = read(file) if file.exists() else {'stage': 'signoff'}
-    receipt['checks'] = {
-        'source': verdict.get('verification_receipt') or 'verdict.json',
-        'checks': list((verdict.get('checks') or verdict.get('physical_checks') or {}).keys()),
-    }
-    receipt['acceptance'] = {
-        'status': verdict['result_status'],
-        'id': verdict['acceptance_id'],
-        'report': 'verdict.json',
-        'sha256': sha(engine.work / 'verdict.json'),
-    }
-    save(file, receipt)
+def metric_index(engine, phase, *, verify=False):
+    return backend_for(engine).metric_index(engine, phase, verify=verify)
+
+
+def select_metrics(engine, phase, ids):
+    available = metric_index(engine,phase,verify=True)
+    index = {row['id']:row for row in available}
+    if ids is None:
+        ids = list(index)
+    if not isinstance(ids,list) or any(not isinstance(key,str) for key in ids):
+        raise ValueError('metric_ids must contain current-phase metric identifiers')
+    if any(key not in index for key in ids):
+        raise ValueError('Metric does not belong to the current run, attempt and phase')
+    selected = [index[key] for key in dict.fromkeys(ids)]
+    checked = set()
+    for row in selected:
+        for ref in (row['source'],row.get('report')):
+            if not ref or ref['path'] in checked:
+                continue
+            file = (engine.job/ref['path']).resolve()
+            if not file.is_relative_to(engine.work) or not file.is_file() or sha(file)!=ref['sha256']:
+                raise ValueError('Metric source is missing or changed: '+ref['path'])
+            checked.add(ref['path'])
+    return selected
+
+
+def review_metric_files(engine, phase):
+    return backend_for(engine).review_metric_files(engine, phase)

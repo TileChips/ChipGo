@@ -1,3 +1,4 @@
+import definition from '../../../../engine/chipgo_engine/flow-stages.json' with {type: 'json'};
 import path from 'node:path';
 import fs from 'node:fs';
 import {adapterCheckpoints, optimizationPatch} from '../../../../engine/runner/api/evidence.mjs';
@@ -15,7 +16,7 @@ import {evidenceRoots} from './session-evidence.mjs';
 import {hash} from '@chipgo/core';
 
 const attempt = (n) => 'attempt-' + String(n).padStart(2, '0');
-const stages = ['synthesis', 'floorplan', 'placement', 'cts', 'route', 'extracted_sta', 'signoff'];
+const stages = definition.stages;
 const evidenceNames = [
   'input-lock.json',
   'input/config.json',

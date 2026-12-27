@@ -9,8 +9,8 @@ from tool_runtime import publish_path, HERE, read, save, sha
 from controller_runtime import capture_stage_commands, ACTION_PROVENANCE, effective_timeout, physical_only, PHYSICAL_POLICY
 from report_summary import summarize
 from benchmark_spec import load as load_benchmark_spec
-from acceptance import publish_acceptance
-from physical_flow import execute_stage, record_acceptance, registered_adapter, StageAdapter, backend_for, project_records
+from acceptance import publish_acceptance, record_acceptance
+from physical_flow import execute_stage, registered_adapter, StageAdapter, backend_for, project_records
 from flow_contract import stages, LEGACY
 
 STAGES = {name: None for name in ('synthesis','route','signoff')}

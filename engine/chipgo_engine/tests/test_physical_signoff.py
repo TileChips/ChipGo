@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from common import save, sha
-from engineering import metric_index, select_metrics
+from physical_flow import metric_index, select_metrics
 from workflow import next_action
 
 

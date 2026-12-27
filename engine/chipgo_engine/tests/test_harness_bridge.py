@@ -37,7 +37,7 @@ class HarnessAdmission(unittest.TestCase):
         self.e.physical_only = True
         self.e.stage_index = 3
         self.b.reviewed.add('signoff')
-        with patch('orfs_flow.evaluate_power',side_effect=ValueError('invalid waveform')):
+        with patch('workload_power.evaluate_power',side_effect=ValueError('invalid waveform')):
             for action in ('power','verify'):
                 self.e.failed = False
                 result = self.b.execute(action,{})

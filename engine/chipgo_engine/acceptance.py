@@ -23,7 +23,7 @@ import time
 import uuid
 from pathlib import Path
 
-from tool_runtime import read, sha, publish_path
+from tool_runtime import read, save, sha, publish_path
 from file_lock import exclusive_lock
 
 
@@ -325,3 +325,21 @@ def _publish_acceptance(job, work, verdict, *, summary_patch, status_patch, desk
 
     return next_verdict
 
+
+
+def record_acceptance(engine, verdict):
+    if getattr(engine, 'flow_schema', 1) != 2:
+        return
+    file = engine.work / 'signoff-receipt.json'
+    receipt = read(file) if file.exists() else {'stage': 'signoff'}
+    receipt['checks'] = {
+        'source': verdict.get('verification_receipt') or 'verdict.json',
+        'checks': list((verdict.get('checks') or verdict.get('physical_checks') or {}).keys()),
+    }
+    receipt['acceptance'] = {
+        'status': verdict['result_status'],
+        'id': verdict['acceptance_id'],
+        'report': 'verdict.json',
+        'sha256': sha(engine.work / 'verdict.json'),
+    }
+    save(file, receipt)

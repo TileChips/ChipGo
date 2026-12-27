@@ -10,7 +10,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from common import command, read, save, sha
-from script_flow import ScriptFlow
+from script_adapter import ScriptFlow
 
 
 class ScriptAdapterTests(unittest.TestCase):
@@ -277,7 +277,7 @@ path = Path(req['outputDir'])
         self.assertEqual(timing['corners'], {'typical': {'setup_ns': -0.123}})
         self.assertEqual(timing['source'], 'attempt-01/synthesis-execution.json')
         self.assertEqual(timing['violations'][0]['check'], 'setup_ns')
-        from engineering import select_metrics
+        from physical_flow import select_metrics
         self.engine.adapter = self.flow
         self.assertEqual(self.flow.metrics(self.engine)['setup_ns'], -0.123)
         self.assertAlmostEqual(self.flow.power_evidence(self.engine)['total_w'], 0.0023)
@@ -315,7 +315,7 @@ path = Path(req['outputDir'])
 
     def test_mapped_reports_reject_missing_ambiguous_nonfinite_and_external_data(self):
         from adapter_tool import stage_report
-        from script_flow import artifact
+        from script_adapter import artifact
 
         folder=self.engine.work
         binding={'artifacts':{},'reports':[dict(file='timing.rpt',format='text',metrics=[
@@ -351,7 +351,7 @@ path = Path(req['outputDir'])
         selection = {'baseline_attempt': 1, 'checkpoint_stage': 'synthesis'}
         target = engine.job / 'attempt-02'
         save(target / 'input-lock.json', read(engine.work / 'input-lock.json'))
-        with patch('script_flow.time.time_ns', return_value=1796629627123456789):
+        with patch('script_adapter.time.time_ns', return_value=1796629627123456789):
             receipt = self.flow.restore(engine, target, selection, engine.job)
         self.assertEqual(read(target / 'checkpoint-reuse.json')['reused_at_ms'], 1796629627123)
         self.assertEqual(receipt['completed'], 1)

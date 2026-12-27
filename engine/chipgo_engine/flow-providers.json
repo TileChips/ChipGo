@@ -33,6 +33,7 @@
     "resources.py",
     "rtl_feedback.py",
     "runtime.py",
+    "script_adapter.py",
     "script_flow.py",
     "signoff_eco.py",
     "signoff_protocol.py",

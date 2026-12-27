@@ -11,8 +11,7 @@ from repair_policy import validate_changes
 import verification_admission as admission_checks
 from physical_checks import CLEANUP_SECONDS, LEGACY_OUTER_SECONDS, signoff_budget
 from verification_progress import inherited_deadline
-from acceptance import publish_acceptance
-from physical_flow import record_acceptance
+from acceptance import publish_acceptance, record_acceptance
 from controller_runtime import effective_timeout
 import stage_artifacts
 import checkpoints
@@ -65,7 +64,8 @@ class OrfsAdapter:
 
     @staticmethod
     def evaluate_power(engine):
-        return orfs.evaluate_power(engine)
+        from workload_power import evaluate_power
+        return evaluate_power(engine)
 
     @staticmethod
     def review_functional(engine, power, findings, claims):

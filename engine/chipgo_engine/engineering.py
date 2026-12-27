@@ -93,36 +93,3 @@ def physical_contract_check(config, definition, layout):
         status='passed' if passed else 'failed', expected_die_area_um=expected, actual_die_area_um=actual,
         integration_boundary_verified=passed, pin_placement_verified=False,
         note='Die boundary only; pin placement and full integration signoff are not established')
-
-
-def metric_index(engine, phase, *, verify=False):
-    from physical_flow import backend_for
-    return backend_for(engine).metric_index(engine, phase, verify=verify)
-
-
-def select_metrics(engine, phase, ids):
-    from tool_runtime import sha
-    available = metric_index(engine,phase,verify=True)
-    index = {row['id']:row for row in available}
-    if ids is None:
-        ids = list(index)
-    if not isinstance(ids,list) or any(not isinstance(key,str) for key in ids):
-        raise ValueError('metric_ids must contain current-phase metric identifiers')
-    if any(key not in index for key in ids):
-        raise ValueError('Metric does not belong to the current run, attempt and phase')
-    selected = [index[key] for key in dict.fromkeys(ids)]
-    checked = set()
-    for row in selected:
-        for ref in (row['source'],row.get('report')):
-            if not ref or ref['path'] in checked:
-                continue
-            file = (engine.job/ref['path']).resolve()
-            if not file.is_relative_to(engine.work) or not file.is_file() or sha(file)!=ref['sha256']:
-                raise ValueError('Metric source is missing or changed: '+ref['path'])
-            checked.add(ref['path'])
-    return selected
-
-
-def review_metric_files(engine, phase):
-    from physical_flow import backend_for
-    return backend_for(engine).review_metric_files(engine, phase)

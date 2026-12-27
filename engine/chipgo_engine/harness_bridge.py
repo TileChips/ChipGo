@@ -9,12 +9,11 @@ import sys
 import time
 from tool_runtime import HERE, read, save, sha
 from controller_runtime import RUNTIME, observation, ACTION_PROVENANCE
-from physical_flow import backend_for
+from physical_flow import backend_for, review_metric_files, select_metrics
 from runtime import DesktopEngine, cleanup, compact
 from diagnostics import next_actions
 from rtl_feedback import frontend_feedback
-from acceptance import publish_acceptance, recover_failed_verdict
-from engineering import review_metric_files, select_metrics
+from acceptance import publish_acceptance, recover_failed_verdict, record_acceptance
 from workflow import next_action, PHYSICAL_PLAN
 import task_cost
 import idle_resume
@@ -577,7 +576,6 @@ class Bridge:
                                        summary_patch=summary,
                                        desktop_patch={'activity': 'Independent acceptance passed' if self.verdict.get('passed') else 'Acceptance failed'})
             if getattr(e,'flow_schema',1)==2:
-                from physical_flow import record_acceptance
                 record_acceptance(e,final)
             if project and not getattr(e,'adapter',None) and (previous_digest!=sha(verdict_file) or (e.work/'signoff-artifact-error.json').is_file()):
                 e.record_stage('signoff', 'passed' if final['passed'] else 'failed',

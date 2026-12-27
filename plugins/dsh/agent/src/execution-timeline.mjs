@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import definition from '../../../../engine/chipgo_engine/flow-stages.json' with {type: 'json'};
 import path from 'node:path';
 import {executionOutcome} from './execution-outcome.mjs';
 import {timelineMetrics} from '../../shared/execution-metrics.mjs';
@@ -6,7 +7,7 @@ import {timelineMetrics} from '../../shared/execution-metrics.mjs';
 const LIMIT = 480;
 const MAX_RECEIPT = 2 * 1024 * 1024;
 const ACTIONS = new Set(['begin','functional','stage','advance','autopilot','verify','review','route_probe','restart','repair','power','close','terminate']);
-export const EXECUTION_STAGES = ['functional','synthesis','floorplan','placement','cts','route','extracted_sta','signoff','verify'];
+export const EXECUTION_STAGES = ['functional',...definition.stages,'verify'];
 const STAGES = new Set(EXECUTION_STAGES);
 const REQUEST = /^req-[\w-]{1,100}$/;
 const OPERATION = /^op-[a-f0-9]{64}$/;

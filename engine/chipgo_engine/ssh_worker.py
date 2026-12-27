@@ -14,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from tool_runtime import copy_verified, manifest_path, read, save, sha
-from script_flow import ScriptFlow, artifact, checkpoint_handoff
+from script_adapter import ScriptFlow, artifact, checkpoint_handoff
 from resources import host_counters
 
 

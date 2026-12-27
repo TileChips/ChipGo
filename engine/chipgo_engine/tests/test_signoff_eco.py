@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 
 from common import save, sha
-from script_flow import ScriptFlow
+from script_adapter import ScriptFlow
 from signoff_eco import options
 
 

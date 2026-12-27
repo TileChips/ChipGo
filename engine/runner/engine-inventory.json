@@ -107,6 +107,7 @@
   "run.py",
   "runtime.py",
   "runtime_probe.py",
+  "script_adapter.py",
   "script_flow.py",
   "setup_sample.py",
   "signoff_eco.py",

@@ -13,7 +13,7 @@ from unittest.mock import patch
 from adapter_evidence import diagnose, drc_coverage, routed_geometry
 from common import save, sha
 from legacy_signoff import findings
-from script_flow import ScriptFlow
+from script_adapter import ScriptFlow
 from spice_inputs import validate_reference
 from task_cost import effective_budget
 

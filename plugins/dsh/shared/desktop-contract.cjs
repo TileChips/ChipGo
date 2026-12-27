@@ -1,5 +1,8 @@
 // Shared by the Host capability catalog and the desktop dispatcher.
 // These are named application operations, never arbitrary IPC or JavaScript.
+const {stages} = require('../../../engine/chipgo_engine/flow-stages.json');
+// The stage navigator opens verification in place of the signoff summary.
+const navigableStages = [...stages.filter((stage) => stage !== 'signoff'), 'verify'];
 const descriptions = {
   'file-viewer':'Read and operate the visible file sidebar and reader',
   'trajectory-action':'Read and operate trajectory filters, timeline, records and details',
@@ -108,8 +111,8 @@ Object.assign(schemas,{
     offset:{type:'integer',minimum:0,maximum:1000000}},['cwd','mode']),
 
   'read-workbench-summary':required({sessionId:str,cwd:str,detailRunId:{anyOf:[str,{type:'null'}]},progressOnly:{type:'boolean'}},['sessionId']),
-  'optimization-stage':required({sessionId:str,cwd:str,runId:str,attempt:{type:'integer',minimum:1,maximum:100000},stage:{enum:['synthesis','floorplan','placement','cts','route','extracted_sta','signoff']}},['sessionId','runId','attempt','stage']),
-  'optimization-plan':required({sessionId:str,cwd:str,runId:str,attempt:{type:'integer',minimum:1,maximum:100000},action:{enum:['catalog','preview','submit','run','status']},changes:jsonObject,reason:{type:'string',maxLength:2400},revision:{...str,maxLength:64},direct:bool,startStage:{enum:['synthesis','floorplan','placement','cts','route','extracted_sta','signoff']},operationId:{type:'string',pattern:'^[a-f0-9]{64}$'}},['sessionId','runId','attempt','action']),
+  'optimization-stage':required({sessionId:str,cwd:str,runId:str,attempt:{type:'integer',minimum:1,maximum:100000},stage:{enum:stages}},['sessionId','runId','attempt','stage']),
+  'optimization-plan':required({sessionId:str,cwd:str,runId:str,attempt:{type:'integer',minimum:1,maximum:100000},action:{enum:['catalog','preview','submit','run','status']},changes:jsonObject,reason:{type:'string',maxLength:2400},revision:{...str,maxLength:64},direct:bool,startStage:{enum:stages},operationId:{type:'string',pattern:'^[a-f0-9]{64}$'}},['sessionId','runId','attempt','action']),
   'restore-workbench-session':required({sessionId:str,cwd:str,sourceWorkspace:str}),
   'stop-workbench-run':required({sessionId:str,runId:str,cwd:str},['sessionId','runId']),
   'read-workbench-file':required({path:str,preview:bool,offset:{type:'integer',minimum:1},limit:{type:'integer',minimum:1,maximum:4000}},['path']),
@@ -157,11 +160,11 @@ schemas['workbench-action'].properties.index={type:'integer',minimum:0,maximum:1
 schemas['workbench-action'].properties.visible=bool;
 schemas['workbench-action'].properties.runId=str;
 schemas['workbench-action'].properties.attempt={type:'integer',minimum:1,maximum:100000};
-schemas['workbench-action'].properties.qorStage={enum:['synthesis','floorplan','placement','cts','route','extracted_sta','signoff']};
+schemas['workbench-action'].properties.qorStage={enum:stages};
 schemas['workbench-action'].properties.qorMetric={...str,maxLength:64};
 schemas['workbench-action'].properties.eventId={...str,maxLength:180};
 schemas['workbench-action'].properties.destination={enum:['evidence','call']};
-schemas['workbench-action'].properties.stage={enum:['synthesis','floorplan','placement','cts','route','extracted_sta','verify']};
+schemas['workbench-action'].properties.stage={enum:navigableStages};
 schemas['workbench-action'].properties.section.enum.push('timing','run-log');
 schemas['workbench-action'].properties.section.enum.push('qor-stages','optimization-parameters','pareto','constraints','execution-timeline','slack-histogram');
 schemas['workbench-action'].properties.expanded=bool;
