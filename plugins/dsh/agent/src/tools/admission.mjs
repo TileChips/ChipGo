@@ -7,14 +7,13 @@ import {engineDirectory} from '../../../../../engine/runner/engine-directory.cjs
 import {taskAcceptance, remember, enforceRequirements, admitRtlRevision, prepareSdc, SDC_OPTIONS_DESCRIPTION, constraintRecovery} from '../../../../../engine/runner/api/tasks.mjs';
 import {confined, digest, prepareDesign, resolveDesignPaths, publishNewRtl} from '../../../../../engine/runner/api/projects.mjs';
 import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy, FINAL_POLICY, PROGRESS_POLICY, PROGRESS_SETTINGS, isRenewable} from '@chipgo/core/policy/verification-policy';
-import {confirmedFlow, flowSchema, isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk, replacementBudget, environmentCommand, linuxPath, runVerifierCommand} from '../../../../../engine/runner/api/execution.mjs';
+import {confirmedFlow, flowSchema, isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk, environmentCommand, linuxPath, runVerifierCommand} from '../../../../../engine/runner/api/execution.mjs';
 import {DEFAULT_PDK, PDK_PLATFORMS, platformId} from '../../../../../engine/runner/platforms.mjs';
 import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';
 import {implementationIntent, orfsCheckpointOrder, projectCheckpointEdits, recoveryConfigFromRun, taskParameterLocks} from '../../../../../engine/runner/api/evidence.mjs';
 import {unchangedVerificationStop} from '../verification-recovery.mjs';
 import {readJson, atomicJsonWrite} from '../state.mjs';
 import {sendRunRequest, closeRun, engineRunDir} from '../runs.mjs';
-import {attemptVerdictForTag} from '../results/verdict.mjs';
 import {resourceAdmission} from '../services/resources.mjs';
 import {runPort} from '../run-port.mjs';
 import {writePreflight, runOrfsSshDiagnostic} from '../preflight.mjs';
@@ -23,8 +22,8 @@ import {attemptBudget, DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/
 import {evidenceReference} from '../session-evidence.mjs';
 import {costConfig, costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
 import {confirmPhysicalRerun, executionSummary, select} from '../tool-registration.mjs';
-
 import {ownedTags, bindTag, taskOf, sessionFlow} from './support.mjs';
+import {resolvePreviousRun} from '../services/run-recovery.mjs';
 
 export function registerAdmission({ctx, store, pluginSha, admissionWorkload, probeResources, acceptancePreflight, drivingPinProbe, log, register, autopilot}) {
   register({
@@ -201,34 +200,8 @@ export function registerAdmission({ctx, store, pluginSha, admissionWorkload, pro
     const prefs = readJson(path.join(session.dir, 'execution-settings.json'), {});
     limits.timeout = args.timeout ?? prefs.timeout ?? prior?.timeout ?? limits.timeout;
     if (!Number.isInteger(limits.timeout) || limits.timeout < 30 || limits.timeout > 86400) throw Error('timeout must be an integer from 30 to 86400 seconds');
-    let previous = null, previousState = null, remainingAttempts = session.remainingAttempts;
-    const rerun=args.rerun_reason !== undefined;
-    if(rerun && (typeof args.rerun_reason!=='string'||!args.rerun_reason.trim()||args.rerun_reason.length>2400))throw Error('rerun_reason must explain the explicit same-contract rerun');
-    if(rerun && args.recovery_reason)throw Error('rerun_reason and recovery_reason are separate operations');
-    if (active) {
-      previous = active;
-      if (active.live) {
-        previousState = await sendRunRequest(session, active.runId, 'state', {}, {signal: exec.signal, timeoutMs: 120000});
-      } else {
-        previousState = active.state?.engineState ?? null;
-      }
-      if (!previousState) throw Error('Persistent run status unreadable. Check eda_status before replacing the run.');
-      if(rerun){
-        const accepted=attemptVerdictForTag(store.workspace,active.run.tag,previousState.attempt);
-        if(active.live || accepted?.passed!==true || previousState.current_verdict?.passed!==true)throw Error('Explicit rerun requires a terminal independently accepted run');
-      }else remainingAttempts = replacementBudget(previousState, args.recovery_reason, remainingAttempts, active.status);
-    }
-    if(rerun && !active)throw Error('rerun_reason requires an existing accepted run');
-    const projectPath = typeof args.project_path === 'string' ? args.project_path : '';
-    if (!session.task() && !projectPath) throw Error('No work copy. Select the design directory with project_prepare or provide project_path in eda_begin.');
-    const previousInput = previous && Number.isInteger(previousState?.attempt)
-      ? path.join(engineRunDir(store.workspace,previous.run.tag),
-        'attempt-'+String(previousState.attempt).padStart(2,'0'),'input')
-      : null;
-    const historicalPolicy = previousInput
-      ? readJson(path.join(previousInput,'task-requirements.json'),{}).verificationPolicy : undefined;
-    const repairWorkload = args.recovery_reason && ['power_analysis_failed','power_workload_preflight'].includes(previousState?.stage_failure?.category);
-    const previousPowerInput = !repairWorkload && previousInput && fs.existsSync(previousInput) ? previousInput : null;
+    const {previous, previousState, remainingAttempts, rerun, projectPath, historicalPolicy, previousPowerInput} =
+      await resolvePreviousRun({active, args, session, workspace:store.workspace, signal:exec.signal});
     if (historicalPolicy && session.task()) session.switchToWorkCopy(session.task());
     else await session.prepareWorkspace(projectPath, null, scripted ? 'adapter' : 'backend');
     const admissionDir = path.join(session.dir, 'admissions', crypto.randomUUID());

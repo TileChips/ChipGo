@@ -1,27 +1,26 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import projectFiles from '../../../shared/project-files.cjs';
-import {benchmarkDefinition, projectSnapshot, taskAcceptance, taskSource, validateDefinition, publicTask, engineeringContext, memory, remember, confirmRequirements, reviseRequirements, confirmedRevision, canonical, correctUnexecutedAdmission} from '../../../../../engine/runner/api/tasks.mjs';
+import {projectSnapshot, taskSource, publicTask, engineeringContext, memory, remember, canonical, correctUnexecutedAdmission} from '../../../../../engine/runner/api/tasks.mjs';
 import {getHost} from '../host-services.cjs';
-import {projectMetadataName, confined, digest} from '../../../../../engine/runner/api/projects.mjs';
-import {PHYSICAL_POLICY} from '@chipgo/core/policy/verification-policy';
-import {confirmedFlow, resolveFlow, resolveTaskFlow, flowCapabilities, isBuiltinOrfs, orfsProfileForPdk} from '../../../../../engine/runner/api/execution.mjs';
+import {confined} from '../../../../../engine/runner/api/projects.mjs';
+import {confirmedFlow, flowCapabilities, orfsProfileForPdk} from '../../../../../engine/runner/api/execution.mjs';
 import {DEFAULT_ORFS_PROFILE, DEFAULT_PDK, platformId} from '../../../../../engine/runner/platforms.mjs';
 import {currentUserRequest, readJson, atomicJsonWrite} from '../state.mjs';
-import {closeRun, engineRunDir} from '../runs.mjs';
+import {engineRunDir} from '../runs.mjs';
 import {snapshots as designSnapshots} from '../core-evidence.mjs';
 import {designSummary} from '@chipgo/core';
 import {runPort} from '../run-port.mjs';
 import {apiOperationContext} from '../api-context.mjs';
-import {applyLauncherOptions, proposalExecution, attemptBudget, EXECUTION_OPTIONS_DESCRIPTION} from '@chipgo/core/policy/execution-policy';
+import {applyLauncherOptions, attemptBudget, EXECUTION_OPTIONS_DESCRIPTION} from '@chipgo/core/policy/execution-policy';
 import {readSessionEvidence} from '../session-evidence.mjs';
 import {taskAttemptSummary} from '../attempt-ledger.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {evaluateTask} from '../task-evaluation.mjs';
 import {askUser, questionText} from '../tool-registration.mjs';
-
-import {engineEvidenceRead, projectEvidenceRead, commandEvidenceRead, ownedTags, taskOf, draftTarget, projectSelection, proposalTarget} from './support.mjs';
+import {engineEvidenceRead, projectEvidenceRead, commandEvidenceRead, ownedTags, taskOf} from './support.mjs';
+import {prepareProposal, confirmProposal} from '../services/task-proposal.mjs';
+import {reviseTask} from '../services/task-revision.mjs';
 
 export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, intentParameter, log, register}) {
   // ── Task requirements vault ──────────────────────────────────────────────
@@ -85,61 +84,12 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     if (!task || task.requirementsStatus !== 'draft' || task.requirements) {
       return {confirmed:true,changed:false,task:publicTask(session.taskDir),version:task?.version,next_actions:['task_memory','task_revise if requirements actually change'],instruction:'Task already confirmed; continue the current task. Use task_revise for a concrete change'};
     }
-    const {flowProfile,toolchain}=projectSelection(task);
-    if(flowProfile!==undefined)definition.flowProfile??=flowProfile;
-    const savedSpec=projectFiles.readSpecFile({cwd:task.sourceFolder});
-    const projectPdk = definition.pdk ?? (savedSpec.ok ? savedSpec.spec?.pdk : null);
-    if(definition.flowProfile===undefined && projectPdk)definition.flowProfile=orfsProfileForPdk(projectPdk);
-    const target=args.execution_target===undefined ? draftTarget(session) : await proposalTarget(args.execution_target);
-    const selectedFlow=resolveTaskFlow(definition.flowProfile,target,toolchain);
-    if(target || toolchain!==undefined){
-      if(!isBuiltinOrfs(selectedFlow.id))throw Error('Custom adapters use their registered execution target');
-      const report=await probeExecutionTarget({workspace:store.workspace,distro:session.provider.distro,deep:true,inspectRuntime:true,flow:selectedFlow});
-      if(!report.passed)return {confirmed:false,blocked:true,failure_category:'environment_preflight',target,report};
-      definition.flowProfile=selectedFlow.id;
-    }
-    if(isBuiltinOrfs(selectedFlow.id) && definition.pdk!==undefined)definition.pdk=platformId(definition.pdk);
-    if(definition.flowProfile)definition.pdk??=selectedFlow.technology.pdk;
-    if(definition.acceptance && typeof definition.acceptance==='object' &&
-        Object.keys(definition.acceptance).length===1 && Object.hasOwn(definition.acceptance,'policy'))
-      definition.acceptance=definition.acceptance.policy;
-    let benchmarkOrigin;
-    if(definition.benchmark?.kind==='local-snapshot' &&
-        (Object.hasOwn(definition.benchmark,'source') || Object.hasOwn(definition.benchmark,'revision'))){
-      const metadataName=projectMetadataName('evaluation-input', file => Object.hasOwn(task.sourceHashes,file));
-      const metadataFile=path.join(task.workFolder,metadataName);
-      const metadataSha256=task.sourceHashes[metadataName];
-      const metadata=metadataSha256 && fs.existsSync(metadataFile) && digest(confined(task.workFolder,metadataName))===metadataSha256
-        ? readJson(metadataFile,null) : null;
-      const {source,revision,...snapshot}=definition.benchmark;
-      if(!metadata || (source!==undefined && source!==metadata.source) || (revision!==undefined && revision!==metadata.revision))
-        throw Error('BENCHMARK_ORIGIN_MISMATCH: project origin must match the frozen '+metadataName);
-      benchmarkOrigin={source:metadata.source,revision:metadata.revision,metadataSha256};
-      definition.benchmark=snapshot;
-    }
-    definition.execution=proposalExecution(task,definition,userRequest);
-    if (definition.functionalSpec === undefined && savedSpec.ok && savedSpec.spec?.functionalSpec)
-      definition.functionalSpec = savedSpec.spec.functionalSpec;
-    if (definition.functionalSpec === undefined && definition.execution.mode === 'physical-only' &&
-        definition.acceptance === PHYSICAL_POLICY && definition.benchmark?.kind === 'local-snapshot') {
-      const name = projectMetadataName('evaluation-input', file => Object.hasOwn(task.sourceHashes,file));
-      const file = confined(task.workFolder,name,true);
-      if (task.sourceHashes[name] && fs.existsSync(file) && digest(file) === task.sourceHashes[name]) {
-        const input = readJson(file,{});
-        if (input.verification_policy === PHYSICAL_POLICY && /^[A-Za-z_][\w$]*$/.test(input.top ?? '') &&
-            (!definition.top || definition.top === input.top)) {
-          definition.functionalSpec = `Preserve the behavior, parameters and ports of ${input.top} in the frozen RTL.`;
-        }
-      }
-    }
-    validateDefinition(definition);
-    definition.acceptance ??= PHYSICAL_POLICY;
-    if (definition.benchmark !== undefined) definition.benchmark=benchmarkDefinition(definition.benchmark,task.sourceHashes);
-    const contract = taskAcceptance({definition});
-    const selected=launcherPdk ? platformId(launcherPdk) : savedSpec.ok && savedSpec.spec?.pdk ? (isBuiltinOrfs(selectedFlow.id)?platformId(savedSpec.spec.pdk):savedSpec.spec.pdk) : null;
-    if(selected && definition.pdk && definition.pdk!==selected)
-      throw Error('Task PDK differs from the saved specification');
-    if(selected || definition.pdk)definition.pdk=selected || (definition.flowProfile?definition.pdk:platformId(definition.pdk));
+    const proposal = await prepareProposal({
+      definition, task, session, workspace: store.workspace, userRequest,
+      executionTarget: args.execution_target, launcherPdk, probeExecutionTarget,
+    });
+    if (proposal.blocked) return proposal;
+    const {contract, selectedFlow, toolchain, benchmarkOrigin} = proposal;
     const text = questionText();
     const approve = text('Confirm and run', '确认并执行');
     const unspecified = text('Unspecified', '未指定');
@@ -173,11 +123,7 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     const item = answer?.answers?.[0];
     exec.signal?.throwIfAborted();
     if (Array.isArray(item?.selected) && item.selected.includes(approve) && !item.custom) {
-      if(resolveTaskFlow(definition.flowProfile,target,toolchain).digest!==selectedFlow.digest)throw Error('Flow changed while confirmation was pending');
-      if(definition.acceptance===PHYSICAL_POLICY || selectedFlow.runtime==='ssh')definition.flowProfile??=selectedFlow.id;
-      const confirmed = confirmRequirements(session.taskDir, definition, {sessionId: session.sessionId, callId: exec.callId}, selectedFlow);
-      return {confirmed: true, task: publicTask(session.taskDir), version: confirmed.version,
-        ...(benchmarkOrigin?{benchmarkOrigin}:{})};
+      return confirmProposal(proposal, session, exec.callId);
     }
     return {confirmed: false, answer, instruction: 'Clarify the user response and resubmit. No requirements were frozen.'};
   });
@@ -275,37 +221,16 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     parameters: {expected_version: {type: 'integer', required: true}, changes: {type: 'json', required: true}, reason: {type: 'string', required: true}, user_quote: {type: 'string'}},
   }, async (args, {exec, session}) => {
     const before = taskOf(session);
-    const userRequest = currentUserRequest(exec);
-    let authorization=null;
-    const addsPdk = Object.hasOwn(args.changes || {}, 'pdk');
-    if (addsPdk) {
-      const savedSpec = projectFiles.readSpecFile({cwd: before.sourceFolder});
-      if (savedSpec.ok && savedSpec.spec?.pdk && platformId(savedSpec.spec.pdk) !== platformId(args.changes.pdk))
-        throw Error('Task PDK differs from the saved specification');
-    }
-    if(addsPdk || Object.hasOwn(args.changes||{},'flowProfile') || !args.user_quote?.trim() || !userRequest.includes(args.user_quote.trim())){
-      if(args.expected_version!==before.version)throw Error('Task version changed');
-      validateDefinition({...before.definition,...args.changes,...(args.changes.flowProfile?{pdk:resolveFlow(args.changes.flowProfile).technology.pdk}:{})});
-      const text = questionText();
-      const answer=await askUser(ctx,exec,{questions:[{id:'requirements_revision',header:text('Change','变更确认'),question:text('Confirm these requirement changes?','确认变更这些要求吗？')+'\n'+JSON.stringify({version:before.version,changes:args.changes,reason:args.reason},null,2),options:[{label:text('Confirm change','确认变更')},{label:text('Cancel','取消')}]}]},session);
-      exec.signal?.throwIfAborted();
-      const a=answer?.answers?.find(a=>a.id==='requirements_revision');
-      if(!a?.selected?.includes(text('Confirm change','确认变更'))||a.custom)return {changed:false,task:publicTask(session.taskDir),reason:'Change not confirmed'};
-      authorization=confirmedRevision(args,{at:new Date().toISOString(),sessionId:session.sessionId,callId:exec.callId,questionId:'requirements_revision',changes:args.changes,answer:a});
-    }
-    const task = reviseRequirements(session.taskDir, {
-      expected_version: args.expected_version, changes: args.changes, reason: args.reason, user_quote: args.user_quote,
-    }, userRequest,authorization);
-    if (task.version === before.version) return {changed: false, task: publicTask(session.taskDir)};
-    const active = runPort(session).currentRun();
-    if (active?.live) await closeRun(session, active.runId, {signal: exec.signal});
-    session.currentRunId = null;
-    session.remainingAttempts = null;
-    session.persist({currentRunId: null, remainingAttempts: session.remainingAttempts, currentImplementationHash: null});
-    await session.prepareWorkspace();
-    remember(session.taskDir, {kind: 'task-revision', text: args.reason, evidence: [{path: 'versions/v' + task.version + '/revision.json'}]});
-    log(`[task] revised to v${task.version} session=${session.sessionId}`);
-    return {changed: true, task: publicTask(session.taskDir), instruction: 'Task updated. Edit configuration, RTL or SDC in the new work copy before continuing.'};
+    return reviseTask({
+      args, session, before, userRequest: currentUserRequest(exec),
+      signal: exec.signal, callId: exec.callId, log,
+      requestConfirmation: async () => {
+        const text = questionText();
+        const answer=await askUser(ctx,exec,{questions:[{id:'requirements_revision',header:text('Change','变更确认'),question:text('Confirm these requirement changes?','确认变更这些要求吗？')+'\n'+JSON.stringify({version:before.version,changes:args.changes,reason:args.reason},null,2),options:[{label:text('Confirm change','确认变更')},{label:text('Cancel','取消')}]}]},session);
+        const item = answer?.answers?.find(a=>a.id==='requirements_revision');
+        return item?.selected?.includes(text('Confirm change','确认变更')) && !item.custom ? item : null;
+      },
+    });
   });
 
   // ── Durable RTL2GDSII flow ───────────────────────────────────────────────
