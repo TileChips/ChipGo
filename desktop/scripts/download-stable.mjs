@@ -88,11 +88,11 @@ export async function pageReceipt() {
   return {version:tag[1],manifest:JSON.parse(Buffer.from(entry[1],'base64url').toString('utf8'))};
 }
 
-async function latestInstaller(target) {
+async function latestInstaller(target, output) {
   const response = await fetch(`https://api.github.com/repos/${repository}/releases/latest`,{signal:AbortSignal.timeout(10000)});
   if (response.status === 403 || response.status === 429) {
     await response.body?.cancel();
-    console.error(`GitHub API returned HTTP ${response.status}. Checking the signed release manifest directly...`);
+    output.write(`GitHub API returned HTTP ${response.status}. Checking the signed release manifest directly...\n`);
     const {version,manifest} = await pageReceipt();
     const asset = stableInstaller(manifest,version,target);
     return {version,asset};
@@ -176,7 +176,7 @@ export function installationBanner(output = process.stderr, env = process.env) {
   return `\n${art}\n\n  ${message}\n\n`;
 }
 
-// Bash and PowerShell capture stdout as the verified filename. Keep all UI on stderr.
+// The launcher supplies the progress stream independently of the verified filename.
 function downloadProgress(total, output) {
   const interactive = output.isTTY;
   const color = interactive && output.hasColors?.() && !process.env.NO_COLOR;
@@ -232,12 +232,16 @@ export async function saveInstaller(body, directory, asset, output = process.std
 }
 
 async function main(target,directory) {
-  console.error('Checking the latest ChipGO release...');
-  const {version,asset} = await latestInstaller(target);
-  console.error(`Downloading ${asset.name}...`);
+  // Windows PowerShell 5.1 turns redirected stderr into terminating errors.
+  // Tag informational lines on the pipe, but retain the terminal for live UI.
+  const output = process.argv[4] === '--powershell' && !process.stderr.isTTY
+    ? {write:line=>process.stdout.write('[progress] '+line)} : process.stderr;
+  output.write('Checking the latest ChipGO release...\n');
+  const {version,asset} = await latestInstaller(target,output);
+  output.write(`Downloading ${asset.name}...\n`);
   const root = `https://github.com/${repository}/releases/download/v${version}/`;
   const {body} = await fetchAsset(new URL(asset.name,root),AbortSignal.timeout(20 * 60 * 1000));
-  await saveInstaller(body,directory,asset);
+  await saveInstaller(body,directory,asset,output);
   console.log(asset.name);
 }
 
@@ -285,7 +289,8 @@ if (mainModule === undefined && process.argv[1]) {
   mainModule = entry !== null && path.relative(entry,moduleFile) === '';
 }
 if (mainModule && process.argv[2] === '--installed') {
-  process.stderr.write(installationBanner());
+  const output = process.argv[3] === '--powershell' && !process.stderr.isTTY ? process.stdout : process.stderr;
+  output.write(installationBanner(output));
 } else if (mainModule) {
   const download=process.argv[4]==='--private-collaborators' ? privateInstaller : main;
   download(process.argv[2],process.argv[3]).catch(error => { console.error(error.message); process.exitCode = 1; });
