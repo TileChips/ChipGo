@@ -104,8 +104,8 @@ function Inspection({column, entry, gap, before, after, onOpenReport, onCall}) {
     {item?.timingSource === 'attempt-start' && <p>{lz('未记录复用时刻，标记放在本次尝试的首条记录处，不增加耗时。','Reuse time was not recorded. This marker is placed at the first event and adds no time.')}</p>}
     {item?.timingSource === 'tool-artifact' && <p>{lz('用时来自工具记录，结束时间来自产物。','Timing from the tool record and output timestamp.')}</p>}
     {item?.verdict && <p>{verifierVerdictLabel(item.verdict)}</p>}
-    {item?.reason && <details className="eda-evidence-details"><summary>{lz('原始输出','Raw output')}</summary><p>{item.reason}</p></details>}
-    {item?.operationId && <details className="eda-evidence-details"><summary>{lz('详细信息','Details')}</summary>
+    {item?.reason && <details className="eda-record-details"><summary>{lz('原始输出','Raw output')}</summary><p>{item.reason}</p></details>}
+    {item?.operationId && <details className="eda-record-details"><summary>{lz('详细信息','Details')}</summary>
       <p>{lz('操作 ID','Operation ID')} <code className="eda-execution-operation-id">{item.operationId}</code></p>
     </details>}
     {(item?.evidencePath || item?.callId) && <div className="eda-execution-call-actions">
@@ -256,7 +256,7 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
       {active && (active.entry || active.gap) && <Inspection {...active} onOpenReport={onOpenReport} onCall={onCall} />}
       {timeline.truncated && <p className="eda-execution-note">{lz('显示最近的执行记录。','Showing the most recent execution records.')}</p>}
     </>}
-    {timeline?.untimedEvents?.length > 0 && <details className="eda-evidence-details">
+    {timeline?.untimedEvents?.length > 0 && <details className="eda-record-details">
       <summary>{unknownTime()} ({timeline.untimedEvents.length})</summary>
       <p>{lz('记录缺少时间或超出运行范围，未计入时间轴。','Missing or out-of-range timestamps are excluded from the timeline.')}</p>
       {timeline.untimedEvents.map(item => <div key={item.id} className="eda-execution-call-actions">

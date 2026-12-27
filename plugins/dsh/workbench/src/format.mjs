@@ -307,20 +307,20 @@ export function flowPresentation(run) {
     tone:'busy',
   };
   if (run.reviewing) return {...result('none',lz('审阅中','Reviewing'),
-    lz('ChipGO 正在审阅最近的运行证据。','ChipGO is reviewing the latest run evidence.')),
+    lz('ChipGO 正在审阅最近的运行记录。','ChipGO is reviewing the latest run results.')),
     title:lz('ChipGO 正在审阅','ChipGO is reviewing'),tone:'busy'};
-  if (['INVALID_BENCHMARK','INCOMPLETE'].includes(run.resultStatus)) return result('issues',lz('查看待处理项','Review open issues'),lz('核对缺失证据和验收范围，再决定是否重新运行。','Review missing evidence and acceptance scope before rerunning.'));
+  if (['INVALID_BENCHMARK','INCOMPLETE'].includes(run.resultStatus)) return result('issues',lz('查看待处理项','Review open issues'),lz('核对缺失的检查结果和验收范围，再决定是否重新运行。','Review missing check results and acceptance scope before rerunning.'));
   if (run.verdictPassed===true) return result('delivery',lz('查看产物与验收','View artifacts and acceptance'),run.resultStatus==='PASS_WITH_LIMITATIONS' ? lz('先核对适用条件，再交付或建立优化任务。','Review the conditions before delivery or optimization.') : lz('本次运行已完成独立验收，可交付产物或比较优化方案。','Independent acceptance is complete. Deliver artifacts or compare optimization options.'));
-  if (state==='cancelling') return result('none',lz('等待停止完成','Waiting for stop'),lz('正在等待工具返回真实终态；保留运行证据。','Waiting for the tools to reach a terminal state; evidence is preserved.'));
+  if (state==='cancelling') return result('none',lz('等待停止完成','Waiting for stop'),lz('正在等待工具停止。运行记录会保留。','Waiting for the tools to stop. Run records will be kept.'));
   if (['running','starting'].includes(state)) {
     const stage=stageStates(run).find(item=>item.state==='active')?.label || run.currentStage || lz('准备','Preparing');
     return result('stop',lz('准备停止此运行','Prepare stop for this run'),lz(`当前阶段：${stage}。完成后将继续检查并独立验收。`,`Current stage: ${stage}. Checks and independent acceptance follow.`));
   }
   if (run.batchWait) return {...result('review',lz('准备继续','Prepare continuation'),lz('本批自动动作已用完，可从当前阶段继续同一运行。','The action batch is complete. Continue the same run from its current stage.')),tone:'warn'};
-  if (['paused','blocked','waiting','waiting-for-user','waiting_for_user'].includes(state)) return {...result('conversation',lz('查看等待项','Review pending request'),executionMessage(run.lastError) || run.lifecycleNote || lz('本次证据未记录具体等待原因。打开设计对话，核对待答问题与外部依赖。','The evidence does not record a specific blocking reason. Open the design chat to review pending requests and external dependencies.')),tone:'warn'};
-  if (state==='idle')return result('review',lz('审查并准备继续','Review and prepare continuation'),lz('运行尚未继续。核对当前证据与原验收条件后准备草稿。','The run is awaiting continuation. Review results and original acceptance conditions before preparing a draft.'));
-  if (['failed','timed-out','interrupted','cancelled'].includes(state)) return result('review',lz('审查并准备恢复','Review and prepare recovery'),executionMessage(run.lastError) || run.lifecycleNote || lz('审查失败证据后准备恢复草稿；发送前核对原验收条件。','Review failure evidence and prepare a recovery draft; check the original acceptance conditions before sending.'));
-  return result('delivery',lz('查看验收证据','Review acceptance evidence'),lz('流程尚未获得独立验收通过结论，请核对验收报告。','Independent acceptance has not passed. Review the acceptance report.'));
+  if (['paused','blocked','waiting','waiting-for-user','waiting_for_user'].includes(state)) return {...result('conversation',lz('查看等待项','Review pending request'),executionMessage(run.lastError) || run.lifecycleNote || lz('本次运行未记录具体等待原因。打开设计对话，核对待答问题与外部依赖。','The run log does not record a specific blocking reason. Open the design chat to review pending requests and external dependencies.')),tone:'warn'};
+  if (state==='idle')return result('review',lz('审查并准备继续','Review and prepare continuation'),lz('运行尚未继续。核对当前结果与原验收条件后准备草稿。','The run is awaiting continuation. Review results and original acceptance conditions before preparing a draft.'));
+  if (['failed','timed-out','interrupted','cancelled'].includes(state)) return result('review',lz('审查并准备恢复','Review and prepare recovery'),executionMessage(run.lastError) || run.lifecycleNote || lz('请先查看失败日志，再拟定恢复方案。发送前核对原验收条件。','Review failure logs and prepare a recovery draft. Check the original acceptance conditions before sending.'));
+  return result('delivery',lz('查看验收报告','Review acceptance report'),lz('流程尚未获得独立验收通过结论，请核对验收报告。','Independent acceptance has not passed. Review the acceptance report.'));
 }
 
 /** Compact number formatting; unknown stays an em dash. */
@@ -708,7 +708,7 @@ export function issueList(run) {
   const violations = physicalViolationCount(run);
   if (run.lastError) add('execution', lz('流程', 'Flow'), lz('执行受阻', 'Execution blocked'), 'error', executionMessage(run.lastError));
   for (const criterion of run.externalVerdict?.criteria || []) {
-    if (['open','fail','failed','waived'].includes(criterion.status) || criterion.missingEvidence?.length) add(`external-${criterion.criterion}`, lz('外部验收', 'External acceptance'), criterion.criterion, ['fail','failed'].includes(criterion.status) ? 'error' : 'pending', lz(`${criterion.status === 'waived' ? '报告声明豁免：' : ''}${criterion.detail}${criterion.missingEvidence?.length ? '；引用证据缺失：'+criterion.missingEvidence.join(', ') : ''}`, `${criterion.status === 'waived' ? 'Report declares a waiver: ' : ''}${criterion.detail}${criterion.missingEvidence?.length ? '; referenced evidence missing: '+criterion.missingEvidence.join(', ') : ''}`), {reportPath: run.externalVerdict.path});
+    if (['open','fail','failed','waived'].includes(criterion.status) || criterion.missingEvidence?.length) add(`external-${criterion.criterion}`, lz('外部验收', 'External acceptance'), criterion.criterion, ['fail','failed'].includes(criterion.status) ? 'error' : 'pending', lz(`${criterion.status === 'waived' ? '报告声明豁免：' : ''}${criterion.detail}${criterion.missingEvidence?.length ? '；引用文件缺失：'+criterion.missingEvidence.join(', ') : ''}`, `${criterion.status === 'waived' ? 'Report declares a waiver: ' : ''}${criterion.detail}${criterion.missingEvidence?.length ? '; referenced files missing: '+criterion.missingEvidence.join(', ') : ''}`), {reportPath: run.externalVerdict.path});
   }
   if (run.summary?.functionalPass === false) add('functional', lz('功能', 'Functional'), lz('功能回归未通过', 'Functional regression failed'), 'error', lz('检查失败向量、测试契约与 RTL。', 'Check the failing vectors, test contract, and RTL.'));
   if (finite(metrics.setup) && metrics.setup < 0) add('setup', lz('时序', 'Timing'), lz('Setup 时序违例', 'Setup timing violation'), 'error', lz(`最差裕量 ${fmtNs(metrics.setup)}。优先定位关键路径与逻辑深度。`, `Worst slack ${fmtNs(metrics.setup)}. Locate the critical path and logic depth first.`), {metric: metrics.setup});
@@ -720,10 +720,10 @@ export function issueList(run) {
     add('physical', lz('物理', 'Physical'), violationCountLabel(violations, {physical:true}), 'error', lz('查看 DRC、LVS、天线与 XOR 原始报告以确定类型。', 'Inspect the raw DRC, LVS, antenna, and XOR reports to determine the category.'), {violationCount:violations});
   }
   if (run.summary?.physicalPass === false && !issues.some(issue => issue.category === lz('物理', 'Physical'))) {
-    add('physical-check', lz('物理', 'Physical'), lz('物理检查未通过', 'Physical checks failed'), 'error', lz('需要查看独立验证器报告；缺失证据也可能导致验收失败。', 'Review the independent verifier report; missing evidence can also fail acceptance.'));
+    add('physical-check', lz('物理', 'Physical'), lz('物理检查未通过', 'Physical checks failed'), 'error', lz('请查看独立验收报告，核对失败的检查项和缺失的文件。', 'Check the independent verification report for failed checks or missing files.'));
   }
-  if (!finite(metrics.setup) || !finite(metrics.hold)) add('timing-missing', lz('时序', 'Timing'), lz('时序证据待补齐', 'Timing evidence incomplete'), 'pending', lz('补齐 Setup / Hold 指标。', 'Complete the Setup / Hold metrics.'));
-  if (violations === null && !run.externalVerdict?.criteria?.some(x => /^(drc|lvs|routing)/.test(x.criterion))) add('physical-missing', lz('物理', 'Physical'), lz('物理检查待补齐', 'Physical evidence incomplete'), 'pending', lz('补齐物理检查报告。', 'Complete the physical check reports.'));
+  if (!finite(metrics.setup) || !finite(metrics.hold)) add('timing-missing', lz('时序', 'Timing'), lz('时序指标待补齐', 'Timing metrics incomplete'), 'pending', lz('补齐 Setup / Hold 指标。', 'Complete the Setup / Hold metrics.'));
+  if (violations === null && !run.externalVerdict?.criteria?.some(x => /^(drc|lvs|routing)/.test(x.criterion))) add('physical-missing', lz('物理', 'Physical'), lz('物理检查待补齐', 'Physical check reports incomplete'), 'pending', lz('补齐物理检查报告。', 'Complete the physical check reports.'));
   if (!finite(run.power?.totalW)) add('power-missing', lz('功耗', 'Power'), lz('功耗未评估', 'Power not evaluated'), 'pending', lz('收集有效功耗报告与分析条件后再评价功耗目标。', 'Collect a valid power report and its analysis conditions before judging the power target.'));
   if (issues.length === 0 && run.verdictPassed !== true) add('acceptance', lz('验收', 'Acceptance'), lz('等待独立验收', 'Awaiting independent acceptance'), 'pending', lz('查看验收进度。', 'Review acceptance progress.'));
   return issues;
@@ -905,7 +905,7 @@ export function statusBanner(run, task, issues) {
   }
   const errors = issues.filter(issue => issue.severity === 'error');
   if (run.resultStatus === 'TEST_ONLY') return {tone:'neutral',title:runLabel(run),detail:'',action:'delivery'};
-  if (run.resultStatus === 'INVALID_BENCHMARK') return {tone: 'bad', title: runLabel(run), detail: lz('任务契约与冻结验收证据不一致；请修正 BenchmarkSpec 后重新运行。', 'The task contract and the frozen acceptance evidence disagree; fix the BenchmarkSpec and rerun.'), action: 'issues'};
+  if (run.resultStatus === 'INVALID_BENCHMARK') return {tone: 'bad', title: runLabel(run), detail: lz('任务契约与冻结验收报告不一致。请修正 BenchmarkSpec 后重新运行。', 'The task contract and the frozen acceptance report disagree. Fix the BenchmarkSpec and rerun.'), action: 'issues'};
   if (run.resultStatus === 'INCOMPLETE') return {tone: 'warn', title: lz('结果不完整', 'Incomplete result'), detail: lz('检查缺失阶段与报告。', 'Review missing stages and reports.'), action: 'issues'};
   if (run.verdictPassed === true) {
     const limited = run.resultStatus === 'PASS_WITH_LIMITATIONS';
@@ -914,7 +914,7 @@ export function statusBanner(run, task, issues) {
     return {tone: limited || missing ? 'warn' : 'ok', title:missing ? `${title} (${lz('明细不全','Check details incomplete')})` : title,
       detail:limited ? lz('查看报告中的适用条件。','Review the conditions in the report.') : '', action:'delivery'};
   }
-  if (run.state === 'timed-out') return {tone: 'bad', title: lz('阶段执行超时，待恢复', 'Stage timed out, awaiting recovery'), detail: executionMessage(run.lastError) || lz('审查失败证据后提高执行时限，保持设计与验收要求不变。', 'Review the failure evidence and raise the execution time limit without changing the design or acceptance requirements.'), action: 'issues'};
+  if (run.state === 'timed-out') return {tone: 'bad', title: lz('阶段执行超时，待恢复', 'Stage timed out, awaiting recovery'), detail: executionMessage(run.lastError) || lz('审查失败日志后提高执行时限，保持设计与验收要求不变。', 'Review the failure logs and raise the execution time limit without changing the design or acceptance requirements.'), action: 'issues'};
   if (run.state === 'conditional') return {tone: 'warn', title: lz('流程结束，有未闭合项', 'Flow finished with open items'), detail: lz('查看待闭合条件。', 'Review open conditions.'), action: 'issues'};
   if (run.state === 'external-reported-pass') return {tone: 'warn', title: lz(`外部验收报告通过${run.externalVerdict?.waived?.length ? '（含 '+run.externalVerdict.waived.length+' 项豁免）' : ''}`, `External acceptance report passed${run.externalVerdict?.waived?.length ? ' ('+run.externalVerdict.waived.length+' waiver'+(run.externalVerdict.waived.length === 1 ? '' : 's')+')' : ''}`), detail: lz('查看外部报告与豁免。', 'Review the external report and waivers.'), action: 'delivery'};
   if (run.state === 'external-unverified') return {tone: 'warn', title: lz('外部流程已关联，待核验', 'External flow linked, awaiting verification'), detail: lz('按任务要求核验外部结果。', 'Verify external results against task requirements.'), action: 'delivery'};
@@ -959,8 +959,8 @@ export function suggestions(run, task) {
       items.push({id: 'fix-' + id, title: lz(`收敛 ${label}`, `Resolve ${label}`), detail: lz(`当前 ${details[id]} 项；修复后必须用同一验收条件重跑。`, `Currently ${details[id]} violations; rerun with the same acceptance criteria after fixing.`), action: 'issues'});
     }
   }
-  if (!finite(run.power?.totalW)) items.push({id: 'power', title: lz('补齐功耗证据', 'Complete power evidence'), detail: lz('生成布线后功耗报告。', 'Generate a post-route power report.'), action: 'ppa'});
-  if (run.state === 'external-reported-pass') items.push({id:'external-review',title: lz('查看外部验收与豁免', 'Review external acceptance and waivers'),detail: lz('核对外部流程的检查范围、原始证据和报告声明的豁免条件。', 'Check the external flow\'s scope, raw evidence, and the waivers declared in the report.'),action:'delivery'});
+  if (!finite(run.power?.totalW)) items.push({id: 'power', title: lz('补齐功耗报告', 'Complete the power report'), detail: lz('生成布线后功耗报告。', 'Generate a post-route power report.'), action: 'ppa'});
+  if (run.state === 'external-reported-pass') items.push({id:'external-review',title: lz('查看外部验收与豁免', 'Review external acceptance and waivers'),detail: lz('核对外部流程的检查范围、原始报告和报告声明的豁免条件。', 'Check the external flow\'s scope, original reports, and the waivers declared in the report.'),action:'delivery'});
   else if (run.verdictPassed !== true) items.push({id: 'verify', title: lz('完成独立验收', 'Complete independent acceptance'), detail: lz('以独立验证器对当前产物的报告为准。', 'Go by the independent verifier report on the current artifacts.'), action: 'delivery'});
   return items.slice(0, 4);
 }

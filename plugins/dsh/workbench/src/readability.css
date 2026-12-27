@@ -151,8 +151,8 @@
 .eda-memory-entry-copy strong { font-size: var(--eda-type-14); line-height: 20px; }
 .eda-memory-excerpt { font-size: var(--eda-type-14); line-height: 22px; font-weight: 400; color: var(--eda-text); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .eda-memory-fulltext { white-space: pre-wrap; overflow-wrap: anywhere; }
-.eda-memory-evidence { display: grid; gap: 8px; }
-.eda-memory-evidence code {
+.eda-memory-files { display: grid; gap: 8px; }
+.eda-memory-files code {
   min-width: 0;
   overflow-wrap: anywhere;
   font-family: var(--eda-font-mono);

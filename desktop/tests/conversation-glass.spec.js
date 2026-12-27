@@ -703,7 +703,7 @@ test('Workbench keeps its layout preview stable across reads and shares the revi
       await expect(trigger).toBeVisible();
       const detail=await trigger.getAttribute('data-eda-detail-open');
       await native('workbench-action',{action:'detail-open',detail});
-      const filename=page.locator('.eda-memory-evidence code');
+      const filename=page.locator('.eda-memory-files code');
       await expect(filename).toHaveText('attempt-02/route-execution.json');
       expect(await filename.evaluate(node=>getComputedStyle(node).fontFamily)).toContain('Cascadia Mono');
       const shot=await api.native('capture');

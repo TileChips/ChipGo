@@ -154,8 +154,8 @@ function StageDrawer({scope, row, stage, onOpen, onOpenDirectory, onClose}) {
   const kinds = {summary:lz('指标','Metrics'),execution:lz('执行记录','Execution'),log:lz('日志','Log'),command:lz('命令记录','Command log'),review:lz('审阅与验收','Review and acceptance'),script:lz('脚本','Script'),report:lz('报告','Report')};
   const [copy, setCopy] = useState('');
   return <section className="eda-opt-drawer" ref={root} aria-label={lz('阶段调试','Stage debugging')} data-eda-opt-drawer={stage} onKeyDown={event => {if (event.key === 'Escape') onClose();}}>
-    <header><h3>{optimizationStageLabel(stage)} <span className="eda-meta-pill">{attemptLabel(row)}</span></h3><button ref={closeButton} type="button" className="eda-icon-button" aria-label={lz('关闭阶段证据','Close stage evidence')} onClick={onClose}><IconClose size={16}/></button></header>
-    {state.loading && <p role="status">{lz('读取阶段证据…','Loading stage evidence…')}</p>}
+    <header><h3>{optimizationStageLabel(stage)} <span className="eda-meta-pill">{attemptLabel(row)}</span></h3><button ref={closeButton} type="button" className="eda-icon-button" aria-label={lz('关闭阶段报告','Close stage reports')} onClick={onClose}><IconClose size={16}/></button></header>
+    {state.loading && <p role="status">{lz('读取阶段报告…','Loading stage reports…')}</p>}
     {state.error && <p role="alert">{state.error}</p>}
     {state.files?.length === 0 && <p>{lz('这个阶段还没有调试文件。','No debug files recorded for this stage.')}</p>}
     {state.files?.length > 0 && <ScrollRegion label={lz('阶段文件','Stage files')} className="eda-opt-files"><ul className="eda-file-list">{state.files.map(entry => <li key={entry.path} className="eda-opt-file-row"><button title={entry.path} type="button" className="eda-opt-link" onClick={() => onOpen(row,entry)}><IconFile size={14}/><span>{baseName(entry.path)}</span></button><small>{kinds[entry.kind]}</small></li>)}</ul></ScrollRegion>}
@@ -221,7 +221,7 @@ function Matrix({baseline,candidate,activeStage,onOpen,onStage,areaLimit,childre
         const tip={title:attemptLabel(candidate)+' · '+optimizationStageLabel(stage),lines:[
           lz('基线','Baseline')+' '+label+' '+valueText(before?.value,before?.unit),
           lz('候选','Candidate')+' '+label+' '+valueText(after?.value,after?.unit),
-          ...(!comparable && finite(delta)?[lz('条件不同或证据不完整，显示算术差','Arithmetic difference with different or incomplete conditions')]:[]),
+          ...(!comparable && finite(delta)?[lz('条件不同或数据不完整，显示算术差','Arithmetic difference with different or incomplete conditions')]:[]),
         ]};
         const improved=comparable && regressionDirection[metric] && finite(delta) && Math.abs(delta)>1e-9 && !regressed;
         const difference=finite(delta)?`Δ ${valueText(delta,after.unit,true,false)}`:`Δ ${none}`;
@@ -233,7 +233,7 @@ function Matrix({baseline,candidate,activeStage,onOpen,onStage,areaLimit,childre
                 {(regressed || improved) && <span>{regressed?lz('退化','Worse'):lz('改善','Better')}</span>}
                 {difference}
                 {before?.source?.path && <button type="button" className="eda-opt-link eda-opt-baseline-source"
-                  aria-label={lz('查看基线证据','Open baseline evidence')} onClick={()=>onOpen(baseline,before.source)}><IconFile size={11}/></button>}
+                  aria-label={lz('查看基线报告','Open baseline report')} onClick={()=>onOpen(baseline,before.source)}><IconFile size={11}/></button>}
               </small>
             </div>
           </ChartHint> : cell(after,candidate,label,metric)}
@@ -302,7 +302,7 @@ export function Optimization({run,runs,task,spec,scope,baselineRunId,actions,onO
       if (args.action === 'optimization-stage') openStage(row,args.qorStage);
       if (args.action === 'optimization-source') {
         const source = row.optimization?.stages?.[args.qorStage]?.metrics?.[args.qorMetric]?.source;
-        if (!source?.path) throw Error(lz('该指标没有可打开的证据','This metric has no source to open'));
+        if (!source?.path) throw Error(lz('该指标没有可打开的来源文件','This metric has no source to open'));
         return Promise.resolve(onOpen(row,source)).then(result=>{
           if (result?.error) throw Error(result.error);
           return result;

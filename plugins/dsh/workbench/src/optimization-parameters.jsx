@@ -179,7 +179,7 @@ export function OptimizationParameters({scope,candidate,runState,parameterAction
         }
         setMessage(result.status==='succeeded' && !result.error
           ? {text:result.passed===true?lz('重跑完成，独立验收通过。','Restart completed and passed independent verification.')
-            : lz('重跑已结束。请在实验台账查看阶段证据。','Restart finished. See the experiment ledger for stage evidence.')}
+            : lz('重跑已结束。请在实验台账查看阶段报告。','Restart finished. See the experiment ledger for stage reports.')}
           : {error:result.error || lz('重跑中止。','Restart was interrupted.')});
         setOperationId(null);
       }catch(error){if(!disposed){setMessage({error:errorMessage(error)});setOperationId(null);}}

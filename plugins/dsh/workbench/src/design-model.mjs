@@ -92,7 +92,7 @@ export function taskPrompt(modeId, {cwd='', files=[], details='', spec=null, opt
     run && lz(`所选运行：${run.id}；产物目录：${run.evidenceDir || '待查明'}。`, `Selected run: ${run.id}. Artifact directory: ${run.evidenceDir || 'to be determined'}.`),
     task && lz(`沿用任务 v${task.version ?? 1} 的既有要求和验收条件。`, `Keep the requirements and acceptance criteria from task v${task.version ?? 1}.`),
     details.trim() && `${lz('我的补充需求：', 'Additional requirements:')}\n${details.trim()}`,
-    text('mission.prompt.evidence'),
+    text('mission.prompt.acceptance'),
     text('mission.prompt.confirmation'),
     ['spec','rtl'].includes(modeId) && [
       spec?.pdk || task?.definition?.pdk
@@ -117,7 +117,7 @@ export function resultSummary(run, task) {
     fill(text('mission.summary.run'),{id:run?.id||notSelected}),
     fill(text('mission.summary.state'),{state:runLabel(run)}),
     fill(text('mission.summary.taskVersion'),{version:task?.version??notEstablished}),
-    fill(text('mission.summary.evidenceDir'),{dir:run?.evidenceDir||notGenerated}),
+    fill(text('mission.summary.artifactDir'),{dir:run?.evidenceDir||notGenerated}),
     fill(text('mission.summary.area'),{value:value(m.area,` ${metricUnit('um2')}`)}),
     fill(text('mission.summary.setup'),{value:value(m.setup,' ns')}),
     fill(text('mission.summary.hold'),{value:value(m.hold,' ns')}),

@@ -327,7 +327,7 @@ export function TaskLauncher({sections, initialMode, cwd, sessionId, task, spec,
           </button>}
         </div>
         {continuing && (
-          <details className="eda-evidence-details">
+          <details className="eda-record-details">
             <summary>{lz('继续当前会话','Continue this conversation')}</summary>
             <dl className="eda-defs">
               <div><dt>{lz('运行 ID','Run ID')}</dt><dd className="is-mono">{run?.id || '—'}</dd></div>

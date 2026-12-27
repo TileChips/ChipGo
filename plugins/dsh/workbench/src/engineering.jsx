@@ -134,9 +134,9 @@ export function DecisionMemory({memory, run, onOpenReport}) {
         <dl className="eda-defs"><div><dt>{lz('类型','Type')}</dt><dd>{memoryKindLabel(row.kind)}</dd></div><div><dt>{lz('任务版本','Task version')}</dt><dd>{value(row.taskVersion)}</dd></div><div><dt>{lz('运行 ID','Run ID')}</dt><dd className="is-mono">{value(row.run)}</dd></div><div><dt>{lz('时间','Time')}</dt><dd>{fmtDate(row.at)}</dd></div></dl>
         <p className="eda-memory-fulltext">{asText(row.text)}</p>
         {!!row.evidence?.length&&<h3>{lz('关联文件','Related files')}</h3>}
-        <div className="eda-memory-evidence">{(Array.isArray(row.evidence)?row.evidence:[]).filter(Boolean).map((ref,j)=>{
+        <div className="eda-memory-files">{(Array.isArray(row.evidence)?row.evidence:[]).filter(Boolean).map((ref,j)=>{
           const file=typeof ref==='string'?ref:ref.path;
-          return <div key={j} className="eda-row"><code>{file||asText(ref)}</code>{file&&(row.run===run?.id||row.run===run?.tag)&&<button className="eda-btn eda-btn-outline" onClick={()=>{closeWorkbenchDetail();onOpenReport?.(file);}}>{lz('查看证据','View evidence')}</button>}</div>;
+          return <div key={j} className="eda-row"><code>{file||asText(ref)}</code>{file&&(row.run===run?.id||row.run===run?.tag)&&<button className="eda-btn eda-btn-outline" onClick={()=>{closeWorkbenchDetail();onOpenReport?.(file);}}>{lz('查看文件','View file')}</button>}</div>;
         })}</div>
       </DetailButton>)}
       {!shown.length&&<p>{lz('没有匹配的经验记录','No matching memory records')}</p>}

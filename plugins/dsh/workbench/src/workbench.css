@@ -849,9 +849,9 @@
   overflow-wrap: anywhere;
 }
 
-.eda-evidence-details { color: var(--eda-text-2); }
-.eda-evidence-details > summary { cursor: pointer; width: fit-content; }
-.eda-evidence-details > p { overflow-wrap: anywhere; }
+.eda-record-details { color: var(--eda-text-2); }
+.eda-record-details > summary { cursor: pointer; width: fit-content; }
+.eda-record-details > p { overflow-wrap: anywhere; }
 .eda-evidence-empty > p { margin-block: 4px 0; }
 
 .eda-issue-actions {

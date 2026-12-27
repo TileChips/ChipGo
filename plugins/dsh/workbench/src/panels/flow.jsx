@@ -25,7 +25,7 @@ export function AcceptanceRail({run}) {
   return <>
     <StageLedger rows={rows} acceptance data-eda-impl-checks data-eda-acceptance-rail/>
     {gates.some(gate=>gate.external) && <details><summary>{lz('适用条件与豁免','Conditions and waivers')}</summary>
-      {gates.filter(gate=>gate.external).map(gate=><article className="eda-location-row" key={gate.id}><strong>{gate.label}</strong><p>{gate.detail}</p>{gate.evidence?.map(file=><code key={file}>{file}</code>)}{gate.missingEvidence?.length>0 && <p className="eda-alert">{tr('wbpanel.gate.missingEvidence','Missing evidence: ')}{gate.missingEvidence.join(', ')}</p>}</article>)}
+      {gates.filter(gate=>gate.external).map(gate=><article className="eda-location-row" key={gate.id}><strong>{gate.label}</strong><p>{gate.detail}</p>{gate.evidence?.map(file=><code key={file}>{file}</code>)}{gate.missingEvidence?.length>0 && <p className="eda-alert">{tr('wbpanel.gate.missingFiles','Missing files: ')}{gate.missingEvidence.join(', ')}</p>}</article>)}
     </details>}
   </>;
 }
@@ -81,7 +81,7 @@ export function FlowConsole({run, logTail, onOpenRunDir, onOpenLog, onOpenLogLin
           stageLabel(run.modelDecision.phase),
         ].filter(Boolean).join(lz('，', ', '))}</p>
         <p style={{overflowWrap:'anywhere'}}>{run.modelDecision.decision?.reason}</p>
-        <details><summary>{lz('查看审阅依据','View review evidence')}</summary>
+        <details><summary>{lz('查看审阅依据','View review sources')}</summary>
           <p style={{overflowWrap:'anywhere'}}>{run.modelDecision.findings}</p>
           {(run.modelDecision.evidence||[]).map(row=><p key={row.path} className="eda-path" style={{overflowWrap:'anywhere'}}>{row.path}{row.sha256 && <> ({row.sha256})</>}</p>)}
         </details>
@@ -201,10 +201,10 @@ export function ViolationCenter({run, issues, onRepair, onOpenReport, onOpenRunD
               onClick={()=>selectFilter('all',id)}>{label} <small>{id==='physical' && physicalViolations!==null
                 ? `${violationCountLabel(physicalViolations)} (${issueGroupLabel(count,{short:true})})` : issueGroupLabel(count,{short:true})}</small></button>)}
           </div>
-          <input className="eda-input" aria-label={tr('wbpanel.issues.searchAria', 'Search design issues')} placeholder={tr('wbpanel.issues.searchPlaceholder', 'Search issues, categories, or evidence…')} value={query} onChange={event => setQuery(event.target.value)} />
+          <input className="eda-input" aria-label={tr('wbpanel.issues.searchAria', 'Search design issues')} placeholder={tr('wbpanel.issues.searchPlaceholder', 'Search issues, categories, or reports…')} value={query} onChange={event => setQuery(event.target.value)} />
         </div>}
         {!run ? (
-          <NoResults title={tr('wbpanel.issues.startTitle', 'Start with a run that has evidence')}>
+          <NoResults title={tr('wbpanel.issues.startTitle', 'Choose a run with reports')}>
             {lz('开始设计运行后，检查结果会显示在这里。', 'Start a design run to see its check results here.')}
           </NoResults>
         ) : noIssues ? (

@@ -393,7 +393,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
   const focusMetric=(target,metric)=>{setIssueFocus(metric);setTab(target);};
   const handleStatusAction = action => {
     if (action === 'confirm') {
-      void prepare({cwd: sessionCwd, sessionId: effectiveSessionId, prompt: '当前任务尚未确认。先读取当前项目、既有任务与历史证据，整理功能、接口、时钟、工艺及验收范围，调用 task_propose 请求我确认。在我确认前只做读取与环境检查，不启动任何 EDA 流程，也不把历史运行视为已经获得授权。'}).then(() => conversation()).catch(error => setNote({kind:'error',text:errorMessage(error)}));
+      void prepare({cwd: sessionCwd, sessionId: effectiveSessionId, prompt: '当前任务尚未确认。先读取当前项目、既有任务与历史记录，整理功能、接口、时钟、工艺及验收范围，调用 task_propose 请求我确认。在我确认前只做读取与环境检查，不启动任何 EDA 流程，也不把历史运行视为已经获得授权。'}).then(() => conversation()).catch(error => setNote({kind:'error',text:errorMessage(error)}));
     } else if (action === 'start') launchMission('spec');
     else if (action === 'issues') setTab('issues');
     else if (action === 'delivery') { setTab('overview'); void settleView().then(()=>focusWorkbenchCard(document.querySelector('[data-eda-acceptance]'))); }
@@ -426,8 +426,8 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
           return {action,confirmationRequired:true,submitted:false};
         }
         const prompt = action === 'stop'
-          ? lz(`核对 eda_status 当前运行 ID 必须为 ${run.id}，仅在匹配时调用 eda_cancel，随后确认真实终态；不删除证据。`, `Check eda_status: the current run ID must be ${run.id}. Only if it matches, call eda_cancel and verify the terminal state. Preserve evidence.`)
-          : lz(`审查运行 ${run.id} 的失败、输入快照与任务契约，提出并执行受支持的恢复步骤；保持原验收条件，保留历史证据，不将重新执行声明为断点续跑。`, `Review run ${run.id}, its failure evidence, frozen inputs and task contract. Propose and perform supported recovery, preserving acceptance conditions and history. Do not describe a rerun as checkpoint resume.`);
+          ? lz(`核对 eda_status 当前运行 ID 必须为 ${run.id}，仅在匹配时调用 eda_cancel，随后确认真实终态；不删除运行记录。`, `Check eda_status: the current run ID must be ${run.id}. Only if it matches, call eda_cancel and verify the terminal state. Preserve run records and artifacts.`)
+          : lz(`审查运行 ${run.id} 的失败、输入快照与任务契约，提出并执行受支持的恢复步骤；保持原验收条件，保留历史记录，不将重新执行声明为断点续跑。`, `Review run ${run.id}, its failure logs, frozen inputs and task contract. Propose and perform supported recovery, preserving acceptance conditions and history. Do not describe a rerun as checkpoint resume.`);
         await prepare({cwd: sessionCwd, sessionId: effectiveSessionId, prompt});
         return {action,prepared:true,submitted:false};
 
@@ -714,7 +714,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
             if(!event.callId)throw Error('This event has no tool call');
             await navigation.openToolCall(effectiveSessionId,event.callId);
           } else if(args.destination==='evidence'){
-            if(!event.evidencePath)throw Error('This event has no evidence');
+            if(!event.evidencePath)throw Error('This event has no linked report');
             await openExecutionReport(event);
           } else await openExecutionEvent(event);
           return {event};
@@ -780,8 +780,8 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       {pageIntro('overview', 'Design overview')}
       {!effectiveSessionId && <p className="eda-empty" data-eda-empty-conversation>{lz('从左侧选择对话，或新建对话开始设计。','Choose a conversation in the sidebar or create one to start designing.')}</p>}
       <StatusBanner run={run} task={task} issues={issues} onAction={handleStatusAction} />
-      {[task, state, memory].filter(item => item.status === 'error').map((item, i) => <p key={i} className="eda-alert" role="alert">{lz('证据读取失败：', 'Evidence read failed: ')}{item.error}</p>)}
-      {run?.state === 'timed-out' && <button className="eda-btn eda-btn-sm eda-btn-outline" onClick={async () => { try { await prepare({cwd: sessionCwd, sessionId: effectiveSessionId, prompt: `恢复当前对话的超时运行 ${run.id}。读取并审查当前失败证据，根据阶段耗时和日志进展选择更充足的执行时限（30–86400 秒），用 eda_configure 保存，再用 eda_begin(timeout, recovery_reason) 冻结同一设计并继续到独立验收。保留历史证据、功能、时钟与验收要求；无需重启应用，不修改设计规格来适应执行时限。`}); } catch (error) { setNote({kind: 'error', text: errorMessage(error)}); } }}>{lz('审查耗时并恢复', 'Review timeout and resume')}</button>}
+      {[task, state, memory].filter(item => item.status === 'error').map((item, i) => <p key={i} className="eda-alert" role="alert">{lz('运行记录读取失败：', 'Could not read run data: ')}{item.error}</p>)}
+      {run?.state === 'timed-out' && <button className="eda-btn eda-btn-sm eda-btn-outline" onClick={async () => { try { await prepare({cwd: sessionCwd, sessionId: effectiveSessionId, prompt: `恢复当前对话的超时运行 ${run.id}。读取并审查当前失败日志，根据阶段耗时和日志进展选择更充足的执行时限（30–86400 秒），用 eda_configure 保存，再用 eda_begin(timeout, recovery_reason) 冻结同一设计并继续到独立验收。保留历史记录、功能、时钟与验收要求；无需重启应用，不修改设计规格来适应执行时限。`}); } catch (error) { setNote({kind: 'error', text: errorMessage(error)}); } }}>{lz('审查耗时并恢复', 'Review timeout and resume')}</button>}
       {run && <KpiGrid run={run} task={task} onMetric={focusMetric} marker />}
       {run && <div data-accepted={run.verdictPassed===true || undefined} className={`eda-grid eda-engineering-checks${gateChecks(run).some(gate=>gate.external)?' is-external':''}${detailedPhysicalChecks(run)?' is-physical':''}`}>
         <Card className="eda-progress-card" title={<ProgressHeading title={pipelineTitle} progress={completion.pipeline} live={liveProgress}/>} icon={IconFlow}
@@ -844,7 +844,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         onOpenLogLine={line=>openReport(logTail.path,undefined,undefined,undefined,line)}
         onControl={action=>void controlFlow(action).catch(error=>setNote({kind:'error',text:errorMessage(error)}))}>
         {stopPending && <div className="eda-card" role="alert">
-          <p>{lz('停止所选运行？会保留会话、产物和历史证据。','Stop the selected run? Conversation, artifacts and evidence are preserved.')}</p>
+          <p>{lz('停止所选运行？会保留会话、产物和历史记录。','Stop the selected run? Conversation history, artifacts and logs will be kept.')}</p>
           <div className="eda-row">
             <button autoFocus className="eda-btn" onClick={cancelFlowStop}>{lz('返回','Back')}</button>
             <button className="eda-btn eda-btn-primary eda-danger-action" onClick={async()=>{setStopPending(false);setNote({kind:'info',text:lz('正在请求停止，请等待真实终态…','Requesting stop; waiting for the actual terminal state…')});const result=await optionalBridge.stopWorkbenchRun({sessionId:effectiveSessionId,cwd:sessionCwd,runId:run.id});setNote({kind:result.ok?'info':'error',text:result.ok ? `${lz('运行状态：','Run state: ')}${result.run?.status || result.run?.state || 'unknown'}` : result.message || result.error?.message || lz('停止失败','Stop failed')});refresh();}}>{lz('确认停止此运行','Confirm stop for this run')}</button>
