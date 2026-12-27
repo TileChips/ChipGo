@@ -22,14 +22,19 @@ export function useLayoutPreview({run,layout,visible,onRefresh,dir,attempt}) {
   const [image,setImage]=useState(null);
   const load=useRef(layout?.load);
   load.current=layout?.load;
-  const revision=JSON.stringify([run?.id,run?.attempts,layout?.path,layout?.revision]);
+  const stream=run?.artifacts?.gds;
+  const mismatched=!!(stream?.sha256 && stream.sha256!==layout?.metadata?.gdsSha);
+  const revision=layout?.path && !mismatched ? JSON.stringify([run?.id,run?.attempts,layout.path,layout.revision]) : null;
   useEffect(()=>{
-    if (!load.current) { setImage(null); return; }
+    if (!revision || !load.current) { setImage(null); return; }
+    // Keep the decoded image while inspecting the same layout interactively.
+    if (!visible || image?.revision===revision) return;
     let url, cancelled=false, committed=false;
     void (async ()=>{
       try {
         const bytes=await load.current();
-        if (cancelled || !(bytes instanceof Uint8Array) || !bytes.length) return;
+        if (cancelled) return;
+        if (!(bytes instanceof Uint8Array) || !bytes.length) throw Error(lz('版图预览为空','The layout preview is empty'));
         url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
         const decoded=new Image();
         decoded.src=url;
@@ -44,14 +49,13 @@ export function useLayoutPreview({run,layout,visible,onRefresh,dir,attempt}) {
       }
     })();
     return ()=>{cancelled=true;};
-  }, [revision]);
+  }, [revision,visible,image?.revision]);
   useEffect(()=>()=>{ if (image?.url) URL.revokeObjectURL(image.url); },[image]);
   const thumbnail=image?.revision===revision ? image : null;
 
-  const stream=run?.artifacts?.gds;
   const candidate=run?.layoutGdsRevision || run?.engineering?.layoutStream?.stamp;
   const generation=dir && candidate ? JSON.stringify([dir,candidate]) : null;
-  const stale=!!(generation && (!layout?.path || !layout.metadata?.image || (stream?.sha256 && stream.sha256!==layout.metadata?.gdsSha)));
+  const stale=!!(generation && (!layout?.path || !layout.metadata?.image || mismatched || thumbnail?.error));
   const [job,setJob]=useState(null);
   const requested=useRef(null);
   useEffect(()=>desktopBridge()?.onLayoutProgress?.(progress=>{

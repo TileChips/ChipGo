@@ -57,7 +57,7 @@ for (const profile of [
       EDA_STUDIO_ACCESS: 'full-access',
       CHIPGO_FLOW_REGISTRY: path.join(desktop, 'examples/flow/registry.json'),
     };
-    if (process.env.CHIPGO_TEST_NATIVE === '1' && !builtin) {
+    if (process.env.CHIPGO_TEST_NATIVE === '1' && !builtin && profile !== 'script-ssh-demo') {
       const registry = JSON.parse(fs.readFileSync(env.CHIPGO_FLOW_REGISTRY));
       for (const a of Object.values(registry.adapters))
         a.script = path.resolve(desktop, 'examples/flow', a.script);

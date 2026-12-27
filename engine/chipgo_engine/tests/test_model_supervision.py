@@ -9,7 +9,7 @@ from repair_policy import change_plan, validate_changes
 from model_supervision import review, authorize
 from checkpoints import latest_allowed
 from harness_bridge import Bridge
-from routing_progress import compare_congestion, congestion_reports, final_congestion, route_progress
+from routing_progress import RouteLog, compare_congestion, congestion_reports, final_congestion, route_progress
 
 
 class ModelSupervisionTests(unittest.TestCase):
@@ -52,6 +52,27 @@ class ModelSupervisionTests(unittest.TestCase):
             measurements['round']=None
             save(receipt,row)
             self.assertFalse(bridge.placement_probe_observed())
+
+    def test_incremental_routing_handles_partial_lines_rotation_and_rewrites(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = Path(folder)
+            log = work/'route.log'
+            reader = RouteLog()
+            log.write_bytes(b'flow.sh 5_1_grt start\r\n[INFO GRT-0102] Start extra iteration 1/3')
+            self.assertEqual(reader.read(work, log)['iteration']['limit'], 3)
+            with log.open('ab') as output:
+                output.write(b'0\n[INFO GRT-0102] Start extra iteration 2/30\n')
+            for _ in range(2):
+                state = reader.read(work, log)
+                self.assertEqual(state['iteration_count'], 2)
+                self.assertEqual(state['iteration'], dict(round=1, iteration=2, limit=30))
+            log.write_bytes(b'flow.sh 5_2_route done\n' + b'x\n' * 100)
+            self.assertEqual(reader.read(work, log)['current_step'], 'detailed_route')
+            log.write_bytes(b'pin_access\n')
+            self.assertEqual(reader.read(work, log)['current_step'], 'cts')
+            log.rename(work/'old.log')
+            log.write_bytes(b'flow.sh 5_3_fillcell final')
+            self.assertEqual(reader.read(work, log)['current_step'], 'fill')
 
     def test_congestion_report_comparison_preserves_round_and_coverage(self):
         with tempfile.TemporaryDirectory() as folder:

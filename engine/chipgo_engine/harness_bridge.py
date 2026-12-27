@@ -102,6 +102,7 @@ class Bridge:
             if read(recovery_job/'desktop-task.json').get('sessionId')!=spec.get('sessionId'):raise ValueError('Handoff owner changed')
         self.engine = DesktopEngine(RUNTIME/'runs'/spec['tag'], spec['benchmark'], 'eda-harness',
                                     spec['attempts'], spec['timeout'], spec['scenario'],input_dir=spec.get('input_dir'),
+                                    input_hashes=spec.get('inputHashes'),
                                     functional_timeout=spec.get('functional_timeout'),recovery_job=recovery_job,
                                     recovery_checkpoint=spec.get('recovery_checkpoint'),
                                     optimization_experiment=spec.get('optimization_experiment'),
@@ -536,9 +537,9 @@ class Bridge:
                 if not recovered or recovered['acceptance_id'] == previous_id:
                     raise
                 self.verdict = recovered
-            publish_preview = getattr(backend_for(e), 'after_verification', None)
-            if publish_preview:
-                publish_preview(e, self.verdict)
+            after_verification = getattr(backend_for(e), 'after_verification', None)
+            if after_verification:
+                after_verification(e, self.verdict)
             self.write_summary()
             e.event('final_report', dict(result_status=self.verdict.get('result_status'), verdict_sha256=sha(e.work/'verdict.json')))
             e.ui_state='passed' if self.verdict['passed'] else 'running';e.activity('Independent acceptance passed' if self.verdict['passed'] else 'Acceptance failed, pending diagnosis')
@@ -588,7 +589,9 @@ class Bridge:
     def close(self, model_calls=0, cancelled=False):
         e=self.engine
         if not e: return
-        e.stopped.set(); e.watcher.join(timeout=2)
+        e.release_worker()
+        e.stopped.set()
+        e.watcher.join(timeout=2)
         if not getattr(e,'adapter',None): cleanup(e.job)
         passed=bool(self.verdict and self.verdict['passed'])
         error=None if passed else ('Stopped by user' if cancelled else None)

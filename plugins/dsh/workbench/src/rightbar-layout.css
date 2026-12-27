@@ -24,9 +24,6 @@ body .pI_x6G_frame[data-eda-rightbar-mode]:not([data-dragging]) {
 .pI_x6G_frame[data-eda-frame-resizing] .wSkVaW_body[data-content-phase="active"] {
   --dsh-conversation-column-width: var(--cm-motion-body-width);
 }
-.pI_x6G_frame[data-eda-frame-resizing] .wSkVaW_body[data-content-phase="active"] [data-composer-seat] {
-  inline-size: var(--cm-motion-body-width);
-}
 .pI_x6G_frame[data-eda-frame-resizing] .qBU-ya_root { backdrop-filter: none !important; }
 .pI_x6G_frame[data-eda-frame-resizing] [data-rightbar-col] [data-sidebar-right-panel] {
   overflow: clip;

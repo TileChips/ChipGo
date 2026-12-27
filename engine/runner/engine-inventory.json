@@ -68,6 +68,7 @@
   "orfs_ssh_artifacts.py",
   "orfs_ssh_bridge.py",
   "orfs_ssh_worker.py",
+  "orfs_worker.py",
   "parallel_drc.py",
   "physical_checks.py",
   "physical_flow.py",

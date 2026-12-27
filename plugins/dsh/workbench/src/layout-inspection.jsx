@@ -151,15 +151,19 @@ export function useLayoutInspection(run, workspace, visible) {
     finally { scope.pending = null; }
   }
 
+  // A GDS preview can be displayed without exporting the full OpenDB model.
+  // Explicit interaction and location requests still call prepare directly.
+  const previewOnly = mode==='preview' && !stageView &&
+    !!(run?.layoutGdsRevision || run?.engineering?.layoutStream?.stamp || run?.layoutPath);
   useEffect(()=>{
-    if (!visible || !available || scope.requested) return;
+    if (!visible || previewOnly || !available || scope.requested) return;
     void (async ()=>{
       const model=await prepare({full:false});
       if (current.current===scope && remoteView && model && scope.state.source?.sampled) {
         await prepare({full:true});
       }
     })().catch(()=>{});
-  }, [key,visible,available]);
+  }, [key,visible,available,previewOnly]);
 
   function loadCheckpoint() {
     return prepare({full:true});

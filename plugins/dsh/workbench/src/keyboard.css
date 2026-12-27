@@ -7,7 +7,7 @@
   display: none;
 }
 
-body :is(.pI_x6G_frame, [role="dialog"], dialog) :is(button, a[href], input, select, textarea, summary, [tabindex], [contenteditable]):focus-visible {
+body :is(.pI_x6G_frame, [role="dialog"], dialog) :is(button, a[href], input, select, textarea, summary, [tabindex], [contenteditable]):not([data-composer-card] *):focus-visible {
   outline: 2px solid var(--eda-accent, var(--eda-palette-blue-600));
   outline-offset: 2px;
 }

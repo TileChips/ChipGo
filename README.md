@@ -109,6 +109,8 @@ The macOS app is ad hoc signed and has no Apple notarization. The Windows and Ub
 
 ### ▶️ Run the bundled project
 
+When no conversation is open, ChipGO shows the chat input. Once a chat is active, open **Workbench** to inspect runs and layouts. Create, edit or delete local templates in **Settings → Prompt templates**. Selecting a template in a new chat fills the draft so you can review it before sending.
+
 Configure your provider and credentials in **Model settings**. Start a chat in the bundled [PicoRV32 project](desktop/examples/projects/PicoRV32/). Choose **Prompt templates → Physical implementation** or send this prompt.
 
 ```text

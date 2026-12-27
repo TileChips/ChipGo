@@ -589,6 +589,8 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
     idleMs: Number.isFinite(idleMs) ? idleMs : RUN_IDLE_MS(), heartbeatMs: 2000, beginTimeoutMs,
   };
   if (command) config.bridgeCommand = command;
+  // A restored snapshot or an external bridge may predate in-engine input verification.
+  config.verifyInEngine = !frozenEngineRunId && !config.bridgeCommand;
   config.actionTimeoutMs = Number.isFinite(actionTimeoutMs) ? actionTimeoutMs
     : Math.max(4 * 3600 * 1000, (Number(begin?.timeout) || DEFAULT_STAGE_TIMEOUT_SECONDS) * 1000 + 300000);
   const cancelGrace = Number.isFinite(cancelGraceMs) ? cancelGraceMs : CANCEL_GRACE_MS();

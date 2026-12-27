@@ -16,7 +16,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
   test.setTimeout(240000);
   const profile = createTestProfile('api-session-deletion-');
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-session-deletion-'));
-  const env = {...process.env, EDA_STUDIO_TEST_DATA:profile.directory, EDA_STUDIO_AUTO_LANDING:'1',
+  const env = {...process.env, EDA_STUDIO_TEST_DATA:profile.directory,
     EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const connection = path.join(profile.directory, 'dsh-home/eda-agent-api/connection.json');
@@ -27,7 +27,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     app = await launch();
     page = await app.firstWindow();
     page.on('pageerror', error => errors.push(error.message));
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:120000});
+    await require('./helpers/surfaces.cjs').home(page);
     api = await connect(profile.directory);
     expect((await api.native('workbench-health')).ok).toBe(true);
     await api.native('dismiss-dialog');
@@ -65,9 +65,9 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     const navigate = () => api.native('navigate', {panel:'workbench', tab:'overview', sessionId:retained.sessionId});
     const projected = async () => (await api.native('view-state')).value.workbench.sessions
       .map(item => sessionKey(item.id));
+    await navigate();
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(removed.sessionId));
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
-    await navigate();
 
     const control = page.locator('[data-eda-select="run"]');
     const menu = control.getByRole('listbox');
@@ -107,9 +107,9 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     const reloaded = page.waitForEvent('domcontentloaded');
     await api.native('reload-ui');
     await reloaded;
-    await expect(page.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:120000});
-    await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
+    await require('./helpers/surfaces.cjs').home(page);
     await navigate();
+    await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
     await assertDeleted();
     const checkpoint = path.join(profile.directory,'dsh-home/chipgo-update-drafts.json');
     const text = 'Retained draft after desktop update';
@@ -122,6 +122,7 @@ test('workbench menus align and deleted sessions stay absent after reload and re
     app = null;
     await open();
     await expect.poll(() => fs.existsSync(checkpoint)).toBe(false);
+    await navigate();
     await expect.poll(projected, {timeout:30000}).toContain(sessionKey(retained.sessionId));
     await api.native('navigate', {panel:'chat', sessionId:retained.sessionId});
     expect((await api.native('conversation-action', {action:'draft-state'})).value.text).toBe(text);

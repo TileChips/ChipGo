@@ -10,6 +10,12 @@ After installing the desktop app, open it online and follow the prompts for its 
 
 ChipGO runs Linux amd64 containers through local Docker. On macOS and Windows it uses the Linux backend managed by Docker Desktop. ChipGO no longer provisions a separate Lima instance or WSL distribution. Docker Desktop still requires virtualization and may prompt for license acceptance and system permissions. Only the trusted controller receives the Docker socket. Use trusted builds and allow Docker to share the application data and project directories.
 
+### Local container lifecycle
+
+ChipGO starts containers on demand. Short checks for the same engine can share a controller. During consecutive implementation stages, a typical local ORFS job uses one controller and one tool container. The worker belongs to one attempt. It shuts down on completion, failure or idle timeout.
+
+Projects, retries, user commands and independent verification remain isolated. Simulation, signoff and layout export can start additional short-lived containers. If Docker cannot reuse a worker, ChipGO can start a fresh container for the next stage. The layout panel loads previews on demand and fetches geometry for interactive inspection or object lookup.
+
 <a name="windows-local-eda"></a>
 
 ### Windows 11 x64

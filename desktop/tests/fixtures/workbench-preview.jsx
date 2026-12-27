@@ -481,7 +481,6 @@ const BOOTSTRAP = {
   hostMode: 'official-web',
   provider: 'deepseek',
   model: 'deepseek-v4-preview',
-  autoLanding: true,
   hostLog: `${WORKSPACE}/.runtime/dsh-host.log`,
   shellLog: `${WORKSPACE}/.runtime/dsh-shell.log`,
   fixture: true,

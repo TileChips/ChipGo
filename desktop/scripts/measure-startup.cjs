@@ -1,4 +1,4 @@
-// Measure first visible window and a usable workbench in isolated cold/warm profiles.
+// Measure first visible window and a usable composer in isolated cold/warm profiles.
 const { _electron: electron } = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -9,7 +9,7 @@ async function main() {
   const data = fs.mkdtempSync(path.join(desktop, '.runtime/startup-'));
   const results = [];
   for (const mode of ['cold', 'warm', 'warm']) {
-    const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data, EDA_STUDIO_AUTO_LANDING: '1'};
+    const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
     delete env.ELECTRON_RUN_AS_NODE;
     const start = performance.now();
     const app = await electron.launch({cwd: desktop, env, timeout: 180000,
@@ -19,7 +19,7 @@ async function main() {
       while (!await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0]?.isVisible()))
         await new Promise(resolve => setTimeout(resolve, 25));
       const visibleMs = Math.round(performance.now() - start);
-      await page.locator('[data-eda-workbench-status="ready"]').waitFor({timeout: 180000});
+      await page.locator('[data-phase=hero] [contenteditable=true][role=textbox]').waitFor({timeout: 180000});
       const readyMs = Math.round(performance.now() - start);
       results.push({mode, visibleMs, readyMs});
       console.log(JSON.stringify(results.at(-1)));

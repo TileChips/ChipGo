@@ -3,6 +3,8 @@ import {IconChevronDownOutlineRegular, Menu} from '@deepseek-ai/dsh-client-ui-pr
 import {IconFile} from './icons.jsx';
 import {promptTemplates} from './prompt-template-catalog.mjs';
 
+import {usePersonalTemplates} from './template-settings.jsx';
+
 let visibleMenu;
 export function promptTemplateAction(action, id) {
   if (!visibleMenu?.available()) throw Error('Choose a workspace in a new conversation to use prompt templates');
@@ -14,7 +16,11 @@ export function dismissPromptTemplates() {
 
 export function PromptTemplates({sessionId, styles, initializeDraft, readDraft, t}) {
   const english = t('__lang') === 'en';
-  const options = promptTemplates.map(row => ({id:row.id, ...row[english ? 'en' : 'zh']}));
+  const {items} = usePersonalTemplates();
+  const options = [
+    ...promptTemplates.map(row => ({id:row.id, ...row[english ? 'en' : 'zh']})),
+    ...items.map(row => ({...row, summary:english ? 'My template' : '我的模板'})),
+  ];
   const label = english ? 'Prompt templates' : '提示词模板';
   const hint = english ? 'Choose a workspace to use a template' : '选择工作区后即可使用模板';
   const trigger = useRef(null);

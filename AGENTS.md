@@ -22,9 +22,11 @@ node scripts/agent-api.mjs --connection "$connection" --operator --method POST -
 
 ## 实验设计来源
 
-- 所有设计实验和基准评测都从 ChipMind-Bench 选择项目。按其 README 或 manifest.json 定位对应的 `chipmind/` 工程，使用该工程的 RTL、约束、宏库配置和验证负载。
+- 所有设计实验和基准评测只使用 Chip-Agent-Bench 默认分支最新版本中仍存在的工程。按该版本的 README 和 `configs/g1_families.yaml` 从 `benchmark/designs/` 选取工程，使用配套的 RTL、ORFS 配置、约束、宏库配置和验证负载。
+- 禁止从 Git 历史、旧分支、归档或缓存中恢复或复用已删除的设计。原工程已删除时，改选当前版本中的工程，重新跑基线和对照测试。
+- 每轮对比记录 Chip-Agent-Bench 的提交号、工程和配置，优化前后使用同一份输入。
 - 不向 ChipGO 源码添加或复制具体设计。唯一允许随源码保留的设计示例是 `desktop/examples/projects/PicoRV32/`。
-- 需要新增实验设计时，在 ChipMind-Bench 中维护。实验工作副本和结果放在源码目录之外。
+- 需要新增实验设计时，在 Chip-Agent-Bench 中维护。实验工作副本和结果放在源码目录之外。
 
 ## DeepSeek Harness 升级
 

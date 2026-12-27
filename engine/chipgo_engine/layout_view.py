@@ -1,9 +1,7 @@
 """Prepare a bounded, read-only view of one attempt's OpenDB evidence."""
 import json
 import hashlib
-import os
 import re
-import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -34,33 +32,6 @@ def read_json(file):
 
 
 STAGE_ODB = {'floorplan':'2_floorplan', 'placement':'3_place', 'cts':'4_cts', 'route':'5_route'}
-
-
-def schedule(work, stage):
-    """Warm viewer evidence after a completed ORFS stage, outside the stage budget."""
-    # Checkpoint geometry is prepared by the viewer from the completed ODB.
-    # A stage receipt never waits for a viewer or takes its export lock.
-    if stage != 'signoff':
-        return
-    config = read_json(work / 'input/config.json')
-    name, platform = config.get('DESIGN_NAME'), config.get('PDK') or DEFAULT_PDK
-    if platform not in ORFS_PLATFORMS or not isinstance(name,str) or name in ('.','..') or not re.fullmatch(r'[\w$.-]+',name):
-        return
-    results = work / 'implementation/results' / platform / name / 'base'
-    candidate = '6_final.gds'
-    if not (results / candidate).is_file():
-        return
-    env = dict(os.environ)
-    for name in ('CHIPGO_TASK_COST','CHIPGO_COST_PHASE','CHIPGO_STAGE_COMMAND_LOG','EDA_CANCEL_FILE','CHIPGO_REMOTE_PROCESS_GROUP'):
-        env.pop(name,None)
-    log = work / ('layout-auto-' + stage + '.log')
-    with log.open('w',encoding='utf-8') as output:
-        try:
-            subprocess.Popen([sys.executable,str(HERE / 'render_preview_one.py'),str(work.parent),work.name], env=env,
-                             stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT,
-                             start_new_session=True, creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-        except OSError as error:
-            output.write(str(error)+'\n')
 
 
 def overflow_report(work, results):

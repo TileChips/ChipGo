@@ -1,18 +1,22 @@
 """Evidence-based routing progress; buffered output alone is never stagnation."""
-import json
+import hashlib
+import os
 import re
 import time
-from pathlib import Path
-from common import ORFS_PLATFORMS, PLATFORM, save, sha
+from common import ORFS_PLATFORMS, PLATFORM, save
 
 
-def route_progress(work, log):
-    text = log.read_text(encoding='utf-8', errors='replace')
-    step = 'cts'
-    round_number = 1
-    iteration = None
-    iteration_count = 0
-    for line in text.splitlines():
+class RouteLog:
+    """Commit complete lines once. A partial final line is provisional."""
+    def __init__(self):
+        self.identity = None
+        self.offset = 0
+        self.anchor = b''
+        self.state = ('cts', None, 0)
+
+    @staticmethod
+    def advance(state, line):
+        step, iteration, iteration_count = state
         if 'flow.sh 5_1_grt ' in line:
             step = 'global_route'
         elif line.startswith('pin_access') and step == 'global_route':
@@ -23,6 +27,7 @@ def route_progress(work, log):
             step = 'ndr_fallback'
         elif (match := re.search(r'GRT-0102\] Start extra iteration (\d+)/(\d+)', line)) and step!='incremental_timing':
             ordinal = int(match[1])
+            round_number = iteration['round'] if iteration else 1
             if iteration and ordinal <= iteration['iteration']:
                 round_number += 1
             iteration_count += 1
@@ -34,8 +39,34 @@ def route_progress(work, log):
             step = 'detailed_route'
         elif 'flow.sh 5_3_fillcell ' in line:
             step = 'fill'
-    return dict(current_step=step, iteration=iteration, iteration_count=iteration_count, source=log.relative_to(work).as_posix(),
-                log_bytes=log.stat().st_size, checked_at=time.time())
+        return step, iteration, iteration_count
+
+    def read(self, work, log):
+        with log.open('rb') as stream:
+            stat = os.fstat(stream.fileno())
+            identity = (stat.st_dev, stat.st_ino)
+            stream.seek(self.offset - len(self.anchor))
+            if (self.identity != identity or stat.st_size < self.offset
+                    or stream.read(len(self.anchor)) != self.anchor):
+                self.__init__()
+                self.identity = identity
+                stream.seek(0)
+            state = self.state
+            while line := stream.readline():
+                state = self.advance(state, line.decode('utf-8', errors='replace'))
+                if line.endswith(b'\n'):
+                    self.offset += len(line)
+                    self.state = state
+            size = stream.tell()
+            stream.seek(max(0, self.offset - 64))
+            self.anchor = stream.read(min(64, self.offset))
+        step, iteration, count = state
+        return dict(current_step=step, iteration=iteration, iteration_count=count,
+                    source=log.relative_to(work).as_posix(), log_bytes=size, checked_at=time.time())
+
+
+def route_progress(work, log):
+    return RouteLog().read(work, log)
 
 
 def congestion_reports(work, config, *, since=None):
@@ -49,16 +80,21 @@ def congestion_reports(work, config, *, since=None):
             continue
         if since is not None and file.stat().st_mtime_ns < since:
             continue
-        values = []
-        with file.open(encoding='utf-8', errors='replace') as stream:
+        count = total = peak = 0
+        digest = hashlib.sha256()
+        with file.open('rb') as stream:
             for line in stream:
-                if match := re.search(r'capacity:\d+ usage:\d+ congestion:(\d+)',line):
-                    values.append(int(match[1]))
-        if values:
+                digest.update(line)
+                if match := re.search(rb'capacity:\d+ usage:\d+ congestion:(\d+)',line):
+                    value = int(match[1])
+                    count += 1
+                    total += value
+                    peak = max(peak, value)
+        if count:
             suffix = re.fullmatch(r'congestion-(\d+)\.rpt',file.name)
-            rows.append(dict(path=file.relative_to(work).as_posix(), sha256=sha(file),
-                             iteration=int(suffix[1]) if suffix else None, markers=len(values),
-                             overflow_sum=sum(values), peak=max(values), coverage='reported-markers-only'))
+            rows.append(dict(path=file.relative_to(work).as_posix(), sha256=digest.hexdigest(),
+                             iteration=int(suffix[1]) if suffix else None, markers=count,
+                             overflow_sum=total, peak=peak, coverage='reported-markers-only'))
     return rows
 
 
@@ -98,6 +134,7 @@ class OrfsRouteMonitor:
         self.publish = publish or work/'routing-progress.json'
         self.last_check = 0
         self.probe = probe
+        self.reader = RouteLog()
         self.step = None
         self.step_started_at_ms = None
 
@@ -107,7 +144,7 @@ class OrfsRouteMonitor:
             return
         self.last_check = now
         try:
-            progress=route_progress(self.work,self.log)
+            progress = self.reader.read(self.work, self.log)
             if progress['current_step'] != self.step:
                 self.step = progress['current_step']
                 self.step_started_at_ms = round(progress['checked_at'] * 1000)
@@ -152,20 +189,3 @@ def stagnation(rows, minimum_rounds=10, window_seconds=600, minimum_improvement=
     return dict(failure_category='routing_stagnation',recoverable=True,first=window[0],last=end,
                 improvement=improvement,next_actions=['review:failure','restart with evidence-backed physical changes'],
                 reason='Routing violations have plateaued; this is not proof of design infeasibility')
-
-class RoutingMonitor:
-    def __init__(self, work, config):
-        self.work=Path(work);self.config=config;self.last_check=0
-    def __call__(self):
-        if time.monotonic()-self.last_check<5:return None
-        self.last_check=time.monotonic()
-        logs=list((self.work/'input/runs/flow').glob('*-openroad-detailedrouting/*.log'))
-        if not logs:return None
-        log=max(logs,key=lambda p:p.stat().st_mtime)
-        rows=iterations(log.read_text(errors='replace'))
-        result=stagnation(rows,self.config.get('CHIPGO_STAGNATION_ROUNDS',10),
-                          self.config.get('CHIPGO_STAGNATION_SECONDS',600))
-        report=dict(current_step='OpenROAD.DetailedRouting',last_completed_iteration=rows[-1] if rows else None,
-                    source=str(log.relative_to(self.work)),checked_at=time.time(),stagnation=result)
-        dest=self.work/'routing-progress.json';tmp=dest.with_suffix('.tmp');tmp.write_text(json.dumps(report,indent=2));tmp.replace(dest)
-        return result

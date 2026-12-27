@@ -346,7 +346,7 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   --trace-reuse: #bdce87;
 }
 .eda-workbench .eda-execution-timeline .eda-card-head { margin-bottom: 4px; flex-wrap: wrap; }
-.eda-execution-empty { margin: 8px 0 0; color: var(--eda-text-2); font-size: var(--eda-type-13); }
+.eda-execution-note { margin: 8px 0 0; color: var(--eda-text-2); font-size: var(--eda-type-13); }
 .eda-execution-legend {
   display: flex;
   flex-wrap: wrap;

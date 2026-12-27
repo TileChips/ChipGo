@@ -65,7 +65,8 @@ test('environment preflight runs the pinned image and PDK doctor without a flow 
     exec:async(executable,args)=>{
       commands.push([executable,...args]);
       const stdout=args[0]==='info'?'24.0.0':args[0]==='image'?pin.expectedId:
-        args[0]==='run'?'EDA_PREFLIGHT_TOOLS_OK':JSON.stringify({passed:true,platform:'nangate45'});
+        JSON.stringify({passed:true,platform:'nangate45',image_id:pin.expectedId,
+          versions:{openroad:'OpenROAD',yosys:'Yosys',klayout:'KLayout'}});
       return {code:0,stdout};
     },
   });
@@ -74,7 +75,7 @@ test('environment preflight runs the pinned image and PDK doctor without a flow 
     ['docker-image','pass'],['tool-chain','pass'],['pdk-rules','pass'],
   ]);
   assert.ok(commands.some(args=>args[0]==='python3' && args.at(-2).endsWith('doctor.py') && args.at(-1)==='--managed-setup'));
-  assert.ok(commands.some(args=>args[1]==='run' && args.includes('--pull=never') && args.includes('none')));
+  assert.equal(commands.filter(args=>args[1]==='run').length,0,'doctor already checks all three tools');
 });
 
 function makeWorkspace(label) {

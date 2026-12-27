@@ -18,7 +18,7 @@ PHYSICAL_STAGES = LEGACY  # historical callers
 
 
 class Engine:
-    def __init__(self,job,benchmark,mode,max_attempts=2,timeout=1800,scenario='clean',input_dir=None, *, functional_timeout=None, recovery_job=None, recovery_checkpoint=None, project_artifacts=None, flow_schema=1, flow_profile=None, optimization_experiment=None):
+    def __init__(self,job,benchmark,mode,max_attempts=2,timeout=1800,scenario='clean',input_dir=None, *, input_hashes=None, functional_timeout=None, recovery_job=None, recovery_checkpoint=None, project_artifacts=None, flow_schema=1, flow_profile=None, optimization_experiment=None):
         self.flow_schema = flow_schema
         self.flow_profile = flow_profile
         effective_timeout(None, functional_timeout)
@@ -42,6 +42,10 @@ class Engine:
             raise ValueError('Project design input required')
         self.input_dir=self.job/'admitted-input'
         shutil.copytree(Path(input_dir).resolve(),self.input_dir)
+        self.inputs = {p.relative_to(self.input_dir).as_posix(): sha(p)
+                       for p in sorted(self.input_dir.rglob('*')) if p.is_file()}
+        if input_hashes is not None and self.inputs != input_hashes:
+            raise ValueError('Container input hash mismatch after staging')
         config = read(self.input_dir/'config.json')
         if 'adapterEcos' in config:
             raise ValueError('adapterEcos is reserved for evidence-backed execution')
@@ -51,7 +55,6 @@ class Engine:
         else:
             from orfs_adapter import builtin_admission
             image, pins, controller = builtin_admission(config, self.input_dir)
-        self.inputs={str(p.relative_to(self.input_dir)):sha(p) for p in sorted(self.input_dir.rglob('*')) if p.is_file()}
         self.physical_only = physical_only(self.input_dir)
         spec=load_benchmark_spec(self.input_dir)
         manifest=dict(flowSchema=self.flow_schema,flowProfile=flow_profile,benchmark=benchmark,mode=mode,max_attempts=max_attempts,timeout_per_stage=timeout,
@@ -219,6 +222,7 @@ class Engine:
         return backend_for(self)
 
     def new_attempt(self,changes,*,base_config=None,controlled_checkpoint=None,change_record=None,source_job=None):
+        self.release_worker()
         if self.max_attempts is not None and self.attempt>=self.max_attempts:
             raise ValueError('attempt budget exhausted')
         base=base_config if base_config is not None else dict(self.config) if self.attempt else read(self.input_dir/'config.json')
@@ -326,17 +330,27 @@ class Engine:
     def metrics(self):
         return self.stage_backend.metrics(self)
 
-    def stage(self, name):
-        if getattr(self,'flow_schema',1)==2:
-            result = execute_stage(self,name,self.stage_backend)
-            if result.get('passed') and not self.adapter:
-                self.warm_layout(name)
-            return result
-        return self.orfs_stage(name)
+    def release_worker(self):
+        if worker := getattr(self, '_orfs_worker', None):
+            worker.close()
 
-    def warm_layout(self, stage):
-        from orfs_adapter import warm_layout
-        return warm_layout(self, stage)
+    def stage(self, name):
+        result = None
+        try:
+            if getattr(self,'flow_schema',1)==2:
+                result = execute_stage(self,name,self.stage_backend)
+                if result.get('passed') and not self.adapter:
+                    self.publish_design_graph(name)
+            else:
+                result = self.orfs_stage(name)
+            return result
+        finally:
+            if not result or not result.get('passed'):
+                self.release_worker()
+
+    def publish_design_graph(self, stage):
+        from orfs_adapter import publish_design_graph
+        return publish_design_graph(self, stage)
 
     def orfs_stage(self, name):
         from orfs_adapter import orfs_stage

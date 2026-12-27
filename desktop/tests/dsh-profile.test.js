@@ -352,6 +352,10 @@ test('ensureProfile creates an isolated profile with plugin links and a stable p
     assert.equal(rows.find(row=>row.id==='harness-dev-context').disabled,true);
     assert.equal(rows.find(row=>row.id==='session-log-deepseek').disabled,true);
     assert.equal(rows.find(row=>row.id==='ui-settings-session-log').disabled,true);
+    for(const id of ['ui-brand-official','remote-connection'])
+      assert.equal(rows.find(row=>row.id===id)?.disabled,true,id);
+    for(const id of ['connection','ui-session-panel'])
+      assert.ok(!rows.some(row=>row.id===id&&row.disabled),id);
     assert.equal(rows.find(row=>row.id==='tool-registry-ptc').disabled,true);
     assert.equal(rows.find(row=>row.id==='tool-registry-native').disabled,false,'confirmation must remain reachable without run_code');
     assert.deepEqual(inserted.filter(row=>row.name.startsWith('@agentic-eda/')).map(row=>row.id),['eda-host','eda-client']);
@@ -689,4 +693,30 @@ test('managed Host keeps DSH telemetry opt-outs and never broadens a restricted 
     process.env.DSH_TELEMETRY_MODE = mode;
     assert.equal(env().DSH_TELEMETRY_MODE,expected);
   }
+});
+
+test('personal templates stay in the selected profile and reject invalid or missing entries', t => {
+  const {promptTemplates} = require('../src/prompt-templates.cjs');
+  const dir = tmp('chipgo-template-');
+  t.after(() => rm(dir));
+  const put = change => promptTemplates(dir,change);
+  const {limits} = put();
+  for (const [label, prompt] of [[' ','test'],['two\nlines','test'],['valid',' '],['a'.repeat(limits.label+1),'b'],['a','b'.repeat(limits.prompt+1)]]) {
+    assert.equal(put({action:'save',label,prompt}).error,'invalid');
+  }
+  const first = put({action:'save',label:'  Review  ',prompt:'Review RTL\r\n<keep verbatim>'}).items[0];
+  assert.equal(first.label,'Review');
+  assert.equal(first.prompt,'Review RTL\n<keep verbatim>');
+  assert.equal(put({action:'save',label:'REVIEW',prompt:'duplicate'}).error,'duplicate');
+  assert.equal(put({action:'save',id:'rtl',label:'other',prompt:'x'}).error,'missing');
+  assert.equal(put({action:'delete',id:'rtl'}).ok,false);
+  assert.deepEqual(promptTemplates(path.join(dir,'second')).items,[]);
+  assert.deepEqual(put().items,[first]);
+  assert.equal(JSON.stringify(profile.publicSettings(profile.loadPrefs(dir),'')).includes(first.prompt),false);
+  assert.deepEqual(put({action:'save',...first,prompt:'changed'}).items,[{...first,prompt:'changed'}]);
+  assert.deepEqual(put({action:'delete',id:first.id}).items,[]);
+  const file = path.join(dir,'prompt-templates.json');
+  fs.writeFileSync(file,'malformed');
+  assert.equal(put({action:'save',label:'safe',prompt:'partial'}).error,'read');
+  assert.equal(fs.readFileSync(file,'utf8'),'malformed');
 });

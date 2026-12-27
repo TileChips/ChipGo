@@ -442,17 +442,16 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dia
   box-shadow: var(--cm-wb-edge), var(--cm-popup-shadow);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-task-dialog .eda-dialog-foot { background: transparent; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-launch-modes, .eda-launch-modes button),
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-mode-card {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-launch-modes, .eda-launch-modes button) {
   border-radius: var(--cm-radius-card);
   background: var(--cm-wb-sheen), var(--cm-wb-face);
   border-color: var(--cm-line);
   box-shadow: var(--cm-wb-edge);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-launch-modes button:not([aria-pressed="true"]) { background: transparent; box-shadow: none; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-launch-modes button, .eda-mode-card):hover:not(:disabled) { background-color: var(--cm-hover); transform: none; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-launch-modes button:hover:not(:disabled) { background-color: var(--cm-hover); transform: none; }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-detail-dialog, .eda-task-dialog, .eda-modal),
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-mode-card, .eda-artifact, .eda-log, .eda-log-empty, .eda-layout-frame) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-artifact, .eda-log, .eda-layout-frame) {
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }
@@ -534,7 +533,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sideb
   border-radius: var(--cm-radius-island);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-mode-card, .eda-log, .eda-log-empty, .eda-layout-frame, .qBU-ya_root) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-log, .eda-layout-frame, .qBU-ya_root) {
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }

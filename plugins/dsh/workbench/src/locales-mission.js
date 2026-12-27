@@ -79,19 +79,11 @@ export const zhMission = {
   'mission.launch.pickProject': '选择芯片设计项目',
   'mission.launch.pickFiles': '选择项目内的规格、RTL、约束或测试文件',
 
-  // Task modes (four mission cards).
+  // Task dialog modes.
   'mission.mode.spec.label': 'Spec → GDSII',
-  'mission.mode.spec.tag': '从需求开始',
-  'mission.mode.spec.description': '澄清规格，准备 RTL 与约束，再完成物理实现。',
   'mission.mode.rtl.label': 'RTL → GDSII',
-  'mission.mode.rtl.tag': '已有设计',
-  'mission.mode.rtl.description': '识别顶层与约束，检查工具和工艺库，推进完整流程。',
   'mission.mode.repair.label': '违例收敛',
-  'mission.mode.repair.tag': '修复设计',
-  'mission.mode.repair.description': '从报告定位时序、DRC、LVS 或天线问题，验证修复。',
   'mission.mode.ppa.label': 'PPA 优化',
-  'mission.mode.ppa.tag': '改进性能',
-  'mission.mode.ppa.description': '建立基线，在功能与约束下优化时序、面积和功耗。',
 
   // Run state labels shared by the workbench and the sidebar panel.
   'mission.run.none': '尚无运行',
@@ -248,17 +240,9 @@ export const enMission = {
   'mission.launch.pickFiles': 'Choose spec, RTL, constraints, or test files from the project',
 
   'mission.mode.spec.label': 'Spec → GDSII',
-  'mission.mode.spec.tag': 'From requirements',
-  'mission.mode.spec.description': 'Clarify the spec, prepare RTL and constraints, then complete physical implementation.',
   'mission.mode.rtl.label': 'RTL → GDSII',
-  'mission.mode.rtl.tag': 'Existing design',
-  'mission.mode.rtl.description': 'Identify the top level and constraints, check tools and technology libraries, and run the full flow.',
   'mission.mode.repair.label': 'Violation closure',
-  'mission.mode.repair.tag': 'Fix design',
-  'mission.mode.repair.description': 'Locate timing, DRC, LVS, or antenna issues from reports and verify the fix.',
   'mission.mode.ppa.label': 'PPA optimization',
-  'mission.mode.ppa.tag': 'Improve performance',
-  'mission.mode.ppa.description': 'Establish a baseline and optimize timing, area, and power under functional and constraint requirements.',
 
   'mission.run.none': 'No run yet',
   'mission.run.timedOut': 'Timed out, awaiting recovery',

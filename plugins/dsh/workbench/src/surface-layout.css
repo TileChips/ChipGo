@@ -196,14 +196,6 @@ body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header .wSkVaW_header
 .wSkVaW_header:has([data-eda-shared-header-actions]) :is(.wSkVaW_headerUtilities, [data-conversation-header-corner]) {
   display: none;
 }
-/* ChipGO already shows the project in the sidebar. Keep live session activities. */
-[data-session-panel] > [data-session-panel-section="environment"],
-[data-session-panel]:has(> [data-session-panel-section="environment"]:only-child) {
-  display: none;
-}
-[data-conversation-content]:has([data-session-panel-reserve] + [data-session-panel] > [data-session-panel-section="environment"]:only-child) {
-  --dsh-chat-end-reserve: 0px;
-}
 body .wSkVaW_header .eda-hero-sidebar-toggle {
   display: none;
 }
@@ -323,58 +315,40 @@ body[data-eda-reduce-transparency] :is(.eda-wb-header, .eda-wb-workspace, .wSkVa
   }
 }
 
-/* The transcript and composer share the Island's backdrop. The normal chat
-   scrollport ends at the dock, which remains its DOM child for Harness scroll
-   anchoring and draft measurement but is positioned against the outer pane. */
-.wSkVaW_root [data-content-phase="active"] {
-  --eda-conversation-inline-inset: 32px;
-}
-body .wSkVaW_root [data-content-phase="active"] [data-conversation-scroll] {
-  margin-right: 0;
-  padding-inline: 0 !important;
-  scrollbar-gutter: auto;
-}
-body .wSkVaW_root [data-content-phase="active"] .EvIC1a_scroll {
-  padding-inline: var(--eda-conversation-inline-inset) !important;
-}
-.wSkVaW_root [data-content-phase="active"] .EvIC1a_column .Sixlwa_userStack {
-  inline-size: 100%;
-  max-inline-size: none;
-}
-.wSkVaW_root [data-content-phase="active"] .EvIC1a_column [data-message-bubble] {
-  box-sizing: border-box;
-  inline-size: 100%;
+/* Keep the client's sticky dock and native message widths. Fade the content
+   behind the dock instead of painting a solid stripe across the glass. */
+.wSkVaW_root [data-content-phase="active"] [data-message-bubble] {
   background: var(--eda-palette-white);
   color: var(--eda-palette-ink);
 }
-body[data-ds-dark-theme] .wSkVaW_root [data-content-phase="active"] .EvIC1a_column [data-message-bubble] {
+body[data-ds-dark-theme] .wSkVaW_root [data-content-phase="active"] [data-message-bubble] {
   background: color-mix(in srgb, var(--cm-solid, var(--eda-palette-slate-850)) 94%, var(--eda-palette-white));
   color: var(--eda-text);
 }
-body .wSkVaW_root [data-content-phase="active"] [data-conversation-scroll]:not(:has(.qBU-ya_root, [data-conversation-composer-overlay])) {
-  margin-bottom: calc(var(--dsh-composer-height, 112px) + 12px);
-  position: static;
+body .wSkVaW_root[data-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
+  background: linear-gradient(transparent, var(--cm-solid, var(--eda-canvas)) 36px);
 }
-body .wSkVaW_root [data-content-phase="active"] [data-conversation-scroll]:not(:has(.qBU-ya_root, [data-conversation-composer-overlay])) > [data-composer-seat] {
-  position: absolute;
-  inset: auto 0 0;
+@media (prefers-reduced-transparency: no-preference) {
+  body[data-eda-appearance]:not([data-eda-appearance="classic"], [data-eda-reduce-transparency])
+    .wSkVaW_root[data-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
+    background: transparent;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      backdrop-filter: blur(18px);
+      mask-image: linear-gradient(transparent, var(--eda-palette-ink) 36px);
+    }
+    &:where(.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) *)::before { backdrop-filter: none; }
+  }
 }
-body .wSkVaW_root [data-content-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
-  box-sizing: border-box;
-  margin-inline: 0;
-  padding-inline: var(--eda-conversation-inline-inset);
-  background: transparent;
-}
-body .wSkVaW_root [data-content-phase="active"] [data-composer-seat] .uV2eYG_root { padding-inline: 0; }
-body .wSkVaW_root [data-content-phase="active"] [data-composer-seat] .uV2eYG_card { max-width: var(--dsh-composer-card-max-width); }
-.wSkVaW_root [data-conversation-scroll]:not(:has([data-conversation-composer-overlay])) .eGxaPq_frame {
-  --turn-rail-band: var(--dsh-conversation-viewport-height, 100dvh);
-}
-body .wSkVaW_root [data-conversation-scroll]:not(:has([data-conversation-composer-overlay])) .EvIC1a_toBottomSlot { bottom: 16px; }
 
 /* Keep the trajectory ledger and composer in separate rows. */
 body .wSkVaW_root [data-conversation-scroll]:has(.qBU-ya_root) {
-  padding: 0 !important;
+  scrollbar-gutter: stable;
+  padding: 0;
   overflow: hidden;
 }
 body .wSkVaW_root [data-conversation-scroll]:has(.qBU-ya_root) > [data-composer-seat] {
@@ -383,7 +357,7 @@ body .wSkVaW_root [data-conversation-scroll]:has(.qBU-ya_root) > [data-composer-
 }
 body .wSkVaW_body .qBU-ya_root {
   box-sizing: border-box;
-  width: min(var(--dsh-composer-card-max-width), calc(100% - 2 * var(--eda-conversation-inline-inset)));
+  width: min(var(--dsh-composer-card-max-width), calc(100% - 2 * var(--dsh-composer-side-clearance)));
   height: auto;
   flex: 1;
   margin: 12px auto;
@@ -443,14 +417,6 @@ body .wSkVaW_root [data-conversation-scroll]:has([data-chipgo-trajectory-page][d
     background: var(--cm-solid, var(--eda-surface));
   }
   [data-chipgo-trajectory-table] > aside > [role="separator"] { display: none; }
-}
-
-/* Keep the composer add button aligned with the editor inset. */
-body .wSkVaW_root [data-composer-card] .uV2eYG_add {
-  inline-size: 28px;
-  block-size: 28px;
-  min-inline-size: 28px;
-  flex: 0 0 28px;
 }
 
 body [data-eda-shared-header-actions] > .eda-surface-control { border-radius: var(--eda-radius); }

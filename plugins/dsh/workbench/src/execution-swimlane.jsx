@@ -180,7 +180,7 @@ export function ExecutionSwimlane({run, onEvent, onEvidence, onCall}) {
       </span>}
     </header>
     {!events?.length ? <>
-      <p className="eda-execution-empty">{lz('此运行尚无带时间戳的执行记录。','This run has no timestamped execution records yet.')}</p>
+      <div className="eda-empty"><strong>{lz('此运行尚无带时间戳的执行记录。','This run has no timestamped execution records yet.')}</strong></div>
       {!!attempts.length && <div className="eda-execution-legend">{attempts.map(column=><AttemptHeading key={column.attempt}
         column={column} row={attemptMetrics.find(row=>row.n===column.attempt)}/>)}</div>}
     </> : <>
@@ -254,7 +254,7 @@ export function ExecutionSwimlane({run, onEvent, onEvidence, onCall}) {
         </table>
       </div>
       {active && (active.entry || active.gap) && <Inspection {...active} onEvidence={onEvidence} onCall={onCall} />}
-      {timeline.truncated && <p className="eda-execution-empty">{lz('显示最近的执行记录。','Showing the most recent execution records.')}</p>}
+      {timeline.truncated && <p className="eda-execution-note">{lz('显示最近的执行记录。','Showing the most recent execution records.')}</p>}
     </>}
     {timeline?.untimedEvents?.length > 0 && <details className="eda-evidence-details">
       <summary>{unknownTime()} ({timeline.untimedEvents.length})</summary>
