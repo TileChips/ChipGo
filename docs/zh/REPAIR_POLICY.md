@@ -1,6 +1,6 @@
-# 验收与修复策略
+# 任务验收、修复与恢复
 
-本策略适用于 ChipGO v0.1.0。Windows、Ubuntu 和 macOS 共用相同的任务范围、预算和独立验收规则。本机和 SSH 执行使用确认时选定的目标。
+任务确认时分别确定修改范围和验收要求。`physical-signoff` 检查物理结果，`functional-and-physical` 还要求使用冻结的功能契约验证 RTL 和门级网表。以独立验收器给出的 `verdict.json` 为准。
 
 ## 任务范围
 
@@ -16,17 +16,17 @@
 | 自动执行动作 | 100 次 | `autopilot_actions`，1–1000 |
 | 工具协议重试 | 每步额外 2 次、每回合 6 次 | `protocol_retries`，0–5 · `protocol_retries_per_turn`，0–20 |
 | 物理阶段时限 | 7200 秒 | `eda_configure({timeout:...})` 或 `eda_begin.timeout`，30–86400 秒 |
-| 功能子进程时限 | 合同所定时限，未指定时用 300 秒 | `eda_begin.functional_timeout`，300–14400 秒 |
+| 功能子进程时限 | 契约所定时限，未指定时用 300 秒 | `eda_begin.functional_timeout`，300–14400 秒 |
 
-尝试与动作额度按任务版本累计，包含恢复运行。准备脚本不占用物理尝试额度。将 `max_attempts` 和 `autopilot_actions` 放在 `task_propose.definition.execution`。阶段时限用秒传给 `eda_begin.timeout`。功能时限不能缩短冻结合同的要求。
+尝试与动作额度按任务版本累计，包含恢复运行。准备脚本不占用物理尝试额度。将 `max_attempts` 和 `autopilot_actions` 放在 `task_propose.definition.execution`。阶段时限用秒传给 `eda_begin.timeout`。功能时限不能缩短冻结契约的要求。
 
 ```json
 {"execution":{"mode":"physical-only","max_attempts":10,"autopilot_actions":100}}
 ```
 
-用 `eda_repair_policy({})` 查询策略。对额度的更改，例如 `eda_repair_policy({changes:{max_attempts:12}})`，需转交用户实际确认，下一次运行采用调整后的累计额度。可通过 `definition.execution.cost_budget` 限制墙钟、EDA 核时及模型用量，默认不设成本上限。工作额度耗尽后，仅可用 `reserve` 执行已就绪的验收、功耗测量及签核评审。模型输入和缓存用量在请求结束时结算。
+用 `eda_repair_policy({})` 查询策略。对额度的更改，例如 `eda_repair_policy({changes:{max_attempts:12}})`，需转交用户实际确认，下一次运行采用调整后的累计额度。可通过 `definition.execution.cost_budget` 限制实际耗时、EDA 核时及模型用量，默认不设成本上限。工作额度耗尽后，仅可用 `reserve` 执行已就绪的验收、功耗测量及签核评审。模型输入和缓存用量在请求结束时结算。
 
-## 诊断和恢复
+## 失败诊断与修复参数
 
 工具崩溃、非法 JSON、缺少数据、SDC 错误及工具不兼容先按输入或流程问题诊断。阅读 `eda_state`、`eda_evidence`、`task_attempts` 及原始报告。用独立验收的状态和收据判断交付结果。
 
@@ -42,8 +42,17 @@
 
 | 修复参数 | 生效阶段与用途 |
 | --- | --- |
-| `CELL_PAD_IN_SITES_GLOBAL_PLACEMENT` · `CELL_PAD_IN_SITES_DETAIL_PLACEMENT` | 从布局阶段 重新执行，按布局站点 为全局或详细布局预留单元左右间距。 |
-| `GPL_TIMING_DRIVEN=0` | 从布局阶段 关闭全局布局时序驱动，用于核对可布线性。布线后仍执行 STA。 |
-| `GRT_DESIGN_REPAIR_MAX_CAP_PCT` · `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` | 从布线阶段 重新执行，设置 0–99 的整数百分比为驱动修复留出裕量。验收仍检查实际 SPEF 和 Liberty 限值。 |
+| `CELL_PAD_IN_SITES_GLOBAL_PLACEMENT` · `CELL_PAD_IN_SITES_DETAIL_PLACEMENT` | 从布局阶段重新执行，按布局站点为全局或详细布局预留单元左右间距。 |
+| `GPL_TIMING_DRIVEN=0` | 从布局阶段关闭全局布局时序驱动，用于核对可布线性。布线后仍执行 STA。 |
+| `GRT_DESIGN_REPAIR_MAX_CAP_PCT` · `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` | 从布线阶段重新执行，设置 0–99 的整数百分比为驱动修复留出裕量。验收仍检查实际 SPEF 和 Liberty 限值。 |
 
-[本地 API](AGENT_API.md) · [流程适配](FLOW_ADAPTERS.md) · [工作台恢复](WORKBENCH-RECOVERY.md)
+<a id="recovery"></a>
+
+## 运行恢复与外部报告
+
+1. 用 `eda_state` 和 `eda_status` 核对阶段、运行 ID 和实际退出状态。对话结束或工作进程空闲均不能证明设计通过验收。
+2. 阶段失败后读取日志，用 `eda_review({phase:"failure"})` 保存诊断，再提交 `eda_restart` 所需的设计和原因。超时后先核对资源和阶段进度。`eda_configure` 调整后续运行的时限。
+3. 用 `eda_cancel` 请求停止运行并等待回执。重启 Host 后先尝试 `eda_recover`。已取消、中断或关闭且没有失败记录的运行，可在说明原因后建立新的输入快照。[SSH 恢复](SSH_BACKEND.md)
+4. 在对话工程中，用 `eda_register_external({evidence_dir:"rtl2gds"})` 登记已有报告，或用 `eda_register_external({engine_tag:"tag"})` 登记尚未绑定的引擎运行。登记不会覆盖当前 ORFS 绑定。
+
+外部报告按 `04_verify/verdict.json`、根目录 `verdict.json`、`deliverables/verdict.json` 的顺序读取。报告引用必须位于登记目录内。建议显式引用 `metrics.json` 和最终 GDSII。工作台展示原报告的时钟、状态与豁免项。外部报告即使标记为通过，也不能替代当前任务的独立验收。

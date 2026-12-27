@@ -1,66 +1,76 @@
-# EDA environment
+# Local EDA environment
 
-All desktop targets use one digest-pinned Linux image. The default flow uses Nangate45 typical and FreePDK45 rules. [Flows and technologies](FLOW_ADAPTERS.md)
+[Install Desktop](../../README.md#installation) · [Run from source](../../README.md#run-the-desktop-application-from-source) · [SSH execution](SSH_BACKEND.md)
 
-[Select an ORFS toolchain per project](TOOLCHAIN_PROFILES.md)
+Desktop bundles [Python 3.12](../../desktop/src/runtime/python-lock.json). Source builds use Python 3.11+ on the host. The host coordinates the flow. Yosys, OpenROAD, OpenSTA, KLayout, Verilator and Icarus Verilog run in isolated containers from one Linux image without a Docker socket mount.
 
-## Installation and environment check
+## Platform requirements
 
-After installing the desktop app, open it online and follow the prompts for its managed environment. Use **Workbench → Configuration → Runtime environment check** to verify the EDA image and verification components, then set your model provider and credentials in Settings. All three targets can run the bundled PicoRV32 example or open your own project. The example lives in `workspaces/PicoRV32` under each platform's app profile. [Installation steps](../../README.md#installation) · [Installers and checksums](VALIDATION-0.1.0.md)
+| Platform | Setup |
+| --- | --- |
+| macOS on Apple Silicon | Use Linux containers in Docker Desktop. Complete the permission prompts and share the application data and project directories. The default image uses amd64 emulation. |
+| Ubuntu 26.04 LTS Desktop x64 | Use local Docker or follow the packaged app’s prompts to install dependencies and set up rootless Docker. |
+| Windows 11 x64 | Use Linux containers in Docker Desktop. Complete permission and restart prompts. Keep projects on a local drive accessible to Docker. |
 
-### Local execution
+## Select and check an image
 
-The packaged engine uses bundled Python 3.12. Source builds use Python 3.11+ on PATH. Docker runs Yosys, OpenROAD, OpenSTA, KLayout, Verilator and Icarus Verilog inside Linux containers without access to the Docker socket. Share the application data and project directories with Docker.
+1. During initial setup, pull the pinned digest from [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) or build from the bundled [Dockerfile](../../toolchain/Dockerfile). Building downloads upstream dependencies. Desktop remembers the verified image.
+2. Open **General → Execution environment**. The quick check reads Docker capacity, image ID and platform. The full check also runs tools. Run the full check before starting a design.
+3. Finish active jobs before adjusting the job limit, reserving memory or scheduling a pull or rebuild. Save and restart. To reopen the image selector, quit and start with `--choose-image`.
+4. If setup fails, check the Docker service, Linux container mode, free space and network. Retry or choose another source. A failed verification preserves the last verified record.
 
-The [Dockerfile](../../toolchain/Dockerfile) uses upstream ORFS tools and process libraries unchanged and adds the two simulators. Consecutive implementation stages can reuse a worker within an attempt. Simulation, independent acceptance and other projects can start isolated containers from the same image.
+## Source and offline setups
 
-On first launch, choose **Pull from Docker Hub** or **Build locally**. Desktop pulls [chipgo/chipgo-toolchain](https://hub.docker.com/r/chipgo/chipgo-toolchain) by digest. The local build sends only the bundled Dockerfile and needs network access for upstream dependencies. Desktop remembers the verified choice. In General → Execution environment, schedule a new pull or local rebuild for the next launch. If setup fails, retry, switch sources or reopen the app to use the last verified image. You can also quit Desktop and start with `--choose-image`. On macOS use `open -a ChipGO --args --choose-image`. Automation can set `CHIPGO_EDA_IMAGE_SOURCE` to `pull` or `build`. An existing runtime manifest takes precedence.
+Run `npm run setup` at the repository root. Choose `npm run setup -- --pull-image` or `npm run setup -- --build-image` to specify the initial source. Use the commands below to switch without reinstalling dependencies.
 
-Quick check reads Docker capacity and verifies the active image ID and platform without running a container. Full check probes the tools. The job limit and reserved memory apply to local EDA tasks. Save and restart after active jobs finish. Clear UI cache only affects browser caches for this profile. Projects, images and sessions are preserved.
+| Goal | Command |
+| --- | --- |
+| Pull the pinned image | `npm run runtime -- pull` |
+| Build from the Dockerfile | `npm run runtime -- build` |
+| Check the image and three technologies | `npm run runtime -- check` |
+| Check the source environment and client | `npm run doctor` |
 
-From the source root, switch with `npm run runtime -- pull` or `npm run runtime -- build`. The command writes `desktop/.runtime/eda-runtime.json` after all three PDK checks pass. A missing or invalid selection stops setup. SSH targets have their own configuration. [Build and offline transfer](../../toolchain/README.md)
+Image selection writes `desktop/.runtime/eda-runtime.json` after verification. An explicit `CHIPGO_RUNTIME_MANIFEST` must be an absolute path and takes precedence over interactive choices and `CHIPGO_EDA_IMAGE_SOURCE`. See [image management](../../toolchain/README.md) for mirrors, imports and offline transfers.
 
+<a id="toolchain-profiles"></a>
 
-<a name="windows-local-eda"></a>
+## Select an ORFS toolchain per project
 
-### Windows 11 x64
+Projects use the application’s reserved `bundled` profile by default. Multiple images can coexist on one execution host. The project selects a name. An operator controls image identities, paths and version requirements outside the project. Custom flow adapters keep their separate registry.
 
-- **Install.** Verify and run the online EXE, then open the app from the Start menu. An EXE without an Authenticode signature can show an unknown publisher.
-- **First launch.** ChipGO detects Docker Desktop, installs it if needed and starts it. Use Linux containers, complete the permission prompts and reopen ChipGO after any requested restart.
-- **Execution and projects.** Use a local drive path accessible to Docker Desktop.
+### Configure and check a profile
 
-<a name="ubuntu-local-eda"></a>
+This example assumes the published image pinned in the lock is already available locally. Run the commands from `desktop/` to read its local ID and create a registry. Choose an absolute path. If a registry exists, add an entry under `profiles` instead.
 
-### Ubuntu 26.04 LTS Desktop x64
-
-- **Install.** Verify and install the online DEB with APT, then open the app from the application menu. APT prompts for installation authorization.
-- **First launch.** ChipGO uses local Docker when available. Otherwise, approve the dependencies for automatic rootless Docker setup.
-- **Execution and projects.** Use a local project directory with read and write access.
-
-<a name="macos-manual-eda"></a>
-<a name="macos-local-eda"></a>
-
-### macOS Apple Silicon
-
-- **Install.** Verify and open the DMG, drag the app to Applications, and open it there. The app bundle is ad hoc signed. Follow any macOS approval prompt. [Apple's app-opening guide](https://support.apple.com/en-us/102445)
-- **First launch.** ChipGO detects, installs or starts Docker Desktop, then prepares and verifies the tool image. Complete the first-run prompts.
-- **Execution and projects.** Choose a directory shared with Docker Desktop, such as `~/ChipGO-Projects`.
-
-## Source builds and unmanaged toolchains
-
-Source builds require Node.js 24.24.0 and Python 3.11+. Run these commands from the repository root to prepare Docker and check all three PDKs.
-
-To package both targets on Windows 11 x64, install Git, Node.js 24.24.0, Python and Docker Desktop with Linux containers. In PowerShell at the repository root, run `./desktop/scripts/build-windows-ubuntu.ps1`. It builds the current HEAD on Windows and in an isolated Ubuntu 26.04 container. Both packages stay in a new `desktop/.runtime/release-*/installers/` directory. Nothing is uploaded.
-
-```bash
-npm run setup
-npm run doctor
+```sh
+export CHIPGO_TOOLCHAIN_REGISTRY="$HOME/chipgo-toolchains.json"
+node - <<'JS'
+const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
+const {image, architecture, root} = require('../engine/chipgo_engine/orfs-lock.json');
+const image_id = execFileSync('docker', ['image', 'inspect', image, '--format', '{{.Id}}'], {encoding: 'utf8'}).trim();
+const lab = {image, image_id, architecture, root};
+fs.writeFileSync(process.env.CHIPGO_TOOLCHAIN_REGISTRY,
+  JSON.stringify({schema: 1, profiles: {lab}}, null, 2), {flag: 'wx', mode: 0o600});
+JS
+npm run toolchain:check -- --registry "$CHIPGO_TOOLCHAIN_REGISTRY" --profile lab --flow orfs
 ```
 
-[Local API](AGENT_API.md) · [SSH backend](SSH_BACKEND.md)
+The desktop process inherits this variable at launch. Its default is `eda-environment/toolchains.json` under the application data directory. On macOS the source build uses `~/Library/Application Support/ChipGO-Source`. You can also set the path in the source build’s `desktop/.env.source`.
 
-## Acceptance and deliverables
+1. Install one image containing ORFS, KLayout and simulators on the execution host. Run `docker image inspect REF --format '{{.Id}} {{.Os}}/{{.Architecture}} {{json .RepoDigests}}'`. Set `image` to a repository reference with a digest, `image_id` to the full local ID and `architecture` to the reported platform.
+2. Adjust the fields below and repeat the check. Other built-in flows are `orfs-sky130hd` and `orfs-gf180`. For SSH add `--host ALIAS --root /absolute/path` and provision the image on that host.
+3. Put `{"flowProfile":"orfs","toolchain":"lab"}` in `chipgo-flow.json` at the design project root. Start a new task. The selected runtime is probed before confirmation. New tasks freeze the selected configuration and digest. Editing the registry leaves confirmed tasks unchanged. Start a fresh task to switch versions and avoid reusing incompatible ODB files.
 
-After confirming the task, submit an implementation config or the RTL, clock, and SDC. Set both `DIE_AREA` and `CORE_AREA` for an explicit floorplan. The flow delivers GDSII, DEF, ODB, a netlist, SDC, and SPEF. Independent acceptance checks file identity, the top interface, applied constraints, timing, routing DRC, GDS DRC, and LVS. Functional and physical acceptance also runs RTL and post-route gate-level simulation against the frozen testbench.
+### Profile fields
 
-LVS builds the reference CDL from the sealed ODB and pinned library, then checks top-level and circuit matches in the KLayout comparison database. The Nangate45 FreePDK45 results cover research verification. Manufacturing signoff requires the target foundry's approved flow. [Acceptance policy](REPAIR_POLICY.md)
+| Field | Contract |
+| --- | --- |
+| `root`, `tools` | Required ORFS root in the container. Optional absolute paths under `tools` cover `environment`, `openroad`, `yosys` and `klayout`. The environment script must set `FLOW_HOME`. |
+| `requires` | Optional version tokens for `openroad`, `yosys`, `klayout`, `verilator`, `iverilog`, `vvp`. Example `{"iverilog":"13.0","vvp":"13.0"}`. Simulator checks also compile and run a test. |
+| `targets`, `scripts` | Map stages to Make targets, e.g. `{"placement":"place"}`. Script paths relative to `flow/` map original to native names for archiving and synthesis entry. The image Makefile must invoke its own upstream scripts correctly. |
+| `reports`, `metricKeys` | Specify native JSON filenames for `route` and `finish`. Map full canonical fields to native keys, e.g. `{"finish__timing__setup__ws":"setup_slack"}`. Semantics and units must match. |
+| `checkpoints` | Map checkpoint filenames from `engine/chipgo_engine/implementation-parameters.json` to unique native filenames with matching extensions. |
+| `platformHashes` | For each changed PDK ID, provide the complete set of paths in `assetHashes` from `engine/chipgo_engine/platforms/<id>/lock.json` with independently verified SHA-256 values. |
+
+Preflight checks image identity, technology files, Make targets, Tcl, OpenDB Python and simulators. Run design regressions after changing versions. Changes to flow topology, Tcl interfaces, database formats, report structure or units need adapter work and validation.

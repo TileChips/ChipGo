@@ -21,99 +21,51 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-237B52?style=flat-square" alt="MIT License"></a>
 </p>
 
-<p align="center">
-  [ <a href="#overview">📖 Overview</a>｜<a href="#news">🎉 News</a>｜<a href="#quick-start">🚀 Quick start</a>｜<a href="#workbench">🔎 Workbench</a>｜<a href="#open-source-tools">🛠️ Tools</a>｜<a href="#development-and-documentation">📚 Docs</a>｜<a href="#publications">📑 Publications</a>｜<a href="#contact">📬 Contact</a> ]
-</p>
+[Install](#installation) · [Run an example](#run-the-bundled-example) · [Build from source](#run-the-desktop-application-from-source) · [Architecture](ARCHITECTURE.md) · [Docs](docs/README.md)
 
 <p align="center">
   <img src="docs/images/chipgo-highlights-en.gif" width="600" alt="A 28-second ChipGO demo covering constraints, an implementation retry, the 3D layout, routing congestion and physical verification">
 </p>
 
-<a name="overview"></a>
-
-## 📖 Overview
-
 **ChipGO** is a desktop agent for digital chip design. Open an RTL project, describe your clock target and process, and specify what the agent may change. Once you confirm the plan, the agent runs synthesis, place and route, and physical verification locally or over SSH.
 
 Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and area across attempts, trace a critical path on the layout, and retrieve the GDSII, netlist, and verification reports.
 
-<a name="milestones"></a>
-<a name="news"></a>
+## Installation
 
-## 🎉 News
+**ChipGO Desktop** is the recommended installation. It manages its own DeepSeek Harness (DSH), plugins and data directory. The [Community plugins](plugins/dsh/README.md) run in an existing DSH profile. Third-party plugins and custom settings can conflict, so Community compatibility and reliability are best effort.
 
-📢 **December 26, 2026** · [**ChipGO v0.1.0**](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0) now uses DeepSeek Harness `0.4.0-alpha.1`. You can continue your projects and conversations with the same ChipGO workbench, tool permissions and EDA workflows.
+The commands below install or update the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Manual downloads use the [published installers](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0). To run this checkout, [start from source](#run-the-desktop-application-from-source).
 
-<a name="roadmap"></a>
-<a name="plan"></a>
-
-🗺️ **Plan** · **Spec2GDSII** · We plan to connect microarchitecture design, RTL generation, and functional verification to the physical design flow so the agent can take a chip from its specification through GDSII.
-
-<a name="quick-start"></a>
-
-## 🚀 Quick start
-
-[Install the app](#installation) → [Run the bundled project](#run-the-bundled-example) → [Connect to a cloud server (optional)](#remote-execution)
-
-<a name="installation"></a>
-
-### 📦 Install the desktop app
-
-Run the command for your platform to install the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Use the same command for future updates. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
-
-**Local EDA runtime** · macOS, Windows and Ubuntu use one `linux/amd64` image for ORFS, process libraries, upstream KLayout and simulation. Desktop builds from this branch bundle Python. On first launch, pull the pinned image from [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) or build locally with the bundled [Dockerfile](toolchain/Dockerfile). Desktop reuses the verified image. [Offline imports and image management](toolchain/README.md)
-
-**Desktop builds from this branch** · Choose Pull from Docker Hub on first launch for the shortest setup. Configure the model provider and API key in Settings. Under General → Execution environment, inspect the image, check Docker, run full diagnostics or schedule a pull or rebuild for the next launch. The download links below point to the published stable version.
-
-<a name="ubuntu-2604-lts-desktop-x64"></a>
-
-#### Ubuntu 26.04 LTS Desktop x64
+### Ubuntu 26.04 LTS Desktop x64
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
-- **Manual installation** · [Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
-- **First launch** · ChipGO uses local Docker when available. Otherwise, approve the dependencies for automatic rootless Docker setup. [Environment setup](docs/en/EDA_ENVIRONMENT.md#ubuntu-local-eda)
+[Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
 
-<a name="macos-apple-silicon"></a>
-
-#### macOS on Apple Silicon
+### macOS Apple Silicon
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
-- **Manual installation** · [Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
-- **First launch** · ChipGO starts Docker Desktop and installs it if missing. Accept the license and system permission prompts. Docker Desktop manages the Linux containers. ChipGO does not create an additional virtual machine. [Environment setup](docs/en/EDA_ENVIRONMENT.md#macos-local-eda)
+[Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
 
-<a name="windows-11-x64"></a>
-
-#### Windows 11 x64
+### Windows 11 x64
 
 ```powershell
 irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
-- **Manual installation** · [Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
-- **First launch** · ChipGO detects Docker Desktop, installs it if needed and starts it. Use Linux containers and complete any permission or restart prompts. Docker Desktop defaults to the [WSL 2 backend](https://docs.docker.com/desktop/setup/install/windows-install/). ChipGO does not import a separate WSL distribution. [Environment setup](docs/en/EDA_ENVIRONMENT.md#windows-local-eda)
+[Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
 
-#### Verification and updates
+Keep the computer online during initial setup. Complete the Docker prompts, run the environment check and configure your model provider and credentials. Finish active tasks and back up projects, sessions and reports before upgrading. [Verify the installer](docs/en/RELEASING.md#verify-downloads) · [Local setup](docs/en/EDA_ENVIRONMENT.md) · [SSH execution](docs/en/SSH_BACKEND.md)
 
-The macOS app is ad hoc signed and has no Apple notarization. The Windows and Ubuntu installers have no platform signatures. Your system may display a publisher warning or block launch. For manual installation, compare the file’s SHA-256 digest with the value GitHub shows next to the installer under [Assets](https://github.com/TileChips/ChipGO/releases/latest).
+## Run the bundled example
 
-- **Installer** · The command downloads the latest stable release and shows the percentage and transferred size. The bar reaches 100% after the script verifies the manifest signature, package size, and SHA-256. The ChipGO banner then appears and installation begins. macOS also checks the app signature. [Manual verification](docs/en/RELEASING.md#verify-downloads)
-- **Runtime check** · Open **Workbench → Configuration → Runtime environment check**, select local execution and check that Docker, the images and the toolchain pass. If the Docker service check fails, confirm that the local engine is running and supports Linux containers. [Troubleshooting](docs/en/EDA_ENVIRONMENT.md)
-- **Updates** · Finish active runs and back up projects, sessions, and reports before selecting **Update now**. Repeat the environment check after upgrading. [Manual upgrades](docs/en/RELEASING.md#upgrade-and-qualification) · [Data locations](docs/en/AGENT_API.md)
-
-<a name="run-picorv32"></a>
-<a name="run-the-bundled-example"></a>
-
-### ▶️ Run the bundled project
-
-When no conversation is open, ChipGO shows the chat input. Once a chat is active, open **Workbench** to inspect runs and layouts. Create, edit or delete local templates in **Settings → Prompt templates**. Selecting a template in a new chat fills the draft so you can review it before sending.
-
-Configure your provider and credentials in **Model settings**. Start a chat in the bundled [PicoRV32 project](desktop/examples/projects/PicoRV32/). Choose **Prompt templates → Physical implementation** or send this prompt.
+Start a conversation in the bundled [PicoRV32 project](desktop/examples/projects/PicoRV32/) and send this request.
 
 ```text
 Take PicoRV32 from RTL to GDSII at a fixed 2 ns clock period. Keep the RTL unchanged.
@@ -123,97 +75,37 @@ Report timing, DRC, LVS, and VCD-based power. Include the path to the GDSII file
 
 Review the top module `picorv32`, clock `clk`, period `2 ns`, and `Nangate45 typical` corner. Once you confirm, the agent runs Yosys, OpenROAD, and KLayout. Follow progress in **Flow** and open **Overview** for reports and deliverables.
 
-**Sample run** · Two implementation attempts took **18 min 48 s** on an Apple Silicon Mac with 16 GiB of RAM. The task used **7,138,431 tokens**, including 6,175,104 read from cache.
-
-At a 2 ns clock period, setup slack was **+0.881 ns** and hold slack was **+0.017 ns**. Routing and GDS checks both reported **zero DRC violations**. LVS and the gate-level workload simulation passed. Estimated power from VCD activity was **7.83 mW**.
-
 This example uses the Nangate45 standard-cell library and FreePDK45 rules for research. Manufacturing signoff requires a foundry-approved process and flow. [Timing constraints](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [Power workload](desktop/examples/projects/PicoRV32/tests/power/README.md)
 
-<a name="remote-execution"></a>
+## Workbench
 
-### ☁️ Connect to a cloud server (optional)
-
-Run the tools on a server while you follow progress, read reports, and retrieve the layout from your desktop. Once SSH is configured, select the host in chat.
-
-> Run on the SSH host eda-cloud. Use /srv/eda/chipgo as the working directory and keep the existing constraints.
-
-#### Set up Ubuntu Server 26.04 LTS x86_64
-
-Run this command on the server as a non-root user with sudo access. It installs dependencies through APT, pulls the toolchain by digest, and adds your account to the Docker group. **This group grants administrator privileges on the host.**
-
-Run this command at the repository root on the server.
-
-```bash
-sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
-```
-
-Reconnect over SSH. Verify the host key and test the OpenSSH alias from your desktop. Under **Workbench → Configuration → Runtime environment check**, select **SSH server**, enter the alias and remote workspace path, then test and save the connection.
-
-[Server deployment](toolchain/cloud/README.en.md) · [SSH setup and artifact transfer](docs/en/SSH_BACKEND.md)
-
-<a name="workbench"></a>
-
-## 🔎 Workbench
-
-<a name="review-the-run"></a>
-
-### 📊 Review the run
-
-Start in **Overview** with the independent verification result. Check setup and hold slack against the target clock period, then review physical violations and power.
+Start in Overview with the independent verdict, timing, physical checks and power. Use Flow to inspect attempts and Optimization to compare stages.
 
 ![PicoRV32 run overview and timing metrics](docs/images/chipgo-pico-overview-en.png)
 
-<a name="trace-both-attempts"></a>
-
-### ⏱️ Trace both attempts
-
-The **Flow** timeline shows how long each stage took across two attempts. Select an event to inspect what happened at that stage.
+<details>
+<summary>Flow, design quality and verification</summary>
 
 ![Execution timeline for two implementation attempts](docs/images/chipgo-pico-flow-en.png)
 
-<a name="compare-quality-of-results-by-stage"></a>
-
-### 📈 Compare quality of results by stage
-
-In **Optimization**, compare worst negative slack (WNS), total negative slack (TNS), instance area, and DRC counts to see where timing or area changed most.
-
 ![Timing, area and DRC by stage](docs/images/chipgo-pico-stage-qor-en.png)
-
-<a name="locate-a-critical-path"></a>
-
-### 📍 Locate a critical path
-
-In **Violations**, select a timing path and choose **Highlight path**. The layout highlights the route in yellow alongside its startpoint, endpoint, arrival time, and required time.
-
-![Critical timing path highlighted on the layout](docs/images/chipgo-pico-critical-path-en.png)
-
-<a name="inspect-routing-and-layers"></a>
-
-### 🔬 Inspect routing and layers
-
-Choose a routing checkpoint under **Overview → Layout** and switch to **Interactive**. Zoom in, search for a net or instance, and toggle metal layers to inspect its routing.
-
-![Interactive routing and metal layer inspection](docs/images/chipgo-pico-layout-en.png)
-
-<a name="explore-routing-congestion"></a>
-
-### 🌡️ Explore routing congestion
-
-Choose **Overlays → Routing congestion** in the interactive layout. Use the color scale in the lower left to identify areas with high routing demand, then zoom in to inspect the wires.
-
-![Routing congestion heatmap and scale](docs/images/chipgo-pico-congestion-en.png)
-
-<a name="verify-the-design-and-collect-deliverables"></a>
-
-### ✅ Verify the design and collect deliverables
-
-Review the design pipeline alongside the physical verification checks for timing, routing DRC, GDS DRC, and LVS. Retrieve the GDSII, DEF, ODB, netlist, SDC, and SPEF from **Artifacts**.
 
 ![PicoRV32 pipeline and physical verification checks](docs/images/chipgo-pico-pipeline-en.png)
 
-<a name="open-source-tools"></a>
+</details>
 
-## 🛠️ Open-source tools
+<details>
+<summary>Critical paths, routing layers and congestion</summary>
+
+![Critical timing path highlighted on the layout](docs/images/chipgo-pico-critical-path-en.png)
+
+![Interactive routing and metal layer inspection](docs/images/chipgo-pico-layout-en.png)
+
+![Routing congestion heatmap and scale](docs/images/chipgo-pico-congestion-en.png)
+
+</details>
+
+## Open-source tools
 
 <table>
   <tr>
@@ -254,44 +146,21 @@ Review the design pipeline alongside the physical verification checks for timing
 
 Built-in flows support Nangate45, SKY130HD, and GF180MCU-C. [Flow profiles](docs/en/FLOW_ADAPTERS.md) · [Verification and repair](docs/en/REPAIR_POLICY.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
 
-<a name="development-and-documentation"></a>
-
-## 📚 Development and documentation
-
-| I want to… | Start here |
-| --- | --- |
-| Understand the engine or connect my tools | [Architecture](docs/en/ARCHITECTURE.md) · [Local API](docs/en/AGENT_API.md) · [Flow adapters](docs/en/FLOW_ADAPTERS.md) |
-| Diagnose a failure or resume a run | [EDA environment](docs/en/EDA_ENVIRONMENT.md) · [Acceptance policy](docs/en/REPAIR_POLICY.md) · [Workbench recovery](docs/en/WORKBENCH-RECOVERY.md) |
-| Check release details and test coverage | [Current release](docs/en/CHANGELOG.md) · [Release notes](docs/en/RELEASE_NOTES.md) |
-| Try the plugins in your own DSH | [Community packages and limitations](plugins/dsh/README.md) · Best effort. Desktop is the supported installation. |
-| Contribute or report an issue | [Code map](ARCHITECTURE.md) · [Contributing](docs/CONTRIBUTING.md) · [Development setup](docs/en/DEVELOPMENT_TOOLS.md) · [Security policy](docs/SECURITY.md) |
-
-<a name="run-the-desktop-application-from-source"></a>
-
-### 💻 Run the desktop application from source
+## Run the desktop application from source
 
 Install Git, Node.js 24.24.0 and Python 3.11+ with pip. Start Docker in Linux container mode. Run these commands at the repository root.
 
-```bash
+```sh
 npm run setup
 npm run doctor
 npm run dev
 ```
 
-`npm run setup` installs locked dependencies, builds the client, creates `desktop/.env.source` if absent and checks three PDKs. It reuses your selection or fetches the pinned Docker Hub image on first use.
+Setup reuses the selected image or pulls the pinned image from [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain). To build locally from the [Dockerfile](toolchain/Dockerfile), replace the first command with `npm run setup -- --build-image`. One image supplies ORFS, process libraries, upstream KLayout and simulators.
 
-| Image source | Initial setup | Switch without reinstalling dependencies |
-| --- | --- | --- |
-| Docker Hub | `npm run setup -- --pull-image` | `npm run runtime -- pull` |
-| Local Dockerfile | `npm run setup -- --build-image` | `npm run runtime -- build` |
+[Documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) · [Local API](docs/en/AGENT_API.md) · [Development and tests](docs/CONTRIBUTING.md) · [Release notes](docs/en/RELEASE_NOTES.md)
 
-Restart Desktop after switching. Preview cleanup with `npm run clean -- --dry-run`. [Development and checks](docs/en/DEVELOPMENT_TOOLS.md)
-
-The [brand assets](docs/brand/chipgo/) include the mark, wordmark and light and dark lockups. After editing the SVG masters, run `python docs/brand/chipgo/build.py` at the repository root, then `npm run build:icons` in `desktop/`.
-
-<a name="publications"></a>
-
-## 📑 Publications
+## Publications
 
 **Paper** · [Agentic Chip Design: A Survey of Architectures, Design Methodologies, and Evaluation](https://www.preprints.org/manuscript/202611.0766)
 
@@ -312,16 +181,12 @@ The [brand assets](docs/brand/chipgo/) include the mark, wordmark and light and 
 }
 ```
 
-<a name="contact"></a>
-
-## 📬 Contact
+## Contact
 
 - **Questions and feedback** · Open a [GitHub issue](https://github.com/TileChips/ChipGO/issues). For bugs, include the app version, operating system, and steps to reproduce.
 - **Collaboration** · Reach out to [@EricYXZ](https://github.com/EricYXZ) or see the [contributing guide](docs/CONTRIBUTING.md) to get started.
 - **Security** · Follow the [security policy](docs/SECURITY.md) to report vulnerabilities privately. Keep credentials, proprietary RTL, and unredacted logs out of public issues.
 
-<a name="license"></a>
-
-## 📄 License
+## License
 
 ChipGO is available under the [MIT license](LICENSE). Third-party tools, process libraries, and example RTL have [their own licenses](docs/THIRD_PARTY_NOTICES.md).

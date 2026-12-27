@@ -13,11 +13,7 @@
 
 The local signoff archive supplies DRC, LVS and CDL. The three Tcl overrides configure power routing, tap insertion and parasitics.
 
-Run from the repository root in the configured Linux environment.
-
-```sh
-CHIPGO_ORFS_PROFILE=orfs-gf180 python3 engine/chipgo_engine/doctor.py --managed-setup
-```
+From the repository root, run `npm run runtime -- check` to verify all three built-in profiles against the [selected image](../../../../toolchain/README.md).
 
 ## GF180MCU-C physical verification assets
 

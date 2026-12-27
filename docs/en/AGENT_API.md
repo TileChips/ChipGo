@@ -1,27 +1,28 @@
 # Local Agent API
 
-This reference covers the HTTP/JSON API in ChipGO v0.1.0. The API uses the `/v1/` namespace and listens on `127.0.0.1`. It can call EDA tools directly, control the built-in agent through the same business methods as the desktop UI, and inspect the workbench. These interfaces share projects, conversations, run state, and evidence.
+The ChipGO Desktop HTTP/JSON API listens on `127.0.0.1` under `/v1/`. Use it to call EDA tools, control the built-in agent or inspect the Workbench. These interfaces share projects, conversations, run records and reports.
 
 Use `GET /v1/tools` for EDA tool schemas, `GET /v1/ui/tool-catalog?sessionId=...` for the tools visible in a conversation, and `GET /v1/ui/capabilities` for the loaded UI methods, stream modes, and desktop schemas. Capabilities depend on the plugins and profile in use.
 
 ## Start the Host and discover the connection
 
-Start ChipGO normally and verify that the EDA environment is configured. For background integrations, start the application executable with `--api-only` and a valid EDA workspace. That mode starts the Host without opening a desktop window. To launch from source, run the following in `desktop/` after installing the dependencies.
+Open ChipGO and run the environment check. For background integrations, use `--api-only` to start the Host without a window. After [source setup](../CONTRIBUTING.md), run the following from `desktop/`.
 
 ```bash
-npm run build:eda-client
-npx electron src/main.cjs --api-only
+npm start -- --api-only
 ```
 
-For a custom engine location, set `EDA_WORKSPACE` to the absolute root containing `desktop/eda/engine.py` or set the EDA workspace in the app. The environment variable takes precedence. Use a separate profile for development or automation that should run independently of the desktop profile.
+The source app reads `desktop/.env.source`. Set `EDA_WORKSPACE` to the absolute checkout containing `desktop/eda/engine.py`. Keep source and installed profiles, credentials, workspaces and run records separate.
 
 The Host chooses a free port and writes `dsh-home/eda-agent-api/connection.json` in the active profile. The file includes `apiVersion`, `url`, `tokenFile`, and the Host `pid`. The CLI checks the profile relocation pointer and the Windows installer's registered `user-data` directory in addition to the defaults below.
 
-| Platform | Default profile root |
-| --- | --- |
-| Windows 11 x64 | `%APPDATA%/eda-agent-studio` |
-| Ubuntu 26.04 LTS Desktop x64 | `$XDG_CONFIG_HOME/eda-agent-studio`, falling back to `~/.config/eda-agent-studio` |
-| macOS Apple Silicon | `~/Library/Application Support/ChipGO` |
+| Platform | Installed profile | Source profile |
+| --- | --- | --- |
+| Windows 11 x64 | `user-data` beside the executable, with a relocation pointer under `%APPDATA%\eda-agent-studio` | `%APPDATA%\ChipGO-Source` |
+| Ubuntu 26.04 LTS Desktop x64 | `$XDG_CONFIG_HOME/eda-agent-studio` | `$XDG_CONFIG_HOME/ChipGO-Source` |
+| macOS on Apple Silicon | `~/Library/Application Support/ChipGO` | `~/Library/Application Support/ChipGO-Source` |
+
+Ubuntu uses `~/.config` when `XDG_CONFIG_HOME` is unset. For a relocated profile, use the connection file in the active directory.
 
 The CLI checks candidate discovery files against `/v1/health` and matches the API version and Host PID. If more than one instance is healthy, select one with `--connection <path>`. Explicit discovery uses `--connection`, then `DSH_HOME`, then `EDA_STUDIO_TEST_DATA`. With `DSH_HOME`, the file is under its `eda-agent-api/` subdirectory. Read the file again after a Host restart.
 
@@ -39,13 +40,14 @@ Keep credentials in local files and request headers. Clients running under the s
 
 ## CLI quick start
 
-Run the repository's Node.js client from the repository root. It reads credentials from discovery without printing them. Add `--operator` only for requests requiring the operator credential, and `--human-answer` only when relaying a human response or change request.
+Run the examples from the repository root. Set `CONNECTION` to the absolute connection file of the target instance. The example uses the macOS source profile. Add `--operator` for operator requests and `--human-answer` only for a human response or change request.
 
 ```bash
-node desktop/scripts/agent-api.mjs --path /v1/health
-node desktop/scripts/agent-api.mjs --path /v1/projects
-node desktop/scripts/agent-api.mjs --path /v1/tools
-node desktop/scripts/agent-api.mjs --operator --path /v1/ui/capabilities
+CONNECTION="$HOME/Library/Application Support/ChipGO-Source/dsh-home/eda-agent-api/connection.json"
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path /v1/health
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path /v1/projects
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path /v1/tools
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --operator --path /v1/ui/capabilities
 ```
 
 You can use a conversation created in the desktop app. Get its ID with `GET /v1/sessions`. To create a conversation, save the following as `create-session.json`, replacing the example path with an existing design directory.
@@ -55,7 +57,7 @@ You can use a conversation created in the desktop app. Get its ID with `GET /v1/
 ```
 
 ```bash
-node desktop/scripts/agent-api.mjs --method POST --path /v1/sessions --key create-design-001 --body-file create-session.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --method POST --path /v1/sessions --key create-design-001 --body-file create-session.json
 ```
 
 The response contains the session ID. Save it for subsequent requests. For example, save this request as `call.json` to inspect the conversation's available tools.
@@ -67,8 +69,8 @@ The response contains the session ID. Save it for subsequent requests. For examp
 Set `SESSION_ID` to the returned ID. Submit the request, then set `OPERATION_ID` to the operation's returned `id` and poll it.
 
 ```bash
-node desktop/scripts/agent-api.mjs --method POST --path "/v1/sessions/$SESSION_ID/tools" --key inspect-tools-001 --body-file call.json
-node desktop/scripts/agent-api.mjs --path "/v1/operations/$OPERATION_ID"
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --method POST --path "/v1/sessions/$SESSION_ID/tools" --key inspect-tools-001 --body-file call.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path "/v1/operations/$OPERATION_ID"
 ```
 
 ## Direct EDA operations
@@ -115,12 +117,12 @@ When a tool operation reports `waiting_for_user`, show the complete pending ques
 Save the body as `answer.json` and send it with the approval credential.
 
 ```bash
-node desktop/scripts/agent-api.mjs --method POST --path "/v1/operations/$OPERATION_ID/answer" --human-answer --body-file answer.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --method POST --path "/v1/operations/$OPERATION_ID/answer" --human-answer --body-file answer.json
 ```
 
 For a requirement change, send `task_revise` with the actual user request in the top-level `humanRequest`, set `humanConfirmed:true`, and include the approval credential. Set `arguments.user_quote` to the relevant wording from the request. Preserve the user's refusal or changes when relaying answers. Re-read operation state after a stale question response.
 
-### Design execution and evidence
+### Design execution and reports
 
 1. Inspect design inputs with `project_list`, `project_read`, and `project_search`. Use `project_prepare` for project intake and `eda_preflight` to check the intended environment. Restricted tools can vary with the work mode and confirmation state.
 2. Call `task_propose` with the design scope, interface, clock period, acceptance policy, and requested execution target. For a local snapshot, copy the provenance object from `task_source`. For a Git benchmark, supply the HTTPS repository and full commit. Pass the same `project_path` to both calls when selecting a design subdirectory.
@@ -130,9 +132,9 @@ For a requirement change, send `task_revise` with the actual user request in the
 
 The default task acceptance policy is `physical-signoff`. Choose `functional-and-physical` to require a frozen functional testbench or reference. Set `sdcPolicy:"fixed"` when the task requires unchanged SDC. Set optional limits and final verification reserves in `definition.execution.cost_budget`, then read cumulative cost with `task_budget` and the attempt ledger with `task_attempts`. See [repair and acceptance policy](REPAIR_POLICY.md) and [flow profiles and adapters](FLOW_ADAPTERS.md).
 
-Use `eda_recover({run,resume:true})` to reconnect to an eligible run or reuse a verified checkpoint. Inspect `eda_repair_policy` before restarting with parameter changes. A routing probe records diagnostic evidence. Use the independent verdict from the formal run for acceptance. See [SSH execution and recovery](SSH_BACKEND.md) and [adapter diagnostics](ADAPTER_DIAGNOSTICS.md).
+Use `eda_recover({run,resume:true})` to reconnect to an eligible run or reuse a verified checkpoint. Inspect `eda_repair_policy` before restarting with parameter changes. A routing probe records diagnostic evidence. Use the independent verdict from the formal run for acceptance. See [SSH execution and recovery](SSH_BACKEND.md) and [adapter diagnostics](FLOW_ADAPTERS.md#diagnostics).
 
-Pass an owned run ID or tag to status and evidence tools that accept `run`. Use `eda_evidence` to locate stage metrics, timing, DRC, LVS, or electrical findings, and use `eda_read` or `eda_present` to inspect or present the returned evidence references. Large text reports support byte pagination with `offset`, `limit`, and `nextOffset`. Review the original report when coverage is incomplete or a file fails integrity checks. See [workbench recovery](WORKBENCH-RECOVERY.md).
+Pass an owned run ID or tag to status and evidence tools that accept `run`. Use `eda_evidence` to locate stage metrics, timing, DRC, LVS, or electrical findings, and use `eda_read` or `eda_present` to inspect or present the returned evidence references. Large text reports support byte pagination with `offset`, `limit`, and `nextOffset`. Review the original report when coverage is incomplete or a file fails integrity checks. See [workbench recovery](REPAIR_POLICY.md#recovery).
 
 ## Operator API
 
@@ -167,7 +169,7 @@ For example, save the following as `workspace.json` to register an existing desi
 ```
 
 ```bash
-node desktop/scripts/agent-api.mjs --operator --method POST --path /v1/ui/call --key register-design-001 --body-file workspace.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --operator --method POST --path /v1/ui/call --key register-design-001 --body-file workspace.json
 ```
 
 Use the returned `workspace.workspaceId` in `session/create` and the returned `sessionId` in `session/prompt`. Each line below represents a separate request with its own key.
@@ -219,7 +221,7 @@ Use `POST /v1/ui/desktop` with a unique `Idempotency-Key` and a body containing 
 Save the request as `view.json` and submit it as follows. Use the returned `poll` path for the GET request.
 
 ```bash
-node desktop/scripts/agent-api.mjs --operator --method POST --path /v1/ui/desktop --key inspect-view-001 --body-file view.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --operator --method POST --path /v1/ui/desktop --key inspect-view-001 --body-file view.json
 ```
 
 | Area | Methods and useful arguments |

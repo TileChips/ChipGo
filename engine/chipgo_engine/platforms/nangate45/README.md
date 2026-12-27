@@ -13,11 +13,7 @@
 
 The pinned ORFS image supplies DRC and CDL. The local FreePDK45 LVS deck runs with the KLayout binary shipped in that image.
 
-Run from the repository root in the configured Linux environment.
-
-```sh
-CHIPGO_ORFS_PROFILE=orfs python3 engine/chipgo_engine/doctor.py --managed-setup
-```
+From the repository root, run `npm run runtime -- check` to verify all three built-in profiles against the [selected image](../../../../toolchain/README.md).
 
 ## Nangate45 LVS connectivity
 
@@ -54,7 +50,7 @@ label and missing-definition negatives. Original input hashes must not change.
 `connectivity_error` and `reference_error` are deterministic failures, not
 transient process faults eligible for an unchanged retry.
 
-For the SRAM checks, choose a current Chip-Agent-Bench design with a Nangate45
+For the SRAM checks, choose an external design with a Nangate45
 OpenRAM catalog and at least two complete sets of GDS and CDL views. Use
 the design's `macros/nangate45` directory directly, outside this checkout.
 
@@ -79,7 +75,7 @@ must identify both mismatched ports.
 必须通过，七类真实故障必须失败。芯片仍须通过全部独立验收；研究规则 LVS
 通过不等于晶圆厂制造签核。
 
-在 Chip-Agent-Bench 默认分支的最新版本中，选取有 Nangate45 OpenRAM 目录清单、
+在源码库外选取有 Nangate45 OpenRAM 目录清单、
 至少两套完整 GDS 和 CDL 的工程。将上方命令中的 `DESIGN` 设为源码仓库外
 该工程的根目录。测试夹具将顶层金属和标签接到实际引脚导体，根据宏库文件核对
 顶层引脚和晶体管数量。单宏和双宏的正确接线都须匹配，修改宏几何应在比较前

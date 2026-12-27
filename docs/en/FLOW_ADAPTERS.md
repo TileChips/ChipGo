@@ -1,6 +1,6 @@
 # Physical flow adapters
 
-This guide covers ChipGO v0.1.0. A flow profile binds the technology, tools, and independent verifier to a selectable ID. Choose a built-in technology in Spec or set `flowProfile` in the project's `chipgo-flow.json`. An explicitly requested profile takes precedence. Confirmation freezes the profile. Restart at synthesis when changing technology.
+A flow profile binds the technology, tools, and independent verifier to a selectable ID. Choose a built-in technology in Spec or set `flowProfile` in the project's `chipgo-flow.json`. An explicitly requested profile takes precedence. Confirmation freezes the profile. Restart at synthesis when changing technology.
 
 | Profile | PDK | Standard-cell library | Default timing corner |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ npm start
 CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 ```
 
-Use `eda_flow_profiles({})` to list available flows. Pass `flowProfile:"script-demo"`, the period, and `acceptance:"physical-signoff"` in `task_propose.definition`. After confirmation, call `eda_begin` and use `attempt-01/input-lock.json` as initial review evidence. Use `eda_review`, `eda_advance`, and `eda_evidence` at each stage. Call `eda_verify` or advance to verification, then read `verdict.json`. Run `npm run test:flow-profiles` to exercise the example API flow. [Example registry](../../desktop/examples/flow/registry.json) · [Example adapter](../../desktop/examples/flow/adapter.py) · [Local API](AGENT_API.md)
+Use `eda_flow_profiles({})` to list available flows. Pass `flowProfile:"script-demo"`, the period, and `acceptance:"physical-signoff"` in `task_propose.definition`. After confirmation, call `eda_begin` and use `attempt-01/input-lock.json` as initial review evidence. Use `eda_review`, `eda_advance`, and `eda_evidence` at each stage. Call `eda_verify` or advance to verification, then read `verdict.json`. Run `npm run test:flow-profiles` to exercise the example API flow. [Example registry](../../desktop/examples/flow/registry.json) · [Example adapter](../../desktop/examples/flow/adapter.py) · [Local API](AGENT_API.md) The demo returns `TEST_ONLY` and exercises the interface without qualifying a design.
 
 | Stage ID | Responsibility |
 | --- | --- |
@@ -44,7 +44,7 @@ Use `eda_flow_profiles({})` to list available flows. Pass `flowProfile:"script-d
 | `script` | Resolve the script relative to the registry. The Host snapshots and hashes it. Standalone argv entries `{script}` and `{python}` resolve to the frozen script and the worker's Python. |
 | `profiles` | Bind a technology, ordered stage adapter lists, an independent verifier, and an execution environment. All stages use the same target. |
 
-The registry format is shared across the three desktop targets. Built-in flows use the same pinned Linux image on the local Docker engine. A custom `native` adapter executes on the Host and needs that system's Python and tools. Use `ssh` with `sshTarget` for a registered remote environment. [Environment setup](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
+The registry format is shared across the three desktop targets. Local built-in flows share the pinned Linux image. A custom `native` adapter executes on the Host and needs that system's Python and tools. Use `ssh` with `sshTarget` for a registered remote environment. [Environment setup](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
 
 `script-alternate` demonstrates a single-stage substitution. `extracted_sta:["extract","sta"]` chains SPEF extraction and STA. Register explicit conversions for incompatible artifacts and use vendor- and compatibility-specific format IDs for proprietary databases.
 
@@ -62,7 +62,7 @@ History and optimization views read measurements and reports from stage receipts
 
 - Review checks the input lock, tool identity, checkpoint, completed stage receipt and report hashes. Setup and hold come from the same timing stage. Missing observations remain unknown. Registered power measurements do not require a built-in power command.
 - `eda_repair_candidates` compares traceable observations by stage and corner set. `eda_repair_policy` exposes the registered parameters and applicable ECOs. Parameter changes allow reuse only before the first affected stage. Evidence review, authorization, locks, budgets and independent re-verification still apply.
-- `orfs_review.py` and `orfs_control.py` handle legacy metric names, congestion probes and built-in repair rules. Registered tools use `adapter_review.py` and `registered_control.py`.
+- `orfs_review.py` and `orfs_control.py` handle ORFS metrics, congestion probes and built-in repair rules. Registered tools use `adapter_review.py` and `registered_control.py`.
 
 ### Declaring parameters for Agent Core and the optimization panel
 
@@ -146,6 +146,40 @@ Supply arrays of config-relative paths for `ADDITIONAL_LEFS`, `ADDITIONAL_LIBS`,
 
 In a source environment, use the command below to compare a flattened SRAM layout with its reference and inspect `lvs.json`. Omit `--normalize` for already flat inputs. Qualify the full project through the complete acceptance flow.
 
+Set `MACRO`, `GDS`, `CDL` and `OUTPUT_DIR` to the macro name, layout path, reference netlist path and a new output directory. Run from the repository root.
+
 ```bash
-python3 engine/chipgo_engine/lvs/qualify_sram.py <macro> <GDS> <CDL> <new-output-dir> --normalize
+python3 engine/chipgo_engine/lvs/qualify_sram.py "$MACRO" "$GDS" "$CDL" "$OUTPUT_DIR" --normalize
 ```
+
+<a id="diagnostics"></a>
+
+## Script adapter admission, diagnostics, and recovery
+
+Before creating a script-flow run, the source Host checks the execution environment. Under the same execution account, concurrent checks for the same frozen configuration share a single probe. Successful results are reusable for 120 seconds and failures back off for 30 seconds. The failure receipt's `retryAfterEpoch` uses Unix seconds. Changes to technology files or registered server scripts invalidate the cache. Set `CHIPGO_PROBE_CACHE` on the execution host to choose the account's cache directory.
+
+### Site adapters
+
+Register tools using `preflight` and `command` argument arrays. Preflight verifies the actual installation and reports the expected version. A tool that requires site authorization can use `licenseProbe` to check service availability when a stage starts. A routing adapter can declare the following fields.
+
+```json
+{
+  "licenseProbe": ["{python}", "{script}", "--check-access"],
+  "licenseTimeoutSeconds": 120,
+  "minimumSeconds": 60,
+  "diagnosticLogs": ["route.log", "connectivity.rpt"],
+  "diagnosticParsers": {"route.log": "vendor", "connectivity.rpt": "report"},
+  "repairParameters": {"REMOVE_FILLERS": {"type": "integer", "min": 0, "max": 1}},
+  "probeCommand": ["{python}", "{script}", "--route-probe"]
+}
+```
+
+`minimumSeconds` is the minimum time budget required before launch. The returned `executionSummary.budget` includes the stage limit, project deadline, remaining wall time and core-hours, and the source of the limit. Unset project budget dimensions are empty. The remote job's `steps[].budget` records the allowance at registration. Adapters in the same stage share its deadline.
+
+A site wrapper receives validated parameters in the request's `parameters` object and applies them to the tool. The example setting removes filler cells before a post-route hold ECO, then restores them, connects power, checks connectivity, and repeats signoff before delivery. Execution restarts at the stage that owns the changed parameter. Read registered parameters with `eda_repair_policy`, review the failure evidence, and start a new attempt with `eda_restart`. An optional routing probe runs in an isolated directory against the same attempt's sealed CTS handoff. It returns metrics and source reports through `result.json`. Identical checkpoints and parameters reuse a published probe receipt.
+
+For a ROM-bearing imported netlist, synthesis and signoff adapters can declare `memoryImages`, for example `{"hex/weight_l1.hex":"compiled_weight_l1"}`. The target role refers to the exact, hash-pinned memory file used to generate the netlist. The runner compares the frozen input with that source and records `memory-inputs.json`. The task contract also checks logical equivalence and layout consistency. After generating `reference.sp`, a site LVS wrapper can call `spice_inputs.validate_reference(reference, libraries)` to report file and line locations for undefined subcircuits before starting LVS.
+
+### Read the evidence
+
+The `eda_evidence` stage receipt records the first registered tool error, report line, source location, and hash. Read the same log in pages with `eda_read(evidence_id, offset, limit)`. The wrapper and underlying tool have separate exit codes. For routing diagnosis, use DEF geometry, the detailed-routing log, and connectivity reports from the same candidate. `checkCoverage` records the antenna-count coverage supported by the signoff evidence. A passing verdict requires reports that are present, nonempty, and match their recorded identities.

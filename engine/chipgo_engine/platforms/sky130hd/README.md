@@ -13,8 +13,4 @@
 
 The pinned ORFS image supplies DRC, LVS and CDL. The engine resolves the image’s platform links and checks each file against its digest. No additional local rule deck is required.
 
-Run from the repository root in the configured Linux environment.
-
-```sh
-CHIPGO_ORFS_PROFILE=orfs-sky130hd python3 engine/chipgo_engine/doctor.py --managed-setup
-```
+From the repository root, run `npm run runtime -- check` to verify all three built-in profiles against the [selected image](../../../../toolchain/README.md).

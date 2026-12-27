@@ -1,27 +1,28 @@
 # 本地 Agent API
 
-本参考文档适用于 ChipGO v0.1.0。HTTP/JSON API 使用 `/v1/` 命名空间，监听 `127.0.0.1`。API 可以直接调用 EDA 工具，通过桌面端使用的同一套业务方法控制内置 Agent，也可以读取工作台状态。这些接口共享工程、对话、运行状态和证据。
+ChipGO Desktop 的 HTTP/JSON API 仅监听 `127.0.0.1`，使用 `/v1/` 路径。可直接调用 EDA 工具、控制内置 Agent 或读取工作台状态。各接口共享工程、会话、运行记录和报告。
 
 通过 `GET /v1/tools` 获取 EDA 工具的参数规范，通过 `GET /v1/ui/tool-catalog?sessionId=...` 查看对话可用的工具，通过 `GET /v1/ui/capabilities` 查看已加载的界面方法、流模式和桌面参数规范。可用能力取决于当前插件与配置。
 
-## 启动 Host 并发现连接
+## 启动 Host 与定位连接文件
 
-正常打开 ChipGO，确认 EDA 环境已经配置。后台集成可通过应用可执行文件的 `--api-only` 参数和有效的 EDA 工作区启动 Host，无需打开桌面窗口。从源码启动时，安装依赖后在 `desktop/` 下运行以下命令。
+打开 ChipGO 并确认环境自检通过。后台集成可用 `--api-only` 启动 Host，无需打开窗口。按[源码指南](../CONTRIBUTING.md)准备环境后，从 `desktop/` 执行以下命令。
 
 ```bash
-npm run build:eda-client
-npx electron src/main.cjs --api-only
+npm start -- --api-only
 ```
 
-如需使用自定义引擎，将 `EDA_WORKSPACE` 指向包含 `desktop/eda/engine.py` 的绝对根目录，或在应用中设置 EDA 工作区。环境变量优先。需要与桌面配置独立运行的开发或自动化任务可以用单独的配置目录。
+源码版读取 `desktop/.env.source`。`EDA_WORKSPACE` 指向包含 `desktop/eda/engine.py` 的仓库绝对路径。源码版和安装版使用独立配置，不能共用工作区、凭据或运行记录。
 
 Host 选择可用端口，在当前配置目录写入 `dsh-home/eda-agent-api/connection.json`，其中包括 `apiVersion`、`url`、`tokenFile` 和 Host 的 `pid`。除下表默认路径外，CLI 还会检查配置目录迁移指针和 Windows 安装器登记的 `user-data` 目录。
 
-| 平台 | 默认配置根目录 |
-| --- | --- |
-| Windows 11 x64 | `%APPDATA%/eda-agent-studio` |
-| Ubuntu 26.04 LTS Desktop x64 | `$XDG_CONFIG_HOME/eda-agent-studio`，未设置时使用 `~/.config/eda-agent-studio` |
-| macOS Apple Silicon | `~/Library/Application Support/ChipGO` |
+| 平台 | 安装版配置目录 | 源码版配置目录 |
+| --- | --- | --- |
+| Windows 11 x64 | 安装目录下的 `user-data`，迁移指针位于 `%APPDATA%\eda-agent-studio` | `%APPDATA%\ChipGO-Source` |
+| Ubuntu 26.04 LTS Desktop x64 | `$XDG_CONFIG_HOME/eda-agent-studio` | `$XDG_CONFIG_HOME/ChipGO-Source` |
+| macOS Apple Silicon | `~/Library/Application Support/ChipGO` | `~/Library/Application Support/ChipGO-Source` |
+
+Ubuntu 未设置 `XDG_CONFIG_HOME` 时使用 `~/.config`。如果迁移过数据，请使用实际目录中的连接文件。
 
 CLI 使用 `/v1/health` 验证候选连接文件，匹配 API 版本和 Host PID。有多个健康实例时，使用 `--connection <path>` 选择目标。显式发现依次使用 `--connection`、`DSH_HOME` 和 `EDA_STUDIO_TEST_DATA`。设置 `DSH_HOME` 时，到其 `eda-agent-api/` 子目录读取连接文件。Host 重启后重新读取该文件。
 
@@ -39,13 +40,14 @@ CLI 使用 `/v1/health` 验证候选连接文件，匹配 API 版本和 Host PID
 
 ## CLI 快速开始
 
-在仓库根目录运行 Node.js 客户端。它从连接文件发现凭据并读取。需要操作员凭据的请求加 `--operator`，转交用户实际回复或需求变更时加 `--human-answer`。
+在仓库根目录运行以下示例。将 `CONNECTION` 设为目标实例连接文件的绝对路径。下方示例采用 macOS 源码版。操作员请求加 `--operator`，转交用户实际回复或需求变更时加 `--human-answer`。
 
 ```bash
-node desktop/scripts/agent-api.mjs --path /v1/health
-node desktop/scripts/agent-api.mjs --path /v1/projects
-node desktop/scripts/agent-api.mjs --path /v1/tools
-node desktop/scripts/agent-api.mjs --operator --path /v1/ui/capabilities
+CONNECTION="$HOME/Library/Application Support/ChipGO-Source/dsh-home/eda-agent-api/connection.json"
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path /v1/health
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path /v1/projects
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path /v1/tools
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --operator --path /v1/ui/capabilities
 ```
 
 可以直接使用桌面应用中已有的对话，通过 `GET /v1/sessions` 获取其 ID。若要创建对话，将下面的内容保存为 `create-session.json`，并将示例路径替换为已存在的设计目录。
@@ -55,7 +57,7 @@ node desktop/scripts/agent-api.mjs --operator --path /v1/ui/capabilities
 ```
 
 ```bash
-node desktop/scripts/agent-api.mjs --method POST --path /v1/sessions --key create-design-001 --body-file create-session.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --method POST --path /v1/sessions --key create-design-001 --body-file create-session.json
 ```
 
 保存响应中的会话 ID，以便后续调用。例如，将以下请求保存为 `call.json`，用于查看对话的可用工具。
@@ -67,8 +69,8 @@ node desktop/scripts/agent-api.mjs --method POST --path /v1/sessions --key creat
 将 `SESSION_ID` 设为返回的会话 ID。提交请求后，将 `OPERATION_ID` 设为操作响应中的 `id`，再轮询状态。
 
 ```bash
-node desktop/scripts/agent-api.mjs --method POST --path "/v1/sessions/$SESSION_ID/tools" --key inspect-tools-001 --body-file call.json
-node desktop/scripts/agent-api.mjs --path "/v1/operations/$OPERATION_ID"
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --method POST --path "/v1/sessions/$SESSION_ID/tools" --key inspect-tools-001 --body-file call.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --path "/v1/operations/$OPERATION_ID"
 ```
 
 ## 直接调用 EDA
@@ -117,12 +119,12 @@ Host 重启后，先用会话快照、`eda_state` 和 `eda_runs` 核对处于 `i
 将请求体保存为 `answer.json`，随审批凭据发送。
 
 ```bash
-node desktop/scripts/agent-api.mjs --method POST --path "/v1/operations/$OPERATION_ID/answer" --human-answer --body-file answer.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --method POST --path "/v1/operations/$OPERATION_ID/answer" --human-answer --body-file answer.json
 ```
 
 变更需求时调用 `task_revise`，在顶层 `humanRequest` 中提供用户的实际请求，设置 `humanConfirmed:true`，并附上审批凭据。将相关原话填入 `arguments.user_quote`。转交时保留用户的拒绝或修改意见。若问题状态已过期，重新读取操作状态。
 
-### 执行设计与查阅证据
+### 执行设计与查阅报告
 
 1. 用 `project_list`、`project_read` 和 `project_search` 检查设计输入。用 `project_prepare` 进行工程准入，用 `eda_preflight` 检查目标环境。受限工具的可用性取决于工作模式和确认状态。
 2. 调用 `task_propose` 提交设计范围、接口、时钟周期、验收策略和执行目标。本机快照使用 `task_source` 返回的来源对象，Git 基准用例提供 HTTPS 仓库地址和完整提交哈希。选择设计子目录时，两个调用使用相同的 `project_path`。
@@ -132,9 +134,9 @@ node desktop/scripts/agent-api.mjs --method POST --path "/v1/operations/$OPERATI
 
 任务默认采用 `physical-signoff`。选择 `functional-and-physical` 可以要求冻结功能测试台或参考实现。需要保持 SDC 时设置 `sdcPolicy:"fixed"`。可通过 `definition.execution.cost_budget` 设置预算限制和最终验收预留量，用 `task_budget` 查看累计消耗，用 `task_attempts` 查看尝试台账。[验收与修复策略](REPAIR_POLICY.md) · [流程配置与适配器](FLOW_ADAPTERS.md)
 
-通过 `eda_recover({run,resume:true})` 重连符合条件的运行，或复用已验证的检查点。调整参数并重新启动前查看 `eda_repair_policy`。布线探针会留下诊断证据，验收使用正式运行的独立判定。[SSH 执行与恢复](SSH_BACKEND.md) · [适配器诊断](ADAPTER_DIAGNOSTICS.md)
+通过 `eda_recover({run,resume:true})` 重连符合条件的运行，或复用已验证的检查点。调整参数并重新启动前查看 `eda_repair_policy`。布线探针会留下诊断证据，验收使用正式运行的独立判定。[SSH 执行与恢复](SSH_BACKEND.md) · [适配器诊断](FLOW_ADAPTERS.md#diagnostics)
 
-支持 `run` 参数的状态与证据工具接受会话拥有的运行 ID 或标签。用 `eda_evidence` 查找阶段指标、时序、DRC、LVS 或电气问题，用 `eda_read` 或 `eda_present` 阅读或展示返回的证据引用。大型文本报告支持使用 `offset`、`limit` 和 `nextOffset` 按字节分页。覆盖不完整或文件完整性校验失败时，查看原始报告。[工作台恢复](WORKBENCH-RECOVERY.md)
+支持 `run` 参数的状态与证据工具接受会话拥有的运行 ID 或标签。用 `eda_evidence` 查找阶段指标、时序、DRC、LVS 或电气问题，用 `eda_read` 或 `eda_present` 阅读或展示返回的证据引用。大型文本报告支持使用 `offset`、`limit` 和 `nextOffset` 按字节分页。覆盖不完整或文件完整性校验失败时，查看原始报告。[工作台恢复](REPAIR_POLICY.md#recovery)
 
 ## 操作员 API
 
@@ -144,7 +146,7 @@ node desktop/scripts/agent-api.mjs --method POST --path "/v1/operations/$OPERATI
 | --- | --- |
 | `GET /v1/ui/capabilities` | 列出业务 RPC、流、原生桌面方法和参数规范 |
 | `GET /v1/ui/tool-catalog?sessionId={id}` | 读取所选对话的工具目录 |
-| `POST /v1/ui/call` | 发送单次请求调用业务方法 |
+| `POST /v1/ui/call` | 发送单次请求调用业务接口 |
 | `POST /v1/ui/streams` | 打开事件流、会话跟踪流或双向流 |
 | `GET /v1/ui/streams/{id}?cursor=0` | 读取已排队的帧 |
 | `POST /v1/ui/streams/{id}/input` | 发送双向流输入或结束输入 |
@@ -169,7 +171,7 @@ node desktop/scripts/agent-api.mjs --method POST --path "/v1/operations/$OPERATI
 ```
 
 ```bash
-node desktop/scripts/agent-api.mjs --operator --method POST --path /v1/ui/call --key register-design-001 --body-file workspace.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --operator --method POST --path /v1/ui/call --key register-design-001 --body-file workspace.json
 ```
 
 在 `session/create` 中使用返回的 `workspace.workspaceId`，在 `session/prompt` 中使用返回的 `sessionId`。以下每一行是独立请求，需要独立的幂等键。
@@ -221,7 +223,7 @@ Host 最多支持 32 条流，连续两分钟未轮询时释放流。每条流�
 将请求保存为 `view.json`，按以下方式提交。使用响应中的 `poll` 路径发起 GET 请求。
 
 ```bash
-node desktop/scripts/agent-api.mjs --operator --method POST --path /v1/ui/desktop --key inspect-view-001 --body-file view.json
+node desktop/scripts/agent-api.mjs --connection "$CONNECTION" --operator --method POST --path /v1/ui/desktop --key inspect-view-001 --body-file view.json
 ```
 
 | 领域 | 方法和常用参数 |

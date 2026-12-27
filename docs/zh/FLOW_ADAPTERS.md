@@ -1,6 +1,6 @@
 # 数字后端流程适配
 
-本页适用于 ChipGO v0.1.0。流程配置把工艺、工具及独立验收绑定为一个可选 ID。可在「规格」选择内置工艺，或在项目的 `chipgo-flow.json` 中设置 `flowProfile`。请求中的显式流程 ID 优先。任务确认时冻结流程，切换工艺后从综合开始。
+流程配置把工艺、工具及独立验收绑定为一个可选 ID。可在「规格」选择内置工艺，或在项目的 `chipgo-flow.json` 中设置 `flowProfile`。请求中的显式流程 ID 优先。任务确认时冻结流程，切换工艺后从综合开始。
 
 | 流程 | PDK | 标准单元库 | 默认时序角 |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ npm start
 CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 ```
 
-用 `eda_flow_profiles({})` 查看可选流程。向 `task_propose.definition` 传入 `flowProfile:"script-demo"`、周期和 `acceptance:"physical-signoff"`。确认后调用 `eda_begin`，以 `attempt-01/input-lock.json` 作为首份评审证据。用 `eda_review`、`eda_advance` 和 `eda_evidence` 逐步检查各阶段，最后调用 `eda_verify` 或推进到 verify，并读取 `verdict.json`。用 `npm run test:flow-profiles` 验证示例 API 路径。[注册表示例](../../desktop/examples/flow/registry.json) · [适配器示例](../../desktop/examples/flow/adapter.py) · [本地 API](AGENT_API.md)
+用 `eda_flow_profiles({})` 查看可选流程。向 `task_propose.definition` 传入 `flowProfile:"script-demo"`、周期和 `acceptance:"physical-signoff"`。确认后调用 `eda_begin`，以 `attempt-01/input-lock.json` 作为首份评审证据。用 `eda_review`、`eda_advance` 和 `eda_evidence` 逐步检查各阶段，最后调用 `eda_verify` 或推进到 verify，并读取 `verdict.json`。用 `npm run test:flow-profiles` 验证示例 API 路径。[注册表示例](../../desktop/examples/flow/registry.json) · [适配器示例](../../desktop/examples/flow/adapter.py) · [本地 API](AGENT_API.md) 示例返回 `TEST_ONLY`，仅用于验证接口。
 
 | 阶段 ID | 工程职责 |
 | --- | --- |
@@ -44,7 +44,7 @@ CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 | `script` | 路径相对注册表解析。Host 保存脚本快照并纳入合同摘要，独立 argv 参数 `{script}` 与 `{python}` 分别指向冻结脚本和工作进程的 Python。 |
 | `profiles` | 绑定工艺、有序阶段适配器列表、独立 `verifier` 与执行位置。所有阶段使用同一目标。 |
 
-三个桌面平台使用相同注册格式。内置流程均通过本机 Docker 引擎运行相同的 Linux 工具镜像。自定义 `native` 适配器直接在 Host 上运行，需要该系统上的 Python 和工具。使用 `ssh` 与 `sshTarget` 可选择已注册的远端环境。[环境准备](EDA_ENVIRONMENT.md) · [SSH 后端](SSH_BACKEND.md)
+三个桌面平台使用相同注册格式。本机内置流程共用同一 Linux 镜像。自定义 `native` 适配器直接在 Host 上运行，需要该系统上的 Python 和工具。使用 `ssh` 与 `sshTarget` 可选择已注册的远端环境。[环境准备](EDA_ENVIRONMENT.md) · [SSH 后端](SSH_BACKEND.md)
 
 `script-alternate` 展示单阶段替换，`extracted_sta:["extract","sta"]` 展示 SPEF 提取和 STA 串联。为不兼容的产物格式注册显式转换步骤，私有数据库的格式 ID 应标明厂商与兼容版本。
 
@@ -62,7 +62,7 @@ CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 
 - 注册流程从已完成的阶段收据提取指标。审查时核对输入、工具身份、检查点、收据及报告哈希。建立和保持时间取自同一阶段，缺失的值保持未知。功耗来自适配器实测，不触发内置功耗命令。
 - `eda_repair_candidates` 按阶段和时序角比较可追溯的修复记录。`eda_repair_policy` 只列出适配器声明的参数和可用的 ECO。修改参数后，最多复用其首次生效阶段之前的检查点。修复仍遵守证据审查、执行授权、参数锁、预算及独立复验。
-- 内置流程的旧版指标名、拥塞探测和修复规则由 `orfs_review.py` 和 `orfs_control.py` 处理。注册流程通过 `adapter_review.py` 和 `registered_control.py` 处理对应操作。
+- 内置流程的指标解析、拥塞探测和修复规则由 `orfs_review.py` 和 `orfs_control.py` 处理。注册流程通过 `adapter_review.py` 和 `registered_control.py` 处理对应操作。
 
 ### 为 Agent Core 和优化页面声明参数
 
@@ -146,6 +146,40 @@ lassign [dict get $r reportFiles] timingReport powerReport
 
 在源码环境中，可用以下命令核对单个 SRAM 宏的展平版图与参考网表，查看 `lvs.json`。已有展平输入时可省略 `--normalize`。工程仍需完成全流程验收。
 
+将 `MACRO`、`GDS`、`CDL` 和 `OUTPUT_DIR` 分别设为宏名、版图路径、参考网表路径和新的输出目录。在仓库根目录运行。
+
 ```bash
-python3 engine/chipgo_engine/lvs/qualify_sram.py <macro> <GDS> <CDL> <new-output-dir> --normalize
+python3 engine/chipgo_engine/lvs/qualify_sram.py "$MACRO" "$GDS" "$CDL" "$OUTPUT_DIR" --normalize
 ```
+
+<a id="diagnostics"></a>
+
+## 脚本后端准入、诊断和恢复
+
+源码 Host 在创建脚本流程运行前执行准入检查。在同一执行账号下，相同冻结配置的并发检查共用一次探测。成功结果可复用 120 秒，失败结果退避 30 秒。失败回执中的 `retryAfterEpoch` 采用 Unix 秒。变动工艺文件或已登记的远端脚本会使缓存失效。可用 `CHIPGO_PROBE_CACHE` 在执行机上指定该账号的缓存目录。
+
+### 站点适配器
+
+使用 `preflight` 和 `command` 参数数组注册工具。`preflight` 校验实际安装并输出预期版本。依赖站点授权的工具可以通过 `licenseProbe` 在阶段启动时检查服务可用性。以下是布线适配器可额外声明的字段。
+
+```json
+{
+  "licenseProbe": ["{python}", "{script}", "--check-access"],
+  "licenseTimeoutSeconds": 120,
+  "minimumSeconds": 60,
+  "diagnosticLogs": ["route.log", "connectivity.rpt"],
+  "diagnosticParsers": {"route.log": "vendor", "connectivity.rpt": "report"},
+  "repairParameters": {"REMOVE_FILLERS": {"type": "integer", "min": 0, "max": 1}},
+  "probeCommand": ["{python}", "{script}", "--route-probe"]
+}
+```
+
+`minimumSeconds` 是启动前必须可用的最小时间。API 返回的 `executionSummary.budget` 包含阶段上限、项目截止时间、剩余墙钟、核时和限制来源。项目未设置的预算维度显示为空。远端实际作业的 `steps[].budget` 记录登记时的额度。一次运行的多个适配器共享该阶段截止时间。
+
+站点包装脚本在请求的 `parameters` 对象中接收经验证的参数，并负责将其落实到工具脚本。示例参数用于在 post-route hold ECO 之前移除填充单元，并在输出前重新添加填充单元、连接电源、检查连通性和重新签核。参数归属的阶段及其下游需要重新执行。调用方通过 `eda_repair_policy` 读取当前注册参数，审阅失败证据后通过 `eda_restart` 开始新尝试。可选的布线探针读取同一尝试的已封存 CTS 交接物，在独立目录执行，并通过 result.json 返回指标及其原始报告。相同检查点和参数复用已发布的探针回执。
+
+对导入的含 ROM 网表，可在综合和签核适配器声明 `memoryImages`，例如 `{"hex/weight_l1.hex":"compiled_weight_l1"}`。右侧是工艺文件清单中已固定哈希的**生成该网表时实际使用的存储器文件**。运行时会比较冻结输入与该来源并记录 memory-inputs.json。此项验证映像来源一致。逻辑等价和版图一致性分别按合同验证。LVS 站点脚本可在生成 reference.sp 后、启动检查器前调用 `spice_inputs.validate_reference(reference, libraries)`，在输入中存在未定义子电路时返回文件行号。
+
+### 读取证据
+
+`eda_evidence` 的阶段回执包含首条已登记的工具错误、报告行号、源位置和哈希。通过 `eda_read(evidence_id, offset, limit)` 分段读取同一份日志。包装器和实际工具的退出码分别记录。检查同一候选布线时结合 DEF 几何、详细布线日志和连通性报告。`checkCoverage` 记录由验收证据确认的天线计数覆盖范围。零字节、缺失或不匹配的签核报告无法形成通过结论。

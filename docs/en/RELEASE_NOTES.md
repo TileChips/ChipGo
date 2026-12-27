@@ -1,7 +1,5 @@
 ## ChipGO v0.1.1
 
-- Pull a pinned image from Docker Hub or build locally from the included Dockerfile. Desktop reuses the image after verification.
-- In General → Execution environment, inspect Docker resources and image identity, run quick or full checks, and adjust job and memory settings. Image changes take effect on the next launch.
-- The desktop app bundles Python and omits redundant dependencies and debug files. The splash appears before component verification. The home screen animation pauses when idle and resumes on pointer input.
+Enable Linux containers in Docker. On first launch, pull the pinned toolchain from Docker Hub or build it locally with the bundled Dockerfile. ChipGO reuses the image after it passes verification.
 
-[Setup and checks](EDA_ENVIRONMENT.md) · [Qualification status](VALIDATION-0.1.1.md)
+Check Docker and the active image in General → Execution environment. Finish active jobs before changing the job limit, memory reserve or image source. Save, restart the app and run the full environment check.

@@ -8,7 +8,7 @@
 
 项目采用顶层 `picorv32`、时钟 `clk`、2 ns 周期及 Nangate45 typical。物理配置见 [orfs.json](orfs.json)，运行参数见 [chipgo-input.json](chipgo-input.json)。[功耗测试](tests/power/README.md)使用 RV32I 循环检查写回结果并采集 VCD。
 
-实现和签核共用 [constraints/pnr.sdc](constraints/pnr.sdc)。在示例副本中修改时钟周期时，请同步更新该文件的时钟波形和 orfs.json 的 CLOCK_PERIOD。
+实现和签核共用 [constraints/pnr.sdc](constraints/pnr.sdc)。在示例副本中修改时钟周期时，请同步更新该文件的时钟波形和 `orfs.json` 的 `CLOCK_PERIOD`。
 
 ## Quick run
 
@@ -18,6 +18,6 @@ Configure a model and a local or SSH EDA toolchain. Select **PicoRV32** in the C
 
 The project uses top module `picorv32`, clock `clk`, a 2 ns period, and Nangate45 typical. See [orfs.json](orfs.json) for the physical configuration and [chipgo-input.json](chipgo-input.json) for the run parameters. The [power workload](tests/power/README.md) runs an RV32I loop, checks the writeback signature, and captures VCD activity.
 
-Implementation and signoff share [constraints/pnr.sdc](constraints/pnr.sdc). When changing the clock period in a copy of the example, update the clock waveform there and CLOCK_PERIOD in orfs.json.
+Implementation and signoff share [constraints/pnr.sdc](constraints/pnr.sdc). When changing the clock period in a copy of the example, update the clock waveform there and `CLOCK_PERIOD` in `orfs.json`.
 
 PicoRV32 RTL is distributed under the [ISC license](support/licenses/COPYING). The [source revision](support/provenance.json) and [input hashes](chipgo-evaluation-input.json) are included.

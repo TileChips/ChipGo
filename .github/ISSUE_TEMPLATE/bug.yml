@@ -13,14 +13,14 @@ body:
     id: platform
     attributes:
       label: Platform
-      description: Include OS version, architecture, and WSL or native Ubuntu when applicable.
+      description: Include the OS version, CPU architecture and Docker environment for local runs.
     validations:
       required: true
   - type: textarea
     id: toolchain
     attributes:
       label: Toolchain and active flow
-      description: Include ORFS image or manifest version, PDK, and the Stage or Host error category when relevant.
+      description: Include the image ID, PDK, failing stage and error message when relevant.
   - type: textarea
     id: steps
     attributes:

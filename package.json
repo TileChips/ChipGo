@@ -21,7 +21,6 @@
     "build:community": "node plugins/dsh/build-community.mjs",
     "test:community": "node --test plugins/dsh/community.test.mjs",
     "test": "npm run test:structure && npm run test:unit --workspace desktop",
-    "check:complexity": "node tests/check-complexity.mjs",
     "runtime": "node toolchain/runtime.mjs",
     "perf:runtime": "node tests/profile-runtime.mjs",
     "perf:workbench": "node tests/profile-workbench.mjs",

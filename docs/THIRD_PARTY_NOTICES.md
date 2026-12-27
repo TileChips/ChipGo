@@ -16,7 +16,7 @@ The root MIT License covers original ChipGO code. It does not relicense third-pa
 | electron-builder | `26.18.0` | MIT; development dependency |
 | 7-Zip (Windows installer) | [24.09 source](https://github.com/ip7z/7zip/releases/download/24.09/7z2409-src.tar.xz) | See `resources/host-runtime/7zip/LICENSE.txt` and `COPYING` in the Windows installation. |
 
-The generated browser-license inventory is retained in `desktop/licenses/browser-dependencies.txt`. The authoritative installed package versions and integrity values are locked in `package-lock.json` and `desktop/runtime/dsh/package-lock.json`. Dependency license files remain in their packages. The build uses official DSH UI components with a loader adapter and previously documented streaming fixes. Those upstream portions retain DeepSeek's MIT copyright and notice.
+The generated browser-license inventory is retained in `desktop/licenses/browser-dependencies.txt`. The authoritative installed package versions and integrity values are locked in `package-lock.json` and `desktop/runtime/dsh/package-lock.json`. Dependency license files remain in their packages. The build uses official DSH UI components with a loader adapter and local streaming fixes. Those upstream portions retain DeepSeek's MIT copyright and notice.
 
 System fonts (including Consolas/Cascadia Code when present) are referenced rather than redistributed. Electron packaging retains `LICENSE.electron.txt` and `LICENSES.chromium.html`.
 
@@ -26,4 +26,4 @@ The FreePDK45 LVS deck in `engine/chipgo_engine/platforms/nangate45` is adapted 
 
 The [EDA image](../toolchain/Dockerfile) runs the unmodified KLayout supplied by ORFS for layout, DRC and LVS. Its simulator build stage installs upstream Verilator and Icarus Verilog along with their license files under `/usr/local/share/doc`.
 
-Full third-party RTL repositories, papers and research PDFs are not distributed here.
+The Workbench includes [Liquid Glass algorithm references and notices](../plugins/dsh/workbench/THIRD_PARTY_LIQUID_GLASS.md).

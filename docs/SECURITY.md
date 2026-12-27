@@ -1,6 +1,6 @@
 # Security policy
 
-This policy covers the Windows, Ubuntu, and macOS desktop releases of ChipGO v0.1.0.
+This policy covers ChipGO Desktop on macOS, Ubuntu and Windows.
 
 ## Report a vulnerability privately
 

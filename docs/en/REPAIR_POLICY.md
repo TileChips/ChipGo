@@ -1,6 +1,6 @@
-# Acceptance and repair policy
+# Task acceptance, repair and recovery
 
-This policy applies to ChipGO v0.1.0. Windows, Ubuntu, and macOS share the same task scope, budgets, and independent acceptance rules. Local and SSH runs use the target selected at confirmation.
+Confirmation fixes both the editing scope and the acceptance requirements. `physical-signoff` checks physical results. `functional-and-physical` also requires the frozen functional contract on RTL and gates. Read the independent verdict in `verdict.json`.
 
 ## Task scope
 
@@ -26,7 +26,7 @@ Attempts and actions accumulate per task version, including recovery runs. Prepa
 
 Read policy with `eda_repair_policy({})`. A change such as `eda_repair_policy({changes:{max_attempts:12}})` requires a real user confirmation and applies the revised cumulative allowance to subsequent work. Optional `definition.execution.cost_budget` limits wall time, EDA core-hours, and model usage. Cost limits are disabled by default. When work allowance runs out, `reserve` funds only ready final verification, power measurement, and signoff review. Input and cache usage settles when a model call returns.
 
-## Diagnosis and recovery
+## Failure diagnosis and repair parameters
 
 Diagnose crashes, malformed JSON, missing inputs, SDC faults, and tool incompatibility as input or workflow issues first. Read `eda_state`, `eda_evidence`, `task_attempts`, and the source reports. Use independent acceptance state and receipts to determine delivery status.
 
@@ -45,3 +45,14 @@ After stopping implementation or reviewing a failure, use `eda_recover({run,resu
 | `CELL_PAD_IN_SITES_GLOBAL_PLACEMENT` · `CELL_PAD_IN_SITES_DETAIL_PLACEMENT` | Restart at placement and reserve sites on each side of cells during global or detailed placement. |
 | `GPL_TIMING_DRIVEN=0` | Restart at placement with timing-driven global placement disabled to check routability. Post-route STA still runs. |
 | `GRT_DESIGN_REPAIR_MAX_CAP_PCT` · `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` | Restart at routing with integer headroom of 0–99 percent for driver repair. Acceptance checks the extracted SPEF against Liberty limits. |
+
+<a id="recovery"></a>
+
+## Recovery and external reports
+
+1. Check the run ID, stage and exit status with `eda_state` and `eda_status`. A completed conversation or idle worker cannot establish acceptance.
+2. On stage failure, inspect the logs and record `eda_review({phase:"failure"})` before submitting the design and reason to `eda_restart`. Check resources and progress before changing a timeout with `eda_configure` for subsequent runs.
+3. Request cancellation through `eda_cancel` and wait for its receipt. Try `eda_recover` after a Host restart. A cancelled, interrupted or closed run with no recorded failure may be replaced with a new input snapshot and a recovery reason. [SSH recovery](SSH_BACKEND.md)
+4. Register a report directory in the session project with `eda_register_external({evidence_dir:"rtl2gds"})` or an unbound engine run with `eda_register_external({engine_tag:"tag"})`. Registration preserves the active ORFS binding.
+
+External verdicts are read in order from `04_verify/verdict.json`, root `verdict.json` and `deliverables/verdict.json`. References must stay within the registered directory. Link `metrics.json` and the final GDSII explicitly. The Workbench shows the original clock, status and waivers. An external pass cannot replace independent acceptance against the current task.

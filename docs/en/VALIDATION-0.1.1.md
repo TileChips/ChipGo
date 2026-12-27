@@ -1,10 +1,15 @@
-# ChipGO v0.1.1 qualification
+# ChipGO v0.1.1 validation scope
 
 <!-- chipgo-channel: public -->
 
-Candidate qualification covers macOS on Apple Silicon. Windows and Ubuntu still require independent testing.
+| Environment | Verified coverage |
+| --- | --- |
+| macOS on Apple Silicon | Isolated installation and launch, component and Python checks, bilingual settings and environment diagnostics |
+| Docker Desktop, Linux amd64 | Digest-pinned pull, local build, reuse on restart and image switching |
+| EDA | External project simulation, ORFS implementation and GDSII export |
 
-- Verify the checksum, app signature, component manifest and bundled Python in `ChipGO-0.1.1-macOS-arm64.dmg`. Launch a separate copy with an isolated profile and leave existing apps, projects and sessions intact.
-- Use Linux containers in Docker Desktop. Check first launch, restart, image switching, the five environment checks and settings in both languages. Record Docker cache and network conditions.
-- Compare simulation and GDSII results using the same external design and configuration. Keep experimental data outside the source tree.
-- Before public distribution, sign with Developer ID, complete Apple notarization and verify installation and updates on a fresh system. Publish installers only and embed the signed manifest in the release notes. Locally signed test packages are for testing only.
+The checks used a locally signed test DMG. Docker reused cached layers during the pull. Simulated tests covered an empty image store, network loss and a stopped Docker service.
+
+This validation excludes Windows, Ubuntu, a full download on a clean system, online upgrades, Developer ID signing and Apple notarization.
+
+[Installer verification](RELEASING.md) · [Changelog](CHANGELOG.md)
