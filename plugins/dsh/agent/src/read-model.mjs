@@ -1158,59 +1158,69 @@ function durableProgress({run, state}, engineDir, attempt, {profile, verdict}, {
   }};
 }
 
-function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly = false, optimizationSessionId = null) {
-  const rows = [];
+function projectDurableRun(workspace, record, updatedAt, progressOnly, optimizationSessionId) {
+  const {dir, runId, run, state, tag, includeDetails, session, sessionDir, sessionName, usage} = record;
+  const engineDir = path.join(engineRunsRoot(workspace), tag);
+  const attempt = newestAttempt(engineDir);
+  const results = durableResults(record, engineDir, attempt, progressOnly);
+  const status = durableStatus(record, results.verdict);
+  const {runStatus, live, heartbeatAt} = status;
+  const progress = durableProgress(record, engineDir, attempt, results, status, progressOnly);
+  const {activeStage, stageStartedAt} = progress;
+  const row = {
+    id: runId,
+    source: 'dsh-durable',
+    ...(!progressOnly && Number.isInteger(run.taskVersion) && optimizationSessionId &&
+      sessionIdentity(optimizationSessionId)===sessionIdentity(session?.sessionId)
+      ? {agentCore:readJson(path.join(sessionDir,'task','design-state','v'+run.taskVersion,'monitor.json'))}:{}),
+    sessionId: run.sessionId || session?.sessionId || null,
+    tag,
+    title: titleFor(workspace, tag),
+    provenance: {harnessVersion: run.begin?.harness?.version || null, pluginSha256: run.begin?.harness?.plugin_sha256 || null, recoveryReason: run.begin?.harness?.recovery_reason || null, rerunOf: run.begin?.harness?.rerun_of || null, timeoutSeconds: run.begin?.timeout || null, resourceAdmission: run.begin?.harness?.resource_admission || null},
+    state: runStatus==='idle' && state?.batchWait ? 'waiting' : runStatus,
+    batchWait: state?.batchWait ?? null,
+    live,
+    heartbeatAt: heartbeatAt ? new Date(heartbeatAt).toISOString() : null,
+    benchmark: run.begin?.benchmark || state?.engineState?.tag || null,
+    tokenUsage: usage?.tokenUsage ?? null,
+    modelCalls: usage?.modelCalls ?? null,
+    ...results.fields,
+    lastError: executionError(state?.lastError),
+    lifecycleNote: state?.lifecycleNote || (isIdleNotice(state?.lastError) ? IDLE_NOTE : null),
+    updatedAt,
+    activity: state?.action || null,
+    evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/${tag}`,
+    stageDirectories: includeDetails ? stageDirectories(engineDir,attempt,session?.cwd,runId,tag) : undefined,
+    sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${sessionName}`,
+    // Additive projection fields (schemaVersion 1): attempt trend table,
+    // durable supervisor action log, run lifetime and report/log evidence.
+    attemptRows: progressOnly ? [] : attemptRowsForTag(workspace, tag, Boolean(optimizationSessionId && sessionIdentity(optimizationSessionId) === sessionIdentity(session?.sessionId || run.sessionId))),
+    actions: progressOnly ? [] : durableActions(state),
+    startedAt: typeof state?.startedAt === 'string' ? state.startedAt : (run.createdAt || null),
+    completedAt: typeof state?.completedAt === 'string' ? state.completedAt : null,
+    reportFiles: includeDetails && attempt ? collectReportFiles(engineDir, attempt) : [],
+    // A measured execution failure takes precedence over a supervisor's idle state.
+    ...progress.fields,
+  };
+  // Keep disk locations private. Only the selected owned run gets an execution
+  // projection, independently of the project-wide run list.
+  return {row, projectTimeline: now => projectExecutionTimeline({
+    sessionDir, runDir:dir, engineDir, runId:row.id, state, live, currentStage:activeStage, stageStartedAt, now,
+  })};
+}
+
+// Index only the fields used for deduplication, ordering and external bindings.
+// Keep the exact record for each candidate, including copied sessions with the same ID.
+function durableRunIndex(workspace, sessionIds, detailRunId, progressOnly) {
+  const records = new Map();
+  const tags = new Set();
   for (const record of durableRuns(workspace, sessionIds, detailRunId, progressOnly)) {
-    const {dir, runId, run, state, tag, includeDetails, session, sessionDir, sessionName, usage} = record;
-    const engineDir = path.join(engineRunsRoot(workspace), tag);
-    const attempt = newestAttempt(engineDir);
-    const results = durableResults(record, engineDir, attempt, progressOnly);
-    const status = durableStatus(record, results.verdict);
-    const {runStatus, live, heartbeatAt} = status;
-    const progress = durableProgress(record, engineDir, attempt, results, status, progressOnly);
-    const {activeStage, stageStartedAt} = progress;
-    const row = {
-      id: runId,
-      source: 'dsh-durable',
-      ...(!progressOnly && Number.isInteger(run.taskVersion) && optimizationSessionId &&
-        sessionIdentity(optimizationSessionId)===sessionIdentity(session?.sessionId)
-        ? {agentCore:readJson(path.join(sessionDir,'task','design-state','v'+run.taskVersion,'monitor.json'))}:{}),
-      sessionId: run.sessionId || session?.sessionId || null,
-      tag,
-      title: titleFor(workspace, tag),
-      provenance: {harnessVersion: run.begin?.harness?.version || null, pluginSha256: run.begin?.harness?.plugin_sha256 || null, recoveryReason: run.begin?.harness?.recovery_reason || null, rerunOf: run.begin?.harness?.rerun_of || null, timeoutSeconds: run.begin?.timeout || null, resourceAdmission: run.begin?.harness?.resource_admission || null},
-      state: runStatus==='idle' && state?.batchWait ? 'waiting' : runStatus,
-      batchWait: state?.batchWait ?? null,
-      live,
-      heartbeatAt: heartbeatAt ? new Date(heartbeatAt).toISOString() : null,
-      benchmark: run.begin?.benchmark || state?.engineState?.tag || null,
-      tokenUsage: usage?.tokenUsage ?? null,
-      modelCalls: usage?.modelCalls ?? null,
-      ...results.fields,
-      lastError: executionError(state?.lastError),
-      lifecycleNote: state?.lifecycleNote || (isIdleNotice(state?.lastError) ? IDLE_NOTE : null),
-      updatedAt: state?.updatedAt || run.createdAt || new Date(0).toISOString(),
-      activity: state?.action || null,
-      evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/${tag}`,
-      stageDirectories: includeDetails ? stageDirectories(engineDir,attempt,session?.cwd,runId,tag) : undefined,
-      sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${sessionName}`,
-      // Additive projection fields (schemaVersion 1): attempt trend table,
-      // durable supervisor action log, run lifetime and report/log evidence.
-      attemptRows: progressOnly ? [] : attemptRowsForTag(workspace, tag, Boolean(optimizationSessionId && sessionIdentity(optimizationSessionId) === sessionIdentity(session?.sessionId || run.sessionId))),
-      actions: progressOnly ? [] : durableActions(state),
-      startedAt: typeof state?.startedAt === 'string' ? state.startedAt : (run.createdAt || null),
-      completedAt: typeof state?.completedAt === 'string' ? state.completedAt : null,
-      reportFiles: includeDetails && attempt ? collectReportFiles(engineDir, attempt) : [],
-      // A measured execution failure takes precedence over a supervisor's idle state.
-      ...progress.fields,
-    };
-    // Keep disk locations private. Only the selected owned run gets an execution
-    // projection, independently of the project-wide run list.
-    rows.push({row, projectTimeline: now => projectExecutionTimeline({
-      sessionDir, runDir:dir, engineDir, runId:row.id, state, live, currentStage:activeStage, stageStartedAt, now,
-    })});
+    const {runId, tag, state, run} = record;
+    const updatedAt = state?.updatedAt || run.createdAt || new Date(0).toISOString();
+    records.set({id: runId, tag, updatedAt}, record);
+    tags.add(tag);
   }
-  return rows;
+  return {records, tags};
 }
 
 function listSessions(workspace) {
@@ -1264,12 +1274,11 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   const project = projectKey(cwd || sessions.find(row => identity(row.id) === identity(sessionId))?.cwd);
   const scopedSessions = sessionId ? sessions.filter(row => identity(row.id) === identity(sessionId) || (project && projectKey(row.cwd) === project)) : sessions;
   const sessionIds = sessionId ? new Set([identity(sessionId), ...(progressOnly ? [] : scopedSessions.map(row => identity(row.id)))]) : null;
-  const projections = durableRunRows(workspace, sessionIds, detailRunId, progressOnly, sessionId);
-  const durable = projections.map(item => item.row);
-  const runs = [...durable];
+  const {records, tags} = durableRunIndex(workspace, sessionIds, detailRunId, progressOnly);
+  const runs = [...records.keys()];
   for (const binding of progressOnly ? [] : externalBindings(workspace, scopedSessions)) {
     if (binding.engineTag) {
-      if (durable.some(row => row.tag === binding.engineTag)) continue;
+      if (tags.has(binding.engineTag)) continue;
       const row = classicRunRow(workspace, binding.engineTag, 'external-engine', Boolean(sessionId && identity(sessionId) === identity(binding.session.id)));
       const task = readJson(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/dsh`, binding.session.key, 'task/task.json'), {});
       const expected = task.definition?.sdcPolicy === 'adaptive' ? task.requirements?.period
@@ -1318,15 +1327,22 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   runs.length = 0;
   runs.push(...byId.values());
   runs.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
-  const bounded = runs.slice(0, maxRuns);
+  const timelines = new Map();
+  const bounded = runs.slice(0, maxRuns).map(candidate => {
+    const record = records.get(candidate);
+    if (!record) return candidate;
+    const {row, projectTimeline} = projectDurableRun(workspace, record, candidate.updatedAt, progressOnly, sessionId);
+    timelines.set(row, projectTimeline);
+    return row;
+  });
   const owned = bounded.filter(row => sessionId && identity(row.sessionId) === identity(sessionId));
   const currentId = sessions.find(row => sessionId && identity(row.id) === identity(sessionId))?.currentRunId;
   const selected = detailRunId ? owned.find(row => row.id === detailRunId)
     : progressOnly ? owned.find(row => row.id === currentId) ?? owned[0] : owned[0];
   if (!progressOnly) attachLogTails(workspace, bounded, selected);
   if (selected) {
-    const projection = projections.find(item => item.row === selected);
-    if (projection) selected.executionTimeline = projection.projectTimeline(now);
+    const timeline = timelines.get(selected);
+    if (timeline) selected.executionTimeline = timeline(now);
     else if (!progressOnly && /^[A-Za-z0-9_-]{1,100}$/.test(selected.tag || '') && selected.source === 'external-engine') {
       selected.executionTimeline = projectExecutionTimeline({sessionDir:null, runDir:null,
         engineDir:path.join(classicRoot, selected.tag), runId:selected.id, live:false, now});
@@ -1334,7 +1350,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
     if (progressOnly && detailRunId === null) {
       selected.executionHistory = owned.filter(row => row !== selected).slice(0, 3)
         .flatMap(row => {
-          const historical = projections.find(item => item.row === row)?.projectTimeline(now);
+          const historical = timelines.get(row)?.(now);
           return historical?.events.length ? [historical] : [];
         });
     }

@@ -44,6 +44,8 @@ Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](
 
 按改动范围运行 `npm run test:runner`、`npm run test:agent`、`npm run test:workbench` 或 `npm run test:desktop`。Python 引擎使用 `npm run test:engine`，工具链集成使用 `npm run test:integration`，独立社区包使用 `npm run test:community`。默认 `npm test` 仍覆盖各模块的可移植测试。
 
+在根目录运行 `npm run perf:workbench -- --check` 测量两种工作台客户端包和合成历史记录。完整列表读取运行元数据，按 ID 去重、按时间排序后只为前 100 条整理报告。指定运行的进度轮询直接查看该会话的活动和归档目录。脚本分别生成 10、100、1000 条记录，预热后报告三次读取的中位耗时。CI 检查包大小和返回数据量，耗时供同机比较。该测试不启动 EDA 流程。
+
 开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。Agent 和工作台都不直接导入桌面源码。用户自装 DSH 可使用[社区版插件](../../plugins/dsh/README.md#社区版安装)，其他插件与自定义配置可能导致冲突，项目不保证可靠性或兼容性。详见 [Harness 升级](HARNESS_UPGRADE.md)。
 
 `desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和产物。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。新增任务还会记录 Supervisor 实际使用的 Runner 和 Core 代码摘要。依赖变化时同步更新[执行文件清单](../../engine/runner/execution-files.json)，结构测试会比对实际依赖图。旧记录按原有字段核对执行快照和组件摘要。若执行代码不匹配，仍可查阅历史结果，恢复执行需要匹配的版本。

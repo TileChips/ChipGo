@@ -929,3 +929,52 @@ test('maxRuns still bounds the projected row list', async () => {
   assert.equal(state.totals.shown, 2);
   assert.ok(state.totals.runs <= state.runs.length, 'classic candidates are bounded before projection');
 });
+
+test('selected progress reads one exact run without scanning active or archived lists', async (t) => {
+  const {durableRuns} = await import('../src/durable-runs.mjs');
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-poll-'));
+  t.after(() => fs.rmSync(workspace, {recursive: true, force: true}));
+  const runs = path.join(workspace, 'desktop/eda/.runtime/dsh/session/runs');
+  const archive = path.join(runs, '_archived-cancelled-runs');
+  for (const [parent, id] of [[runs, 'run-active'], [archive, 'run-old'], [runs, 'invalid']]) {
+    const dir = path.join(parent, id);
+    fs.mkdirSync(dir, {recursive: true});
+    fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({runId: id, tag: 'test'}));
+  }
+  fs.symlinkSync(path.join(runs, 'run-active'), path.join(runs, 'run-link'), 'junction');
+  const calls = t.mock.method(fs, 'readdirSync');
+  const poll = (id) => [...durableRuns(workspace, new Set(['session']), id, true)].map(row => row.runId);
+  assert.deepEqual(poll('run-active'), ['run-active']);
+  assert.deepEqual(poll('run-old'), ['run-old']);
+  for (const id of ['run-link', 'run-Active', 'run-missing', 'invalid', '../run-old'])
+    assert.deepEqual(poll(id), [], id);
+  assert.ok(calls.mock.calls.every(({arguments: [dir]}) => dir !== runs && dir !== archive));
+  assert.deepEqual(poll(null).sort(), ['run-active', 'run-old']);
+});
+
+test('the history bound applies before loading reports and after deduplication', async (t) => {
+  const {buildClientState} = await readModel();
+  const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-history-'));
+  t.after(() => fs.rmSync(workspace, {recursive: true, force: true}));
+  const runtime = path.join(workspace, 'desktop/eda/.runtime');
+  for (const [sessionId, runId, tag, day] of [
+    ['a', 'run-1', 'old-copy', 1],
+    ['a', 'run-2', 'hidden', 2],
+    ['a', 'run-3', 'visible', 3],
+    ['b', 'run-1', 'new-copy', 4],
+  ]) {
+    const dir = path.join(runtime, 'dsh', sessionId, 'runs', runId);
+    fs.mkdirSync(dir, {recursive: true});
+    const createdAt = new Date(Date.UTC(2026, 0, day)).toISOString();
+    fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({runId, sessionId, tag, createdAt}));
+    fs.mkdirSync(path.join(runtime, 'runs', tag, 'attempt-01'), {recursive: true});
+  }
+  const reads = t.mock.method(fs, 'readdirSync');
+  const state = buildClientState({workspace, maxRuns: 2});
+  assert.deepEqual(state.runs.map(row => row.tag), ['new-copy', 'visible']);
+  assert.equal(state.totals.runs, 3);
+  const folders = reads.mock.calls.map(call => call.arguments[0]);
+  for (const tag of ['hidden', 'old-copy'])
+    assert.ok(!folders.includes(path.join(runtime, 'runs', tag)), tag);
+  assert.ok(folders.includes(path.join(runtime, 'runs', 'visible')));
+});

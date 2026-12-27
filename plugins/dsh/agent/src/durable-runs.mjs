@@ -16,11 +16,31 @@ function taskUsage(sessionDir, run, agentMetricsByVersion, progressOnly) {
       const {tokenUsage, modelCalls} = costBudget(path.join(sessionDir, 'task'), {version});
       usage = {tokenUsage, modelCalls: modelCalls || null};
     } catch {
-      /* Keep the other evidence visible. */
+      /* Keep other run results visible. */
     }
     agentMetricsByVersion.set(version, usage);
   }
   return agentMetricsByVersion.get(version);
+}
+
+const runName = /^run-[A-Za-z0-9-]{1,80}$/;
+
+// Polling a single run must not enumerate a large active or archived history.
+function* runNames(parent, selected) {
+  if (selected) {
+    if (typeof selected !== 'string' || !runName.test(selected)) return;
+    const dir = path.join(parent, selected);
+    if (!fs.lstatSync(dir, {throwIfNoEntry: false})?.isDirectory()) return;
+    // Keep exact ID matching on case-insensitive volumes as well.
+    try {
+      if (path.basename(fs.realpathSync.native(dir)) === selected) yield selected;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+    return;
+  }
+  for (const entry of fs.readdirSync(parent, {withFileTypes: true}))
+    if (entry.isDirectory() && runName.test(entry.name)) yield entry.name;
 }
 
 // Keep filesystem paths in the Host. A session owns its own task-version cache.
@@ -34,28 +54,25 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
     if (sessionIds && !sessionIds.has(sessionIdentity(session?.sessionId || sessionEntry.name)))
       continue;
     const runsDir = path.join(sessionDir, 'runs');
-    if (!fs.existsSync(runsDir)) continue;
+    if (!fs.lstatSync(runsDir, {throwIfNoEntry: false})?.isDirectory()) continue;
     const agentMetricsByVersion = new Map();
-    const directories = [runsDir, path.join(runsDir, '_archived-cancelled-runs')].filter((dir) =>
-      fs.existsSync(dir),
-    );
+    const archive = path.join(runsDir, '_archived-cancelled-runs');
+    const directories = [runsDir];
+    if (fs.lstatSync(archive, {throwIfNoEntry: false})?.isDirectory()) directories.push(archive);
     for (const parent of directories)
-      for (const runEntry of fs.readdirSync(parent, {withFileTypes: true})) {
-        if (!runEntry.isDirectory() || !/^run-[A-Za-z0-9-]{1,80}$/.test(runEntry.name)) continue;
-        if (progressOnly && detailRunId && runEntry.name !== detailRunId) continue;
-        const dir = path.join(parent, runEntry.name);
+      for (const runId of runNames(parent, progressOnly && detailRunId)) {
+        const dir = path.join(parent, runId);
         const run = readJson(path.join(dir, 'run.json'), null);
         const state = readJson(path.join(dir, 'state.json'), null);
         const heartbeat = readJson(path.join(dir, 'heartbeat.json'), null);
         if (!run) continue;
-        const includeDetails =
-          !progressOnly && (detailRunId == null || runEntry.name === detailRunId);
-        const tag = run.tag || state?.tag || runEntry.name;
+        const includeDetails = !progressOnly && (detailRunId == null || runId === detailRunId);
+        const tag = run.tag || state?.tag || runId;
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(tag)) continue;
         const usage = taskUsage(sessionDir, run, agentMetricsByVersion, progressOnly);
         yield {
           dir,
-          runId: runEntry.name,
+          runId,
           run,
           state,
           heartbeat,

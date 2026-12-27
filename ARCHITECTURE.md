@@ -45,6 +45,8 @@ Desktop is the supported distribution. The [Community packages](plugins/dsh/READ
 
 [Planning](engine/runner/api/planning.mjs) prepares changes and checkpoints. [Results](engine/runner/api/results.mjs) reads completed runs. Use `results` for measured values, `verdict` for acceptance, `reports` for readable analysis, `artifacts` for generated files and `logs` for command output. Keep the `eda_evidence` tool, serialized fields, existing file names in run directories and the legacy `@chipgo/runner/evidence` alias stable for existing clients.
 
+Run `npm run perf:workbench -- --check` from the root to compile both clients and profile synthetic histories of 10, 100 and 1,000 runs. [The benchmark](tests/profile-workbench.mjs) reports the median of three warm reads and enforces size limits for bundles and responses. Timing is diagnostic. The Host sorts and deduplicates metadata before loading reports for the visible rows. Polling one run looks up its ID in the active and archived directories.
+
 ## Extension points
 
 - Native operations enter through the [IPC registry](desktop/src/ipc/registry.cjs). Desktop loads the [Agent port](plugins/dsh/agent/desktop.cjs) and the [Workbench port](plugins/dsh/workbench/desktop.mjs). Both plugins share [contracts](plugins/dsh/shared/) without importing each other.

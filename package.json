@@ -18,6 +18,7 @@
     "build:community": "node plugins/dsh/build-community.mjs",
     "test:community": "node --test plugins/dsh/community.test.mjs",
     "test": "npm run test:structure && npm run test:unit --workspace desktop",
+    "perf:workbench": "node tests/profile-workbench.mjs",
     "test:structure": "node --test tests/*.test.mjs core/tests/*.test.mjs",
     "test:core": "npm test --workspace core",
     "test:runner": "node --test --test-concurrency=1 \"engine/tests/runner/*.test.[cm]js\"",

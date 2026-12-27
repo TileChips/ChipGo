@@ -124,6 +124,18 @@ test('production adapters consume only public module entry points', async () => 
       const desktop = file.startsWith('desktop/src/');
       const plugin = file.startsWith('plugins/dsh/');
       if (!desktop && !plugin) continue;
+      if (file.startsWith(agent + '/src/')) {
+        const local = file.slice((agent + '/src/').length);
+        if (/^(services|results)\//.test(local)) {
+          assert.doesNotMatch(path, /^@deepseek-ai\/|^electron$/, edge);
+          assert.ok(!path.startsWith(agent + '/src/tools/'), edge);
+          assert.ok(!path.startsWith(agent + '/src/api/'), edge);
+        }
+        if (/^(services\/|results\/|tools\/admission\.mjs$)/.test(local))
+          assert.notEqual(path, agent + '/src/read-model.mjs', edge);
+      }
+      assert.notEqual(path, runner + '/api/legacy-results.mjs', edge);
+      assert.notEqual(path, '@chipgo/runner/evidence', edge);
       for (const [name, exports] of packages) {
         if (path === name || path.startsWith(name + '/'))
           assert.ok(Object.hasOwn(exports, '.' + path.slice(name.length)), edge);
@@ -158,7 +170,7 @@ test('execution manifest covers transitive Supervisor code including Core polici
   assert.deepEqual(read('engine/runner/execution-files.json'), sources);
 });
 
-test('runner evidence rejects mismatches while retaining the legacy execution format', async () => {
+test('runner snapshot validation rejects mismatches while retaining the legacy execution format', async () => {
   const {runComponents, verifyExecution} = await import('../engine/runner/run-engine.mjs');
   const bridgeCommand = ['fixture'];
   const begin = {},
@@ -197,11 +209,31 @@ test('each module has an independent test command and colocated suites', () => {
 test('timeline, optimization and navigation project the engine stage contract', async () => {
   const {stages} = read('engine/chipgo_engine/flow-stages.json');
   const {EXECUTION_STAGES} = await import('../plugins/dsh/agent/src/execution-timeline.mjs');
-  const {default: {schemas}} = await import('../plugins/dsh/shared/desktop-contract.cjs');
+  const {
+    default: {schemas},
+  } = await import('../plugins/dsh/shared/desktop-contract.cjs');
   assert.deepEqual(EXECUTION_STAGES, ['functional', ...stages, 'verify']);
   assert.deepEqual(schemas['optimization-stage'].properties.stage.enum, stages);
   assert.deepEqual(schemas['optimization-plan'].properties.startStage.enum, stages);
   const actions = schemas['workbench-action'].properties;
   assert.deepEqual(actions.qorStage.enum, stages);
   assert.deepEqual(actions.stage.enum, [...stages.filter((s) => s !== 'signoff'), 'verify']);
+});
+
+test('source paths name the kind of run data they contain', () => {
+  const sources = [
+    'core/src',
+    'engine/runner',
+    'engine/chipgo_engine',
+    'desktop/src',
+    'plugins/dsh/agent/src',
+    'plugins/dsh/workbench/src',
+  ];
+  for (const dir of sources) {
+    const names = readdirSync(resolve(root, dir), {recursive: true});
+    const generic = names.filter(
+      (name) => /\.(?:[cm]?jsx?|py|json)$/i.test(name) && /evidence/i.test(name),
+    );
+    assert.deepEqual(generic, [], dir);
+  }
 });
