@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {confined} from '../../engine/runner/project.mjs';
+import {confined} from '../../engine/runner/api/projects.mjs';
 import {planProbe,claimProbe} from '../../plugins/dsh/agent/src/route-probes.mjs';
 import {decisionSnapshot} from '../../plugins/dsh/agent/src/decision-context.mjs';
 import {engineRunDir} from '../../plugins/dsh/agent/src/runs.mjs';

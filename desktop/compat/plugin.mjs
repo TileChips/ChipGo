@@ -1,23 +1,56 @@
+import {
+  ProgressTracker,
+  continuation,
+  environment,
+  environmentCommand,
+  linuxPath,
+  orfsCommandArgs,
+  orfsProfileForPdk,
+  replacementBudget,
+  resolveFlow,
+  stageDirectory,
+} from '../../engine/runner/api/execution.mjs';
+import {
+  implementationIntent,
+  implementationPlan,
+  orfsParameters,
+  recoveryConfigFromRun,
+  taskParameterLocks,
+} from '../../engine/runner/api/planning.mjs';
+import {
+  ProjectTools,
+  assertOutsideSource,
+  confined,
+  digest,
+  prepareDesign,
+  protectedSourceRoots,
+} from '../../engine/runner/api/projects.mjs';
+import {
+  resolveCommandLog,
+} from '../../engine/runner/api/results.mjs';
+import {
+  canonical,
+  confirmRequirements,
+  confirmedRevision,
+  constraintRecovery,
+  enforceRequirements,
+  engineeringContext,
+  ensureTask,
+  memory,
+  prepareReference,
+  prepareSdc,
+  publicTask,
+  registerReference,
+  remember,
+  reviseRequirements,
+  taskState,
+  validateDefinition,
+} from '../../engine/runner/api/tasks.mjs';
 import {EDA_RUNTIME_RELATIVE} from '../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../engine/runner/engine-directory.cjs';
 import harnessPackage from '@deepseek-ai/dsh/package.json' with {type:'json'};
-import {
-  validateDefinition,
-  confirmedRevision,
-  enforceRequirements,
-  remember,
-  memory,
-  taskState,
-  publicTask,
-  canonical,
-  engineeringContext,
-  confirmRequirements,
-  ensureTask,
-  reviseRequirements,
-} from '../../engine/runner/task.mjs';
 import {proposalExecution,attemptBudget,recordPolicy,validateExecution} from '@chipgo/core/policy/execution-policy';
 import {installProtocolRecovery} from '../../plugins/dsh/agent/src/protocol-recovery.mjs';
-import {resolveCommandLog} from '../../engine/runner/command-logs.mjs';
 // EDA extension mounted into the upstream sdk-minimal profile; not an imitation loop.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -30,24 +63,11 @@ import {createRequire} from 'node:module';
 import {authorize,accessLevel} from '../../engine/runner/access.mjs';
 import {createAccessReviewer} from './access-review.mjs';
 const {SkillLibrary}=createRequire(import.meta.url)('../skills.js');
-import {environment} from '../../engine/runner/environment.mjs';
-import {ProgressTracker} from '../../engine/runner/progress.mjs';
-import {stageDirectory,environmentCommand} from '../../engine/runner/transport.mjs';
 import {StudioAdapter} from './adapter.mjs';
-import {ProjectTools,linuxPath,confined,digest} from '../../engine/runner/project.mjs';
 import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy} from '@chipgo/core/policy/verification-policy';
-import {prepareDesign} from '../../engine/runner/design.mjs';
-import {orfsCommandArgs,orfsProfileForPdk,resolveFlow} from '../../engine/runner/flow-profiles.mjs';
 import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';
-import {implementationIntent} from '../../engine/runner/implementation-intent.mjs';
-import {prepareSdc} from '../../engine/runner/sdc.mjs';
-import {constraintRecovery} from '../../engine/runner/constraint-recovery.mjs';
-import {prepareReference, registerReference} from '../../engine/runner/reference-workflow.mjs';
-import {replacementBudget,continuation} from '../../engine/runner/recovery.mjs';
-import {implementationPlan,orfsParameters,recoveryConfigFromRun,taskParameterLocks} from '../../engine/runner/implementation-changes.mjs';
 
 import {installQuestionAnswerer} from './questions.mjs';
-import {assertOutsideSource, protectedSourceRoots} from '../../engine/runner/source-access.mjs';
 export const name='eda-studio';
 export const inject=['llm','tools','agents','systemPrompt','userQuestions','planMode'];
 export function apply(ctx){

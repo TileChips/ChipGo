@@ -11,8 +11,7 @@ module.exports = async ({appOutDir,packager}) => {
     await fs.copyFile(path.join(source,name),destination);
   }
   verifyStagedInventory(target);
-  const {engineIdentity} = require('../../engine/runner/engine-release.cjs');
-  const {version} = require('../../engine/runner/engine-version.json');
+  const {engineIdentity, version} = require('../../engine/runner/api/runtime.cjs');
   const resources = packager.getResourcesDir(appOutDir);
   const identity = engineIdentity(path.join(resources,'eda-engine'));
   await fs.writeFile(path.join(resources,'eda-setup','engine-release.json'),

@@ -2,10 +2,10 @@ import {verifyDistribution} from './verify-distribution.mjs';
 import {verifyRuntime, verifyBindings} from './stage-dsh-runtime.mjs';
 import {verifyWorkbench} from './stage-workbench.mjs';
 import {platformFiles} from '../../engine/runner/platform-files.mjs';
-import platforms from '../../engine/runner/platform-registry.cjs';
+import {PDK_PLATFORMS as platforms} from '../../engine/runner/platforms.mjs';
 import runtimeFiles from '../src/runtime/runtime-files.cjs';
 import compatibility from '../src/runtime/compatibility.cjs';
-import releases from '../../engine/runner/engine-release.cjs';
+import releases from '../../engine/runner/api/runtime.cjs';
 import inventory from '../../engine/runner/engine-inventory.cjs';
 // Run after packaging and before publishing: stale unpacked runtime code must
 // never be shipped alongside a newer source tag or archive integrity table.

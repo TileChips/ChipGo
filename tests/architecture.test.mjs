@@ -94,6 +94,8 @@ test('production adapters consume only public module entry points', async () => 
     'plugins/dsh/workbench/src',
     'plugins/dsh/shared',
     'desktop/src',
+    'desktop/compat',
+    'desktop/scripts',
   ].flatMap((dir) =>
     readdirSync(resolve(root, dir), {recursive: true})
       .filter((p) => /\.[mc]?jsx?$/.test(p))
@@ -101,7 +103,7 @@ test('production adapters consume only public module entry points', async () => 
   );
   const {metafile} = await build({
     absWorkingDir: root,
-    entryPoints: [...entryPoints, 'plugins/dsh/community-agent.mjs', ...publicFiles],
+    entryPoints: [...entryPoints, 'plugins/dsh/community-agent.mjs', workbench + '/build.mjs', ...publicFiles],
     bundle: true,
     write: false,
     outdir: 'out',
@@ -113,6 +115,22 @@ test('production adapters consume only public module entry points', async () => 
     loader: {'.css': 'text', '.svg': 'dataurl'},
     logLevel: 'silent',
   });
+  // Replay, release and compatibility utilities have narrow source-level needs.
+  // Track each edge so these exceptions cannot spread into the product.
+  const tooling = new Set([
+    'desktop/scripts/build-eda-client.mjs -> plugins/dsh/workbench/build.mjs',
+    'desktop/scripts/stage-workbench.mjs -> plugins/dsh/workbench/build.mjs',
+    'desktop/compat/plugin.mjs -> plugins/dsh/agent/src/protocol-recovery.mjs',
+    'desktop/scripts/build-dsh-agent-presets.mjs -> plugins/dsh/agent/src/agent-modes.cjs',
+    'desktop/scripts/check-toolchain.mjs -> plugins/dsh/agent/src/preflight.mjs',
+    'desktop/scripts/replay-decision-context.mjs -> plugins/dsh/agent/src/decision-context.mjs',
+    'desktop/scripts/replay-route-probes.mjs -> plugins/dsh/agent/src/route-probes.mjs',
+    'desktop/scripts/replay-route-probes.mjs -> plugins/dsh/agent/src/decision-context.mjs',
+    'desktop/scripts/replay-route-probes.mjs -> plugins/dsh/agent/src/runs.mjs',
+    'desktop/scripts/harness-selectors.mjs -> plugins/dsh/workbench/src/dsh-dom.mjs',
+    'desktop/scripts/preview-workbench.mjs -> plugins/dsh/workbench/src/workbench-navigation.mjs',
+    'desktop/scripts/verify-setup-release.mjs -> plugins/dsh/workbench/src/update-core.mjs',
+  ]);
   for (const [file, info] of Object.entries(metafile.inputs)) {
     const directImports = new Set();
     for (const {path, kind, external} of info.imports) {
@@ -121,7 +139,7 @@ test('production adapters consume only public module entry points', async () => 
         directImports.add(path);
       }
       const edge = file + ' -> ' + path;
-      const desktop = file.startsWith('desktop/src/');
+      const desktop = file.startsWith('desktop/');
       const plugin = file.startsWith('plugins/dsh/');
       if (!desktop && !plugin) continue;
       if (file.startsWith(agent + '/src/')) {
@@ -129,6 +147,9 @@ test('production adapters consume only public module entry points', async () => 
         if (/^(services|results)\//.test(local)) {
           assert.doesNotMatch(path, /^@deepseek-ai\/|^electron$/, edge);
           assert.ok(!path.startsWith(agent + '/src/tools/'), edge);
+          assert.ok(!path.startsWith(agent + '/src/adapters/'), edge);
+          assert.notEqual(path, agent + '/src/tool-registration.mjs', edge);
+          assert.notEqual(path, agent + '/src/agent-api.mjs', edge);
           assert.ok(!path.startsWith(agent + '/src/api/'), edge);
         }
         if (/^(services\/|results\/|tools\/admission\.mjs$)/.test(local))
@@ -145,10 +166,11 @@ test('production adapters consume only public module entry points', async () => 
         assert.ok(!path.startsWith(agent + '/'), edge);
       if (desktop || file === 'plugins/dsh/community-agent.mjs') {
         if (path.startsWith(agent + '/') || path.startsWith(workbench + '/'))
-          assert.ok(publicFiles.has(path), edge);
+          assert.ok(publicFiles.has(path) || tooling.delete(edge), edge);
       }
     }
   }
+  assert.deepEqual([...tooling], [], 'Retire unused tooling exceptions');
 });
 
 test('execution manifest covers transitive Supervisor code including Core policies', async () => {

@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {build, transform} from 'esbuild';
 import {communityCss} from './community-css.mjs';
-import platforms from '../../../engine/runner/platform-registry.cjs';
+import {PDK_PLATFORMS as platforms} from '../../../engine/runner/platforms.mjs';
 
 const packageDir = import.meta.dirname;
 const packageFile = path.join(packageDir, 'package.json');

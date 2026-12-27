@@ -5,7 +5,8 @@ import {fileURLToPath} from 'node:url';
 import registry from '../src/setup/registry.cjs';
 import security from '../src/setup/toolchain-manifest.cjs';
 import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
-import controller from '../../engine/runner/controller.json' with {type:'json'};
+import runtime from '../../engine/runner/api/runtime.cjs';
+const {controller} = runtime;
 import identities from '../../engine/chipgo_engine/docker-identities.json' with {type:'json'};
 import lock from '../../engine/chipgo_engine/orfs-lock.json' with {type:'json'};
 

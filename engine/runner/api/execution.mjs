@@ -13,7 +13,7 @@ export {
   retargetOrfs,
 } from '../flow-profiles.mjs';
 export {ProgressTracker} from '../progress.mjs';
-export {replacementBudget} from '../recovery.mjs';
+export {continuation, replacementBudget} from '../recovery.mjs';
 export {
   pinDocker,
   runComponents,
@@ -31,4 +31,4 @@ export {
   reviewedStageKey,
 } from '../run-events.mjs';
 export {runVerifierCommand} from '../run-verifier.mjs';
-export {environmentCommand, linuxPath, toolEnvironment} from '../transport.mjs';
+export {environmentCommand, linuxPath, stageDirectory, toolEnvironment} from '../transport.mjs';

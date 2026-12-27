@@ -6,6 +6,7 @@ const {containerPath, dockerCommand} = require('../docker-command.cjs');
 const {id, digest} = require('../controller.json');
 
 module.exports = {
+  version: require('../engine-version.json').version,
   controller: Object.freeze({id, digest}),
   requiredFiles: Object.freeze([...require('../engine-inventory.json')]),
   containerPath,

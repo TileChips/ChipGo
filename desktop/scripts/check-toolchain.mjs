@@ -3,8 +3,7 @@ import engine from './docker-engine.cjs';
 import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
-import {resolveFlow} from '../../engine/runner/flow-profiles.mjs';
-import {executionTarget} from '../../engine/runner/execution-target.mjs';
+import {executionTarget, resolveFlow} from '../../engine/runner/api/execution.mjs';
 import {collectPreflight} from '../../plugins/dsh/agent/src/preflight.mjs';
 
 const {values}=parseArgs({options:Object.fromEntries(
