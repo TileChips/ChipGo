@@ -23,57 +23,7 @@ import {authoritativePassed} from '../../../shared/result-state.mjs';
 
 import {readRunReport, ownedTags, flowState, sessionFlow} from './support.mjs';
 
-export function registerInspection({store, toolsInventory, probeResources, register}) {
-  register({
-    name: 'eda_resources',
-    description: 'Read host RAM and Docker jobs using native exit codes. Before launching concurrent EDA flows, compare minimum_memory_mib with available budget. Resource contention is waiting, not a failed design: do not stop another conversation’s job or relax acceptance. Returns immediately; do not use multi-minute shell sleeps to monitor jobs.',
-    parameters: {minimum_memory_mib: {type: 'integer'}, container: {type: 'string'}, log_path: {type: 'string', description: 'Optional absolute Linux .log/.rpt path inside a bind mount of the selected container; bounded tail only.'}},
-    isConcurrencySafe: true,
-    timeoutMs: 60000,
-  }, (args, {exec, session}) => {
-    return inspectResources({flow:sessionFlow(session), session, args, probeResources, signal:exec.signal});
-  });
-  register({
-    name: 'eda_register_external',
-    description: 'Bind external evidence to this conversation’s workbench. Registration is NOT task confirmation or authorization to execute. This imports existing reports only. For new physical implementation use eda_begin. Supply evidence_dir inside the current project, or engine_tag for an existing unbound local engine run. Keeps original reports and limitations; never replaces the ORFS run.',
-    parameters: {evidence_dir: {type: 'string'}, engine_tag: {type: 'string'}, title: {type: 'string'}},
-  }, (args, {session}) => registerExternal(session, args));
-
-  register({
-    name: 'eda_hello',
-    refreshClientState: false,
-    description: 'Report the ChipGO host binding for this design session: workspace, per-session EDA state root, pinned engine availability, access preset, durable-run support and tool inventory. Use before inspecting EDA evidence.',
-    isConcurrencySafe: true,
-  }, (_args, {session,exec}) => ({
-    plugin: PLUGIN_ID,
-    pluginVersion: PLUGIN_VERSION,
-    host: process.env.EDA_STUDIO_DSH_SHELL === '1' ? 'dsh-web' : 'unknown',
-    workspace: store.workspace,
-    workspaceExists: fs.existsSync(store.workspace),
-    runsRootExists: fs.existsSync(path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`)),
-    engine: fs.existsSync(path.join(engineDirectory(store.workspace), 'engine.py')),
-    dshHome: process.env.DSH_HOME || null,
-    node: process.version,
-    sessionId: session.sessionId,
-    sessionCwd: session.cwd,
-    sessionStateDir: path.relative(store.workspace, session.dir).replaceAll('\\', '/'),
-    access: store.access,
-    limits: store.limits,
-    durableRuns: {supported: true, heartbeatMs: 2000, idleCloseMs: RUN_IDLE_MS(), stateDir: `${EDA_RUNTIME_RELATIVE}/dsh/<session>/runs`},
-    clientState: CLIENT_STATE_RELATIVE,
-    tools: toolsInventory.slice().sort(),
-    availableTools: toolsInventory.filter(toolAvailability(store,exec).allows).sort(),
-    executionGuide:{
-      preparation:['project_list','project_read','project_search','task_source','eda_preflight','eda_resources','task_propose'],
-      confirmedProject:['project_prepare','project_list','project_read','project_search','project_write','project_edit','project_run','eda_sdc_prepare'],
-      implementation:['eda_begin','eda_advance','eda_autopilot','eda_inspect','eda_report'],
-      optimization:['eda_repair_policy','eda_begin(rerun_reason)','eda_compare'],
-      acceptance:taskAcceptance(session.task()),
-      physical:'For a fixed macro boundary supply definition.physical:{die_area_um:[x0,y0,x1,y1]} and matching absolute DIE_AREA config. Unspecified geometry does not establish tile integration compliance.',
-      evidence:'Use session-scoped project/EDA tools and published schemas. Host source, caches and other sessions are not design inputs. Never infer power corner from raw metrics.power__total. Compare cell classes and wirelength using eda_compare.',
-    },
-  }));
-
+function registerRunReports({store, register}) {
   register({
     name: 'eda_runs',
     description: 'List only durable and historical EDA runs owned by this Session. Other sessions remain invisible, even under full access.',
@@ -231,6 +181,60 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     return {run:tag,runId,tag,path:path.relative(runDir,file).split(path.sep).join('/'),sha256:digest(file),...reportText(file,args)};
   });
 
+}
+
+export function registerInspection({store, toolsInventory, probeResources, register}) {
+  register({
+    name: 'eda_resources',
+    description: 'Read host RAM and Docker jobs using native exit codes. Before launching concurrent EDA flows, compare minimum_memory_mib with available budget. Resource contention is waiting, not a failed design: do not stop another conversation’s job or relax acceptance. Returns immediately; do not use multi-minute shell sleeps to monitor jobs.',
+    parameters: {minimum_memory_mib: {type: 'integer'}, container: {type: 'string'}, log_path: {type: 'string', description: 'Optional absolute Linux .log/.rpt path inside a bind mount of the selected container; bounded tail only.'}},
+    isConcurrencySafe: true,
+    timeoutMs: 60000,
+  }, (args, {exec, session}) => {
+    return inspectResources({flow:sessionFlow(session), session, args, probeResources, signal:exec.signal});
+  });
+  register({
+    name: 'eda_register_external',
+    description: 'Bind external evidence to this conversation’s workbench. Registration is NOT task confirmation or authorization to execute. This imports existing reports only. For new physical implementation use eda_begin. Supply evidence_dir inside the current project, or engine_tag for an existing unbound local engine run. Keeps original reports and limitations; never replaces the ORFS run.',
+    parameters: {evidence_dir: {type: 'string'}, engine_tag: {type: 'string'}, title: {type: 'string'}},
+  }, (args, {session}) => registerExternal(session, args));
+
+  register({
+    name: 'eda_hello',
+    refreshClientState: false,
+    description: 'Report the ChipGO host binding for this design session: workspace, per-session EDA state root, pinned engine availability, access preset, durable-run support and tool inventory. Use before inspecting EDA evidence.',
+    isConcurrencySafe: true,
+  }, (_args, {session,exec}) => ({
+    plugin: PLUGIN_ID,
+    pluginVersion: PLUGIN_VERSION,
+    host: process.env.EDA_STUDIO_DSH_SHELL === '1' ? 'dsh-web' : 'unknown',
+    workspace: store.workspace,
+    workspaceExists: fs.existsSync(store.workspace),
+    runsRootExists: fs.existsSync(path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`)),
+    engine: fs.existsSync(path.join(engineDirectory(store.workspace), 'engine.py')),
+    dshHome: process.env.DSH_HOME || null,
+    node: process.version,
+    sessionId: session.sessionId,
+    sessionCwd: session.cwd,
+    sessionStateDir: path.relative(store.workspace, session.dir).replaceAll('\\', '/'),
+    access: store.access,
+    limits: store.limits,
+    durableRuns: {supported: true, heartbeatMs: 2000, idleCloseMs: RUN_IDLE_MS(), stateDir: `${EDA_RUNTIME_RELATIVE}/dsh/<session>/runs`},
+    clientState: CLIENT_STATE_RELATIVE,
+    tools: toolsInventory.slice().sort(),
+    availableTools: toolsInventory.filter(toolAvailability(store,exec).allows).sort(),
+    executionGuide:{
+      preparation:['project_list','project_read','project_search','task_source','eda_preflight','eda_resources','task_propose'],
+      confirmedProject:['project_prepare','project_list','project_read','project_search','project_write','project_edit','project_run','eda_sdc_prepare'],
+      implementation:['eda_begin','eda_advance','eda_autopilot','eda_inspect','eda_report'],
+      optimization:['eda_repair_policy','eda_begin(rerun_reason)','eda_compare'],
+      acceptance:taskAcceptance(session.task()),
+      physical:'For a fixed macro boundary supply definition.physical:{die_area_um:[x0,y0,x1,y1]} and matching absolute DIE_AREA config. Unspecified geometry does not establish tile integration compliance.',
+      evidence:'Use session-scoped project/EDA tools and published schemas. Host source, caches and other sessions are not design inputs. Never infer power corner from raw metrics.power__total. Compare cell classes and wirelength using eda_compare.',
+    },
+  }));
+
+  registerRunReports({store, register});
   register({
     name: 'eda_workspace_tree',
     description: 'List entries in this Session project root, excluding credentials, dependencies and runtime caches.',

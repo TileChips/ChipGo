@@ -22,6 +22,96 @@ import {readRunReport, readProjectReport, readCommandLog, ownedTags, taskOf} fro
 import {prepareProposal, confirmProposal} from '../services/task-proposal.mjs';
 import {reviseTask} from '../services/task-revision.mjs';
 
+function registerTaskHistory({store, register}) {
+  register({
+    name: 'task_memory',
+    description: 'Read durable task requirements, attempted repairs, evidence and design/run mapping for this Session. Current-version requirements are immutable; explicit current-user changes can create a new version with task_revise.',
+    parameters: {offset: {type: 'integer'}, limit: {type: 'integer'}},
+  }, (args, {session}) => {
+    if (!session.task()) return {task: null, memory: []};
+    if (args.offset === undefined) return {attemptLedger:taskAttemptSummary(session,{limit:3}),...engineeringContext(session.taskDir)};
+    const offset = args.offset, limit = args.limit ?? 20;
+    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid memory page range');
+    const records = memory(session.taskDir);
+    return {records: records.slice(offset, offset + limit), total: records.length, nextOffset: offset + limit < records.length ? offset + limit : null};
+  });
+
+  register({
+    name:'task_attempts',refreshClientState:false,isConcurrencySafe:true,
+    description:'Read the automatic attempt ledger for this task, newest first. Includes config deltas, proven checkpoint reuse, metrics and failures with evidence, controlled hypotheses and cumulative budget. Use task_version for archived task versions. design_state:true imports same-version evidence read-only, including earlier runs.',
+    parameters:{offset:{type:'integer'},limit:{type:'integer'},task_version:{type:'integer'},design_state:{type:'boolean'}},
+  },(args,{session})=>{
+    if(!args.design_state)return taskAttemptSummary(session,args);
+    const task=session.task(),version=args.task_version??task?.version,{offset=0,limit=4}=args;
+    if(!Number.isSafeInteger(version)||version<1||version>task?.version||!Number.isSafeInteger(offset)||offset<0||
+      !Number.isSafeInteger(limit)||limit<1||limit>30)throw Error('Invalid historical design range');
+    const selected=version===task.version?task:readJson(path.join(session.taskDir,'versions','v'+version,'definition.json'));
+    if(!selected?.requirementHash||selected.id!==task.id||selected.confirmation?.sessionId!==session.sessionId)
+      throw Error('Only the confirmed owner can read an admitted design');
+    const scope={owner:session.sessionId,task:task.id,version,hash:selected.requirementHash};
+    const rows=designSnapshots(session,scope,{readOnly:true}).reverse();
+    return {scope,readOnly:true,total:rows.length,snapshots:rows.slice(offset,offset+limit).map(designSummary)};
+  });
+
+  register({
+    name:'task_evaluation',refreshClientState:false,isConcurrencySafe:true,
+    description:'Read task-level outcomes, recovery runs, elapsed time and action attribution. Use limit and offset to page action records or run_offset to page runs. Scopes are model, controller, user replies, automation, and external API.',
+    parameters:{task_version:{type:'integer'},offset:{type:'integer'},limit:{type:'integer'},run_offset:{type:'integer'}},
+  },(args,{session})=>{
+    const task=session.task(),version=args.task_version??task?.version;
+    const {offset=0,limit=0,run_offset:runOffset=0}=args;
+    if(![offset,limit,runOffset].every(value=>Number.isSafeInteger(value)&&value>=0) || limit>30 ||
+      version!==undefined && (!Number.isSafeInteger(version) || version<1 || version>(task?.version??0)))
+      throw Error('Invalid task evaluation range');
+    const selected=version===task?.version?task:readJson(path.join(session.taskDir,'versions','v'+version,'definition.json'));
+    const {actions,runs,...summary}=evaluateTask(session,selected);
+    return {...summary,runs:runs.slice(runOffset,runOffset+12),actionCount:actions.length,actions:actions.slice(offset,offset+limit),
+      nextOffset:limit && offset+limit<actions.length?offset+limit:null,
+      nextRunOffset:runOffset+12<runs.length?runOffset+12:null};
+  });
+
+  register({
+    name: 'task_note',
+    description: 'Persist a concise candidate decision, hypothesis, failed repair or finding. Use an owned ev1- evidence ID, an attempt path from eda_inspect, project:relative/file, or command:command-ID.json. Does not change requirements.',
+    parameters: {kind: {type: 'string', enum: ['hypothesis', 'failed-repair', 'finding'], required: true}, text: {type: 'string', required: true}, evidence_refs: {type: 'array', items: {type: 'string'}, required: true}},
+  }, (args, {session}) => {
+    taskOf(session);
+    if (!Array.isArray(args.evidence_refs) || !args.evidence_refs.length || args.evidence_refs.length > 6) throw Error('Provide 1–6 pieces of evidence');
+    if (typeof args.text !== 'string' || !args.text.trim() || args.text.length > 2400) throw Error('Provide a concise explanation (up to 2400 characters)');
+    const active = runPort(session).currentRun();
+    const references = [];
+    for (const reference of args.evidence_refs) {
+      if (typeof reference !== 'string' || !reference) throw Error('Invalid evidence reference');
+      if (reference.startsWith('project:')) {
+        references.push(readProjectReport(session, reference.slice(8)));
+      } else if (reference.startsWith('command:')) {
+        references.push(readCommandLog(session, reference.slice(8)));
+      } else if (reference.startsWith('ev1-')) {
+        const item=readSessionArtifact(session,{evidence_id:reference,mode:'metadata'});
+        if(item.directory)throw Error('Select a file for task evidence');
+        references.push({...(item.tag?{run:item.tag}:{}),path:item.path,sha256:item.sha256,evidenceId:item.evidenceId});
+      } else {
+        if (!active) throw Error('No formal run yet. Reference project: or command: evidence.');
+        const tag = active.run.tag;
+        try {
+          const read = readRunReport(store.workspace, tag, reference);
+          references.push({run: tag, path: reference, sha256: read.sha256});
+        } catch (error) {
+          if (error.code !== 'ENOENT' || /^attempt-\d+(?:\/|\\)/.test(reference)) throw error;
+          try { references.push(readProjectReport(session, reference)); }
+          catch (fallback) {
+            if (fallback.code !== 'ENOENT') throw fallback;
+            throw Error(`Evidence not found: ${reference}. Use project:<path>, command:<id>.json, or an existing run report.`);
+          }
+        }
+      }
+    }
+    remember(session.taskDir, {kind: args.kind, text: args.text, evidence: references, run: active?.run?.tag ?? null});
+    return {saved: true, evidence: references};
+  });
+
+}
+
 export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, intentParameter, log, register}) {
   // ── Task requirements vault ──────────────────────────────────────────────
 
@@ -128,93 +218,7 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     return {confirmed: false, answer, instruction: 'Clarify the user response and resubmit. No requirements were frozen.'};
   });
 
-  register({
-    name: 'task_memory',
-    description: 'Read durable task requirements, attempted repairs, evidence and design/run mapping for this Session. Current-version requirements are immutable; explicit current-user changes can create a new version with task_revise.',
-    parameters: {offset: {type: 'integer'}, limit: {type: 'integer'}},
-  }, (args, {session}) => {
-    if (!session.task()) return {task: null, memory: []};
-    if (args.offset === undefined) return {attemptLedger:taskAttemptSummary(session,{limit:3}),...engineeringContext(session.taskDir)};
-    const offset = args.offset, limit = args.limit ?? 20;
-    if (!Number.isInteger(offset) || offset < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error('Invalid memory page range');
-    const records = memory(session.taskDir);
-    return {records: records.slice(offset, offset + limit), total: records.length, nextOffset: offset + limit < records.length ? offset + limit : null};
-  });
-
-  register({
-    name:'task_attempts',refreshClientState:false,isConcurrencySafe:true,
-    description:'Read the automatic attempt ledger for this task, newest first. Includes config deltas, proven checkpoint reuse, metrics and failures with evidence, controlled hypotheses and cumulative budget. Use task_version for archived task versions. design_state:true imports same-version evidence read-only, including earlier runs.',
-    parameters:{offset:{type:'integer'},limit:{type:'integer'},task_version:{type:'integer'},design_state:{type:'boolean'}},
-  },(args,{session})=>{
-    if(!args.design_state)return taskAttemptSummary(session,args);
-    const task=session.task(),version=args.task_version??task?.version,{offset=0,limit=4}=args;
-    if(!Number.isSafeInteger(version)||version<1||version>task?.version||!Number.isSafeInteger(offset)||offset<0||
-      !Number.isSafeInteger(limit)||limit<1||limit>30)throw Error('Invalid historical design range');
-    const selected=version===task.version?task:readJson(path.join(session.taskDir,'versions','v'+version,'definition.json'));
-    if(!selected?.requirementHash||selected.id!==task.id||selected.confirmation?.sessionId!==session.sessionId)
-      throw Error('Only the confirmed owner can read an admitted design');
-    const scope={owner:session.sessionId,task:task.id,version,hash:selected.requirementHash};
-    const rows=designSnapshots(session,scope,{readOnly:true}).reverse();
-    return {scope,readOnly:true,total:rows.length,snapshots:rows.slice(offset,offset+limit).map(designSummary)};
-  });
-
-  register({
-    name:'task_evaluation',refreshClientState:false,isConcurrencySafe:true,
-    description:'Read task-level outcomes, recovery runs, elapsed time and action attribution. Use limit and offset to page action records or run_offset to page runs. Scopes are model, controller, user replies, automation, and external API.',
-    parameters:{task_version:{type:'integer'},offset:{type:'integer'},limit:{type:'integer'},run_offset:{type:'integer'}},
-  },(args,{session})=>{
-    const task=session.task(),version=args.task_version??task?.version;
-    const {offset=0,limit=0,run_offset:runOffset=0}=args;
-    if(![offset,limit,runOffset].every(value=>Number.isSafeInteger(value)&&value>=0) || limit>30 ||
-      version!==undefined && (!Number.isSafeInteger(version) || version<1 || version>(task?.version??0)))
-      throw Error('Invalid task evaluation range');
-    const selected=version===task?.version?task:readJson(path.join(session.taskDir,'versions','v'+version,'definition.json'));
-    const {actions,runs,...summary}=evaluateTask(session,selected);
-    return {...summary,runs:runs.slice(runOffset,runOffset+12),actionCount:actions.length,actions:actions.slice(offset,offset+limit),
-      nextOffset:limit && offset+limit<actions.length?offset+limit:null,
-      nextRunOffset:runOffset+12<runs.length?runOffset+12:null};
-  });
-
-  register({
-    name: 'task_note',
-    description: 'Persist a concise candidate decision, hypothesis, failed repair or finding. Use an owned ev1- evidence ID, an attempt path from eda_inspect, project:relative/file, or command:command-ID.json. Does not change requirements.',
-    parameters: {kind: {type: 'string', enum: ['hypothesis', 'failed-repair', 'finding'], required: true}, text: {type: 'string', required: true}, evidence_refs: {type: 'array', items: {type: 'string'}, required: true}},
-  }, (args, {session}) => {
-    taskOf(session);
-    if (!Array.isArray(args.evidence_refs) || !args.evidence_refs.length || args.evidence_refs.length > 6) throw Error('Provide 1–6 pieces of evidence');
-    if (typeof args.text !== 'string' || !args.text.trim() || args.text.length > 2400) throw Error('Provide a concise explanation (up to 2400 characters)');
-    const active = runPort(session).currentRun();
-    const references = [];
-    for (const reference of args.evidence_refs) {
-      if (typeof reference !== 'string' || !reference) throw Error('Invalid evidence reference');
-      if (reference.startsWith('project:')) {
-        references.push(readProjectReport(session, reference.slice(8)));
-      } else if (reference.startsWith('command:')) {
-        references.push(readCommandLog(session, reference.slice(8)));
-      } else if (reference.startsWith('ev1-')) {
-        const item=readSessionArtifact(session,{evidence_id:reference,mode:'metadata'});
-        if(item.directory)throw Error('Select a file for task evidence');
-        references.push({...(item.tag?{run:item.tag}:{}),path:item.path,sha256:item.sha256,evidenceId:item.evidenceId});
-      } else {
-        if (!active) throw Error('No formal run yet. Reference project: or command: evidence.');
-        const tag = active.run.tag;
-        try {
-          const read = readRunReport(store.workspace, tag, reference);
-          references.push({run: tag, path: reference, sha256: read.sha256});
-        } catch (error) {
-          if (error.code !== 'ENOENT' || /^attempt-\d+(?:\/|\\)/.test(reference)) throw error;
-          try { references.push(readProjectReport(session, reference)); }
-          catch (fallback) {
-            if (fallback.code !== 'ENOENT') throw fallback;
-            throw Error(`Evidence not found: ${reference}. Use project:<path>, command:<id>.json, or an existing run report.`);
-          }
-        }
-      }
-    }
-    remember(session.taskDir, {kind: args.kind, text: args.text, evidence: references, run: active?.run?.tag ?? null});
-    return {saved: true, evidence: references};
-  });
-
+  registerTaskHistory({store, register});
   register({
     name: 'task_revise',
     description: 'Create a new task version ONLY when the CURRENT user request explicitly changes design requirements. Quote the actual current request or confirm the exact structured change through the built-in question; supply expected_version from task_memory, changes containing only supported changed requirements and a reason. A missing definition.pdk can be supplied as changes.pdk before input admission, using the built-in confirmation. physical.die_area_um freezes numerical macro geometry. Preserves versions and acceptance; switches to the new work copy. Call BEFORE editing RTL/config/SDC for the new target, then continue eda_begin.',

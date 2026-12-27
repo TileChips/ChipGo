@@ -25,6 +25,192 @@ import {select} from '../select.mjs';
 
 import {ownedTags, flowState, taskOf, sessionFlow, requireLiveRun} from './support.mjs';
 
+function registerStageReports({reportAttempt, store, register}) {
+  register({
+    name:'eda_evidence',refreshClientState:false,isConcurrencySafe:true,
+    description:'Query indexed owned-run evidence by attempt, stage, or metric key such as setup_ns or hold_ns. For stage=synthesis, returns measured memory initialization coverage and mapped cell count. Other measurements include worst timing, observed endpoints, KLayout counts, config differences and stable evidence IDs. Returns at most 40 entries per page. Read full files with eda_read(evidence_id).',
+    parameters:{run:{type:'string'},attempt:{type:'integer'},stage:{type:'string',enum:['run',...flowStages,'functional','verify']},
+      check:{type:'string',enum:['max_cap','max_slew','max_fanout','setup','hold','electrical','antenna','drc','lvs']},object:{type:'string',description:'Exact pin, instance, net or rule'},metric:{type:'string'},offset:{type:'integer'},limit:{type:'integer'}},
+  },(args,{session})=>queryReports(session,args));
+
+  register({
+    name: 'eda_inspect',
+    description: 'Immediately find actual report paths and persisted state during a stage or after failure. Does not queue behind a running stage. Read live report tails with eda_read.',
+    parameters: {run:{type:'string'}, prefix:{type:'string'}, offset:{type:'integer'}, limit:{type:'integer'}},
+    isConcurrencySafe: true,
+  }, async (args, {session}) => {
+    const recovered = args.run ? runPort(session).readRun(args.run) : runPort(session).currentRun();
+    if (!recovered) {
+      const root=path.join(session.dir,'admissions');
+      const reports=fs.existsSync(root)?reportIndex(root,args):{reports:[],report_count:0};
+      return {started:false,status:'preparing',...reports,reportBase:'admissions/',next_actions:['eda_read(admissions/<report>)','eda_begin'],instruction:'No physical run yet; these are current-session preparation reports'};
+    }
+    const job = engineRunDir(store.workspace, recovered.run.tag);
+    const attempt=recovered.state?.engineState?.attempt||readJson(path.join(job,'status.json'),{}).attempt;
+    const progress=Number.isInteger(attempt)?readJson(path.join(job,`attempt-${String(attempt).padStart(2,'0')}`,'routing-progress.json'),null):null;
+    const verificationProgress=Number.isInteger(attempt)?readJson(path.join(job,
+      'attempt-'+String(attempt).padStart(2,'0'),'verification-progress.json'),null):null;
+    return {...flowState(recovered), ...reportIndex(job, {limit:24,...args}),progress,verificationProgress,source:'disk-snapshot',
+      evidence_query:{run:recovered.runId}};
+  });
+
+  register({
+    name: 'eda_read',
+    description: 'Read current-session preparation or run reports. Optional run selects an owned run by ID or tag. JSON defaults to its head; logs default to their tail. Follow nextOffset to read the complete report. Binary artifacts support metadata/bytes modes.',
+    parameters: {run:{type:'string'}, path: {type: 'string'},evidence_id:{type:'string'}, mode: {type: 'string', enum: ['text', 'metadata', 'bytes']},offset:{type:'integer'},limit:{type:'integer'}},
+    isConcurrencySafe: true,
+  }, (args, {session}) => {
+    try{return readSessionArtifact(session,args);}catch(error){
+      if(!error.message.startsWith('EVIDENCE_NOT_FOUND:'))throw error;
+      const run=error.tag??args.run,requested=error.evidencePath??args.path;
+      const active=run?runPort(session).readRun(run):runPort(session).currentRun();
+      if(!active || (args.path && path.isAbsolute(args.path)))throw error;
+      const ordinal=/^attempt-(\d+)[\\/]/.exec(requested??'');
+      const attempt=ordinal?Number(ordinal[1]):active.state?.engineState?.attempt;
+      const sources=diagnosticSources(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt,requested);
+      return {blocked:true,failure_category:'evidence_not_found',error:error.message,sources,
+        receipts:apiOperationContext.getStore()?attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt):sources,
+        next_action:sources[0]?.read??{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
+    }
+  });
+
+  register({
+    name:'eda_export_lef',
+    description:'Export a macro LEF from the final accepted ODB of an owned ORFS run. Useful for accepted runs created before LEF delivery was enabled. Reuses a verified LEF and preserves the existing acceptance.',
+    parameters:{run:{type:'string',required:true}},
+    timeoutMs:160000,
+  },async (args,{exec,session})=>{
+    const selected=await store.resolveDelivery(session);
+    const {runId,tag,work,attempt}=reportAttempt(session,args.run??selected?.runId,selected?.attempt);
+    if(selected&&selected.runId!==runId)throw Error('Use selected delivery');
+    const verdict=readJson(path.join(work,'verdict.json'),{});
+    const existing=verifiedLefArtifact(work,verdict);
+    if(!existing){
+      if(runPort(session).readRun(runId)?.run.begin?.flowProfile?.adapters)
+        throw Error('This adapter must supply its own verified LEF artifact.');
+      const distro=session.provider.distro;
+      const script=path.join(engineDirectory(store.workspace), 'orfs_flow.py');
+      const argv=orfsCommandArgs(runPort(session).readRun(runId)?.run.begin?.flowProfile??orfsProfileForPdk(readJson(path.join(work,'input/config.json'))?.PDK),
+        ['python3',await linuxPath(script,distro),'--export-lef',await linuxPath(work,distro)]);
+      const result=await runVerifierCommand(environmentCommand(await costCommandArgs(session,'delivery',argv),distro),
+        {signal:exec.signal,timeoutMs:145000});
+      if(result.returncode!==0) throw Error(result.stderr.trim().split(/\r?\n/).at(-1)||'Abstract LEF export failed');
+    }
+    const artifact=existing ?? verifiedLefArtifact(work,readJson(path.join(work,'verdict.json'),{}));
+    if(!artifact)throw Error('Abstract LEF export receipt is missing or invalid');
+    const reference=artifactReference(`attempt-${String(attempt).padStart(2,'0')}/${artifact.path}`,tag);
+    return {exported:true,reused:Boolean(existing),runId,tag,...reference,bytes:artifact.bytes,sha256:artifact.sha256};
+  });
+
+  register({
+    name:'eda_ssh_evidence',
+    description:'List deferred files or explicitly download one owned built-in ORFS SSH evidence file. Use action=list with a path filter (for example cts, layout.lvsdb or window.vcd). A download returns a checked local path, which eda_read can open. The remote run may already be closed.',
+    parameters:{run:{type:'string',required:true},action:{type:'string',enum:['list','download'],required:true},
+      path:{type:'string'},query:{type:'string'},offset:{type:'integer'},refresh:{type:'boolean'}},
+    timeoutMs:desktopContract.sshEvidenceTimeoutMs+10000,isConcurrencySafe:true,refreshClientState:false,
+  }, (args,{session})=>sshDelivery(store.workspace,runPort(session).readRun(args.run).run,args));
+
+  register({
+    name: 'eda_artifact',
+    description: 'Return bounded metadata or base64 bytes for a current-run artifact. Use metadata for GDS/ODB/DEF/SPEF delivery evidence; bytes are capped at 4 MiB and never interpreted as text.',
+    parameters: {run:{type:'string'}, path: {type: 'string', required: true}, mode: {type: 'string', enum: ['metadata', 'bytes']}},
+    isConcurrencySafe: true,
+  }, (args, {session}) => readSessionArtifact(session,{...args,mode:args.mode||'metadata'}));
+
+  register({name:'eda_present',description:'Present metadata and paths of files owned by this session; no publication or cross-session access.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},isConcurrencySafe:true},(args,{session})=>presentArtifacts(session,args.files));
+
+}
+
+function registerStageReview({store, register}) {
+  register({
+    name: 'eda_review',
+    description: 'Record an evidence-backed decision. A model stage decision submits that stage. Check stageExecution for its own operation ID and status before reporting progress. Put 1–6 current-attempt evidence IDs or run-relative paths in the top-level evidence_refs array. Use phase failure after a failed stage. Cross-run changes use eda_compare.',
+    parameters: {phase: {type: 'string', enum: ['input',...flowStages,'verify','failure'], required: true}, findings: {type: 'string'}, decision:{type:'json',description:'Choose {action:"stage"|"power"|"verify"|"restart"|"route_probe"|"inspect"|"finish"|"terminate",stage?:implementation stage,reason:your evidence-backed reasoning, target?:observed pin/net/rule, observation?:measurement, counterevidence?:contrary observation, capability_gap?:specific reason a measurement or repair is unavailable}. For a signoff ECO restart, supply candidate_id and cite the candidate evidence. A fresh model review is required after every execution.'}, evidence_refs: {type: 'array', items: {type: 'string'}}, metric_ids:{type:'array',items:{type:'string'}}, claims:{type:'json',description:'Exact current-attempt measured values with their timing corner.'}},
+  }, async (args, {exec, session}) => {
+    const active = runPort(session).currentRun();
+    if (!active) throw Error('Start a run with eda_begin first');
+    const attempt=active.state?.engineState?.attempt;
+    const engineState=active.state?.engineState;
+    if(args.phase==='failure' && engineState?.phase==='placement' && !engineState.failed && !engineState.stage_failure &&
+        engineState.current_verdict?.passed!==false && active.run.begin?.model_supervised){
+      const probes=probeReceipts(engineRunDir(store.workspace,active.run.tag),attempt);
+      if(probes.length)return {blocked:true,failure_category:'probe_is_diagnostic',completedProbes:probes.map(p=>probeSummary(p,active.run.tag)),
+        next_action:{name:'eda_review',arguments:{phase:'placement',evidence_refs:probes.map(p=>artifactReference(p.receipt,active.run.tag).evidenceId)}},
+        instruction:'Placement passed. Select a physical action using the probe evidence.'};
+    }
+    const reviewArgs = {...args, findings:args.findings ?? args.decision?.observation ?? args.decision?.reason,
+      evidence_refs: Array.isArray(args.evidence_refs) ? args.evidence_refs.map(ref => {
+      if (typeof ref !== 'string' || (!ref.startsWith('ev1-') && !path.isAbsolute(ref))) return ref;
+      const artifact = resolveSessionArtifact(session, ref);
+      if (artifact.scope !== 'run' || artifact.tag !== active.run.tag)
+        throw Error('Review requires evidence from the current run');
+      return artifact.path;
+    }) : args.evidence_refs};
+    if(active.run.begin?.model_supervised && Number.isInteger(attempt) && Array.isArray(reviewArgs.evidence_refs)){
+      const prefix=`attempt-${String(attempt).padStart(2,'0')}/`;
+      if(reviewArgs.evidence_refs.some(ref=>typeof ref!=='string'||!ref.replaceAll('\\','/').startsWith(prefix)))
+        return {blocked:true,failure_category:'stale_review_evidence',attempt,
+          receipts:attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt),
+          next_action:{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
+    }
+    const result = !active.live && !canResumeRun(active) && args.phase === 'failure'
+      ? reviewStoppedFailure(active, engineRunDir(store.workspace, active.run.tag), reviewArgs)
+      : await sendRunRequest(session, requireLiveRun(session).runId, 'review', reviewArgs, {signal: exec.signal});
+    // Engineering memory requires cited evidence; never write an evidence-free record.
+    if (session.task() && Array.isArray(result.evidence) && result.evidence.length) {
+      remember(session.taskDir, {kind: args.phase === 'failure' ? 'failure' : 'review', text: args.findings ?? result.findings, run: active.run.tag, evidence: result.evidence});
+    }
+    if(args.phase==='failure' && args.decision?.action==='route_probe'){
+      const probes=probeReceipts(engineRunDir(store.workspace,active.run.tag),attempt).map(row=>probeSummary(row,active.run.tag));
+      if(probes.length)return {...result,completedProbes:probes,instruction:'Cite the comparable receipts before choosing a different probe or a formal retry.'};
+    }
+    return result;
+  });
+
+  register({
+    name:'eda_repair_candidates',refreshClientState:false,isConcurrencySafe:true,
+    description:'List retained repair attempts, extracted timing and electrical tradeoffs, checkpoint evidence, and the measured nondominated attempts. A candidate requires independent acceptance before delivery.',
+    parameters:{run:{type:'string'},offset:{type:'integer'}},
+  },(args,{session})=>{
+    const run=args.run?runPort(session).readRun(args.run):runPort(session).currentRun();
+    if(!run)return {candidates:[],frontier:[]};
+    const offset=args.offset??0;
+    if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid candidate offset');
+    const result=repairCandidates(engineRunDir(store.workspace,run.run.tag),run.run.tag);
+    return {runId:run.runId,frontier:result.frontier,candidates:result.candidates.slice(offset,offset+8),
+      nextOffset:offset+8<result.candidates.length?offset+8:null};
+  });
+  register({
+    name:'eda_route_probe',
+    description:'After eda_review selects route_probe, test a capacity setting from the current sealed checkpoint in eda_repair_policy. After placement the probe builds CTS in isolation. After global route failure the probe reuses CTS. Omit routing_layer_adjustment for the current settings. A reused receipt is final for that probe. For joined calls inspect originalOperationId. A newly detached probe sends one completion notice.',
+    parameters:{checkpoint:{type:'json',required:true},parameters:{type:'json',description:'Registered script probe parameters'},routing_layer_adjustment:{type:'number'}},
+  },async(args,{exec,session})=>{
+    const active=runPort(session).currentRun();
+    if(!active)throw Error('No owned run');
+    const job=engineRunDir(store.workspace,active.run.tag);
+    if(active.run.begin?.flowProfile?.adapters)return sendRunRequest(session,active.runId,'route_probe',args,{signal:exec.signal});
+    const plan=planProbe(job,active,args);
+    if(plan?.cached)return {runId:active.runId,reused:true,probe:plan.cached,next_actions:['eda_review','eda_repair_policy']};
+    requireLiveRun(session);
+    const id=operationContext.getStore()?.id;
+    const claim=plan&&id?claimProbe(session,plan.key,id):null;
+    if(claim&&claim.owner!==id){
+      operationContext.getStore().save({probeOwner:claim.owner});
+      if(claim.receipt)return {runId:active.runId,originalOperationId:claim.owner,reused:true,
+        probe:probeSummary({...claim.receipt,reused:true},active.run.tag),next_actions:['eda_review','eda_repair_policy']};
+      const original=readOperations(session,{operation_id:claim.owner});
+      return {joined:true,originalOperationId:claim.owner,executionStatus:original.executionStatus,probe:original.probe,
+        next_action:{name:'eda_operation',arguments:{operation_id:claim.owner}}};
+    }
+    const reply=await sendRunRequest(session,active.runId,'route_probe',args,{signal:exec.signal});
+    const links=operationContext.getStore()?.record?.links;
+    if(reply.running && links && !links.some(link=>link.action==='route_probe' && link.requestId===reply.actionId))
+      return {runId:active.runId,blocked:true,failure_category:'active_request',activeActionId:reply.actionId,
+        next_action:{name:'eda_state',arguments:{run:active.runId}}};
+    return {...reply,...(reply.receipt?{probe:probeSummary(reply,active.run.tag)}:{})};
+  });
+}
+
 export function registerStages({reportAttempt, store, probeResources, register}) {
   register({
     name: 'eda_state',
@@ -138,184 +324,6 @@ export function registerStages({reportAttempt, store, probeResources, register})
     return sendRunRequest(session, active.runId, 'stage', {name: args.name}, {signal: exec.signal});
   });
 
-  register({
-    name:'eda_evidence',refreshClientState:false,isConcurrencySafe:true,
-    description:'Query indexed owned-run evidence by attempt, stage, or metric key such as setup_ns or hold_ns. For stage=synthesis, returns measured memory initialization coverage and mapped cell count. Other measurements include worst timing, observed endpoints, KLayout counts, config differences and stable evidence IDs. Returns at most 40 entries per page. Read full files with eda_read(evidence_id).',
-    parameters:{run:{type:'string'},attempt:{type:'integer'},stage:{type:'string',enum:['run',...flowStages,'functional','verify']},
-      check:{type:'string',enum:['max_cap','max_slew','max_fanout','setup','hold','electrical','antenna','drc','lvs']},object:{type:'string',description:'Exact pin, instance, net or rule'},metric:{type:'string'},offset:{type:'integer'},limit:{type:'integer'}},
-  },(args,{session})=>queryReports(session,args));
-
-  register({
-    name: 'eda_inspect',
-    description: 'Immediately find actual report paths and persisted state during a stage or after failure. Does not queue behind a running stage. Read live report tails with eda_read.',
-    parameters: {run:{type:'string'}, prefix:{type:'string'}, offset:{type:'integer'}, limit:{type:'integer'}},
-    isConcurrencySafe: true,
-  }, async (args, {session}) => {
-    const recovered = args.run ? runPort(session).readRun(args.run) : runPort(session).currentRun();
-    if (!recovered) {
-      const root=path.join(session.dir,'admissions');
-      const reports=fs.existsSync(root)?reportIndex(root,args):{reports:[],report_count:0};
-      return {started:false,status:'preparing',...reports,reportBase:'admissions/',next_actions:['eda_read(admissions/<report>)','eda_begin'],instruction:'No physical run yet; these are current-session preparation reports'};
-    }
-    const job = engineRunDir(store.workspace, recovered.run.tag);
-    const attempt=recovered.state?.engineState?.attempt||readJson(path.join(job,'status.json'),{}).attempt;
-    const progress=Number.isInteger(attempt)?readJson(path.join(job,`attempt-${String(attempt).padStart(2,'0')}`,'routing-progress.json'),null):null;
-    const verificationProgress=Number.isInteger(attempt)?readJson(path.join(job,
-      'attempt-'+String(attempt).padStart(2,'0'),'verification-progress.json'),null):null;
-    return {...flowState(recovered), ...reportIndex(job, {limit:24,...args}),progress,verificationProgress,source:'disk-snapshot',
-      evidence_query:{run:recovered.runId}};
-  });
-
-  register({
-    name: 'eda_read',
-    description: 'Read current-session preparation or run reports. Optional run selects an owned run by ID or tag. JSON defaults to its head; logs default to their tail. Follow nextOffset to read the complete report. Binary artifacts support metadata/bytes modes.',
-    parameters: {run:{type:'string'}, path: {type: 'string'},evidence_id:{type:'string'}, mode: {type: 'string', enum: ['text', 'metadata', 'bytes']},offset:{type:'integer'},limit:{type:'integer'}},
-    isConcurrencySafe: true,
-  }, (args, {session}) => {
-    try{return readSessionArtifact(session,args);}catch(error){
-      if(!error.message.startsWith('EVIDENCE_NOT_FOUND:'))throw error;
-      const run=error.tag??args.run,requested=error.evidencePath??args.path;
-      const active=run?runPort(session).readRun(run):runPort(session).currentRun();
-      if(!active || (args.path && path.isAbsolute(args.path)))throw error;
-      const ordinal=/^attempt-(\d+)[\\/]/.exec(requested??'');
-      const attempt=ordinal?Number(ordinal[1]):active.state?.engineState?.attempt;
-      const sources=diagnosticSources(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt,requested);
-      return {blocked:true,failure_category:'evidence_not_found',error:error.message,sources,
-        receipts:apiOperationContext.getStore()?attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt):sources,
-        next_action:sources[0]?.read??{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
-    }
-  });
-
-  register({
-    name:'eda_export_lef',
-    description:'Export a macro LEF from the final accepted ODB of an owned ORFS run. Useful for accepted runs created before LEF delivery was enabled. Reuses a verified LEF and preserves the existing acceptance.',
-    parameters:{run:{type:'string',required:true}},
-    timeoutMs:160000,
-  },async (args,{exec,session})=>{
-    const selected=await store.resolveDelivery(session);
-    const {runId,tag,work,attempt}=reportAttempt(session,args.run??selected?.runId,selected?.attempt);
-    if(selected&&selected.runId!==runId)throw Error('Use selected delivery');
-    const verdict=readJson(path.join(work,'verdict.json'),{});
-    const existing=verifiedLefArtifact(work,verdict);
-    if(!existing){
-      if(runPort(session).readRun(runId)?.run.begin?.flowProfile?.adapters)
-        throw Error('This adapter must supply its own verified LEF artifact.');
-      const distro=session.provider.distro;
-      const script=path.join(engineDirectory(store.workspace), 'orfs_flow.py');
-      const argv=orfsCommandArgs(runPort(session).readRun(runId)?.run.begin?.flowProfile??orfsProfileForPdk(readJson(path.join(work,'input/config.json'))?.PDK),
-        ['python3',await linuxPath(script,distro),'--export-lef',await linuxPath(work,distro)]);
-      const result=await runVerifierCommand(environmentCommand(await costCommandArgs(session,'delivery',argv),distro),
-        {signal:exec.signal,timeoutMs:145000});
-      if(result.returncode!==0) throw Error(result.stderr.trim().split(/\r?\n/).at(-1)||'Abstract LEF export failed');
-    }
-    const artifact=existing ?? verifiedLefArtifact(work,readJson(path.join(work,'verdict.json'),{}));
-    if(!artifact)throw Error('Abstract LEF export receipt is missing or invalid');
-    const reference=artifactReference(`attempt-${String(attempt).padStart(2,'0')}/${artifact.path}`,tag);
-    return {exported:true,reused:Boolean(existing),runId,tag,...reference,bytes:artifact.bytes,sha256:artifact.sha256};
-  });
-
-  register({
-    name:'eda_ssh_evidence',
-    description:'List deferred files or explicitly download one owned built-in ORFS SSH evidence file. Use action=list with a path filter (for example cts, layout.lvsdb or window.vcd). A download returns a checked local path, which eda_read can open. The remote run may already be closed.',
-    parameters:{run:{type:'string',required:true},action:{type:'string',enum:['list','download'],required:true},
-      path:{type:'string'},query:{type:'string'},offset:{type:'integer'},refresh:{type:'boolean'}},
-    timeoutMs:desktopContract.sshEvidenceTimeoutMs+10000,isConcurrencySafe:true,refreshClientState:false,
-  }, (args,{session})=>sshDelivery(store.workspace,runPort(session).readRun(args.run).run,args));
-
-  register({
-    name: 'eda_artifact',
-    description: 'Return bounded metadata or base64 bytes for a current-run artifact. Use metadata for GDS/ODB/DEF/SPEF delivery evidence; bytes are capped at 4 MiB and never interpreted as text.',
-    parameters: {run:{type:'string'}, path: {type: 'string', required: true}, mode: {type: 'string', enum: ['metadata', 'bytes']}},
-    isConcurrencySafe: true,
-  }, (args, {session}) => readSessionArtifact(session,{...args,mode:args.mode||'metadata'}));
-
-  register({name:'eda_present',description:'Present metadata and paths of files owned by this session; no publication or cross-session access.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},isConcurrencySafe:true},(args,{session})=>presentArtifacts(session,args.files));
-
-  register({
-    name: 'eda_review',
-    description: 'Record an evidence-backed decision. A model stage decision submits that stage. Check stageExecution for its own operation ID and status before reporting progress. Put 1–6 current-attempt evidence IDs or run-relative paths in the top-level evidence_refs array. Use phase failure after a failed stage. Cross-run changes use eda_compare.',
-    parameters: {phase: {type: 'string', enum: ['input',...flowStages,'verify','failure'], required: true}, findings: {type: 'string'}, decision:{type:'json',description:'Choose {action:"stage"|"power"|"verify"|"restart"|"route_probe"|"inspect"|"finish"|"terminate",stage?:implementation stage,reason:your evidence-backed reasoning, target?:observed pin/net/rule, observation?:measurement, counterevidence?:contrary observation, capability_gap?:specific reason a measurement or repair is unavailable}. For a signoff ECO restart, supply candidate_id and cite the candidate evidence. A fresh model review is required after every execution.'}, evidence_refs: {type: 'array', items: {type: 'string'}}, metric_ids:{type:'array',items:{type:'string'}}, claims:{type:'json',description:'Exact current-attempt measured values with their timing corner.'}},
-  }, async (args, {exec, session}) => {
-    const active = runPort(session).currentRun();
-    if (!active) throw Error('Start a run with eda_begin first');
-    const attempt=active.state?.engineState?.attempt;
-    const engineState=active.state?.engineState;
-    if(args.phase==='failure' && engineState?.phase==='placement' && !engineState.failed && !engineState.stage_failure &&
-        engineState.current_verdict?.passed!==false && active.run.begin?.model_supervised){
-      const probes=probeReceipts(engineRunDir(store.workspace,active.run.tag),attempt);
-      if(probes.length)return {blocked:true,failure_category:'probe_is_diagnostic',completedProbes:probes.map(p=>probeSummary(p,active.run.tag)),
-        next_action:{name:'eda_review',arguments:{phase:'placement',evidence_refs:probes.map(p=>artifactReference(p.receipt,active.run.tag).evidenceId)}},
-        instruction:'Placement passed. Select a physical action using the probe evidence.'};
-    }
-    const reviewArgs = {...args, findings:args.findings ?? args.decision?.observation ?? args.decision?.reason,
-      evidence_refs: Array.isArray(args.evidence_refs) ? args.evidence_refs.map(ref => {
-      if (typeof ref !== 'string' || (!ref.startsWith('ev1-') && !path.isAbsolute(ref))) return ref;
-      const artifact = resolveSessionArtifact(session, ref);
-      if (artifact.scope !== 'run' || artifact.tag !== active.run.tag)
-        throw Error('Review requires evidence from the current run');
-      return artifact.path;
-    }) : args.evidence_refs};
-    if(active.run.begin?.model_supervised && Number.isInteger(attempt) && Array.isArray(reviewArgs.evidence_refs)){
-      const prefix=`attempt-${String(attempt).padStart(2,'0')}/`;
-      if(reviewArgs.evidence_refs.some(ref=>typeof ref!=='string'||!ref.replaceAll('\\','/').startsWith(prefix)))
-        return {blocked:true,failure_category:'stale_review_evidence',attempt,
-          receipts:attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt),
-          next_action:{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
-    }
-    const result = !active.live && !canResumeRun(active) && args.phase === 'failure'
-      ? reviewStoppedFailure(active, engineRunDir(store.workspace, active.run.tag), reviewArgs)
-      : await sendRunRequest(session, requireLiveRun(session).runId, 'review', reviewArgs, {signal: exec.signal});
-    // Engineering memory requires cited evidence; never write an evidence-free record.
-    if (session.task() && Array.isArray(result.evidence) && result.evidence.length) {
-      remember(session.taskDir, {kind: args.phase === 'failure' ? 'failure' : 'review', text: args.findings ?? result.findings, run: active.run.tag, evidence: result.evidence});
-    }
-    if(args.phase==='failure' && args.decision?.action==='route_probe'){
-      const probes=probeReceipts(engineRunDir(store.workspace,active.run.tag),attempt).map(row=>probeSummary(row,active.run.tag));
-      if(probes.length)return {...result,completedProbes:probes,instruction:'Cite the comparable receipts before choosing a different probe or a formal retry.'};
-    }
-    return result;
-  });
-
-  register({
-    name:'eda_repair_candidates',refreshClientState:false,isConcurrencySafe:true,
-    description:'List retained repair attempts, extracted timing and electrical tradeoffs, checkpoint evidence, and the measured nondominated attempts. A candidate requires independent acceptance before delivery.',
-    parameters:{run:{type:'string'},offset:{type:'integer'}},
-  },(args,{session})=>{
-    const run=args.run?runPort(session).readRun(args.run):runPort(session).currentRun();
-    if(!run)return {candidates:[],frontier:[]};
-    const offset=args.offset??0;
-    if(!Number.isSafeInteger(offset)||offset<0)throw Error('Invalid candidate offset');
-    const result=repairCandidates(engineRunDir(store.workspace,run.run.tag),run.run.tag);
-    return {runId:run.runId,frontier:result.frontier,candidates:result.candidates.slice(offset,offset+8),
-      nextOffset:offset+8<result.candidates.length?offset+8:null};
-  });
-  register({
-    name:'eda_route_probe',
-    description:'After eda_review selects route_probe, test a capacity setting from the current sealed checkpoint in eda_repair_policy. After placement the probe builds CTS in isolation. After global route failure the probe reuses CTS. Omit routing_layer_adjustment for the current settings. A reused receipt is final for that probe. For joined calls inspect originalOperationId. A newly detached probe sends one completion notice.',
-    parameters:{checkpoint:{type:'json',required:true},parameters:{type:'json',description:'Registered script probe parameters'},routing_layer_adjustment:{type:'number'}},
-  },async(args,{exec,session})=>{
-    const active=runPort(session).currentRun();
-    if(!active)throw Error('No owned run');
-    const job=engineRunDir(store.workspace,active.run.tag);
-    if(active.run.begin?.flowProfile?.adapters)return sendRunRequest(session,active.runId,'route_probe',args,{signal:exec.signal});
-    const plan=planProbe(job,active,args);
-    if(plan?.cached)return {runId:active.runId,reused:true,probe:plan.cached,next_actions:['eda_review','eda_repair_policy']};
-    requireLiveRun(session);
-    const id=operationContext.getStore()?.id;
-    const claim=plan&&id?claimProbe(session,plan.key,id):null;
-    if(claim&&claim.owner!==id){
-      operationContext.getStore().save({probeOwner:claim.owner});
-      if(claim.receipt)return {runId:active.runId,originalOperationId:claim.owner,reused:true,
-        probe:probeSummary({...claim.receipt,reused:true},active.run.tag),next_actions:['eda_review','eda_repair_policy']};
-      const original=readOperations(session,{operation_id:claim.owner});
-      return {joined:true,originalOperationId:claim.owner,executionStatus:original.executionStatus,probe:original.probe,
-        next_action:{name:'eda_operation',arguments:{operation_id:claim.owner}}};
-    }
-    const reply=await sendRunRequest(session,active.runId,'route_probe',args,{signal:exec.signal});
-    const links=operationContext.getStore()?.record?.links;
-    if(reply.running && links && !links.some(link=>link.action==='route_probe' && link.requestId===reply.actionId))
-      return {runId:active.runId,blocked:true,failure_category:'active_request',activeActionId:reply.actionId,
-        next_action:{name:'eda_state',arguments:{run:active.runId}}};
-    return {...reply,...(reply.receipt?{probe:probeSummary(reply,active.run.tag)}:{})};
-  });
+  registerStageReports({reportAttempt, store, register});
+  registerStageReview({store, register});
 }

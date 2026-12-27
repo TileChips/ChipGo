@@ -220,6 +220,36 @@ export function createRunAdmission({
     return null;
   }
 
+  async function checkRecoveryCheckpoint(args, session, previous, exec) {
+    const {baseline_attempt, checkpoint_stage} = args.recovery_checkpoint;
+    const job = engineRunDir(store.workspace, previous.run.tag);
+    const edits = projectCheckpointEdits(
+      session.projectOrThrow().root,
+      args.design.config,
+      job,
+      baseline_attempt,
+    );
+    const options = await sendRunRequest(
+      session,
+      previous.runId,
+      'repair_options',
+      {changes: edits},
+      {signal: exec.signal},
+    );
+    if (
+      !options.checkpoint_options?.checkpoints?.some(
+        (row) => row.attempt === baseline_attempt && row.stage === checkpoint_stage,
+      )
+    )
+      return {
+        started: false,
+        blocked: true,
+        failure_category: 'incompatible_checkpoint',
+        checkpoint_options: options.checkpoint_options,
+      };
+    return null;
+  }
+
   return async function beginRun(args, {exec, session}) {
     const admissionStarted = Date.now();
     const definition = session.task()?.definition;
@@ -430,32 +460,8 @@ export function createRunAdmission({
     )
       throw Error('Reuse requires a stopped, owned script run');
     if (args.recovery_checkpoint) {
-      const {baseline_attempt, checkpoint_stage} = args.recovery_checkpoint;
-      const job = engineRunDir(store.workspace, previous.run.tag);
-      const edits = projectCheckpointEdits(
-        session.projectOrThrow().root,
-        args.design.config,
-        job,
-        baseline_attempt,
-      );
-      const options = await sendRunRequest(
-        session,
-        previous.runId,
-        'repair_options',
-        {changes: edits},
-        {signal: exec.signal},
-      );
-      if (
-        !options.checkpoint_options?.checkpoints?.some(
-          (row) => row.attempt === baseline_attempt && row.stage === checkpoint_stage,
-        )
-      )
-        return {
-          started: false,
-          blocked: true,
-          failure_category: 'incompatible_checkpoint',
-          checkpoint_options: options.checkpoint_options,
-        };
+      const conflict = await checkRecoveryCheckpoint(args, session, previous, exec);
+      if (conflict) return conflict;
     }
     if (
       args.rerun_reason ||

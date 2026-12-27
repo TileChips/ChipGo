@@ -202,6 +202,253 @@ async function submitReviewedStage(advanceTool, session, exec, runId, reviewOper
   };
 }
 
+function replayOperation(operation, session, spec) {
+  if (['unknown', 'running'].includes(operation.previous?.executionStatus)) {
+    const original = observeOperation(session, operation.previous);
+    return {
+      operationId: operation.id,
+      ...original,
+      ...(original.probe ? {reused: true, probe: {...original.probe, reused: true}} : {}),
+    };
+  }
+  if (operation.previous?.result) {
+    const prior = operation.previous.result;
+    return operationReply(
+      spec.name === 'eda_route_probe' && prior.probe
+        ? {...prior, reused: true, probe: {...prior.probe, reused: true}}
+        : prior,
+      operation.id,
+    );
+  }
+  if (operation.previous?.executionStatus === 'failed')
+    throw Error(operation.previous.error + ' [operationId=' + operation.id + ']');
+  return {
+    operationId: operation.id,
+    ...(operation.previous
+      ? observeOperation(session, operation.previous)
+      : {
+          executionStatus: 'unknown',
+          deliveryStatus: 'pending',
+          next_actions: ['eda_operation'],
+        }),
+  };
+}
+
+async function dispatchOperation({
+  operation,
+  source,
+  exec,
+  forkApproval,
+  session,
+  spec,
+  args,
+  task,
+  store,
+  run,
+}) {
+  let result;
+  const step =
+    source === 'model'
+      ? exec.agent?.session?.snapshotEvents?.().findLast((event) => event.type === 'step/start')
+      : null;
+  const context = operation ?? {record: {source}};
+  if (forkApproval) context.forkApproval = forkApproval;
+  context.modelStep = step ? session.sessionId + ':' + step.seq : null;
+  const driver = ['eda_advance', 'eda_stage', 'eda_autopilot', 'eda_verify'].includes(spec.name);
+  const active = driver ? (args.run ? readRun(session, args.run) : currentRun(session)) : null;
+  const decision = active?.state?.engineState?.model_decision;
+  const expected = exec[reviewedDispatch];
+  if (expected) operation.save({reviewOperationId: expected.operationId});
+  if (
+    expected &&
+    (!active?.run?.begin?.model_supervised ||
+      !active.run.begin.flowProfile ||
+      session.currentRunId !== active?.runId ||
+      !active?.live ||
+      !['idle', 'running'].includes(active.state?.status) ||
+      active.state.pauseRequested ||
+      readJson(active.paths.controlFile)?.action === 'cancel' ||
+      active.run.taskId !== task?.id ||
+      active.run.taskVersion !== task?.version ||
+      reviewedStageKey(decision) !== expected.key)
+  ) {
+    throw Error('Reviewed stage is no longer available for submission');
+  }
+  if (
+    driver &&
+    active?.run?.begin?.flowProfile &&
+    active.run.begin.model_supervised &&
+    ((decision?.decision?.action === 'stage' && spec.name !== 'eda_verify') ||
+      (decision?.decision?.action === 'verify' && spec.name !== 'eda_stage')) &&
+    (!args.name || args.name === decision.decision.stage) &&
+    operation &&
+    source === decision.source
+  ) {
+    const summary = executionSummary(session, active, args, store.limits.timeout);
+    const slot = path.join(active.paths.dir, 'reviewed-drive.json');
+    const key = reviewedStageKey(decision);
+    const owner = readJson(slot);
+    if (owner?.key === key && owner.operationId !== operation.id) {
+      const original = readOperations(session, {operation_id: owner.operationId});
+      result = {
+        joined: true,
+        originalOperationId: owner.operationId,
+        runId: active.runId,
+        executionStatus: original.executionStatus,
+        next_action: {
+          name: 'eda_operation',
+          arguments: {operation_id: owner.operationId},
+        },
+      };
+    } else if (expected && (decision.used || active.state.status !== 'idle')) {
+      result = {
+        blocked: true,
+        failure_category: 'review_no_longer_pending',
+        next_actions: ['eda_status'],
+      };
+    } else if (summary.budget.effectiveSeconds < summary.budget.minimumSeconds) {
+      result = {
+        blocked: true,
+        failure_category: 'insufficient_stage_budget',
+        budget: summary.budget,
+        checkpoint: active.state.engineState.checkpoint,
+        next_actions: ['task_budget', 'eda_recover'],
+      };
+    } else {
+      context.expectedReviewKey = key;
+      atomicJsonWrite(slot, {key, operationId: operation.id});
+      try {
+        result = await operationContext.run(context, () => run(args, {exec, session}));
+      } finally {
+        if (!operation.record.links.length && readJson(slot)?.operationId === operation.id)
+          fs.rmSync(slot, {force: true});
+      }
+    }
+  } else result = await operationContext.run(context, () => run(args, {exec, session}));
+  return result;
+}
+
+function withExecutionDetails(result, {spec, session, task, args, store}) {
+  if (
+    ['eda_verify', 'eda_advance', 'eda_stage', 'eda_autopilot'].includes(spec.name) &&
+    result?.runId &&
+    !result.running &&
+    (result.passed === false ||
+      result.state?.failed ||
+      result.state?.current_verdict?.passed === false ||
+      result.state?.checkpoint?.stage === 'extracted_sta')
+  ) {
+    const findings = stageFindings(session, result.runId, result.state?.attempt);
+    if (findings) result = {...result, findings};
+  }
+  if (
+    task &&
+    [
+      'eda_begin',
+      'eda_status',
+      'eda_advance',
+      'eda_stage',
+      'eda_autopilot',
+      'eda_recover',
+      'eda_restart',
+    ].includes(spec.name)
+  ) {
+    const owned = args.run ? readRun(session, args.run) : currentRun(session);
+    const summary = executionSummary(session, owned, args, store.limits.timeout);
+    result = {
+      ...result,
+      executionSummary: {
+        ...summary,
+        ...(result.budget?.limitingConstraint ? {budget: result.budget} : {}),
+        ...(result.blocked
+          ? {blocker: result.failure_category, nextActions: result.next_actions ?? []}
+          : {}),
+      },
+    };
+  }
+  return result;
+}
+
+async function reportFailure(
+  error,
+  {outcome, operation, log, spec, store, session, started, trace, exec},
+) {
+  const message = String(error?.message ?? error).slice(0, 2000);
+  const uncertain =
+    outcome !== undefined ||
+    error?.code === 'EDA_EXECUTION_UNKNOWN' ||
+    (operation?.record?.links.length && error?.code !== 'EDA_EXECUTION_FAILED');
+  if (operation?.claimed) {
+    try {
+      operation.save({
+        executionStatus: outcome ?? (uncertain ? 'unknown' : 'failed'),
+        deliveryStatus: uncertain ? 'failed' : 'available',
+        error: message,
+      });
+    } catch (saveError) {
+      log('[operation] receipt write failed: ' + saveError.message);
+    }
+  }
+  if (operation?.claimed && spec.name.startsWith('eda_')) {
+    await store
+      .feedback?.(session, {
+        tool: spec.name,
+        operationId: operation.id,
+        timeout: /timeout|timed out/i.test(message),
+        transport: uncertain ? 'unknown' : 'failed',
+        execution: outcome ?? (uncertain ? 'unknown' : 'failed'),
+        wallMs: Date.now() - started,
+      })
+      ?.catch((e) => log('[agent-core] failed operation projection: ' + e.message));
+  }
+  const failed = uncertain
+    ? {
+        operationId: operation?.id ?? null,
+        executionStatus: outcome ?? 'unknown',
+        deliveryStatus: 'failed',
+        failure_category: outcome === undefined ? 'execution_unknown' : 'result_delivery_failed',
+        runId: operation?.record?.links.at(-1)?.runId ?? null,
+        reason: message,
+        next_actions: operation ? ['eda_operation', 'eda_status'] : ['eda_status'],
+        ...(operation
+          ? {next_action: {name: 'eda_operation', arguments: {operation_id: operation.id}}}
+          : {}),
+      }
+    : null;
+  trace(
+    failed ??
+      (operation?.claimed
+        ? {
+            operationId: operation.id,
+            executionStatus: 'failed',
+            deliveryStatus: 'available',
+            evidence_refs: [artifactReference('operations/' + operation.id + '/operation.json')],
+          }
+        : null),
+    error,
+  );
+  log(`[tool] ${spec.name} session=${session.sessionId} failed: ${error?.message || error}`);
+  // A failed mutating call (e.g. eda_begin rejected by the engine) still
+  // changes durable state, so refresh the client projection as well.
+  if (spec.refreshClientState !== false)
+    scheduleClientStateRefresh({workspace: store.workspace, log});
+  if (failed) return failed;
+  if (operation?.claimed)
+    throw Object.assign(Error(message + ' [operationId=' + operation.id + ']', {cause: error}), {
+      code: error?.code,
+    });
+  if (error instanceof Error) throw error;
+  if (exec.signal?.aborted)
+    throw Error('ABORTED: Wait cancelled. Check persistent runs with eda_status.');
+  throw Error(
+    typeof error?.message === 'string'
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : JSON.stringify(error) || 'Unknown tool error',
+  );
+}
+
 export function createToolRegistration({ctx, store, toolsInventory, log}) {
   let advanceTool;
   return (spec, run) => {
@@ -279,37 +526,7 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
               source,
             );
             if (!operation.claimed) {
-              if (['unknown', 'running'].includes(operation.previous?.executionStatus)) {
-                const original = observeOperation(session, operation.previous);
-                return {
-                  operationId: operation.id,
-                  ...original,
-                  ...(original.probe
-                    ? {reused: true, probe: {...original.probe, reused: true}}
-                    : {}),
-                };
-              }
-              if (operation.previous?.result) {
-                const prior = operation.previous.result;
-                return operationReply(
-                  spec.name === 'eda_route_probe' && prior.probe
-                    ? {...prior, reused: true, probe: {...prior.probe, reused: true}}
-                    : prior,
-                  operation.id,
-                );
-              }
-              if (operation.previous?.executionStatus === 'failed')
-                throw Error(operation.previous.error + ' [operationId=' + operation.id + ']');
-              return {
-                operationId: operation.id,
-                ...(operation.previous
-                  ? observeOperation(session, operation.previous)
-                  : {
-                      executionStatus: 'unknown',
-                      deliveryStatus: 'pending',
-                      next_actions: ['eda_operation'],
-                    }),
-              };
+              return replayOperation(operation, session, spec);
             }
           }
           // Bind the approval to what was presented, including the access preset
@@ -345,133 +562,20 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
               session.admissionInProgress = true;
               admissionLease = true;
             }
-            const step =
-              source === 'model'
-                ? exec.agent?.session
-                    ?.snapshotEvents?.()
-                    .findLast((event) => event.type === 'step/start')
-                : null;
-            const context = operation ?? {record: {source}};
-            if (forkApproval) context.forkApproval = forkApproval;
-            context.modelStep = step ? session.sessionId + ':' + step.seq : null;
-            const driver = ['eda_advance', 'eda_stage', 'eda_autopilot', 'eda_verify'].includes(
-              spec.name,
-            );
-            const active = driver
-              ? args.run
-                ? readRun(session, args.run)
-                : currentRun(session)
-              : null;
-            const decision = active?.state?.engineState?.model_decision;
-            const expected = exec[reviewedDispatch];
-            if (expected) operation.save({reviewOperationId: expected.operationId});
-            if (
-              expected &&
-              (!active?.run?.begin?.model_supervised ||
-                !active.run.begin.flowProfile ||
-                session.currentRunId !== active?.runId ||
-                !active?.live ||
-                !['idle', 'running'].includes(active.state?.status) ||
-                active.state.pauseRequested ||
-                readJson(active.paths.controlFile)?.action === 'cancel' ||
-                active.run.taskId !== task?.id ||
-                active.run.taskVersion !== task?.version ||
-                reviewedStageKey(decision) !== expected.key)
-            ) {
-              throw Error('Reviewed stage is no longer available for submission');
-            }
-            if (
-              driver &&
-              active?.run?.begin?.flowProfile &&
-              active.run.begin.model_supervised &&
-              ((decision?.decision?.action === 'stage' && spec.name !== 'eda_verify') ||
-                (decision?.decision?.action === 'verify' && spec.name !== 'eda_stage')) &&
-              (!args.name || args.name === decision.decision.stage) &&
-              operation &&
-              source === decision.source
-            ) {
-              const summary = executionSummary(session, active, args, store.limits.timeout);
-              const slot = path.join(active.paths.dir, 'reviewed-drive.json');
-              const key = reviewedStageKey(decision);
-              const owner = readJson(slot);
-              if (owner?.key === key && owner.operationId !== operation.id) {
-                const original = readOperations(session, {operation_id: owner.operationId});
-                result = {
-                  joined: true,
-                  originalOperationId: owner.operationId,
-                  runId: active.runId,
-                  executionStatus: original.executionStatus,
-                  next_action: {
-                    name: 'eda_operation',
-                    arguments: {operation_id: owner.operationId},
-                  },
-                };
-              } else if (expected && (decision.used || active.state.status !== 'idle')) {
-                result = {
-                  blocked: true,
-                  failure_category: 'review_no_longer_pending',
-                  next_actions: ['eda_status'],
-                };
-              } else if (summary.budget.effectiveSeconds < summary.budget.minimumSeconds) {
-                result = {
-                  blocked: true,
-                  failure_category: 'insufficient_stage_budget',
-                  budget: summary.budget,
-                  checkpoint: active.state.engineState.checkpoint,
-                  next_actions: ['task_budget', 'eda_recover'],
-                };
-              } else {
-                context.expectedReviewKey = key;
-                atomicJsonWrite(slot, {key, operationId: operation.id});
-                try {
-                  result = await operationContext.run(context, () => run(args, {exec, session}));
-                } finally {
-                  if (
-                    !operation.record.links.length &&
-                    readJson(slot)?.operationId === operation.id
-                  )
-                    fs.rmSync(slot, {force: true});
-                }
-              }
-            } else result = await operationContext.run(context, () => run(args, {exec, session}));
+            result = await dispatchOperation({
+              operation,
+              source,
+              exec,
+              forkApproval,
+              session,
+              spec,
+              args,
+              task,
+              store,
+              run,
+            });
           }
-          if (
-            ['eda_verify', 'eda_advance', 'eda_stage', 'eda_autopilot'].includes(spec.name) &&
-            result?.runId &&
-            !result.running &&
-            (result.passed === false ||
-              result.state?.failed ||
-              result.state?.current_verdict?.passed === false ||
-              result.state?.checkpoint?.stage === 'extracted_sta')
-          ) {
-            const findings = stageFindings(session, result.runId, result.state?.attempt);
-            if (findings) result = {...result, findings};
-          }
-          if (
-            task &&
-            [
-              'eda_begin',
-              'eda_status',
-              'eda_advance',
-              'eda_stage',
-              'eda_autopilot',
-              'eda_recover',
-              'eda_restart',
-            ].includes(spec.name)
-          ) {
-            const owned = args.run ? readRun(session, args.run) : currentRun(session);
-            const summary = executionSummary(session, owned, args, store.limits.timeout);
-            result = {
-              ...result,
-              executionSummary: {
-                ...summary,
-                ...(result.budget?.limitingConstraint ? {budget: result.budget} : {}),
-                ...(result.blocked
-                  ? {blocker: result.failure_category, nextActions: result.next_actions ?? []}
-                  : {}),
-              },
-            };
-          }
+          result = withExecutionDetails(result, {spec, session, task, args, store});
           // A successful model stage review hands off exactly its selected action before
           // replying. Reuse the registered driver so access, budgets, receipts and wakeups
           // take the same path as an explicit model call.
@@ -535,86 +639,17 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
             scheduleClientStateRefresh({workspace: store.workspace, log});
           return operation ? operationReply(checked, operation.id) : checked;
         } catch (error) {
-          const message = String(error?.message ?? error).slice(0, 2000);
-          const uncertain =
-            outcome !== undefined ||
-            error?.code === 'EDA_EXECUTION_UNKNOWN' ||
-            (operation?.record?.links.length && error?.code !== 'EDA_EXECUTION_FAILED');
-          if (operation?.claimed) {
-            try {
-              operation.save({
-                executionStatus: outcome ?? (uncertain ? 'unknown' : 'failed'),
-                deliveryStatus: uncertain ? 'failed' : 'available',
-                error: message,
-              });
-            } catch (saveError) {
-              log('[operation] receipt write failed: ' + saveError.message);
-            }
-          }
-          if (operation?.claimed && spec.name.startsWith('eda_')) {
-            await store
-              .feedback?.(session, {
-                tool: spec.name,
-                operationId: operation.id,
-                timeout: /timeout|timed out/i.test(message),
-                transport: uncertain ? 'unknown' : 'failed',
-                execution: outcome ?? (uncertain ? 'unknown' : 'failed'),
-                wallMs: Date.now() - started,
-              })
-              ?.catch((e) => log('[agent-core] failed operation projection: ' + e.message));
-          }
-          const failed = uncertain
-            ? {
-                operationId: operation?.id ?? null,
-                executionStatus: outcome ?? 'unknown',
-                deliveryStatus: 'failed',
-                failure_category:
-                  outcome === undefined ? 'execution_unknown' : 'result_delivery_failed',
-                runId: operation?.record?.links.at(-1)?.runId ?? null,
-                reason: message,
-                next_actions: operation ? ['eda_operation', 'eda_status'] : ['eda_status'],
-                ...(operation
-                  ? {next_action: {name: 'eda_operation', arguments: {operation_id: operation.id}}}
-                  : {}),
-              }
-            : null;
-          trace(
-            failed ??
-              (operation?.claimed
-                ? {
-                    operationId: operation.id,
-                    executionStatus: 'failed',
-                    deliveryStatus: 'available',
-                    evidence_refs: [
-                      artifactReference('operations/' + operation.id + '/operation.json'),
-                    ],
-                  }
-                : null),
-            error,
-          );
-          log(
-            `[tool] ${spec.name} session=${session.sessionId} failed: ${error?.message || error}`,
-          );
-          // A failed mutating call (e.g. eda_begin rejected by the engine) still
-          // changes durable state, so refresh the client projection as well.
-          if (spec.refreshClientState !== false)
-            scheduleClientStateRefresh({workspace: store.workspace, log});
-          if (failed) return failed;
-          if (operation?.claimed)
-            throw Object.assign(
-              Error(message + ' [operationId=' + operation.id + ']', {cause: error}),
-              {code: error?.code},
-            );
-          if (error instanceof Error) throw error;
-          if (exec.signal?.aborted)
-            throw Error('ABORTED: Wait cancelled. Check persistent runs with eda_status.');
-          throw Error(
-            typeof error?.message === 'string'
-              ? error.message
-              : typeof error === 'string'
-                ? error
-                : JSON.stringify(error) || 'Unknown tool error',
-          );
+          return await reportFailure(error, {
+            outcome,
+            operation,
+            log,
+            spec,
+            store,
+            session,
+            started,
+            trace,
+            exec,
+          });
         } finally {
           if (admissionLease) session.admissionInProgress = false;
           if (authorized && costSpanInHost(spec.name, args)) {

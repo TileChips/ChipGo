@@ -37,10 +37,7 @@ export function installQuestionAttribution(ctx,store){
   });
 }
 
-export function evaluateTask(session,task=session.task()){
-  if(!task?.id)return {taskVersion:null,outcome:'no-task',runs:[],actions:[],totals:null,bySource:{},failures:{}};
-  const {rows:ledger}=refreshAttemptLedger(session);
-  const versionRows=ledger.filter(row=>row.version===task.version);
+function collectRunActivity(session, task, versionRows) {
   const runs=[],actions=[],intervals=[];
   const dir = session.runsDir;
   if (fs.existsSync(dir)) {
@@ -107,6 +104,14 @@ export function evaluateTask(session,task=session.task()){
         evidence:raw.length?artifactReference(runRef):null});
     }
   }
+  return {runs, actions, intervals};
+}
+
+export function evaluateTask(session,task=session.task()){
+  if(!task?.id)return {taskVersion:null,outcome:'no-task',runs:[],actions:[],totals:null,bySource:{},failures:{}};
+  const {rows:ledger}=refreshAttemptLedger(session);
+  const versionRows=ledger.filter(row=>row.version===task.version);
+  const {runs, actions, intervals} = collectRunActivity(session, task, versionRows);
   const runIds=new Set(runs.map(row=>row.runId));
   for(const trace of readLines(path.join(session.traceDir,'trajectory.jsonl'))){
     if(!(trace.task_id===task.id && trace.task_version===task.version || !trace.task_id && runIds.has(trace.run_id)))continue;

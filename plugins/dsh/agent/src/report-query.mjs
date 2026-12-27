@@ -189,25 +189,7 @@ function configDiff(before,after,folder,attempt,tag) {
     changed:keys.length,changes:keys.slice(0,16).map(key=>({key,before:preview(before.value[key]),after:preview(after[key])}))};
 }
 
-export function queryReports(session,{run,attempt,stage,metric,check,object,offset=0,limit=16}={}) {
-  if (!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1)
-    throw Error('Evidence range');
-  limit=Math.min(limit,40);
-  const roots=artifactRoots(session);
-  const reference=run ?? currentRun(session)?.runId;
-  const selected=roots.find(row=>row.tag && (row.runId===reference || row.tag===reference));
-  if (!selected) {
-    if(run)throw Error('EVIDENCE_NOT_FOUND: run is unavailable in this session');
-    const reports=reportIndex(session.dir,{prefix:'admissions/',stage,offset,limit});
-    return {runId:null,attempt:null,entries:reports.reports.map(p=>artifactReference(p)),nextOffset:reports.next_offset};
-  }
-  const {root,tag,runId}=selected, attempts=latestAttempt(root);
-  if (attempt!==undefined && (!Number.isSafeInteger(attempt)||!attempts.includes(attempt))) throw Error('Attempt unavailable');
-  attempt ??= attempts[0];
-  const folder=attempt?attemptFolder(attempt):null;
-  const ref=relative=>artifactReference(relative,tag);
-  const read=(relative,base=root)=>{const file=artifactFile(base,relative);return file?readJson(file):null;};
-  const verdict=folder?read(folder+'/verdict.json'):null;
+function stageReceipts({folder, read, ref, stage, metric}) {
   const profile=read('manifest.json')?.flowProfile;
   const receipts=profile && folder?Object.keys(profile.stages).filter(key=>!stage||stage==='run'||key===stage).flatMap(key=>{
     const file=folder+'/'+key+'-execution.json', r=read(file);
@@ -230,18 +212,10 @@ export function queryReports(session,{run,attempt,stage,metric,check,object,offs
   }):[];
   const measurements=receipts.flatMap(row=>row.metrics.map(m=>({...m,stage:row.stage,
     source:m.report?ref(folder+'/'+m.report):null}))).filter(m=>!metric||m.key===metric);
-  if(profile?.adapters && folder){
-    const checker=verdict?.verification_receipt?read(folder+'/'+verdict.verification_receipt):null;
-    return {runId,tag,attempt,flowProfile:profile.id,testOnly:profile.testOnly,receipts:receipts.slice(offset,offset+limit).map(({metrics,...receipt})=>receipt),
-      metrics:measurements.slice(offset,offset+limit),nextOffset:offset+limit<(metric?measurements.length:receipts.length)?offset+limit:null,
-      ...(check?{check,measurement:verdict?.checks?.[check]??checker?.checks?.[check]??null}:{}),
-      verdict:verdict?{status:verdict.result_status,passed:verdict.passed,acceptanceId:verdict.acceptance_id,checkCoverage:verdict.checkCoverage,evidence:ref(folder+'/verdict.json')}:null};
-  }
-  const stageReceipt=folder && profile && stage && Object.hasOwn(profile.stages,stage)?read(folder+'/'+stage+'-execution.json'):null;
-  const findings=folder?violationIndex(root,tag,attempt,{stage,check,object,offset,limit}):null;
-  if(check||object)return {runId,tag,attempt,findings};
-  const architecture=folder?read(folder+'/accelerator-diagnosis.json'):null;
-  const boundary=folder?read(folder+'/design-boundary.json'):null;
+  return {profile, receipts, measurements};
+}
+
+function timingDetails({folder, root, stage, ref, metric, offset, limit}) {
   const rows=folder?metricRows(root,folder,stage):[];
   const metricRow=row=>({id:row.id,key:row.key,value:row.value,unit:row.unit,corner:row.corner,stage:row.phase,
     source:artifactFile(root,row.source?.path)?ref(row.source.path):null,
@@ -269,6 +243,42 @@ export function queryReports(session,{run,attempt,stage,metric,check,object,offs
       } finally { fs.closeSync(fd); }
     }).filter(row=>row.endpoint && Number.isFinite(row.slack)).sort((a,b)=>a.slack-b.slack).slice(0,5)
     .map(row=>({startpoint:row.startpoint?.slice(0,240),endpoint:row.endpoint.slice(0,240),type:row.type,slack:row.slack,source:ref(row.reportPath)}));
+  return {rows, metricRow, worst, reports, timingStage, endpoints};
+}
+
+export function queryReports(session,{run,attempt,stage,metric,check,object,offset=0,limit=16}={}) {
+  if (!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1)
+    throw Error('Evidence range');
+  limit=Math.min(limit,40);
+  const roots=artifactRoots(session);
+  const reference=run ?? currentRun(session)?.runId;
+  const selected=roots.find(row=>row.tag && (row.runId===reference || row.tag===reference));
+  if (!selected) {
+    if(run)throw Error('EVIDENCE_NOT_FOUND: run is unavailable in this session');
+    const reports=reportIndex(session.dir,{prefix:'admissions/',stage,offset,limit});
+    return {runId:null,attempt:null,entries:reports.reports.map(p=>artifactReference(p)),nextOffset:reports.next_offset};
+  }
+  const {root,tag,runId}=selected, attempts=latestAttempt(root);
+  if (attempt!==undefined && (!Number.isSafeInteger(attempt)||!attempts.includes(attempt))) throw Error('Attempt unavailable');
+  attempt ??= attempts[0];
+  const folder=attempt?attemptFolder(attempt):null;
+  const ref=relative=>artifactReference(relative,tag);
+  const read=(relative,base=root)=>{const file=artifactFile(base,relative);return file?readJson(file):null;};
+  const verdict=folder?read(folder+'/verdict.json'):null;
+  const {profile, receipts, measurements} = stageReceipts({folder, read, ref, stage, metric});
+  if(profile?.adapters && folder){
+    const checker=verdict?.verification_receipt?read(folder+'/'+verdict.verification_receipt):null;
+    return {runId,tag,attempt,flowProfile:profile.id,testOnly:profile.testOnly,receipts:receipts.slice(offset,offset+limit).map(({metrics,...receipt})=>receipt),
+      metrics:measurements.slice(offset,offset+limit),nextOffset:offset+limit<(metric?measurements.length:receipts.length)?offset+limit:null,
+      ...(check?{check,measurement:verdict?.checks?.[check]??checker?.checks?.[check]??null}:{}),
+      verdict:verdict?{status:verdict.result_status,passed:verdict.passed,acceptanceId:verdict.acceptance_id,checkCoverage:verdict.checkCoverage,evidence:ref(folder+'/verdict.json')}:null};
+  }
+  const stageReceipt=folder && profile && stage && Object.hasOwn(profile.stages,stage)?read(folder+'/'+stage+'-execution.json'):null;
+  const findings=folder?violationIndex(root,tag,attempt,{stage,check,object,offset,limit}):null;
+  if(check||object)return {runId,tag,attempt,findings};
+  const architecture=folder?read(folder+'/accelerator-diagnosis.json'):null;
+  const boundary=folder?read(folder+'/design-boundary.json'):null;
+  const {rows, metricRow, worst, reports, timingStage, endpoints} = timingDetails({folder, root, stage, ref, metric, offset, limit});
   const previous=attempts.find(value=>value<attempt);
   let prior=previous ? {root,tag,attempt:previous} : null;
   if (!prior && folder) {

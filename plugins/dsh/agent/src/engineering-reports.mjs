@@ -101,24 +101,7 @@ function streamMarkers(source, reportPath) {
   return rows;
 }
 
-export function engineeringReports(root, attempt, reports = []) {
-  if (!/^attempt-\d+$/.test(attempt || '')) return {steps:[], timing:[], paths:[], markers:[], provenance:null};
-  const profile=json(root,'manifest.json')?.flowProfile;
-  const artifactFile = relative => {
-    try {
-      const stat=fs.statSync(directory(root,relative));
-      return stat.isFile() && stat.size>0 ? {path:relative, stamp:`${relative}:${stat.mtimeMs}:${stat.size}`} : null;
-    } catch { return null; }
-  };
-  if(profile?.adapters)
-    return adapterProjection(profile,attempt,file=>json(root,file,4*1024*1024),artifactFile,file=>text(root,file,1024*1024));
-  const flow = `${attempt}/input/runs/flow`;
-  const config = json(root, `${attempt}/input/config.json`);
-  const top = config?.DESIGN_NAME;
-  const platform = recordedOrfsPdk(config?.PDK);
-  const impl = platform && typeof top === 'string' && /^[\w$.-]+$/.test(top) ? `${attempt}/implementation` : null;
-  const base = `${platform}/${top}/base`;
-  const binding = orfsReports(profile);
+function timingMetrics(root, {impl, base, binding, flow, attempt}) {
   const nativeTiming = impl && `${impl}/logs/${base}/${binding.file('6_report.json')}`;
   const names = {timing__setup__ws:'setup',timing__hold__ws:'hold',timing__setup__tns:'setupTns',timing__hold__tns:'holdTns',timing__setup__violating__endpoints:'setupEndpoints',timing__hold__violating__endpoints:'holdEndpoints',timing__unconstrained:'unconstrained'};
   const timing = [];
@@ -146,6 +129,52 @@ export function engineeringReports(root, attempt, reports = []) {
       }
     }
   }
+  return timing;
+}
+
+function layoutViews(root, {attempt, artifactFile, impl, base}) {
+  const checkpoints={floorplan:'2_floorplan',placement:'3_place',cts:'4_cts',route:'5_route'};
+  const remoteCheckpoints=new Map((json(root,'ssh-artifacts.json',16*1024*1024)?.files || [])
+    .filter(item=>item.kind==='stage' && item.path?.startsWith(attempt+'/')).map(item=>[item.path,item.stamp]));
+  const liveOutputs=json(root,`${attempt}/ssh-stage-outputs.json`);
+  const stageViews = Object.entries(checkpoints).flatMap(([stage,name])=>{
+    const file=artifactFile(`${attempt}/ssh-layout-${stage}.json.gz`);
+    const odbPath=impl && `${impl}/results/${base}/${name}.odb`;
+    const odb=odbPath && artifactFile(odbPath);
+    const catalogStamp=remoteCheckpoints.get(odbPath);
+    const remoteStamp=odbPath && (liveOutputs?.[name+'.odb'] || catalogStamp);
+    const receipt=json(root,`${attempt}/ssh-layout-${stage}-source.json`);
+    const cached=/^layout-data-[a-f0-9]{24}$/.test(receipt?.directory) &&
+      (!catalogStamp || receipt.checkpointStamp===catalogStamp) && !!artifactFile(`${attempt}/${receipt.directory}/summary.json${receipt.format==='json'?'':'.gz'}`);
+    if (!file && !odb && !remoteStamp && !cached) return [];
+    return [{stage,path:file?.path,stamp:file?.stamp,odb,odbPath,remoteStamp,cached,
+      congestionStamp:stage==='route' && cached ? receipt.congestionSha256 || receipt.overflowSha256 || null : null}];
+  });
+  const layoutCheckpoint = impl && ['5_route','5_1_grt','4_cts','3_place']
+    .map(name=>artifactFile(`${impl}/results/${base}/${name}.odb`)).find(Boolean) || null;
+  const layoutStream = impl && artifactFile(`${impl}/results/${base}/6_final.gds`) || null;
+  return {stageViews, layoutCheckpoint, layoutStream};
+}
+
+export function engineeringReports(root, attempt, reports = []) {
+  if (!/^attempt-\d+$/.test(attempt || '')) return {steps:[], timing:[], paths:[], markers:[], provenance:null};
+  const profile=json(root,'manifest.json')?.flowProfile;
+  const artifactFile = relative => {
+    try {
+      const stat=fs.statSync(directory(root,relative));
+      return stat.isFile() && stat.size>0 ? {path:relative, stamp:`${relative}:${stat.mtimeMs}:${stat.size}`} : null;
+    } catch { return null; }
+  };
+  if(profile?.adapters)
+    return adapterProjection(profile,attempt,file=>json(root,file,4*1024*1024),artifactFile,file=>text(root,file,1024*1024));
+  const flow = `${attempt}/input/runs/flow`;
+  const config = json(root, `${attempt}/input/config.json`);
+  const top = config?.DESIGN_NAME;
+  const platform = recordedOrfsPdk(config?.PDK);
+  const impl = platform && typeof top === 'string' && /^[\w$.-]+$/.test(top) ? `${attempt}/implementation` : null;
+  const base = `${platform}/${top}/base`;
+  const binding = orfsReports(profile);
+  const timing = timingMetrics(root, {impl, base, binding, flow, attempt});
   const steps=[];
   try {
     for (const entry of fs.readdirSync(directory(root,flow),{withFileTypes:true}).filter(row=>row.isDirectory() && !row.isSymbolicLink() && /^\d+-/.test(row.name)).sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).slice(0,80)) {
@@ -205,26 +234,7 @@ export function engineeringReports(root, attempt, reports = []) {
   const power=json(root,`${attempt}/power-estimate.json`);
   const manifest=json(root,'manifest.json');
   const identity=json(root,`${attempt}/input/task-requirements.json`);
-  const checkpoints={floorplan:'2_floorplan',placement:'3_place',cts:'4_cts',route:'5_route'};
-  const remoteCheckpoints=new Map((json(root,'ssh-artifacts.json',16*1024*1024)?.files || [])
-    .filter(item=>item.kind==='stage' && item.path?.startsWith(attempt+'/')).map(item=>[item.path,item.stamp]));
-  const liveOutputs=json(root,`${attempt}/ssh-stage-outputs.json`);
-  const stageViews = Object.entries(checkpoints).flatMap(([stage,name])=>{
-    const file=artifactFile(`${attempt}/ssh-layout-${stage}.json.gz`);
-    const odbPath=impl && `${impl}/results/${base}/${name}.odb`;
-    const odb=odbPath && artifactFile(odbPath);
-    const catalogStamp=remoteCheckpoints.get(odbPath);
-    const remoteStamp=odbPath && (liveOutputs?.[name+'.odb'] || catalogStamp);
-    const receipt=json(root,`${attempt}/ssh-layout-${stage}-source.json`);
-    const cached=/^layout-data-[a-f0-9]{24}$/.test(receipt?.directory) &&
-      (!catalogStamp || receipt.checkpointStamp===catalogStamp) && !!artifactFile(`${attempt}/${receipt.directory}/summary.json${receipt.format==='json'?'':'.gz'}`);
-    if (!file && !odb && !remoteStamp && !cached) return [];
-    return [{stage,path:file?.path,stamp:file?.stamp,odb,odbPath,remoteStamp,cached,
-      congestionStamp:stage==='route' && cached ? receipt.congestionSha256 || receipt.overflowSha256 || null : null}];
-  });
-  const layoutCheckpoint = impl && ['5_route','5_1_grt','4_cts','3_place']
-    .map(name=>artifactFile(`${impl}/results/${base}/${name}.odb`)).find(Boolean) || null;
-  const layoutStream = impl && artifactFile(`${impl}/results/${base}/6_final.gds`) || null;
+  const {stageViews, layoutCheckpoint, layoutStream} = layoutViews(root, {attempt, artifactFile, impl, base});
   return {steps,timing:timing.slice(0,32),paths:paths.slice(0,20),markers,stageViews,layoutAvailable:!!layoutCheckpoint || stageViews.length>0,layoutCheckpoint,layoutStream,constraintChecks,slackSamples, provenance: config ? {pdk:config.PDK || null, library:config.STD_CELL_LIBRARY || null, clock:config.CLOCK_PORT || null, period:config.CLOCK_PERIOD || null, corners:config.STA_CORNERS || [], image:manifest?.image || null,toolVersions:manifest?.tool_identity || null,acceptanceScope:identity?.acceptanceScope || null,requirementHash:identity?.requirementHash || null,inputLockPath:`${attempt}/input-lock.json`, configPath:`${attempt}/input/config.json`} : null,
     power:power ? {totalW:Number.isFinite(power.total_w)?power.total_w:null,corner:power.corner || null,measurementType:power.measurement_type || null,method:power.method || null,activityAssumption:power.activity_assumption || null,coverageScope:power.coverage_scope || null,configSha256:power.config_sha256 || null,corners:(Array.isArray(power.corners)?power.corners:[]).slice(0,32).map(row=>({corner:row.corner,totalW:row.total_w,internalW:row.internal_w,switchingW:row.switching_w,leakageW:row.leakage_w}))} : null};
 }

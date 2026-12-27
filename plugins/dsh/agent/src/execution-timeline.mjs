@@ -157,6 +157,39 @@ function appendStageReceipts({engineDir, state, nowActive, covered, rows}) {
   }
 }
 
+function boundTimeline(rows, {state, runId, now, requestCount}) {
+  const runStart = time(state?.startedAt);
+  const runEnd = time(state?.completedAt);
+  const inRun = row => row.startedAt !== null && (runStart === null || row.startedAt >= runStart) &&
+    (runEnd === null || (row.endedAt ?? row.startedAt) <= runEnd);
+  const attemptStarts = new Map();
+  for (const row of rows) {
+    if (row.kind === 'reuse' || !row.attempt || !inRun(row)) continue;
+    const previous = attemptStarts.get(row.attempt);
+    if (previous === undefined || row.startedAt < previous) attemptStarts.set(row.attempt, row.startedAt);
+  }
+  const timed = [], untimed = [];
+  for (const row of rows) {
+    // For legacy checkpoints place a zero-width marker at the first recorded
+    // event of this attempt. Never stretch an attempt to a file copy date.
+    if (row.kind === 'reuse' && !inRun(row) && attemptStarts.has(row.attempt)) {
+      row.startedAt = row.endedAt = attemptStarts.get(row.attempt);
+      row.timingSource = 'attempt-start';
+    }
+    if (inRun(row)) timed.push(row);
+    else untimed.push({...row, startedAt:null, endedAt:null});
+  }
+  timed.sort((a,b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
+  const bounded = timed.slice(-LIMIT);
+  return {
+    schemaVersion:1, runId, sampledAt:now,
+    truncated:rows.length > LIMIT || requestCount === LIMIT,
+    latestDecision:bounded.findLast(row => row.decision)?.decision ?? executionDecision(state?.engineState?.model_decision),
+    events:bounded,
+    untimedEvents:untimed.slice(0,LIMIT-bounded.length),
+  };
+}
+
 export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, state, live, currentStage, stageStartedAt, now = Date.now()}) {
   const events = (runDir ? recentEvents(path.join(runDir, 'evaluation-events.jsonl')) : []).filter(row =>
     row?.runId === runId && ['executor-action','executor-decision'].includes(row.kind) && ACTIONS.has(row.action) && time(row.startedAt));
@@ -235,34 +268,5 @@ export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, 
     }
   }
   appendStageReceipts({engineDir, state, nowActive, covered, rows});
-  const runStart = time(state?.startedAt);
-  const runEnd = time(state?.completedAt);
-  const inRun = row => row.startedAt !== null && (runStart === null || row.startedAt >= runStart) &&
-    (runEnd === null || (row.endedAt ?? row.startedAt) <= runEnd);
-  const attemptStarts = new Map();
-  for (const row of rows) {
-    if (row.kind === 'reuse' || !row.attempt || !inRun(row)) continue;
-    const previous = attemptStarts.get(row.attempt);
-    if (previous === undefined || row.startedAt < previous) attemptStarts.set(row.attempt, row.startedAt);
-  }
-  const timed = [], untimed = [];
-  for (const row of rows) {
-    // For legacy checkpoints place a zero-width marker at the first recorded
-    // event of this attempt. Never stretch an attempt to a file copy date.
-    if (row.kind === 'reuse' && !inRun(row) && attemptStarts.has(row.attempt)) {
-      row.startedAt = row.endedAt = attemptStarts.get(row.attempt);
-      row.timingSource = 'attempt-start';
-    }
-    if (inRun(row)) timed.push(row);
-    else untimed.push({...row, startedAt:null, endedAt:null});
-  }
-  timed.sort((a,b) => a.startedAt - b.startedAt || a.id.localeCompare(b.id));
-  const bounded = timed.slice(-LIMIT);
-  return {
-    schemaVersion:1, runId, sampledAt:now,
-    truncated:rows.length > LIMIT || requestFiles.length === LIMIT,
-    latestDecision:bounded.findLast(row => row.decision)?.decision ?? executionDecision(state?.engineState?.model_decision),
-    events:bounded,
-    untimedEvents:untimed.slice(0,LIMIT-bounded.length),
-  };
+  return boundTimeline(rows, {state, runId, now, requestCount:requestFiles.length});
 }
