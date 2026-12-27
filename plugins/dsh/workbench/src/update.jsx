@@ -16,7 +16,7 @@ import {Button, IconDownloadOutlineRegular, Modal} from '@deepseek-ai/dsh-client
 import {installUpdate, checkUpdate, loadBootstrap} from './bridge.js';
 import {EdaVersionLabel} from './brand.jsx';
 import {IconArrowRight} from './icons.jsx';
-import {registerUpdateController} from './presentation.js';
+import {registerUpdateController} from './desktop-presentation.js';
 import {
   formatAssetSize,
   isNewerVersion,

@@ -1,5 +1,5 @@
 import React, {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {Card} from './panels.jsx';
+import {Card} from './panels/card.jsx';
 import {IconChevronDown, IconSettings} from './icons.jsx';
 import {lz} from './i18n.js';
 import {errorMessage, optimizationPlan} from './bridge.js';

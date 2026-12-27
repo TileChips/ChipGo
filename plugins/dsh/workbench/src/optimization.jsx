@@ -1,5 +1,6 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {AnalysisEvidencePanel, Card} from './panels.jsx';
+import {AnalysisEvidencePanel} from './panels/flow.jsx';
+import {Card} from './panels/card.jsx';
 import {IconChevronDown, IconClose, IconFile, IconFlow, IconOverview, IconSpec, IconStar} from './icons.jsx';
 import {ColumnLabel, EvidenceEmpty, MetricTile, ScrollRegion, StatusBadge, TableRegion} from './surfaces.jsx';
 import {DetailButton, closeWorkbenchDetail} from './details.jsx';

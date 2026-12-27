@@ -2,7 +2,7 @@ import React from 'react';
 import {finite, fmt, fmtArea, fmtDuration, fmtMetric, fmtNs, fmtPower, physicalViolationCount, requirementSummary} from './format.mjs';
 import {lz, tr} from './i18n.js';
 import {IconOverview} from './icons.jsx';
-import {Card} from './panels.jsx';
+import {Card} from './panels/card.jsx';
 
 function MetricList({title, rows}) {
   return <section className="eda-data-surface eda-overview-metric-group">

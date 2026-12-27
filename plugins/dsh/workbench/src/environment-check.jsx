@@ -3,7 +3,7 @@ import {desktopBridge, environmentCheck, errorMessage} from './bridge.js';
 import {fmtDate} from './format.mjs';
 import {IconShield} from './icons.jsx';
 import {lz} from './i18n.js';
-import {Card} from './panels.jsx';
+import {Card} from './panels/card.jsx';
 import {StatusBadge, TableRegion} from './surfaces.jsx';
 import {ExecutionTarget} from './execution-target.jsx';
 

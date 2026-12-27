@@ -30,6 +30,9 @@
     }
   },
   "license": "MIT",
+  "devDependencies": {
+    "postcss": "8.5.34"
+  },
   "scripts": {
     "build": "node build.mjs",
     "dev": "npm run preview:workbench --workspace desktop"

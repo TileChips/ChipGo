@@ -37,6 +37,7 @@ function pack(stage, output, manifest) {
         ...manifest,
         private: undefined,
         scripts: undefined,
+        devDependencies: undefined,
         engines: {node: project.engines.node, dsh},
       },
       null,
@@ -129,7 +130,13 @@ export async function buildCommunity(output = path.join(root, 'dist/community'))
     const web = path.join(stage, 'workbench');
     copy(web, 'plugins/dsh/workbench/lib/index.js', 'lib/index.js');
     fs.writeFileSync(path.join(web, 'lib/client.js'), await compile({community: true}));
-    return [packAgent(path.join(stage, 'agent'), output), pack(web, output, client)];
+    return [
+      packAgent(path.join(stage, 'agent'), output),
+      pack(web, output, {
+        ...client,
+        exports: {'.': client.exports['.'], './client': client.exports['./client']},
+      }),
+    ];
   } finally {
     fs.rmSync(stage, {force: true, recursive: true});
   }

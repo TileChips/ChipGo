@@ -2,7 +2,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {desktopBridge} from './bridge.js';
 import {lz} from './i18n.js';
 import {IconFile, IconSearch} from './icons.jsx';
-import {Card} from './panels.jsx';
+import {Card} from './panels/card.jsx';
 
 const pageSize=12;
 const request = args => desktopBridge().manualLibrary(args);

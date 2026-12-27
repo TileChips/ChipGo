@@ -1,5 +1,5 @@
 import React, {useState} from 'react';
-import {Card} from './panels.jsx';
+import {Card} from './panels/card.jsx';
 import {IconTrend} from './icons.jsx';
 import {finite, fmtByUnit, metricDisplayValue, statusBadgeLabel} from './format.mjs';
 import {lz} from './i18n.js';
