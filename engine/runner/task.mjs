@@ -1,3 +1,10 @@
+import {
+  clockPolicy,
+  checkAcceptanceRevision,
+  constraintRevision,
+  observerProbes,
+  checkPhysicalLocks,
+} from '@chipgo/core/policy/requirements';
 import {canonical} from '@chipgo/core';
 export {canonical};
 import fs from 'node:fs';
@@ -684,57 +691,8 @@ function checkFixedSdc(root, task, admitted) {
   return changedClocks;
 }
 
-export function enforceRequirements(
-  root,
-  admitted,
-  {
-    freeze = true,
-    constraintRepair = null,
-    sdcAdjustment = null,
-    verificationPolicy,
-    historicalPolicy,
-  } = {},
-) {
-  const task = taskState(root);
-  if (!task) throw Error('No task requirements established');
-  if (task.requirementsStatus === 'draft')
-    throw Error(
-      'Obtain explicit confirmation with task_propose. A conversation alone cannot freeze requirements.',
-    );
-  const effectiveVerificationPolicy = resolveVerificationPolicy(
-    verificationPolicy,
-    task.verificationPolicy ??
-      (task.requirements
-        ? (historicalPolicy ?? 'rtl-simulation-before-synthesis')
-        : task.definition.acceptance !== undefined
-          ? acceptancePolicy(task.definition)
-          : undefined),
-  );
-  if (
-    task.definition.acceptance !== undefined &&
-    effectiveVerificationPolicy !== acceptancePolicy(task.definition)
-  )
-    throw Error('VERIFICATION_POLICY_FROZEN: follow definition.acceptance');
-  const config = admitted.config;
-  assertRtlPolicy(task, root, admitted);
-  if (
-    task.definition.pdk &&
-    (task.definition.flowProfile ? config.PDK : platformId(config.PDK)) !== task.definition.pdk
-  )
-    throw Error('Implementation must use the confirmed PDK');
-  enforcePhysical(config, task.definition);
-  const adaptive = task.definition.sdcPolicy === 'adaptive';
-  const adjusting = adaptive && Boolean(sdcAdjustment?.reason?.trim());
-  const expectedPeriod = adaptive
-    ? (task.requirements?.period ?? task.definition.period)
-    : task.definition.period;
-  if (!adjusting && expectedPeriod != null && expectedPeriod !== config.CLOCK_PERIOD)
-    throw Error(
-      `Task requires ${expectedPeriod} ns but implementation uses ${config.CLOCK_PERIOD} ns. ${adaptive ? 'Admit at the initial period first. Readmit timing repairs with eda_restart(design, reason).' : 'Changing a fixed period requires a new version via task_revise.'}`,
-    );
-  const changedClocks =
-    task.definition.sdcPolicy === 'fixed' ? checkFixedSdc(root, task, admitted) : new Set();
-  const physical = effectiveVerificationPolicy === PHYSICAL_POLICY;
+function acceptanceSnapshot(task, admitted, physical) {
+  const {config} = admitted;
   const self = physical ? null : read(path.join(admitted.dir, 'verification-contract.json'));
   const declaredTaskChecks = expectedChecks(task.definition, task.acceptanceScope);
   const declaredContractChecks =
@@ -827,16 +785,11 @@ export function enforceRequirements(
     // silently upgraded from potentially modified assertions.
     if (Object.keys(dependencies).length) acceptance.dependencies = dependencies;
   }
-  const requirements = {
-    definition: task.definition,
-    top: config.DESIGN_NAME,
-    clock: config.CLOCK_PORT,
-    period: config.CLOCK_PERIOD,
-    sdc: Object.fromEntries(
-      sdcKeys.map((k) => [k, sha(path.join(admitted.dir, config[k].slice(5)))]),
-    ),
-    acceptance,
-  };
+
+  return {acceptance, referenceSimulator};
+}
+
+function verificationInputs(admitted, requirements, effectiveVerificationPolicy) {
   if (isAdaptive(effectiveVerificationPolicy)) {
     const smoke = path.join(admitted.dir, 'chipgo-gate-smoke.json');
     if (fs.existsSync(smoke)) {
@@ -868,22 +821,8 @@ export function enforceRequirements(
     const file = path.join(admitted.dir, 'chipgo-verification-observer.json');
     if (fs.existsSync(file)) {
       const manifest = read(file);
-      const probes = manifest.probes ?? {};
-      if (
-        Object.keys(manifest).some((key) => !['probes', 'watchdog_ns'].includes(key)) ||
-        typeof probes !== 'object' ||
-        Array.isArray(probes) ||
-        Object.entries(probes).some(
-          ([key, name]) =>
-            !['scenario', 'outputs', 'checks'].includes(key) ||
-            typeof name !== 'string' ||
-            name.length > 128 ||
-            !/^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$/.test(name),
-        ) ||
-        (manifest.watchdog_ns !== undefined &&
-          (!Number.isSafeInteger(manifest.watchdog_ns) || manifest.watchdog_ns <= 0))
-      )
-        throw Error('Invalid simulation observer manifest');
+
+      const probes = observerProbes(manifest);
       requirements.progressObserver = {
         sha256: sha(file),
         probes,
@@ -892,113 +831,97 @@ export function enforceRequirements(
       if (manifest.watchdog_ns === undefined) delete requirements.progressObserver.watchdog_ns;
     }
   }
-  if (
-    task.revisionBaseRequirements &&
-    canonical(task.revisionBaseRequirements.acceptance) !== canonical(acceptance) &&
-    !Object.hasOwn(task.revision?.changes ?? {}, 'acceptance') &&
-    !(physical && Object.hasOwn(task.revision?.changes ?? {}, 'benchmark'))
-  )
-    throw Error(
-      'Changing objectives does not authorize replacing fixed acceptance criteria. Preserve the original tests or ask the user to select a new reference package.',
-    );
-  const requirementHash = hash(canonical(requirements));
-  if (task.requirements && task.requirementHash !== requirementHash) {
-    const changed = [];
-    const compare = (a, b, key = '') => {
-      if (canonical(a) === canonical(b)) return;
-      if (
-        a &&
-        b &&
-        typeof a === 'object' &&
-        typeof b === 'object' &&
-        !Array.isArray(a) &&
-        !Array.isArray(b)
-      ) {
-        for (const k of new Set([...Object.keys(a), ...Object.keys(b)]))
-          compare(a[k], b[k], key ? key + '.' + k : k);
-      } else changed.push(key);
-    };
-    compare(task.requirements, requirements);
-    const acceptanceChanged = changed.some((k) => k.startsWith('acceptance.'));
-    const onlySdc = changed.length > 0 && changed.every((k) => k.startsWith('sdc.'));
-    const userSdc = changed.some(
-      (k) =>
-        task.sdcUserProvided?.[k.slice(4)] ||
-        Object.values(task.sourceHashes || {}).includes(task.requirements.sdc?.[k.slice(4)]),
-    );
-    const timingAdjustment =
-      adjusting && changed.every((k) => k === 'period' || k.startsWith('sdc.'));
-    const compatibilityRepair =
-      task.definition.sdcPolicy !== 'fixed' &&
-      onlySdc &&
-      !userSdc &&
-      constraintRepair?.allowed === true &&
-      changed.every((k) => constraintRepair.keys?.includes(k.slice(4)));
-    if (timingAdjustment || compatibilityRepair) {
-      if (freeze) {
-        const revision = {
-          at: new Date().toISOString(),
-          previousRequirementHash: task.requirementHash,
-          requirementHash,
-          before: task.requirements.sdc,
-          after: requirements.sdc,
-          beforePeriodNs: task.requirements.period,
-          afterPeriodNs: requirements.period,
-          evidence: timingAdjustment ? sdcAdjustment : constraintRepair,
-          reason: timingAdjustment
-            ? sdcAdjustment.reason
-            : 'Repair generated constraints before their first successful tool admission; functional contract unchanged',
-        };
-        task.constraintRevisions = [...(task.constraintRevisions || []), revision];
-        save(
-          path.join(
-            root,
-            'versions',
-            'v' + task.version,
-            'constraint-revisions',
-            String(task.constraintRevisions.length).padStart(4, '0') +
-              '-' +
-              revision.previousRequirementHash +
-              '.json',
-          ),
-          {requirements: task.requirements, revision},
-        );
-        task.requirements = requirements;
-        task.requirementHash = requirementHash;
-        save(path.join(root, 'versions', 'v' + task.version, 'requirements.json'), {
-          requirements,
-          requirementHash,
-        });
-        save(path.join(root, 'task.json'), task);
-      }
-    } else
-      throw Error(
-        'Task requirements changed: ' +
-          changed.join(', ') +
-          '. ' +
-          (acceptanceChanged
-            ? 'Frozen acceptance tests or contract changed. Restore the original files from the current run input using eda_read. Avoid repeated changes to clocks, SDC or includes. For verifier compatibility issues keep frozen inputs and rerun eda_verify after the maintainer fixes the verifier.'
-            : 'Same-version retry rejected. Use task_revise only for explicit user changes.'),
-      );
-  }
-  if (!task.requirements && freeze) {
-    task.verificationPolicy = effectiveVerificationPolicy;
-    task.sdcUserProvided = Object.fromEntries(
-      sdcKeys.map((k) => [
-        k,
-        changedClocks.has(k) ||
-          Boolean(task.sourceHashes?.[admitted.sdc_source_paths?.[k] ?? config[k].slice(5)]),
-      ]),
-    );
-    task.sdcSourcePaths = admitted.sdc_source_paths;
-    task.requirements = requirements;
-    task.requirementHash = requirementHash;
-    save(path.join(root, 'versions', 'v' + task.version, 'requirements.json'), {
-      requirements,
+}
+
+function persistRequirements(root, task, requirements, requirementHash, changes) {
+  const directory = path.join(root, 'versions', 'v' + task.version);
+  if (changes) {
+    const revision = {
+      at: new Date().toISOString(),
+      previousRequirementHash: task.requirementHash,
       requirementHash,
+      ...changes,
+    };
+    task.constraintRevisions = [...(task.constraintRevisions || []), revision];
+    const name =
+      String(task.constraintRevisions.length).padStart(4, '0') +
+      '-' +
+      revision.previousRequirementHash +
+      '.json';
+    save(path.join(directory, 'constraint-revisions', name), {
+      requirements: task.requirements,
+      revision,
     });
-    save(path.join(root, 'task.json'), task);
   }
+  task.requirements = requirements;
+  task.requirementHash = requirementHash;
+  save(path.join(directory, 'requirements.json'), {requirements, requirementHash});
+  save(path.join(root, 'task.json'), task);
+}
+
+export function enforceRequirements(
+  root,
+  admitted,
+  {
+    freeze = true,
+    constraintRepair = null,
+    sdcAdjustment = null,
+    verificationPolicy,
+    historicalPolicy,
+  } = {},
+) {
+  const task = taskState(root);
+  if (!task) throw Error('No task requirements established');
+  if (task.requirementsStatus === 'draft')
+    throw Error(
+      'Obtain explicit confirmation with task_propose. A conversation alone cannot freeze requirements.',
+    );
+  const effectiveVerificationPolicy = resolveVerificationPolicy(
+    verificationPolicy,
+    task.verificationPolicy ??
+      (task.requirements
+        ? (historicalPolicy ?? 'rtl-simulation-before-synthesis')
+        : task.definition.acceptance !== undefined
+          ? acceptancePolicy(task.definition)
+          : undefined),
+  );
+  if (
+    task.definition.acceptance !== undefined &&
+    effectiveVerificationPolicy !== acceptancePolicy(task.definition)
+  )
+    throw Error('VERIFICATION_POLICY_FROZEN: follow definition.acceptance');
+  const config = admitted.config;
+  assertRtlPolicy(task, root, admitted);
+  if (
+    task.definition.pdk &&
+    (task.definition.flowProfile ? config.PDK : platformId(config.PDK)) !== task.definition.pdk
+  )
+    throw Error('Implementation must use the confirmed PDK');
+  enforcePhysical(config, task.definition);
+  const {adaptive, adjusting} = clockPolicy(task, config, sdcAdjustment);
+  const changedClocks =
+    task.definition.sdcPolicy === 'fixed' ? checkFixedSdc(root, task, admitted) : new Set();
+  const physical = effectiveVerificationPolicy === PHYSICAL_POLICY;
+  const {acceptance, referenceSimulator} = acceptanceSnapshot(task, admitted, physical);
+  const requirements = {
+    definition: task.definition,
+    top: config.DESIGN_NAME,
+    clock: config.CLOCK_PORT,
+    period: config.CLOCK_PERIOD,
+    sdc: Object.fromEntries(
+      sdcKeys.map((k) => [k, sha(path.join(admitted.dir, config[k].slice(5)))]),
+    ),
+    acceptance,
+  };
+  verificationInputs(admitted, requirements, effectiveVerificationPolicy);
+  checkAcceptanceRevision(task, acceptance, physical);
+  const requirementHash = hash(canonical(requirements));
+  const changes =
+    task.requirements && task.requirementHash !== requirementHash
+      ? constraintRevision(task, requirements, {adjusting, constraintRepair, sdcAdjustment})
+      : null;
+  const policy = executionPolicy(task, root);
+  checkPhysicalLocks(config, policy.physical_locks);
   if (!physical && task.acceptance) {
     if (
       task.acceptance.contract.design_name &&
@@ -1023,9 +946,20 @@ export function enforceRequirements(
       })),
     });
   }
-  for (const [key, value] of Object.entries(executionPolicy(task, root).physical_locks || {})) {
-    if (JSON.stringify(config[key]) !== JSON.stringify(value))
-      throw Error('USER_PHYSICAL_LOCK: ' + key + ' differs from the confirmed requirement');
+  // Validate inputs and reference files before freezing any task version.
+  if (freeze && (!task.requirements || changes)) {
+    if (!task.requirements) {
+      task.verificationPolicy = effectiveVerificationPolicy;
+      task.sdcUserProvided = Object.fromEntries(
+        sdcKeys.map((k) => [
+          k,
+          changedClocks.has(k) ||
+            Boolean(task.sourceHashes?.[admitted.sdc_source_paths?.[k] ?? config[k].slice(5)]),
+        ]),
+      );
+      task.sdcSourcePaths = admitted.sdc_source_paths;
+    }
+    persistRequirements(root, task, requirements, requirementHash, changes);
   }
   const identity = {
     id: task.id,
@@ -1067,7 +1001,7 @@ export function enforceRequirements(
         }
       : {}),
     acceptancePreflightRequired: false,
-    executionPolicy: executionPolicy(task, root),
+    executionPolicy: policy,
   };
   if (physical || task.definition.benchmark) {
     identity.rtlHashes = Object.fromEntries(

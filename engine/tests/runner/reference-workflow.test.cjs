@@ -58,3 +58,15 @@ test('reference simulator inherits design choice and freezes it; explicit refere
   enforceRequirements(g.vault,g.admission);
   assert.equal(JSON.parse(fs.readFileSync(path.join(g.admission.dir,'acceptance-contract.json'))).simulator,'iverilog');
 });
+
+test('failed reference admission never freezes task requirements', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'reference-freeze-'));
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}));
+  const {vault, task, admission} = await build(root);
+  const {enforceRequirements, taskState} = await import('../../runner/task.mjs');
+  const file = Object.keys(task.acceptance.files)[0];
+  fs.appendFileSync(path.join(task.acceptance.dir, file), ' ');
+  assert.throws(() => enforceRequirements(vault, admission), /identity changed/);
+  assert.equal(taskState(vault).requirements, null);
+  assert.equal(fs.existsSync(path.join(vault, 'versions', 'v'+task.version, 'requirements.json')), false);
+});
