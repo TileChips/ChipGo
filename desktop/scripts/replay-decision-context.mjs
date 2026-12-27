@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {Session} from '@deepseek-ai/dsh-session';
 import {createUserMessage} from '@deepseek-ai/dsh-llm';
 import {estimateMessage,estimateToolsTokens} from '@deepseek-ai/dsh-token-meter/estimate';
-import {compactDecisionHistory} from '../../plugins/dsh/agent/src/decision-context.mjs';
+import {compactDecisionHistory} from '../../plugins/dsh/agent/replay.mjs';
 
 const [header,...events]=fs.readFileSync(process.argv[2],'utf8').trim().split('\n').map(JSON.parse);
 const session=Session.create(header.id,[],header);

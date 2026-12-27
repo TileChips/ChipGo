@@ -3,10 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {planProbe, claimProbe, decisionSnapshot, engineRunDir} from '../../plugins/dsh/agent/replay.mjs';
 import {confined} from '../../engine/runner/api/projects.mjs';
-import {planProbe,claimProbe} from '../../plugins/dsh/agent/src/route-probes.mjs';
-import {decisionSnapshot} from '../../plugins/dsh/agent/src/decision-context.mjs';
-import {engineRunDir} from '../../plugins/dsh/agent/src/runs.mjs';
 
 const [header,...events]=fs.readFileSync(process.argv[2],'utf8').trim().split(/\r?\n/).map(JSON.parse);
 const workspace=fileURLToPath(new URL('../../',import.meta.url));

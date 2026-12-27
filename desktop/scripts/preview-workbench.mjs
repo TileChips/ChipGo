@@ -24,7 +24,7 @@ import {spawn} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {build} from 'esbuild';
-import {workbenchTabs as ALL_TABS} from '../../plugins/dsh/workbench/src/workbench-navigation.mjs';
+import {workbenchTabs as ALL_TABS} from '../../plugins/dsh/workbench/tooling.mjs';
 
 const require = createRequire(import.meta.url);
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));

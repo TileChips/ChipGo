@@ -1,5 +1,5 @@
 import {readPinnedClient, replaceOne} from './build-dsh-keyboard.mjs';
-import modeConfig from '../../plugins/dsh/agent/src/agent-modes.cjs';
+import {modeConfig} from '../../plugins/dsh/agent/tooling.mjs';
 
 function removeRegion(source, start, end) {
   const first = source.indexOf(start);

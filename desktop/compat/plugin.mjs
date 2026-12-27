@@ -50,7 +50,7 @@ import {EDA_RUNTIME_RELATIVE} from '../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../engine/runner/engine-directory.cjs';
 import harnessPackage from '@deepseek-ai/dsh/package.json' with {type:'json'};
 import {proposalExecution,attemptBudget,recordPolicy,validateExecution} from '@chipgo/core/policy/execution-policy';
-import {installProtocolRecovery} from '../../plugins/dsh/agent/src/protocol-recovery.mjs';
+import {installProtocolRecovery} from '../../plugins/dsh/agent/compat.mjs';
 // EDA extension mounted into the upstream sdk-minimal profile; not an imitation loop.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -68,6 +68,24 @@ import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy} from '@
 import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';
 
 import {installQuestionAnswerer} from './questions.mjs';
+function registerRepairPolicy({register, prepareWorkspace, ownedRuns, spec, ctx}) {
+  register('eda_repair_policy','Read task-version attempt budgets or the implementation parameter catalog.',{changes:{type:'json'},parameters:{type:'array',items:{type:'string'}}},async(args,exec)=>{
+    const task=prepareWorkspace(),jobs=[...ownedRuns].map(tag=>path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,tag)),before=attemptBudget(task,spec.taskDir,jobs);
+    if(args.parameters!==undefined){
+      if(args.changes)throw Error('Query parameters or update budgets in separate calls');
+      const locks=taskParameterLocks(task);
+      return {...before,parameters:orfsParameters(),locks,plan:implementationPlan(args.parameters,locks)};
+    }
+    if(!args.changes)return before;
+    if(Object.hasOwn(args.changes,'mode'))return {changed:false,next_actions:['task_revise']};
+    const policy={...before.policy,...validateExecution(args.changes)};
+    const answer=await ctx.userQuestions.ask({questions:[{id:'repair_policy',header:'Budget',question:'Confirm repair budget changes? '+JSON.stringify({used:before.used,before:before.policy,after:policy}),options:[{label:'Confirm budget'},{label:'Cancel'}]}],agent:exec.agent,signal:exec.signal});
+    exec.signal?.throwIfAborted();const a=answer?.answers?.find(a=>a.id==='repair_policy');
+    if(!a?.selected?.includes('Confirm budget')||a.custom)return {changed:false,...before};
+    recordPolicy(spec.taskDir,task,policy,{at:new Date().toISOString(),questionId:'repair_policy',answer:a});return {changed:true,...attemptBudget(task,spec.taskDir,jobs),appliesTo:'next run/request'};
+  });
+}
+
 export const name='eda-studio';
 export const inject=['llm','tools','agents','systemPrompt','userQuestions','planMode'];
 export function apply(ctx){
@@ -165,21 +183,7 @@ export function apply(ctx){
     remaining=null;prepareWorkspace();notify('studio.task-confirmed',{version:task.version,previousVersion:before.version,changedRequirements:true});
     remember(spec.taskDir,{kind:'task-revision',text:args.reason,evidence:[{path:'versions/v'+task.version+'/revision.json'}]});return {changed:true,task:publicTask(spec.taskDir),instruction:'Task updated. Edit the configuration, RTL or SDC in the new work copy and continue. No manual task card update is needed.'};
   });
-  register('eda_repair_policy','Read task-version attempt budgets or the implementation parameter catalog.',{changes:{type:'json'},parameters:{type:'array',items:{type:'string'}}},async(args,exec)=>{
-    const task=prepareWorkspace(),jobs=[...ownedRuns].map(tag=>path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,tag)),before=attemptBudget(task,spec.taskDir,jobs);
-    if(args.parameters!==undefined){
-      if(args.changes)throw Error('Query parameters or update budgets in separate calls');
-      const locks=taskParameterLocks(task);
-      return {...before,parameters:orfsParameters(),locks,plan:implementationPlan(args.parameters,locks)};
-    }
-    if(!args.changes)return before;
-    if(Object.hasOwn(args.changes,'mode'))return {changed:false,next_actions:['task_revise']};
-    const policy={...before.policy,...validateExecution(args.changes)};
-    const answer=await ctx.userQuestions.ask({questions:[{id:'repair_policy',header:'Budget',question:'Confirm repair budget changes? '+JSON.stringify({used:before.used,before:before.policy,after:policy}),options:[{label:'Confirm budget'},{label:'Cancel'}]}],agent:exec.agent,signal:exec.signal});
-    exec.signal?.throwIfAborted();const a=answer?.answers?.find(a=>a.id==='repair_policy');
-    if(!a?.selected?.includes('Confirm budget')||a.custom)return {changed:false,...before};
-    recordPolicy(spec.taskDir,task,policy,{at:new Date().toISOString(),questionId:'repair_policy',answer:a});return {changed:true,...attemptBudget(task,spec.taskDir,jobs),appliesTo:'next run/request'};
-  });
+  registerRepairPolicy({register, prepareWorkspace, ownedRuns, spec, ctx});
   register('project_prepare','Create an isolated execution workspace from a chosen design subdirectory. Before preparation, reads browse the source project read-only. Include all required RTL, constraints and implementation data. Oversized inputs fail explicitly; excluded files are listed. Scope cannot change after creation.',{path:{type:'string'}},args=>{prepareWorkspace(args.path||'');return publicTask(spec.taskDir);});
   register('task_memory','Read durable task requirements, attempted repairs, evidence and design/run mapping. Current-version requirements are immutable; explicit current-user changes can create a new version with task_revise.',{offset:{type:'integer'},limit:{type:'integer'}},args=>{if(!spec.taskDir)return {task:null,memory:[]};if(args.offset===undefined)return engineeringContext(spec.taskDir);const offset=args.offset,limit=args.limit??20;if(!Number.isInteger(offset)||offset<0||!Number.isInteger(limit)||limit<1||limit>100)throw Error('Invalid memory page range');const records=memory(spec.taskDir);return {records:records.slice(offset,offset+limit),total:records.length,nextOffset:offset+limit<records.length?offset+limit:null};});
   register('task_note','Persist a concise candidate decision, hypothesis, failed repair or finding with evidence. Before eda_begin use project:relative/file or command:command-ID.json (or command:ID.log) from project_run, including previous turns of this session; after begin also accepts current-run report paths. Does not change requirements.',{kind:{type:'string',enum:['hypothesis','failed-repair','finding'],required:true},text:{type:'string',required:true},evidence_refs:{type:'array',items:{type:'string'},required:true}},async args=>{

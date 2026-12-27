@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {bindHostSelectors} from '../../plugins/dsh/workbench/src/dsh-dom.mjs';
+import {bindHostSelectors} from '../../plugins/dsh/workbench/tooling.mjs';
 
 // Only use bindings from this checkout. Candidate packages are untrusted text.
 const source = path.resolve(import.meta.dirname, '../../plugins/dsh/workbench/src');

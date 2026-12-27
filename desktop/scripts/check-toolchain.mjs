@@ -4,7 +4,7 @@ import {parseArgs} from 'node:util';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {executionTarget, resolveFlow} from '../../engine/runner/api/execution.mjs';
-import {collectPreflight} from '../../plugins/dsh/agent/src/preflight.mjs';
+import {collectPreflight} from '../../plugins/dsh/agent/tooling.mjs';
 
 const {values}=parseArgs({options:Object.fromEntries(
   ['registry','profile','flow','host','root','distro'].map(name=>[name,{type:'string'}]))});
