@@ -1,7 +1,7 @@
 import React, {useState, useSyncExternalStore} from 'react';
 import {getAppearance, subscribeAppearance, setAppearance} from './appearance.js';
 import {lz} from './i18n.js';
-import {densities} from '../../../../desktop/src/appearance.cjs';
+import {densities} from '../../shared/appearance.cjs';
 import {IconCheck} from './icons.jsx';
 
 const densityLabels = {

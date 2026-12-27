@@ -261,6 +261,7 @@ Built-in flows support Nangate45, SKY130HD, and GF180MCU-C. [Flow profiles](docs
 | Understand the engine or connect my tools | [Architecture](docs/en/ARCHITECTURE.md) · [Local API](docs/en/AGENT_API.md) · [Flow adapters](docs/en/FLOW_ADAPTERS.md) |
 | Diagnose a failure or resume a run | [EDA environment](docs/en/EDA_ENVIRONMENT.md) · [Acceptance policy](docs/en/REPAIR_POLICY.md) · [Workbench recovery](docs/en/WORKBENCH-RECOVERY.md) |
 | Check release details and test coverage | [Current release](docs/en/CHANGELOG.md) · [Release notes](docs/en/RELEASE_NOTES.md) |
+| Try the plugins in your own DSH | [Community packages and limitations](plugins/dsh/README.md) · Best effort. Desktop is the supported installation. |
 | Contribute or report an issue | [Code map](ARCHITECTURE.md) · [Contributing](docs/CONTRIBUTING.md) · [Development setup](docs/en/DEVELOPMENT_TOOLS.md) · [Security policy](docs/SECURITY.md) |
 
 <a name="run-the-desktop-application-from-source"></a>

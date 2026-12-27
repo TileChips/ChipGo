@@ -376,7 +376,7 @@ test('Host handoff starts at the saved progress and never rewinds on delayed upd
 });
 
 test('every visible setup stage has localized text on both startup surfaces',()=>{
-  const {stages}=require('../src/startup-stages.cjs');
+  const {stages}=require('../../plugins/dsh/shared/startup-stages.cjs');
   for(const [id,stage] of Object.entries(stages)){
     assert.match(stage.zh,/\p{Script=Han}/u,id);
     assert.doesNotMatch(stage.text,/\p{Script=Han}/u,id);

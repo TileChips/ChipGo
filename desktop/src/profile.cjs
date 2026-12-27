@@ -5,14 +5,14 @@ const {engineDirectory} = require('../../engine/runner/engine-directory.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {accentThemes, themes, defaultTheme, densities, defaultDensity} = require('./appearance.cjs');
+const {accentThemes, themes, defaultTheme, densities, defaultDensity} = require('../../plugins/dsh/shared/appearance.cjs');
 const {managedRuntime} = require('./setup/managed-runtime.cjs');
 let safeStorage = null;
 try { safeStorage = require('electron').safeStorage; } catch { /* pure-node unit tests import this module */ }
 
 const {PROFILE_ID, assertProfileRoots, checkProfileLayers, checkPackageNames, rejectPlugin} = require('./runtime/profile-policy.cjs');
 const FILE_EDITORS = ['VS Code','GVim','Emacs','system'];
-const OPTIONAL_PANELS = require('./runtime/panel-catalog.json')
+const OPTIONAL_PANELS = require('../../plugins/dsh/shared/panel-catalog.json')
   .filter(panel => panel.required === false).map(panel => panel.id);
 const DEFAULT_SETTINGS = {
   externalEditor:'VS Code',

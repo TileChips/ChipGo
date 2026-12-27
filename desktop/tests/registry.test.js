@@ -4,7 +4,7 @@ const {Readable} = require('node:stream');
 const {gzipSync} = require('node:zlib');
 const {payloadBytes,runtimeImages,registry} = require('../src/setup/registry.cjs');
 const {requireImage} = require('../src/setup/docker-runtime.cjs');
-const {matchesImage} = require('../src/setup/image-identity.cjs');
+const {matchesImage} = require('../../engine/runner/image-identity.cjs');
 
 test('bootstrap unpacks a signed-size payload across tar record boundaries',async () => {
   const data = Buffer.alloc(9600,97);

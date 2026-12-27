@@ -4,11 +4,9 @@ const {pipeline} = require('node:stream/promises');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const repository = 'ericyexuanzhe/chipgo-toolchain';
-const registry = 'docker.io/' + repository;
+const {registry, repository, digest, runtimeImages} = require('../../../engine/runner/image-identity.cjs');
 const registryOrigin = 'https://registry-1.docker.io';
 const api = registryOrigin + '/v2/' + repository;
-const digest = /^sha256:[a-f0-9]{64}$/;
 
 async function json(url, options, fetchImpl) {
   const response = await fetchImpl(url, {...options, redirect:'error'});
@@ -90,16 +88,6 @@ async function* payloadBytes(source, component) {
 
 async function record(cacheDir, data) {
   await fs.appendFile(path.join(cacheDir,'verified-downloads.jsonl'),JSON.stringify({...data,repository:registry,at:Date.now()})+'\n',{mode:0o600});
-}
-
-function runtimeImages(lock) {
-  const dist=lock.distribution??{};
-  const repository=dist.repository??registry;
-  if (!/^[a-z0-9][a-z0-9.:/_-]+$/i.test(repository)) throw Error('Invalid toolchain repository');
-  return [[lock.image_id,dist.imageDigest],[lock.simulation_image_id,dist.simulationDigest]].map(([id,manifest],index)=>{
-    if (!digest.test(id) || !digest.test(manifest??id)) throw Error('Invalid locked OCI digest');
-    return {id,ref:repository+'@'+(manifest??id),simulation:index===1};
-  });
 }
 
 module.exports = {runtimeImages,bootstrapLayer,payloadBytes,record,registry,api,pullToken};

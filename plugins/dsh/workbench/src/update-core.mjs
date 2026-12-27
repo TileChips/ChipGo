@@ -4,10 +4,10 @@
 // release parsing, installer selection and prompt-suppression rules without a DOM,
 // a network or the official shell. The React surfaces live in update.jsx.
 
-import {NATIVE_SETUP_SCHEMA, isSetupVersion, setupInstallerIdentity} from '../../../../desktop/src/runtime/setup-release-contract.mjs';
+import {NATIVE_SETUP_SCHEMA, isSetupVersion, setupInstallerIdentity} from '../../shared/setup-release-contract.mjs';
 
 /** Official public release endpoint; desktop builds override it through `EDA_RELEASE_API`. */
-import repositories from '../../../../desktop/harness/repositories.json' with {type:'json'};
+import repositories from '../../shared/release.json' with {type:'json'};
 
 export const DEFAULT_RELEASE_API = `https://api.github.com/repos/${repositories.publicRelease}/releases/latest`;
 

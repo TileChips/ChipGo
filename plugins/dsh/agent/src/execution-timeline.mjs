@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {executionOutcome} from './tool-results.mjs';
+import {executionOutcome} from './execution-outcome.mjs';
 import {timelineMetrics} from './execution-metrics.mjs';
 
 const LIMIT = 480;

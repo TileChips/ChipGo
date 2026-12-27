@@ -1,4 +1,4 @@
-import calibrationWordmark from '../../../../desktop/assets/chipgo-wordmark.svg';
+import calibrationWordmark from '../../../../docs/brand/chipgo/chipgo-wordmark.svg';
 import {displacementSlices,encodeDisplacementPNG} from './liquid-optics.mjs';
 
 let activeController=null;

@@ -1,0 +1,5 @@
+- insert:
+    - id: eda-host
+      name: '@agentic-eda/dsh-plugin-eda'
+    - id: eda-client
+      name: '@agentic-eda/dsh-client-ui-eda'

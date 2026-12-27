@@ -5,7 +5,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 import {canonical} from '../../../../engine/runner/task.mjs';
 import {atomicJsonWrite,readJson} from './state.mjs';
 import {probeSummary} from './route-probes.mjs';
-import {executionOutcome} from './tool-results.mjs';
+import {executionOutcome} from './execution-outcome.mjs';
 import {evidenceReference} from '../../../../engine/runner/report-index.mjs';
 
 export const operationContext = new AsyncLocalStorage();

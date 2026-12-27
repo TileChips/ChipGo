@@ -18,7 +18,7 @@ const sourcePath = process.env.PATH;
 const profile = require('./profile.cjs');
 const workspaceDetect = require('./workspace-detect.cjs');
 const workbenchEvidence = require('./workbench-evidence.cjs');
-const projectFiles = require('./project-files.cjs');
+const projectFiles = require('../../plugins/dsh/shared/project-files.cjs');
 const {readFileWithin} = require('../../engine/runner/file-bytes.cjs');
 const {autoExternalRow} = require('./project-evidence.cjs');
 const sessionStore = require('./session-store.cjs');
@@ -288,7 +288,7 @@ async function restoreUpdateDrafts(contents) {
 
 async function downloadUpdateAsset(asset) {
   const {isNewerVersion} = await import('../../plugins/dsh/workbench/src/update-core.mjs');
-  const {setupInstallerIdentity} = await import('./runtime/setup-release-contract.mjs');
+  const {setupInstallerIdentity} = await import('../../plugins/dsh/shared/setup-release-contract.mjs');
   const target = {win32:'windows',darwin:'macos',linux:'linux'}[process.platform] + '-' + process.arch;
   try {
     const integrity = require('./update-integrity.cjs');
@@ -848,7 +848,7 @@ const startupOverlay = (() => {
 let bootDocument = 0;
 let officialLoadingCssKey = null;
 // This progress belongs to the whole launch, not either of its two documents.
-const {stages:startupStages, toolchainFilePercent} = require('./startup-stages.cjs');
+const {stages:startupStages, toolchainFilePercent} = require('../../plugins/dsh/shared/startup-stages.cjs');
 let bootProgress = 0;
 let bootStage = 'launch';
 
@@ -1670,13 +1670,13 @@ app.whenReady().then(async () => {
   handle('eda-desktop:read-workbench-file', async (_event, incoming = {}) => {
     const {target} = workbenchTarget(incoming);
     if (incoming.reportWindow && typeof incoming.reportWindow==='object') {
-      const value=await require('./report-window.cjs').readReportWindow(target,incoming.reportWindow);
+      const value=await require('../../plugins/dsh/shared/report-window.cjs').readReportWindow(target,incoming.reportWindow);
       return {ok:true,value};
     }
     if (incoming.preview !== undefined && typeof incoming.preview !== 'boolean') throw Error('preview must be boolean');
     if (incoming.preview === true) {
       if (incoming.offset !== undefined && incoming.offset !== 1) throw Error('Preview starts at the beginning of the file');
-      const value = require('./text-preview.cjs').readTextPreview(target);
+      const value = require('../../plugins/dsh/shared/text-preview.cjs').readTextPreview(target);
       return {ok:true,value:{...value,absolutePath:target}};
     }
     const maxBytes = 2 * 1024 * 1024;
@@ -1907,7 +1907,7 @@ app.whenReady().then(async () => {
     const raw=await response.json();
     const release=parseRelease(raw);
     let integrityError=null;
-    const {isSetupVersion}=await import('./runtime/setup-release-contract.mjs');
+    const {isSetupVersion}=await import('../../plugins/dsh/shared/setup-release-contract.mjs');
     const setupRelease=release && (release.setupSchema === releaseSeries.schemaVersion || isSetupVersion(release.version));
     const fixtureKey=!app.isPackaged && process.env.EDA_STUDIO_TEST_DATA && new URL(releaseApi).hostname==='127.0.0.1'
       ? process.env.EDA_TEST_SETUP_RELEASE_KEY : null;

@@ -1,4 +1,4 @@
-import repositories from '../../../../desktop/harness/repositories.json' with {type:'json'};
+import repositories from '../../shared/release.json' with {type:'json'};
 import React from 'react';
 import {IconSettings} from './icons.jsx';
 import {lz} from './i18n.js';

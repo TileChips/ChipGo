@@ -2,7 +2,7 @@
 
 const {renderBrandMark, renderWordmark} = require('../assets/brand-mark.cjs');
 const fontStack = require('./font-stack.cjs');
-const {stages} = require('./startup-stages.cjs');
+const {stages} = require('../../plugins/dsh/shared/startup-stages.cjs');
 const BRAND_MARK = 'data:image/svg+xml,' + encodeURIComponent(renderBrandMark());
 const wordmarkUrl = appearance => 'data:image/svg+xml,' + encodeURIComponent(renderWordmark(appearance?.dark === true));
 

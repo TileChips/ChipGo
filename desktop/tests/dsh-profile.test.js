@@ -119,7 +119,7 @@ test('managed host discards inherited resolver, home and credential overrides', 
 test('appearance presets survive profile reload without changing execution preferences', t => {
   const dir=tmp('eda-appearance-');t.after(()=>rm(dir));
   const current={...defaultPrefs,distro:'CustomLinux',encryptedKey:'KEEP_PRIVATE'};
-  for(const appearanceTheme of require('../src/appearance.cjs').themes){
+  for(const appearanceTheme of require('../../plugins/dsh/shared/appearance.cjs').themes){
     const result=profile.saveSettings(dir,current,{appearanceTheme,reduceTransparency:true});
     assert.deepEqual(result.errors,{});
     const loaded=profile.loadPrefs(dir);

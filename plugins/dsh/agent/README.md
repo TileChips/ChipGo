@@ -2,7 +2,9 @@
 
 The desktop shell loads [host.mjs](host.mjs) in DeepSeek Harness. The plugin derives each tool call's session and project directory from the Harness execution context. The engine checkout supplies tools. The registered project supplies design files. Each conversation owns its task state, work copy, and run evidence.
 
-Use `eda_host` to check the loaded engine and runtime root. `GET /v1/tools` lists the direct tool schemas, and `GET /v1/ui/tool-catalog?sessionId=...` lists tools available to a conversation. [Local API](../../../docs/en/AGENT_API.md) · [Architecture](../../../docs/en/ARCHITECTURE.md)
+[Community mode](../README.md) uses the running DSH CLI and a separate engine workspace. Desktop supplies optional services through the [Host API](src/host-services.cjs).
+
+Use `eda_host` to check the loaded engine and runtime root. On Desktop, `GET /v1/tools` lists the direct tool schemas, and `GET /v1/ui/tool-catalog?sessionId=...` lists tools available to a conversation. [Local API](../../../docs/en/AGENT_API.md) · [Architecture](../../../docs/en/ARCHITECTURE.md)
 
 ## Execution and recovery
 

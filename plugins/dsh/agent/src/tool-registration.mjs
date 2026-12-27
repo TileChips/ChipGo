@@ -17,7 +17,8 @@ import {progressVersion} from './run-progress.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {costBudget, costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
 import {consumesWork, costSpanInHost, toolBudgetBlock, toolCostPhase} from './task-cost.mjs';
-import {toolResult, executionOutcome} from './tool-results.mjs';
+import {toolResult} from './tool-results.mjs';
+import {executionOutcome} from './execution-outcome.mjs';
 import {
   claimOperation,
   observeOperation,

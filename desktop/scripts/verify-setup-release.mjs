@@ -5,7 +5,7 @@ import path from 'node:path';
 import toolchain from '../src/setup/toolchain-manifest.cjs';
 import {isNewerVersion} from '../../plugins/dsh/workbench/src/update-core.mjs';
 import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
-import {NATIVE_SETUP_SCHEMA, NATIVE_SETUP_TARGETS, SETUP_INTEGRITY, SETUP_MODES as MODES, isSetupVersion, setupInstallerName} from '../src/runtime/setup-release-contract.mjs';
+import {NATIVE_SETUP_SCHEMA, NATIVE_SETUP_TARGETS, SETUP_INTEGRITY, SETUP_MODES as MODES, isSetupVersion, setupInstallerName} from '../../plugins/dsh/shared/setup-release-contract.mjs';
 
 export const QUALIFICATION = 'setup-qualification.json';
 export const INTEGRITY = SETUP_INTEGRITY;

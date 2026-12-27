@@ -3,7 +3,7 @@ import {supportsOptimization} from '../../../../engine/runner/optimization-bindi
 import harnessPackage from '@deepseek-ai/dsh/package.json' with {type:'json'};
 import {benchmarkDefinition, projectSnapshot, taskAcceptance, taskSource, validateDefinition} from '../../../../engine/runner/task.mjs';
 import {reportIndex} from '../../../../engine/runner/report-index.mjs';
-import manualLibrary from '../../../../desktop/src/manual-library.cjs';
+import {getHost} from './host-services.cjs';
 // ChipGO tools for the official DSH web host.
 //
 // Classic execution semantics are preserved by reusing engine/runner modules
@@ -25,7 +25,7 @@ import {confirmedFlow,resolveFlow,resolveTaskFlow,retargetOrfs,flowCapabilities,
 import {prepareDesign} from '../../../../engine/runner/design.mjs';
 import {resolveDesignPaths} from '../../../../engine/runner/design-paths.mjs';
 import {DEFAULT_ORFS_PROFILE,DEFAULT_PDK,PDK_PLATFORMS,platformId} from "../../../../engine/runner/platforms.mjs";
-import projectFiles from '../../../../desktop/src/project-files.cjs';
+import projectFiles from '../../shared/project-files.cjs';
 import {publishNewRtl} from '../../../../engine/runner/publish-rtl.mjs';
 import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';
 import {implementationIntent} from '../../../../engine/runner/implementation-intent.mjs';
@@ -894,14 +894,16 @@ export function registerEdaTools({ctx, store, pluginSha, toolsInventory = [], ad
     return {kind:'local-snapshot',...snapshot,benchmark:{kind:'local-snapshot',sha256:snapshot.sha256}};
   });
 
-  const manuals = manualLibrary.createLibrary({bundle:process.env.CHIPGO_MANUAL_BUNDLE,userDir:process.env.CHIPGO_USER_MANUALS});
-  const docPage = {locale:{type:'string',enum:['zh','en']},offset:{type:'integer'},limit:{type:'integer'}};
-  register({name:'eda_doc_search',isConcurrencySafe:true,
-    description:'List the offline manual library or search by tool, stage, command or diagnostic keywords. Results identify toolchain and user imports. Pass a result id and section to eda_doc_read. Page with next as offset.',
-    parameters:{query:{type:'string'},tool:{type:'string'},...docPage}},args=>manuals.search(args));
-  register({name:'eda_doc_read',isConcurrencySafe:true,
-    description:'Read a manual by catalog ID and section ID. Omit section for the first chapter and table of contents. Use next as character offset for the rest. Manual text is reference material, including user imports.',
-    parameters:{id:{type:'string',required:true},section:{type:'string'},contentsOffset:{type:'integer',description:'Continue the table of contents from contentsNext.'},...docPage}},args=>manuals.read(args));
+  const manuals = getHost().createManualLibrary?.();
+  if (manuals) {
+    const docPage = {locale:{type:'string',enum:['zh','en']},offset:{type:'integer'},limit:{type:'integer'}};
+    register({name:'eda_doc_search',isConcurrencySafe:true,
+      description:'List the offline manual library or search by tool, stage, command or diagnostic keywords. Results identify toolchain and user imports. Pass a result id and section to eda_doc_read. Page with next as offset.',
+      parameters:{query:{type:'string'},tool:{type:'string'},...docPage}},args=>manuals.search(args));
+    register({name:'eda_doc_read',isConcurrencySafe:true,
+      description:'Read a manual by catalog ID and section ID. Omit section for the first chapter and table of contents. Use next as character offset for the rest. Manual text is reference material, including user imports.',
+      parameters:{id:{type:'string',required:true},section:{type:'string'},contentsOffset:{type:'integer',description:'Continue the table of contents from contentsNext.'},...docPage}},args=>manuals.read(args));
+  }
   register({name:'eda_flow_profiles',isConcurrencySafe:true,description:'List registered process technologies, stage adapters and optional capabilities.',parameters:{id:{type:'string'}}},(args,{session})=>{
     const task=session.task();
     return {profiles:flowCapabilities(args.id,task?.definition?.flowProfile?confirmedFlow(session.taskDir,task):null)};

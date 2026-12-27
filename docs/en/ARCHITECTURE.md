@@ -20,6 +20,8 @@ For package entry points, dependency rules and test commands, see the [code map]
 
 ## Application and execution boundaries
 
+The [Host API](../../plugins/dsh/agent/src/host-services.cjs) separates the Agent from native capabilities. [Desktop](../../desktop/src/agent-host.cjs) supplies the trial gate, session management, manuals and local API. The [Community distribution](../../plugins/dsh/README.md) loads both plugins in stock DSH without those services. The renderer uses its browser fallback. Desktop remains the supported installation.
+
 Electron starts a local DeepSeek Harness Host with a separate Node runtime. The Host supplies planning, skills, questions, and trajectories. The EDA plugin scopes files and tools to the conversation. A durable supervisor executes admitted calls. Recovery reads the same run records and rechecks frozen inputs, stage receipts, and checkpoints.
 
 Desktop assembles three components. `host-runtime` provides Node. `dsh-runtime` contains the CLI, Cordis and official plugins installed from a separate production lockfile. `chipgo-workbench` contains the versioned workbench and layout viewer. Electron owns windows, credentials and native actions exposed through the bridge. The Host and CLI share one set of DSH services, independent of any global DSH installation.

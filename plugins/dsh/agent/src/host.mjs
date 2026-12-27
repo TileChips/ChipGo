@@ -16,7 +16,7 @@ import {resolveWorkspace, configuredDistro, readClassicPrefs, SessionStore, appe
 import {registerEdaTools} from './tools.mjs';
 import {installWorkspaceDeletion} from './workspace-deletion.mjs';
 import {installConfirmationGuard} from './confirmation.mjs';
-import {startHostApi} from './api-host.mjs';
+import {getHost} from './host-services.cjs';
 import {refreshClientState, CLIENT_STATE_RELATIVE} from './read-model.mjs';
 import {installProtocolRecovery} from './protocol-recovery.mjs';
 import {installScopedFiles} from './scoped-files.mjs';
@@ -34,6 +34,7 @@ export const name = PLUGIN_ID;
 export const inject = ['tools', 'skills', 'workspaceRegistry', 'userQuestions', 'agents', 'sessions', 'sessionPersistence', 'agentPresets', 'connection', 'typert', 'typertGateway', 'permissionPresets', 'llm', 'agentTeams', 'subagents'];
 
 export async function apply(ctx) {
+  if (getHost().kind !== 'desktop') return applyHost(ctx);
   ctx.effect(() => installPresetCompatibility(ctx.agentPresets), 'chipgo: retired preset compatibility');
   const starterProject = process.env.CHIPGO_STARTER_PROJECT;
   if (starterProject && process.env.DSH_HOME) {
@@ -92,7 +93,7 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
     output: {schema: {type: 'json'}, render: (_args, value) => [{type: 'text', text: JSON.stringify(value)}]},
     async execute() {
       return {
-        plugin: PLUGIN_ID, schema: HOST_SCHEMA, workspace,
+        plugin: PLUGIN_ID, schema: HOST_SCHEMA, workspace, host: getHost().kind, hostApi: getHost().api,
         runtimeRoot: path.join(workspace, 'desktop/eda/.runtime/dsh'),
         runtimeRootExists: fs.existsSync(path.join(workspace, 'desktop/eda/.runtime/dsh')),
         engine: fs.existsSync(path.join(engineDirectory(workspace), 'engine.py')),
@@ -105,7 +106,7 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
   }));
   tools.push('eda_host');
   log(`[plugin] ${tools.length} EDA tools registered: ${tools.slice().sort().join(',')}`);
-  const api = startHostApi({ctx, store, toolsInventory:tools, log}).catch(error => { log('[api] startup failed: ' + error.message); return null; });
+  const api = getHost().startApi?.({ctx, store, toolsInventory:tools, log}).catch(error => { log('[api] startup failed: ' + error.message); return null; });
 
   // Startup/reattach refresh of the client read-model projection. It is bounded
   // and atomic, and it copies acceptance values from disk evidence only.

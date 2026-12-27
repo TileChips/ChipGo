@@ -139,7 +139,7 @@ test('Linux adapters use Docker capacity for admission and recovery, native adap
 
 test('classic and containerd stores resolve pinned IDs offline and preserve the platform', async()=>{
   const pins=require('../../engine/chipgo_engine/docker-identities.json');
-  const {localImageId}=require('../src/setup/image-identity.cjs');
+  const {localImageId}=require('../../engine/runner/image-identity.cjs');
   const images=[{id:lock.id,ref:'controller@'+lock.digest},
     ...require('../src/setup/registry.cjs').runtimeImages(require('../../engine/chipgo_engine/orfs-lock.json'))];
   for (const kind of ['index','manifest','config']) {
@@ -186,7 +186,7 @@ test('reject unpinned IDs, wrong platforms and dangling local Docker references'
     };
     await assert.rejects(requireImage(cli,ref,lock.id),/identity mismatch/);
   }
-  const {localImageId}=require('../src/setup/image-identity.cjs');
+  const {localImageId}=require('../../engine/runner/image-identity.cjs');
   assert.throws(()=>localImageId(lock.id,{CHIPGO_DOCKER_IMAGE_IDS:JSON.stringify({[lock.id]:unknown})}),/Unrecognized/);
 });
 

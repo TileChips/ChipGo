@@ -1,4 +1,4 @@
-import releaseSeries from './release-series.json' with {type:'json'};
+import releaseSeries from './release.json' with {type:'json'};
 
 export const SETUP_INTEGRITY = 'setup-release-integrity.json';
 export const SETUP_MODES = ['online', 'offline'];

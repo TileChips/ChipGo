@@ -1,4 +1,4 @@
-const {exclusion} = require('../../engine/runner/input-policy.cjs');
+const {exclusion} = require('../../../engine/runner/input-policy.cjs');
 const privateDirectories = /^(?:\.git|\.runtime|dsh-home|session_projcache)[. ]*$/i;
 const BINARY_EXTENSIONS = /\.(?:gds(?:ii)?|oas|odb|db|sqlite3?|zip|gz|bz2|xz|7z|tar|png|jpe?g|gif|webp|bmp|ico|pdf|docx?|xlsx?|pptx?|exe|dll|so|dylib|o|a|class|jar|bin|woff2?)$/i;
 

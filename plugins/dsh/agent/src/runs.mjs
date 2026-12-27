@@ -33,7 +33,7 @@ import crypto from 'node:crypto';
 import os from 'node:os';
 import {authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from './result-state.mjs';
 import {spawn} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {getHost} from './host-services.cjs';
 import {atomicJsonWrite, readJson, appendLog, PLUGIN_VERSION} from './state.mjs';
 import {digest} from '../../../../engine/runner/project.mjs';
 import {linkOperation,operationContext} from './tool-operations.mjs';
@@ -441,8 +441,8 @@ async function launchSupervisor(session, paths, config) {
   // the in-memory begin spec have no on-disk representation.
   verifyExecution(session.workspace,paths.dir,readJson(paths.runFile),readJson(paths.configFile));
   const log = fs.openSync(paths.supervisorLog, 'a');
-  const bootstrap = fileURLToPath(new URL('../../../../desktop/src/host-bootstrap.cjs', import.meta.url));
-  const child = spawn(process.execPath, ['--require', bootstrap, SUPERVISOR_SCRIPT, paths.configFile], {
+  const {bootstrap} = getHost();
+  const child = spawn(process.execPath, [...(bootstrap ? ['--require', bootstrap] : []), SUPERVISOR_SCRIPT, paths.configFile], {
     cwd: session.workspace,
     env: supervisorEnv(config,childEnv()),
     detached: true,

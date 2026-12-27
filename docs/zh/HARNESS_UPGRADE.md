@@ -103,6 +103,18 @@ npm run harness:check
 
 当前版本中，`dsh-hmr` 注入的服务为 `timer`。需锁定提供该名称的 `@deepseek-ai/cordis-plugin-timer`，并通过新建配置和重启测试确认 Host 无待激活插件。仅核对 npm 对等依赖范围无法识别服务名称变更。
 
+## 社区版插件
+
+桌面端的锁文件与社区版兼容声明分别维护。`harness:pin` 不会替用户更换 DSH，也不会自动放宽社区版支持范围。在隔离副本中核对 [兼容版本](../../plugins/dsh/compatibility.json)、Host 引用的服务、工作台插槽和注入列表。两个包都声明 `engines.dsh`，Agent 加载时还会核对实际 CLI。用以下命令从仓库根目录验证原版 Web profile。
+
+```sh
+npm run build:community
+npm run test:community
+CHIPGO_COMMUNITY_BROWSER=chrome npm run test:community
+```
+
+最后一条需要本机 Chrome。冒烟测试使用临时空目录和本地 npm 包，覆盖工具注册、后台数据投影和浏览器导航。第三方插件组合、自定义配置与实际物理设计任务不在这项验证范围内。详见[社区版说明](../../plugins/dsh/README.md)。
+
 ## 适配与复核
 
 - src/profile.cjs 负责插件组成与显式本地覆盖路径。确认工作区、轨迹、终端、模型选择和智能体预设仍加载本地覆盖。

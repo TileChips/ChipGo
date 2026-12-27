@@ -1,14 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
-import sessionStore from '../../../../desktop/src/session-store.cjs';
+import {getHost} from './host-services.cjs';
 import {sessionIdsOf} from './harness-events.mjs';
 import {purgeSessionEvidence} from './purge-evidence.mjs';
 import {cancelRun, HEARTBEAT_STALE_MS, pidAlive, readRun} from './runs.mjs';
 import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';
 
 export function installWorkspaceDeletion(ctx, store, dshHome) {
-  if (!dshHome) return;
+  const {sessionStore} = getHost();
+  if (!sessionStore || !dshHome) return;
   const registry = ctx.workspaceRegistry;
   const originalDelete = registry.delete;
   const inFlight = new Map();

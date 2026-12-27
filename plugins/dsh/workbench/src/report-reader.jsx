@@ -6,7 +6,7 @@ import {highlightDesignCode} from './design-input-code.jsx';
 import {IconChevronDown,IconChevronRight,IconClose,IconSearch,IconExternal,IconCopy,IconChat,IconTag,IconMore,IconFilter,IconAlert,IconCheck,IconFolder} from './icons.jsx';
 import {fmtDate} from './format.mjs';
 import {FileTree} from './file-tree.jsx';
-import fileText from '../../../../desktop/src/file-text.cjs';
+import fileText from '../../shared/file-text.cjs';
 
 const PAGE=180;
 const MAX_SELECTION=120;

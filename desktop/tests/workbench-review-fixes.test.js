@@ -5,7 +5,7 @@ const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 test('listed design text previews include YAML and reject traversal, secrets, binary and escaped links',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-input-preview-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
-  const {readDesignInput}=require('../src/project-files.cjs');
+  const {readDesignInput}=require('../../plugins/dsh/shared/project-files.cjs');
   const project=path.join(root,'project');fs.mkdirSync(project);
   fs.writeFileSync(path.join(project,'info.yaml'),'name: 芯片\nclock: 20\n');
   fs.writeFileSync(path.join(project,'.env'),'SECRET');

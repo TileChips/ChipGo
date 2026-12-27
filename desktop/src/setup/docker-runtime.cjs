@@ -34,7 +34,7 @@ async function prepareLinux({userData,stage,payload,onStage}) {
   return {cli:docker,endpoint:'unix://'+socket};
 }
 
-const {matchesImage} = require('./image-identity.cjs');
+const {matchesImage} = require('../../../engine/runner/image-identity.cjs');
 
 async function requireImage(cli,ref,id,ids={}) {
   const inspect=async name=>(await cli(['image','inspect',name,'--format','{{.Id}} {{.Os}}/{{.Architecture}}'])).stdout.trim();

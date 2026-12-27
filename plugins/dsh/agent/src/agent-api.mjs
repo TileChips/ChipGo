@@ -1,4 +1,4 @@
-import {inTrial} from '../../../../desktop/src/runtime/trial-gate.cjs';
+import {inTrial} from './host-services.cjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';

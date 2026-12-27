@@ -37,7 +37,7 @@ test('selected attempt comparison distinguishes missing evidence from mismatched
 });
 
 test('design inputs distinguish declared files, missing dependencies and discovered configuration',()=>{
-  const {writeSpecFile,listDesignInputs}=require('../src/project-files.cjs');
+  const {writeSpecFile,listDesignInputs}=require('../../plugins/dsh/shared/project-files.cjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-dependencies-'));
   try {
     fs.writeFileSync(path.join(root,'chip.v'),'module chip; endmodule');

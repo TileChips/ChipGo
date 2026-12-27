@@ -153,8 +153,7 @@ test('registered Host and snapshot load without any built-in engine or technolog
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const inventory = require('../../engine/runner/engine-inventory.cjs');
   const files = inventory.engineFiles(path.join(source,'engine/chipgo_engine'), {adapters:{}});
-  for (const name of [...files.map(file=>'engine/chipgo_engine/'+file), 'plugins/dsh/agent','desktop/src/setup','desktop/src/runtime','desktop/harness/repositories.json','core/src','core/package.json','engine/runner',
-      ...fs.readdirSync(path.join(source,'desktop/src')).filter(name=>name.endsWith('.cjs')).map(name=>'desktop/src/'+name)]) {
+  for (const name of [...files.map(file=>'engine/chipgo_engine/'+file), 'plugins/dsh/agent','plugins/dsh/shared','core/src','core/package.json','engine/runner']) {
     fs.mkdirSync(path.dirname(path.join(root,name)),{recursive:true});
     fs.cpSync(path.join(source,name),path.join(root,name),{recursive:true});
   }

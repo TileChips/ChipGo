@@ -129,7 +129,7 @@ test('delivery reserve keeps controlled advancement available but blocks new wor
   assert.equal(consumesWork('eda_autopilot'),false);
   assert.equal(consumesWork('eda_restart'),true);
   assert.equal(consumesWork('project_run'),true);
-  const {executionOutcome}=await import('../../plugins/dsh/agent/src/tool-results.mjs');
+  const {executionOutcome}=await import('../../plugins/dsh/agent/src/execution-outcome.mjs');
   assert.equal(executionOutcome({error:'parameter outside admitted space',next_action:{name:'eda_state'}}),'failed');
   assert.equal(executionOutcome({result:{blocked:true,reason:'budget exhausted'}}),'blocked');
   assert.equal(executionOutcome({blocked:true,state:{current_verdict:{passed:false}}}),'blocked');

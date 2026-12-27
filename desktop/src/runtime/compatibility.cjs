@@ -175,7 +175,7 @@ function componentOwner(name, target) {
     if (file.startsWith('node_modules/@chipgo/core/')) return 'core';
     if (
       /^(?:engine|plugins\/dsh|desktop\/(?:builtin-skills|examples)|node_modules)\//.test(file) ||
-      /^desktop\/src\/(?:host(?:-bootstrap)?\.cjs$|profile\.cjs$|runtime\/(?:bindings|trial-gate)\.cjs$)/.test(
+      /^desktop\/src\/(?:agent-host\.cjs$|host(?:-bootstrap)?\.cjs$|profile\.cjs$|runtime\/(?:bindings|trial-gate)\.cjs$)/.test(
         file,
       )
     )

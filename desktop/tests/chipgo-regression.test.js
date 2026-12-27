@@ -202,7 +202,7 @@ test('API and task launcher share mission construction and project containment',
 });
 
 test('artifact preview bounds large files, preserves UTF-8 and reports missing/binary data',()=>{
-  const {readTextPreview}=require('../src/text-preview.cjs');
+  const {readTextPreview}=require('../../plugins/dsh/shared/text-preview.cjs');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-preview-'));
   try {
     const file=path.join(dir,'large.def');

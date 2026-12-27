@@ -5,13 +5,12 @@
 // desktop profile disables the official brand plugin and registers these instead,
 // so the same rendering kernel presents the EDA product identity.
 import React from 'react';
-import wordmark from '../../../../desktop/assets/chipgo-wordmark.svg';
-import wordmarkDark from '../../../../desktop/assets/chipgo-wordmark-dark.svg';
-import {renderBrandMark} from '../../../../desktop/assets/brand-mark.cjs';
+import wordmark from '../../../../docs/brand/chipgo/chipgo-wordmark.svg';
+import wordmarkDark from '../../../../docs/brand/chipgo/chipgo-wordmark-dark.svg';
+import brandMark from '../../../../docs/brand/chipgo/chipgo-mark.svg';
 import {tr} from './i18n.js';
 import {HeroWafer} from './hero-wafer.jsx';
 
-const brandMark = 'data:image/svg+xml,' + encodeURIComponent(renderBrandMark());
 // Dark mode swaps the image through CSS `content` (see client.css), so the
 // element and its src stay the same for every theme.
 const wordmarkStyle = {'--eda-wordmark-dark': `url(${JSON.stringify(wordmarkDark)})`};

@@ -1,6 +1,6 @@
 import {loadSettings, saveSettings} from './bridge.js';
 import {chooseModules, panelCatalog} from './module-choice.mjs';
-import {accentThemes, themes, defaultTheme, densities, defaultDensity} from '../../../../desktop/src/appearance.cjs';
+import {accentThemes, themes, defaultTheme, densities, defaultDensity} from '../../shared/appearance.cjs';
 
 const listeners = new Set();
 let enabledPanels = chooseModules(panelCatalog, []);

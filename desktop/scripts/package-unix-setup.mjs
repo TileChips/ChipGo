@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
-import {setupInstallerName} from '../src/runtime/setup-release-contract.mjs';
+import {setupInstallerName} from '../../plugins/dsh/shared/setup-release-contract.mjs';
 import releaseSeries from '../src/runtime/release-series.json' with {type:'json'};
 import security from '../src/setup/toolchain-manifest.cjs';
 import {verifyInstallerToolchain} from './pack-toolchain.mjs';

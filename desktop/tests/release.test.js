@@ -1,3 +1,4 @@
+require('../src/agent-host.cjs');
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), crypto = require('node:crypto');
@@ -420,10 +421,10 @@ test('Host fingerprint covers admission modules and is independent of directory 
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-host-fingerprint-'));
   t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
   const source = path.resolve(__dirname, '../..');
-  for (const file of ['plugins/dsh/agent', 'engine/runner', 'core/src', 'core/package.json', 'desktop/src/appearance.cjs',
+  for (const file of ['plugins/dsh/agent', 'engine/runner', 'core/src', 'core/package.json', 'plugins/dsh/shared',
     'desktop/src/setup', 'desktop/src/runtime/trial-gate.cjs', 'engine/chipgo_engine/docker-identities.json',
-    'desktop/src/manual-library.cjs', 'desktop/src/project-files.cjs',
-    'desktop/src/session-store.cjs', 'desktop/src/text-preview.cjs', 'engine/chipgo_engine/evidence-protocol.json', 'engine/chipgo_engine/flow-stages.json', 'engine/chipgo_engine/flow-providers.json',
+    'desktop/src/manual-library.cjs', 'desktop/src/agent-host.cjs', 'desktop/src/host-bootstrap.cjs',
+    'desktop/src/session-store.cjs', 'engine/chipgo_engine/evidence-protocol.json', 'engine/chipgo_engine/flow-stages.json', 'engine/chipgo_engine/flow-providers.json',
     'engine/chipgo_engine/implementation-parameters.json', 'engine/chipgo_engine/orfs-lock.json', 'engine/chipgo_engine/platforms']) {
     fs.mkdirSync(path.dirname(path.join(parent, file)), {recursive:true});
     fs.cpSync(path.join(source, file), path.join(parent, file), {recursive:true});
@@ -435,7 +436,7 @@ test('Host fingerprint covers admission modules and is independent of directory 
   fs.renameSync(path.join(parent, 'core'), path.join(scope, 'core'));
   assert.equal(hostFingerprint(parent), original);
   for (const name of ['plugins/dsh/agent/src/tool-registration.mjs', 'engine/runner/docker-command.cjs', 'desktop/src/runtime/trial-gate.cjs',
-      'desktop/src/setup/image-identity.cjs', 'engine/runner/controller.json', 'engine/chipgo_engine/docker-identities.json']) {
+      'engine/runner/image-identity.cjs', 'plugins/dsh/shared/project-files.cjs', 'engine/runner/controller.json', 'engine/chipgo_engine/docker-identities.json']) {
     const target = path.join(parent, name);
     fs.appendFileSync(target, '\n');
     assert.notEqual(hostFingerprint(parent), original, name);
@@ -449,7 +450,7 @@ test('the public series authenticates all three installers independently of the 
   const {stableInstaller} = await import('../scripts/download-stable.mjs');
   const {isNewerVersion,parseRelease} = await import('../../plugins/dsh/workbench/src/update-core.mjs');
   const {setupBuildSelection,validSetupQualificationRun} = await import('../scripts/verify-setup-release.mjs');
-  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../src/runtime/setup-release-contract.mjs');
+  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../../plugins/dsh/shared/setup-release-contract.mjs');
   const version = '0.0.2';
   assert.equal(isNewerVersion(version,'0.0.1'),true);
   assert.equal(isNewerVersion('0.0.1','1.10.15'),false);
@@ -532,7 +533,7 @@ test('release policy rejects a private marker or incorrect default repository in
 });
 
 test('both READMEs use main for the one-line installers and link to the latest stable release', async () => {
-  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../src/runtime/setup-release-contract.mjs');
+  const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../../plugins/dsh/shared/setup-release-contract.mjs');
   const {version,build} = require('../package.json');
   const {publicRelease} = require('../harness/repositories.json');
   assert.equal(build.productName,'ChipGO');

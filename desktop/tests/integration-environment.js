@@ -4,7 +4,7 @@ const {environmentCommand,toolEnvironment} = require('../../engine/runner/enviro
 const pins = require('../../engine/chipgo_engine/orfs-lock.json');
 const command = args => environmentCommand(args,'Ubuntu');
 function containerReason() {
-  const id = require('../src/setup/image-identity.cjs').localImageId(pins.simulation_image_id);
+  const id = require('../../engine/runner/image-identity.cjs').localImageId(pins.simulation_image_id);
   if (process.platform === 'darwin' && !process.env.CHIPGO_DOCKER_CONTROLLER) return 'Requires a Docker controller';
   const {executable,args} = command(['docker','image','inspect','--format','{{.Id}}',id]);
   const probe = spawnSync(executable,args,{env:toolEnvironment(),timeout:15000,encoding:'utf8'});

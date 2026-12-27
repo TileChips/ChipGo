@@ -24,6 +24,7 @@ id_dsa
 *.key
 # Dependencies, sessions, PDKs and generated artifacts
 node_modules/
+/dist/community/
 .runtime/
 .venv/
 venv/

@@ -1,3 +1,4 @@
+require('../src/agent-host.cjs');
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 test('response timeout closes and settles the adapter before allowing retry',async()=>{
  const {boundedResponse}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');

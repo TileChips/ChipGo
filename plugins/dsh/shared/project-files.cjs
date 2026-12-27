@@ -7,7 +7,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash, randomUUID} = require('node:crypto');
-const {readFileWithin} = require('../../engine/runner/file-bytes.cjs');
+const {readFileWithin} = require('../../../engine/runner/file-bytes.cjs');
 const {visibleName,canPreview,treeEntries}=require('./file-tree-rules.cjs');
 
 const SPEC_FILE = 'eda-spec.json';

@@ -20,7 +20,7 @@ import {DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/execution-polic
 import {ProgressTracker} from '../../../../engine/runner/progress.mjs';
 import {environment} from '../../../../engine/runner/environment.mjs';
 import {runtimeRoot} from '../../../../engine/runner/run-engine.mjs';
-import {legacySessionDiagnostic} from '../../../../desktop/src/setup/managed-runtime.cjs';
+import {getHost} from './host-services.cjs';
 import {workspaceBinding} from '../../../../engine/runner/workspace-binding.cjs';
 import {apiOperationContext} from './api-context.mjs';
 import plugin from '../package.json' with {type: 'json'};
@@ -411,7 +411,7 @@ export class SessionStore {
     assertOutsideSource(cwd, this.protectedRoots);
     let session = this.sessions.get(sessionId);
     if (!session) {
-      const legacy = legacySessionDiagnostic(this.workspace,sessionId,sessionKey(sessionId));
+      const legacy = getHost().legacySessionDiagnostic?.(this.workspace,sessionId,sessionKey(sessionId));
       if (legacy) throw Object.assign(Error(legacy.code+': '+legacy.message),{code:legacy.code});
       session = new EdaSession(this, {sessionId, cwd});
       this.sessions.set(sessionId, session);

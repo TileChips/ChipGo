@@ -30,7 +30,7 @@
   },
   "license": "MIT",
   "scripts": {
-    "build": "node ../../../desktop/scripts/build-eda-client.mjs --workbench",
+    "build": "node build.mjs",
     "dev": "npm run preview:workbench --workspace desktop"
   }
 }

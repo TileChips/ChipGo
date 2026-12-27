@@ -1,4 +1,4 @@
-import panelCatalog from '../../../../desktop/src/runtime/panel-catalog.json' with {type:'json'};
+import panelCatalog from '../../shared/panel-catalog.json' with {type:'json'};
 
 export {panelCatalog};
 

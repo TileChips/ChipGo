@@ -139,7 +139,7 @@ if (fs.existsSync(deepseekModules)) {
   }
 }
 if (missingPeers.size) throw Error('Packaged runtime is missing peer packages: ' + [...missingPeers].sort().join(', '));
-for (const required of ['desktop/src/main.cjs', 'desktop/src/host-bootstrap.cjs', 'plugins/dsh/agent/src/host.mjs',
+for (const required of ['desktop/src/main.cjs', 'desktop/src/host-bootstrap.cjs', 'desktop/src/agent-host.cjs', 'plugins/dsh/agent/src/host.mjs',
   'desktop/src/setup/preview-public-key.pem', 'desktop/src/setup/stable-public-key.pem']) {
   const packaged = path.join(unpacked, required);
   if (!fs.existsSync(packaged)) throw Error(`Packaged supervisor entry is missing from app.asar.unpacked: ${required}`);
@@ -207,6 +207,7 @@ function verify(relative) {
 }
 verify('engine/runner');
 verify('plugins/dsh/agent/src');
+verify('plugins/dsh/shared');
 verify('plugins/dsh/workbench/src');
 verify(path.normalize('core/src'));
 for (const name of ['core/package.json', 'plugins/dsh/agent/package.json', 'plugins/dsh/agent/host.mjs']) {

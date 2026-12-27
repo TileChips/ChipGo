@@ -39,6 +39,7 @@ import {
 
 /** Locale namespace owned by this plugin. */
 const NS = 'eda';
+const community = typeof __CHIPGO_COMMUNITY__ !== 'undefined' && __CHIPGO_COMMUNITY__;
 
 /**
  * Inject this bundle's stylesheet once per page as the official owned style tag.
@@ -67,7 +68,7 @@ export function publishDiagnostics(extra) {
     bridgeApi: BRIDGE_API,
     version: manifest.version,
     package: manifest.name,
-    slots: ['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'conversation.header.leading', 'conversation.session.header.actions', 'sidebar.workspaces.session.menu.item', 'sidebar.workspaces.session.row.action', 'shell.overlay'],
+    slots: community ? ['main','conversation.header.leading','conversation.session.header.actions','sidebar.footer.action','shell.overlay'] : ['sidebar.brand.mark', 'sidebar.brand.name', 'main', 'conversation.header.leading', 'conversation.session.header.actions', 'sidebar.workspaces.session.menu.item', 'sidebar.workspaces.session.row.action', 'shell.overlay'],
     ...extra,
   };
 }
@@ -87,9 +88,9 @@ export async function apply(ctx) {
   // preload protocol. Browser-only clients still activate without a bridge.
   if (hasDesktopBridge()) await loadBootstrap();
   const t = ctx.locale.bind(NS);
-  ctx.effect(() => installAppearance(ctx), 'chipgo: appearance');
-  ctx.effect(() => installLiquidGlass(), 'chipgo: optical material');
-  ctx.effect(() => installRightbarLayout(), 'chipgo: right sidebar layout');
+  if (!community) ctx.effect(() => installAppearance(ctx), 'chipgo: appearance');
+  if (!community) ctx.effect(() => installLiquidGlass(), 'chipgo: optical material');
+  if (!community) ctx.effect(() => installRightbarLayout(), 'chipgo: right sidebar layout');
   if (hasDesktopBridge()) ctx.effect(() => installDefaultWorkspace(ctx, loadSettings), 'eda-client: default workspace');
   ctx.effect(() => {
     const showError = event => window.alert(t('wbpanel.settings.defaultWorkspaceFailed') + '\n' + event.detail);
@@ -184,8 +185,20 @@ export async function apply(ctx) {
       name:'shell.overlay', id:'chipgo-pico-tour', locale:NS, inject:() => ({tutorial:picoTutorial}),
     }, PicoTutorial)), 'chipgo: mount guided walk-through');
   }
-  ctx.effect(() => installKeyboard(ctx, navigation), 'chipgo: keyboard navigation');
+  if (!community) {
+    ctx.effect(() => installKeyboard(ctx, navigation), 'chipgo: keyboard navigation');
+  }
+
   const openWorkbench = sessionId => navigation.openWorkbench(sessionId);
+  if (community) {
+    // The stock profile hides the conversation header until a chat exists.
+    ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action', id: 'chipgo-workbench', order: 20, locale: NS,
+    }, ({wide = true}) => <button type="button" data-chipgo-open-workbench
+      title="ChipGO" onClick={() => openWorkbench()}>
+      {wide ? lz('ChipGO 工作台', 'ChipGO Workbench') : 'EDA'}
+    </button>)), 'chipgo: open community workbench');
+  }
   ctx.effect(() => ctx.slots.inject('conversation.header.leading', () => ctx.slots.register({
     name: 'conversation.header.leading',
     locale: NS,
@@ -196,50 +209,52 @@ export async function apply(ctx) {
       name:'tool.call.toolview', key, locale:NS, inject:sessionId => ({executionFeed, sessionId}),
     }, EdaToolCallCard);
   }), 'chipgo: readable EDA tool calls');
-  ctx.effect(() => ctx.slots.inject('conversation.trajectory.stage-bands', () => ctx.slots.register({
-    name:'conversation.trajectory.stage-bands', locale:NS, inject:sessionId => ({executionFeed, sessionId}),
-  }, TrajectoryPhaseBands)), 'chipgo: phase bands on the native trajectory');
-  ctx.effect(() => ctx.slots.inject('conversation.trajectory.tool-list', () => ctx.slots.register({
-    name:'conversation.trajectory.tool-list',locale:NS,inject:sessionId=>({sessionId}),
-  },TrajectoryToolList)), 'chipgo: trajectory tool catalog');
+  if (!community) {
+    ctx.effect(() => ctx.slots.inject('conversation.trajectory.stage-bands', () => ctx.slots.register({
+      name:'conversation.trajectory.stage-bands', locale:NS, inject:sessionId => ({executionFeed, sessionId}),
+    }, TrajectoryPhaseBands)), 'chipgo: phase bands on the native trajectory');
+    ctx.effect(() => ctx.slots.inject('conversation.trajectory.tool-list', () => ctx.slots.register({
+      name:'conversation.trajectory.tool-list',locale:NS,inject:sessionId=>({sessionId}),
+    },TrajectoryToolList)), 'chipgo: trajectory tool catalog');
 
-  // Product identity: the official sidebar brand slots are single-seat, so the desktop
-  // profile disables the upstream brand row and this plugin supplies the EDA mark/name.
-  ctx.effect(() => ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
-    name: 'sidebar.brand.mark',
-  }, EdaBrandMark)), 'eda-client: brand mark');
-  ctx.effect(() => ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
-    name: 'sidebar.brand.name',
-  }, EdaBrandName)), 'eda-client: brand name');
+    // Product identity: the official sidebar brand slots are single-seat, so the desktop
+    // profile disables the upstream brand row and this plugin supplies the EDA mark/name.
+    ctx.effect(() => ctx.slots.inject('sidebar.brand.mark', () => ctx.slots.register({
+      name: 'sidebar.brand.mark',
+    }, EdaBrandMark)), 'eda-client: brand mark');
+    ctx.effect(() => ctx.slots.inject('sidebar.brand.name', () => ctx.slots.register({
+      name: 'sidebar.brand.name',
+    }, EdaBrandName)), 'eda-client: brand name');
 
-  // Apply ChipGO branding to the new-session hero.
-  ctx.effect(() => ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({
-    name: 'conversation.hero.brand.mark',
-  }, EdaHeroBrand)), 'eda-client: hero mark');
-  ctx.effect(() => ctx.slots.inject('chipgo.hero.promptTemplates', () => ctx.slots.register({
-    name:'chipgo.hero.promptTemplates', locale:NS,
-    inject:sessionId => {
-      if (!sessionId) return {};
-      const binding = ctx.sessions.binding(sessionId);
-      return {
-        readDraft:() => ctx.conversation.input.for(binding.ctx).state.getSnapshot().draft,
-        initializeDraft:(prompt, whenDraftExists) =>
-          ctx.conversation.input.requestDraftInitialization(binding, {prompt, whenDraftExists}),
-      };
-    },
-  }, PromptTemplates)), 'chipgo: new conversation prompt templates');
+    // Apply ChipGO branding to the new-session hero.
+    ctx.effect(() => ctx.slots.inject('conversation.hero.brand.mark', () => ctx.slots.register({
+      name: 'conversation.hero.brand.mark',
+    }, EdaHeroBrand)), 'eda-client: hero mark');
+    ctx.effect(() => ctx.slots.inject('chipgo.hero.promptTemplates', () => ctx.slots.register({
+      name:'chipgo.hero.promptTemplates', locale:NS,
+      inject:sessionId => {
+        if (!sessionId) return {};
+        const binding = ctx.sessions.binding(sessionId);
+        return {
+          readDraft:() => ctx.conversation.input.for(binding.ctx).state.getSnapshot().draft,
+          initializeDraft:(prompt, whenDraftExists) =>
+            ctx.conversation.input.requestDraftInitialization(binding, {prompt, whenDraftExists}),
+        };
+      },
+    }, PromptTemplates)), 'chipgo: new conversation prompt templates');
 
-  ctx.effect(() => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
-    name: 'settings.launcher', locale: NS,
-  }, SettingsLauncher)), 'chipgo: direct sidebar settings');
-  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
-    name: 'settings.section', id: 'prompt-templates', order: 80, locale: NS,
-    label: () => lz('提示词模板', 'Prompt templates'),
-  }, TemplateSettings)), 'chipgo: personal prompt templates');
-  ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
-    name: 'settings.section', id: 'feedback', order: 1000, locale: NS,
-    label: () => lz('意见反馈', 'Feedback'),
-  }, FeedbackLink)), 'chipgo: feedback link');
+    ctx.effect(() => ctx.slots.inject('settings.launcher', () => ctx.slots.register({
+      name: 'settings.launcher', locale: NS,
+    }, SettingsLauncher)), 'chipgo: direct sidebar settings');
+    ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'prompt-templates', order: 80, locale: NS,
+      label: () => lz('提示词模板', 'Prompt templates'),
+    }, TemplateSettings)), 'chipgo: personal prompt templates');
+    ctx.effect(() => ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'feedback', order: 1000, locale: NS,
+      label: () => lz('意见反馈', 'Feedback'),
+    }, FeedbackLink)), 'chipgo: feedback link');
+  }
 
   // Both ChipGO settings sections persist changes through the native profile.
   if (hasDesktopBridge()) {
@@ -254,27 +269,29 @@ export async function apply(ctx) {
     ctx.inject(['remote:models'], scope => modelSetup.start(scope.remote.models));
   }
 
-  // Read-only public release check shared by the sidebar footer entry and the in-app
-  // update prompt. The prompt is mounted in the shell overlay so it can open once above
-  // the whole UI; both surfaces stay silent offline and never block startup.
-  ctx.effect(() => updateNotice.start(), 'eda-client: update notice checks');
-  ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action',
-    id: 'eda-update-notice',
-    order: 10,
-    locale: NS,
-  }, updateNotice.FooterAction)), 'eda-client: update notice link');
-  ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
-    name: 'sidebar.footer.action',
-    id: 'eda-version-label',
-    order: 100,
-    locale: NS,
-  }, updateNotice.VersionAction)), 'eda-client: sidebar version label');
-  ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
-    name: 'shell.overlay',
-    id: 'eda-update-notice',
-    locale: NS,
-  }, updateNotice.Dialog)), 'eda-client: update notice dialog');
+  if (!community) {
+    // Read-only public release check shared by the sidebar footer entry and the in-app
+    // update prompt. The prompt is mounted in the shell overlay so it can open once above
+    // the whole UI; both surfaces stay silent offline and never block startup.
+    ctx.effect(() => updateNotice.start(), 'eda-client: update notice checks');
+    ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action',
+      id: 'eda-update-notice',
+      order: 10,
+      locale: NS,
+    }, updateNotice.FooterAction)), 'eda-client: update notice link');
+    ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+      name: 'sidebar.footer.action',
+      id: 'eda-version-label',
+      order: 100,
+      locale: NS,
+    }, updateNotice.VersionAction)), 'eda-client: sidebar version label');
+    ctx.effect(() => ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay',
+      id: 'eda-update-notice',
+      locale: NS,
+    }, updateNotice.Dialog)), 'eda-client: update notice dialog');
+  }
 
   let workspaceFiles;
   ctx.inject(['remote', 'remote:workspaceFiles'], scoped => {
@@ -320,7 +337,7 @@ export async function apply(ctx) {
   },({node,raw,interactive})=>interactive?<button type="button" className="eda-reader-chat-reference"
     title={lz('在文件侧栏打开','Open in file sidebar')} onClick={()=>openReference(navigation.getSnapshot().sessionId,node.data)}>{raw}</button>:raw)),
   'chipgo: source link renderer');
-  ctx.effect(()=>installPresentation(ctx,{openWorkbench,navigation,loadData:loadWorkbenchData,modelSetup,conversationSidebar,sessionDelete,picoTutorial}),'chipgo: presentation API');
+  if (!community) ctx.effect(()=>installPresentation(ctx,{openWorkbench,navigation,loadData:loadWorkbenchData,modelSetup,conversationSidebar,sessionDelete,picoTutorial}),'chipgo: presentation API');
   ctx.effect(() => ctx.slots.inject('main', () => ctx.slots.register({
     name: 'main',
     key: WORKBENCH_ID,
@@ -340,6 +357,7 @@ export async function apply(ctx) {
   // Conversation deletion: a "..." menu row and a hover button on every Session row,
   // plus one shell-level confirmation dialog. The native shell performs the actual
   // directory removal after the official Workspace service archives the Session.
+  if (community) return;
   ctx.effect(() => ctx.slots.inject('sidebar.workspaces.session.menu.item', () => ctx.slots.register({
     name: 'sidebar.workspaces.session.menu.item',
     id: 'eda-delete',

@@ -1,7 +1,7 @@
 // Pure-node tests for the DSH-mode shell project spec file and design-input helpers.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto');
-const pf=require('../src/project-files.cjs');
+const pf=require('../../plugins/dsh/shared/project-files.cjs');
 const bridgePromise=import('../../plugins/dsh/workbench/src/bridge.js');
 
 const tmp=prefix=>fs.mkdtempSync(path.join(os.tmpdir(),prefix));
@@ -462,7 +462,7 @@ test('shell wiring registers the project file IPC channels and preload methods',
   const shellDir=path.join(__dirname,'..','src');
   const main=fs.readFileSync(path.join(shellDir,'main.cjs'),'utf8');
   const preload=fs.readFileSync(path.join(shellDir,'preload.cjs'),'utf8');
-  assert.match(main,/require\('\.\/project-files\.cjs'\)/);
+  assert.ok(main.includes("require('../../plugins/dsh/shared/project-files.cjs')"));
   for (const channel of ['eda-desktop:read-spec','eda-desktop:write-spec','eda-desktop:list-design-inputs','eda-desktop:project-file-tree']) {
     assert.ok(main.includes(`'${channel}'`),`main.cjs must register ${channel}`);
   }

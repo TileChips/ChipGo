@@ -4,7 +4,7 @@ test('new admitted RTL becomes visible in the project and existing edits win', a
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const {publishNewRtl}=await import('../../engine/runner/publish-rtl.mjs');
   const {digest}=await import('../../engine/runner/project.mjs');
-  const {listDesignInputs}=require('../src/project-files.cjs');
+  const {listDesignInputs}=require('../../plugins/dsh/shared/project-files.cjs');
   const project=path.join(root,'project'), work=path.join(root,'work'), admitted=path.join(root,'admitted');
   for(const folder of [project,work,admitted])fs.mkdirSync(path.join(folder,'src'),{recursive:true});
   const rtl='src/generated.v', existing='src/existing.v';

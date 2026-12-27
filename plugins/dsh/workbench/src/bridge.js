@@ -1,6 +1,6 @@
 // Access to the ChipGO Electron native bridge from inside the official web UI.
 //
-// The shell preloads `window.__EDA_DESKTOP__` (see desktop/src/preload.cjs).
+// The shell preloads `window.__EDA_DESKTOP__`.
 // Every call is optional: the same bundle also runs in a plain browser tab, where the
 // bridge is absent and the panel must stay readable instead of throwing.
 import {lz, tr} from './i18n.js';
@@ -23,6 +23,7 @@ let incompatibleBridge;
 
 /** Read the preload bridge, if this page runs inside a compatible desktop shell. */
 export function desktopBridge() {
+  if (typeof __CHIPGO_COMMUNITY__ !== 'undefined' && __CHIPGO_COMMUNITY__) return undefined;
   if (typeof window === 'undefined') return undefined;
   const bridge = window.__EDA_DESKTOP__;
   if (bridge && typeof bridge === 'object' && bridge !== incompatibleBridge && compatible(bridge.bridgeApi)) return bridge;

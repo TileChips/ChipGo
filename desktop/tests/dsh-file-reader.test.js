@@ -3,7 +3,7 @@ const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
 const test=require('node:test');
-const reader=require('../src/file-document.cjs');
+const reader=require('../../plugins/dsh/shared/file-document.cjs');
 
 test('indexes a large physical log, reads its final lines and searches beyond the former size limit', async t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-reader-'));

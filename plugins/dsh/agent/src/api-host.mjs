@@ -7,7 +7,7 @@ import {appendPluginRecord} from '@deepseek-ai/dsh-session-store';
 import {apiOperationContext} from './api-context.mjs';
 import {apiError, startAgentApi} from './agent-api.mjs';
 import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';
-import {legacySessionDiagnostic} from '../../../../desktop/src/setup/managed-runtime.cjs';
+import {getHost} from './host-services.cjs';
 import {createUiApi} from './ui-api.mjs';
 import {purgeSessionEvidence} from './purge-evidence.mjs';
 import {readOperations} from './tool-operations.mjs';
@@ -71,7 +71,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
   }));
   function sessionDirectory(id) {
     const key = sessionKey(id);
-    const legacy = legacySessionDiagnostic(store.workspace,id,key);
+    const legacy = getHost().legacySessionDiagnostic?.(store.workspace,id,key);
     if (legacy) throw apiError(409,legacy.code,legacy.message);
     return path.join(dshRuntimeRoot(store.workspace),key);
   }

@@ -10,7 +10,9 @@ desktop/                        Electron shell, setup, packaging and native brid
   runtime/dsh/                  Independent production CLI manifest and lock
 plugins/dsh/
   workbench/                    Renderer, panels and layout viewer
-  agent/                        Session binding, tools, local API and recovery
+  agent/                        Session binding, tools, Host API and recovery
+  shared/                       Project files, session IDs and presentation contracts
+  build-community.mjs           Standalone npm packages for stock DSH
 core/                           Design state, optimization and execution policy
 engine/
   runner/                       Node supervisor, tool transport and run snapshots
@@ -26,7 +28,9 @@ tests/                          Repository boundary checks
 3. [Run control](plugins/dsh/agent/src/runs.mjs) freezes the inputs and starts the [supervisor](engine/runner/supervisor.mjs). The supervisor communicates with the [Python bridge](engine/chipgo_engine/harness_bridge.py) and persists progress across Host restarts.
 4. The [verifier](engine/chipgo_engine/verify.py) checks the artifacts. The Host projects recorded evidence back into the UI.
 
-Core has no DSH, Electron or runner dependency. The runner imports public Core exports and engine files. [Architecture tests](tests/architecture.test.mjs) enforce this direction. The plugins still use selected desktop services, including session storage, appearance and setup. The managed Desktop is the supported distribution. A community plugin for a user-managed DSH is planned on a best-effort basis.
+Core has no DSH, Electron or runner dependency. The runner imports public Core exports and engine files. [Architecture tests](tests/architecture.test.mjs) enforce this direction. [Plugin tests](tests/dsh-plugins.test.mjs) reject imports from Desktop in both plugins. The [Desktop adapter](desktop/src/agent-host.cjs) installs the versioned [Host API](plugins/dsh/agent/src/host-services.cjs) before DSH loads the Agent. The browser receives native capabilities through the preload bridge.
+
+Desktop is the supported distribution. The [Community packages](plugins/dsh/README.md) reuse the same Agent and Workbench in a user-managed DSH profile. They share the running CLI's services and leave profile settings, native session deletion, local API startup and application updates to the user. Compatibility with third-party plugins and custom configuration is best effort.
 
 ## What changes together
 

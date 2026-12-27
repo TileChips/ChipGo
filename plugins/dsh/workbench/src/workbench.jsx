@@ -13,7 +13,7 @@ import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import {useSyncExternalStore} from 'react';
 import {createTwoFilesPatch} from 'diff';
 import {hasOpenOverlay} from './keyboard.js';
-import fileTreeRules from '../../../../desktop/src/file-tree-rules.cjs';
+import fileTreeRules from '../../shared/file-tree-rules.cjs';
 import {SurfacePicker} from './surface-picker.jsx';
 import {CurrentProgress, useExecutionClock} from './execution-conversation.jsx';
 import {ExecutionSwimlane} from './execution-swimlane.jsx';

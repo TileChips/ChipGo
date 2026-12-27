@@ -23,6 +23,8 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 | 想修改的功能 | 入口 | 职责 |
 | --- | --- | --- |
 | 窗口、设置、凭据与更新 | [desktop/src/main.cjs](../../desktop/src/main.cjs) | Electron 启动受管 DSH，向工作台提供原生桥 |
+| Desktop 宿主能力 | [Host API](../../plugins/dsh/agent/src/host-services.cjs) · [桌面适配器](../../desktop/src/agent-host.cjs) | 在 DSH 加载插件前注入本地 API、会话删除、离线手册与试运行保护 |
+| 插件共享代码 | [plugins/dsh/shared](../../plugins/dsh/shared/) | 项目规格、文件读取、会话标识与界面数据 |
 | 工作台、面板与版图窗口 | [plugins/dsh/workbench](../../plugins/dsh/workbench/) | React 界面、DSH 客户端插件和版图查看器 |
 | 智能体工具、会话与任务授权 | [plugins/dsh/agent](../../plugins/dsh/agent/) | 把 DSH 请求绑定到已确认的任务和工作区 |
 | 设计状态、优化策略、预算和验证规则 | [core](../../core/) | 通过 `@chipgo/core` 公开接口供插件和 Runner 使用 |
@@ -32,7 +34,7 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 
 在仓库根目录执行 `npm ci`。按[源码启动说明](../../README.zh.md#从源码启动桌面应用)准备解析组件后，执行 `npm run dev`。`npm run test:structure` 检查模块边界，`npm run test:core` 独立打包并验证 Core，`npm run check` 运行源码检查。
 
-开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。用户自装 DSH 的社区插件仍在规划中，现有插件依赖部分桌面服务。详见 [Harness 升级](HARNESS_UPGRADE.md)。
+开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。Agent 和工作台都不直接导入桌面源码。用户自装 DSH 可使用[社区版插件](../../plugins/dsh/README.md#社区版安装)，其他插件与自定义配置可能导致冲突，项目不保证可靠性或兼容性。详见 [Harness 升级](HARNESS_UPGRADE.md)。
 
 `desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和证据。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。已有任务恢复时仍要核对执行快照和组件摘要。
 

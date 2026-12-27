@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const {SESSION_ID_PATTERN, sessionIdentity} = require('../../../../desktop/src/session-store.cjs');
+const {SESSION_ID_PATTERN, sessionIdentity} = require('../../shared/session-id.cjs');
 
 const active = new Set(['running', 'queued', 'starting', 'stopping', 'cancelling', 'idle']);
 const runIdPattern = /^run-[A-Za-z0-9-]{1,80}$/;

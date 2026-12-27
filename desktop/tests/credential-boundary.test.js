@@ -67,7 +67,7 @@ test('attachment picker rejects credential filenames but copies normal files',()
 });
 
 test('project views and the source resolver apply the same private path rules', t=>{
-  const {projectFileTree,listDesignInputs,resolveSpecSources}=require('../src/project-files.cjs');
+  const {projectFileTree,listDesignInputs,resolveSpecSources}=require('../../plugins/dsh/shared/project-files.cjs');
   const cwd=fs.mkdtempSync(path.join(os.tmpdir(),'eda-private-tree-'));
   t.after(()=>fs.rmSync(cwd,{recursive:true,force:true}));
   fs.mkdirSync(path.join(cwd,'.aws'));

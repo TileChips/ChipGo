@@ -11,8 +11,7 @@ import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 // each child process is bounded by a hard timeout and a captured-output cap.
 import fs from 'node:fs';
 import toolchains from '../../../../engine/runner/toolchain.cjs';
-import {localImageId} from '../../../../desktop/src/setup/image-identity.cjs';
-import registry from '../../../../desktop/src/setup/registry.cjs';
+import {localImageId, runtimeImages} from '../../../../engine/runner/image-identity.cjs';
 import engineInventory from '../../../../engine/runner/engine-inventory.cjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -156,7 +155,7 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       if (result.timedOut || result.code !== 0) {
         checks.push(check('docker-image', 'Pinned tool image', 'fail',
           `docker image inspect ${pinned.image} failed (${commandFailure(result)})`,
-          `Check the local Docker engine and run docker pull ${pinned.lock.distribution ? registry.runtimeImages(pinned.lock)[0].ref : pinned.image}. Run the environment check again.`));
+          `Check the local Docker engine and run docker pull ${pinned.lock.distribution ? runtimeImages(pinned.lock)[0].ref : pinned.image}. Run the environment check again.`));
       } else if (!imageId) {
         checks.push(check('docker-image', 'Pinned tool image', 'fail',
           `docker image inspect ${pinned.image} returned no image ID`,

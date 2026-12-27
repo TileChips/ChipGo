@@ -262,6 +262,7 @@ sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 | 了解执行引擎，接入自己的工具 | [系统架构](docs/zh/ARCHITECTURE.md) · [本地 API](docs/zh/AGENT_API.md) · [流程适配](docs/zh/FLOW_ADAPTERS.md) |
 | 排查失败或恢复运行 | [EDA 环境](docs/zh/EDA_ENVIRONMENT.md) · [验收策略](docs/zh/REPAIR_POLICY.md) · [工作台恢复](docs/zh/WORKBENCH-RECOVERY.md) |
 | 查看版本与验收范围 | [当前版本](docs/zh/CHANGELOG.md) · [发行说明](docs/zh/RELEASE_NOTES.md) |
+| 在自己的 DSH 里试用 | [社区版插件安装与限制](plugins/dsh/README.md#社区版安装) · 推荐使用独立桌面端，社区版不保证可靠性或兼容性。 |
 | 贡献代码或反馈问题 | [源码地图](docs/zh/ARCHITECTURE.md#源码地图) · [贡献指南（英文）](docs/CONTRIBUTING.md) · [开发环境](docs/zh/DEVELOPMENT_TOOLS.md) · [安全策略（英文）](docs/SECURITY.md) |
 
 <a name="从源码启动桌面应用"></a>

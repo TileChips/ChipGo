@@ -10,16 +10,11 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-/** DSH emits both `session-<uuid>` and bare UUIDs for imported/orphan rows. */
-const SESSION_ID_PATTERN = /^(?:session-)?[A-Za-z0-9][A-Za-z0-9._-]{7,119}$/;
+const {SESSION_ID_PATTERN, sessionIdentity} = require('../../plugins/dsh/shared/session-id.cjs');
 const RETRYABLE_CODES = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENOTEMPTY', 'EMFILE', 'ENFILE']);
 
 function failure(code, message, extra = {}) {
   return {ok: false, code, message, ...extra};
-}
-
-function sessionIdentity(value) {
-  return String(value || '').replace(/^session-/i, '').toLowerCase();
 }
 
 /** Resolve the sessions root; a missing directory is a clean "not found", not a throw. */

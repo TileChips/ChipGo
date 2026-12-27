@@ -1,11 +1,10 @@
-import {inTrial} from '../../../../desktop/src/runtime/trial-gate.cjs';
+import {getHost, inTrial} from './host-services.cjs';
 import {isAnalyst,analystAccess,analystDenial,analystGuidance,leadEnabled,leadGuidance,delegation} from './collaboration.mjs';
 // Task confirmation is independent of filesystem permissions and tool approvals.
 // Before confirmation expose preparation/observation capabilities, not a shell
 // keyword filter: scripts, wrappers and unknown MCP executors must not bypass it.
 import path from 'node:path';
 import {confirmedFlow,flowCapabilities,isBuiltinOrfs} from '../../../../engine/runner/flow-profiles.mjs';
-import {fileURLToPath} from 'node:url';
 import {requiresWriteAccess} from '../../../../engine/runner/access.mjs';
 import {identity, promptRun, taskGuidance} from './task-prompt.mjs';
 import {planModeActive,readJson} from './state.mjs';
@@ -33,7 +32,6 @@ const preparation = new Set([
 const hostMutation = new Set(['write', 'edit', 'apply_patch', 'bash', 'pwsh', 'powershell', 'shell', 'exec', 'run_code']);
 const hostReads = new Set(['read','glob','grep','working_directory','job_output','job_list','job_kill']);
 const isolatedUtilities = new Set(['ask_user_question','todo_write','tool_search','eda_host']);
-const bundledSkills = fileURLToPath(new URL('../../../../desktop/builtin-skills/', import.meta.url));
 const skillScopeError = 'Only bundled ChipGO skills are available for automatic loading';
 
 export function confirmedTask(task) {
@@ -111,7 +109,8 @@ export function installConfirmationGuard(ctx, store) {
       const skills = ctx.get('skills');
       const candidate = (await skills?.list({cwd, scope:exec.agent, signal:exec.signal}))
         ?.find(skill => skill.name === name);
-      if (candidate?.source === 'bundled' && candidate.invocation?.modelInvocable && candidate.path &&
+      const {bundledSkills} = getHost();
+      if (bundledSkills && candidate?.source === 'bundled' && candidate.invocation?.modelInvocable && candidate.path &&
           path.relative(bundledSkills, candidate.path) === path.join(name, 'SKILL.md')) {
         bundledSkillCalls.add(exec);
         return next();
