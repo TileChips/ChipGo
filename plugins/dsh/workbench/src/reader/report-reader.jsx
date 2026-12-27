@@ -1,12 +1,15 @@
+import {FileButton, FileMenu, SelectionActions} from './controls.jsx';
+import {handleReaderKey, readerCommand} from './commands.js';
+import {useReaderSearch} from './use-reader-search.js';
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {baseName,loadSettings,openPath,revealPath,errorMessage} from './bridge.js';
-import {lz} from './i18n.js';
+import {baseName,loadSettings,openPath,revealPath,errorMessage} from '../bridge.js';
+import {lz} from '../i18n.js';
 import {useReportViewport} from './use-report-viewport.js';
-import {CHUNK, MAX_VIEW, matchTarget} from './reader-model.mjs';
-import {IconChevronDown,IconChevronRight,IconClose,IconSearch,IconExternal,IconCopy,IconChat,IconTag,IconMore,IconFilter,IconAlert,IconCheck,IconFolder} from './icons.jsx';
-import {fmtDate} from './format.mjs';
-import {FileTree} from './file-tree.jsx';
-import fileText from '../../shared/file-text.cjs';
+import {MAX_VIEW} from './reader-model.mjs';
+import {IconChevronDown,IconChevronRight,IconClose,IconSearch,IconExternal,IconMore,IconFilter,IconAlert,IconCheck,IconFolder} from '../icons.jsx';
+import {fmtDate} from '../format.mjs';
+import {FileTree} from '../file-tree.jsx';
+import fileText from '../../../shared/file-text.cjs';
 
 const PAGE=180;
 const MAX_SELECTION=120;
@@ -44,10 +47,6 @@ export function ReportLine({text,query=''}) {
 }
 const {makeFileMatcher}=fileText;
 
-export function FileButton({label,icon:Icon,iconSize=14,children,...props}){
-  return <button type="button" className="eda-reader-icon" title={label} aria-label={label} {...props}>{Icon?<Icon size={iconSize}/>:children}</button>;
-}
-
 export function fileLanguage(report){
   if(report.kind==='diff')return ['DIFF',lz('文件差异','Diff')];
   if(report.kind==='manual' && report.format==='manual')return ['DOC',lz('手册','Manual')];
@@ -56,31 +55,6 @@ export function fileLanguage(report){
     rpt:['RPT',lz('报告','Report')],log:['LOG',lz('日志','Log')],sdc:['SDC','SDC'],tcl:['TCL','Tcl'],
     md:['MD','Markdown'],markdown:['MD','Markdown'],pdf:['PDF','PDF'],
     json:['{}','JSON'],jsonl:['{}','JSONL'],def:['DEF','DEF'],lef:['LEF','LEF']})[ext]??['TXT',lz('文本','Text')];
-}
-
-export function FileMenu({children,onDismiss,point,className=''}){
-  const ref=useRef(null);
-  useLayoutEffect(()=>{
-    if(!point)return;
-    const node=ref.current, bounds=node.offsetParent.getBoundingClientRect();
-    const width=node.offsetWidth,height=node.offsetHeight;
-    node.style.left=Math.max(4,Math.min(point.x-bounds.left,bounds.width-width-4))+'px';
-    node.style.top=Math.max(4,Math.min(point.y-bounds.top,bounds.height-height-4))+'px';
-  },[point,children]);
-  useEffect(()=>{
-    ref.current?.querySelector('button')?.focus({preventScroll:true});
-    const close=e=>{if(!ref.current?.contains(e.target))onDismiss();};
-    document.addEventListener('pointerdown',close,true);
-    return ()=>document.removeEventListener('pointerdown',close,true);
-  },[]);
-  return <div ref={ref} className={`eda-reader-menu ${className}`} data-positioned={!!point||undefined} onKeyDown={e=>{
-    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onDismiss();return;}
-    if(!['ArrowUp','ArrowDown','Home','End'].includes(e.key))return;
-    e.preventDefault();
-    const list=[...e.currentTarget.querySelectorAll('button:not(:disabled)')];
-    const index=list.indexOf(document.activeElement);
-    list[e.key==='Home'?0:e.key==='End'?list.length-1:(index+(e.key==='ArrowDown'?1:-1)+list.length)%list.length]?.focus();
-  }}>{children}</div>;
 }
 
 function fallback(report,options){
@@ -162,7 +136,7 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
   const [menuPoint,setMenuPoint]=useState(null),[directory,setDirectory]=useState(null);
   const [editorName,setEditorName]=useState(null);
   const scroll=useRef(null),find=useRef(null),lineInput=useRef(null),anchor=useRef(null),drag=useRef(null),crumb=useRef(null);
-  const searchID=useRef(0),manual=useRef(null),pending=useRef(null),lastPosition=useRef(1);
+  const pending=useRef(null),lastPosition=useRef(1);
   const previousScroll=useRef(null),autoStarted=useRef(null),treeCommands=useRef(null);
   const showTree=Boolean(treeOpen&&treeSource);
   const toggleTree=(next=!showTree)=>{
@@ -286,7 +260,7 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     let alive=true;
     adopt(null);setRange(saved?.range??null);setCurrent(saved?.line??fieldLine??1);
     setReview(null);setPanel(null);setMenu(null);setWatch(false);setFollowing(false);
-    setFolded({});manual.current=null;
+    setFolded({});
     previousScroll.current=null;autoStarted.current=null;
     void read({mode:'document'}).then(async next=>{
       if(!alive)return;
@@ -298,7 +272,7 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
         if(alive&&result.anchorLine){pending.current={line:result.anchorLine};setCurrent(result.anchorLine);}
       }
     }).catch(error=>{if(alive)setNotice({error:true,text:errorMessage(error)});});
-    return ()=>{alive=false;searchID.current++;};
+    return ()=>{alive=false;};
   },[report]);
   useEffect(()=>{
     if(!active||!autoFollow||!meta||autoStarted.current===report)return;
@@ -331,50 +305,16 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     return ()=>{alive=false;clearInterval(timer);};
   },[watch,active,Boolean(meta),report]);
   useEffect(()=>{(overlay==='find'?find.current:overlay==='jump'?lineInput.current:null)?.focus({preventScroll:true});},[overlay]);
-  const search=async (opts,move=true,offset=0)=>{
-    const id=++searchID.current;
-    if(!opts.query&&opts.severity==='all'){setHits(null);setMatch(null);return {total:0,occurrences:0};}
-    try{
-      makeFileMatcher(opts);
-      const result=await read({mode:'search',...opts,offset,limit:CHUNK});
-      if(id!==searchID.current)return null;
-      setHits(result);
-      if(move){
-        const row=result.marks.find(item=>item.line>=current)??result.marks[0];
-        setMatch(row?{line:row.line,index:row.index,within:0}:null);
-        if(row)reveal(row.line);
-      }
-      return result;
-    }catch(error){
-      if(id===searchID.current){setHits(null);setMatch(null);setNotice({error:true,text:errorMessage(error)});}
-      return null;
-    }
-  };
-  useEffect(()=>{
-    if(!active||!meta)return;
-    if(manual.current===searchKey){manual.current=null;return;}
-    const timer=setTimeout(()=>void search(options,!following&&(!saved||overlay==='find')),200);
-    return ()=>clearTimeout(timer);
-  },[active,searchKey,meta?.revision]);
+  const {applyFilter,nextMatch}=useReaderSearch({
+    active,report,meta,options,searchKey,hits,match,current,filtered,following,overlay,read,reveal,
+    virtual,setBatch,setHits,setMatch,setNotice,setQuery,setSeverity,setFlags,setFilter,setOverlay,
+  });
   useEffect(()=>{
     if(!active||!report.review)return;
     let alive=true;
     void report.review().then(value=>{if(alive&&value.status==='ok')setReview(previous=>previous?.text!==undefined?previous:value);}).catch(()=>{});
     return ()=>{alive=false;};
   },[report,active]);
-  const nextMatch = async direction => {
-    const target = await matchTarget(hits, match, direction, async targetOccurrence =>
-      (await read({mode:'search', ...options, targetOccurrence})).target);
-    if (!target) return null;
-    setMatch(target);
-    reveal(target.line);
-    if (filtered && target.rowIndex >= hits.marks.length) {
-      const nextSection = Math.floor(target.rowIndex / MAX_VIEW);
-      setBatch(nextSection);
-      requestAnimationFrame(() => virtual.scrollToIndex(target.rowIndex - nextSection * MAX_VIEW, {align:'center'}));
-    }
-    return {line:target.line};
-  };
   const jump=(line,end=line)=>{
     if(!meta||!Number.isSafeInteger(line)||!Number.isSafeInteger(end)||line<1||end<line||end>meta.total||end-line>=MAX_SELECTION)
       throw Error(lz('请输入可读范围内的行号，一次最多选择 120 行。','Enter a line in the readable range. Select up to 120 lines.'));
@@ -426,95 +366,31 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     throw Error(lz('找不到唯一的 RTL 定义。','No unique RTL definition found.'));
   };
   const snapshot=()=>({query,severity,filter,flags,range,wrapped,line:current,match,overlay,panel,menu,following:watch?following:undefined});
-  useLayoutEffect(()=>{
-    if(!active)return;
-    if(toolsRef)toolsRef.current=()=>setMenu(menu==='file'?null:'file');
-    if(!actions)return;
-    actions.current=args=>{
-      switch(args.action){
-        case 'report-external':return external();
-        case 'report-reveal':
-          if(!absolute)throw Error(lz('此文件没有本地路径','This file has no local path'));
-          return revealPath(file);
-        case 'report-dismiss':
-          if(menu)closeMenu();else if(overlay)closeOverlay();else if(panel)setPanel(null);else setRange(null);
-          return {dismissed:true};
-        case 'report-filter':{
-          const nextFlags={...flags};
-          for(const flag of ['caseSensitive','wholeWord','regex'])if(typeof args[flag]==='boolean')nextFlags[flag]=args[flag];
-          const opts={query:args.query??query,severity:args.severity??severity,...nextFlags};
-          manual.current=JSON.stringify(opts);
-          const operation=search(opts,true,args.offset??0);
-          setQuery(opts.query);setSeverity(opts.severity);setFlags(nextFlags);
-          if(typeof args.filter==='boolean')setFilter(args.filter);
-          setOverlay('find');
-          return operation.then(result=>result?{total:result.total,occurrences:result.occurrences,offset:result.offset}:null);
-        }
-        case 'report-jump':return jump(args.line,args.endLine);
-        case 'report-match':return nextMatch(args.direction==='previous'?-1:1);
-        case 'report-wrap':setWrapped(args.enabled??!wrapped);return {wrapped:args.enabled??!wrapped};
-        case 'report-copy':return copy(args.copyKind??'reference');
-        case 'report-cite':return cite();
-        case 'report-view-state':return snapshot();
-        case 'report-tools':{
-          if(args.tool==='tree-toggle')return toggleTree(args.enabled);
-          if(args.tool==='tree-state' && !treeCommands.current)return {rows:[],closed:true};
-          if(args.tool?.startsWith('tree-')){
-            if(!treeCommands.current)throw Error(lz('请先打开文件树','Open the file tree first'));
-            return treeCommands.current(args);
-          }
-          if(['paths','messages','outline'].includes(args.tool))setPanel(args.tool);
-          else if(['find','jump'].includes(args.tool))open(args.tool);
-          else if(args.tool==='file-menu')setMenu('file');
-          else if(args.tool==='browse')return readDirectory(args.path??'',null);
-          else if(args.tool==='open-sibling'&&directory?.rows?.some(item=>item.path===args.path)){
-            closeMenu();return openSibling(args.path);
-          }
-          else if(args.tool==='tail')latest();
-          else if(args.tool==='tail-pause')setFollowing(false);
-          else if(args.tool==='fold')toggleFold(args.line);
-          else if(args.tool==='cross-probe')return locate(args.symbol);
-          else if(args.tool==='compare'&&onCompare)return onCompare(report);
-          else if(args.tool==='review'&&report.review){setPanel('review');setOverlay(null);setRange(null);return inspectReview();}
-          else if(args.tool==='next-change'&&reviewHunks.size)return nextChange();
-          else if(['accept','reject'].includes(args.tool)&&report.review)return decide(args.tool,args.hunkId);
-          else throw Error('Unknown file viewer tool');
-          return {tool:args.tool};
-        }
-        default:throw Error('Unknown file viewer action');
-      }
-    };
-    return ()=>{actions.current=null;if(toolsRef)toolsRef.current=null;};
-  });
   const nextChange=(direction=1)=>{
     const lines=[...reviewHunks.keys()];
     const line=direction>0?lines.find(item=>item>current)??lines[0]:lines.findLast(item=>item<current)??lines.at(-1);
     if(line){reveal(line);return {line};}
   };
-  const keyboard=e=>{
-    if(e.isComposing)return;
-    const mod=e.ctrlKey||e.metaKey,key=e.key.toLowerCase();
-    let task;
-    if(mod&&key==='f')task=()=>open('find');
-    else if(mod&&key==='g')task=()=>open('jump');
-    else if(mod&&key==='l'&&onCite&&!reviewLines)task=()=>cite();
-    else if(e.altKey&&key==='z')task=()=>setWrapped(!wrapped);
-    else if(e.altKey&&reviewHunks.size&&['arrowdown','arrowup'].includes(key))task=()=>nextChange(key==='arrowdown'?1:-1);
-    else if(!reviewLines&&e.target===scroll.current&&(key==='contextmenu'||e.shiftKey&&key==='f10'))task=()=>{
-      const box=scroll.current.querySelector('[data-report-current]')?.getBoundingClientRect()??scroll.current.getBoundingClientRect();
-      if(!range)choose(current,false);
-      setMenuPoint({x:box.left+20,y:box.bottom});setMenu('selection');
-    };
-    else if(key==='f3'||key==='enter'&&overlay==='find'&&e.target===find.current)task=()=>nextMatch(e.shiftKey?-1:1);
-    else if(key==='escape'&&(menu||overlay||panel||range))task=()=>{
-      if(menu)closeMenu();else if(overlay)closeOverlay();else if(panel)setPanel(null);else setRange(null);
-    };
-    else if(e.target===scroll.current&&['arrowdown','arrowup'].includes(key)&&meta){
-      const line=Math.max(1,Math.min(lineCount,current+(key==='arrowdown'?1:-1)));
-      task=()=>{if(e.shiftKey)choose(line,true);else{setRange(null);anchor.current=null;setMatch(null);}reveal(line,true);};
-    }
-    if(task){e.preventDefault();e.stopPropagation();act(task);}
+  const dismiss=()=>{
+    if(menu)closeMenu();else if(overlay)closeOverlay();else if(panel)setPanel(null);else setRange(null);
+    return {dismissed:true};
   };
+  const wrap=(enabled)=>{const value=enabled??!wrapped;setWrapped(value);return {wrapped:value};};
+  const reviewChanges=()=>{setMenu(null);setPanel('review');setOverlay(null);setRange(null);return inspectReview();};
+  useLayoutEffect(()=>{
+    if(!active)return;
+    if(toolsRef)toolsRef.current=()=>setMenu(menu==='file'?null:'file');
+    if(actions)actions.current=args=>readerCommand(args,{
+      external,absolute,file,dismiss,applyFilter,jump,nextMatch,wrap,copy,cite,snapshot,
+      tools:{toggleTree,treeCommands,setPanel,open,setMenu,readDirectory,directory,closeMenu,
+        openSibling,latest,setFollowing,toggleFold,locate,onCompare,report,review:reviewChanges,reviewHunks,nextChange,decide},
+    });
+    return ()=>{if(actions)actions.current=null;if(toolsRef)toolsRef.current=null;};
+  });
+  const keyboard=e=>handleReaderKey(e,{
+    open,onCite,reviewLines,cite,wrap,reviewHunks,nextChange,scroll,range,choose,current,
+    setMenuPoint,setMenu,overlay,find,nextMatch,menu,panel,dismiss,meta,lineCount,anchor,setMatch,setRange,reveal,act,
+  });
   const matcher=useMemo(()=>{
     if(!hits||!query||flags.regex)return null;
     try{return makeFileMatcher(options);}catch{return null;}
@@ -560,35 +436,17 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
     <hr/>
     <button type="button" onClick={()=>open('find')}>{lz('查找','Find')}<kbd>Ctrl+F</kbd></button>
     <button type="button" onClick={()=>open('jump')}>{lz('跳至行','Go to line')}<kbd>Ctrl+G</kbd></button>
-    <button type="button" aria-pressed={wrapped} onClick={()=>{setWrapped(!wrapped);closeMenu();}}>{lz('自动折行','Word wrap')}<kbd>Alt+Z</kbd>{wrapped&&<IconCheck size={13}/>}</button>
+    <button type="button" aria-pressed={wrapped} onClick={()=>{wrap();closeMenu();}}>{lz('自动折行','Word wrap')}<kbd>Alt+Z</kbd>{wrapped&&<IconCheck size={13}/>}</button>
     {(symbols.length||meta?.paths?.length||meta?.diagnostics?.length||report.review||isLog||onCompare)?<hr/>:null}
     {symbols.length>0&&<button type="button" onClick={()=>{setMenu(null);setPanel('outline');}}>{lz('RTL 大纲','RTL outline')}</button>}
     {meta?.paths?.length>0&&<button type="button" onClick={()=>{setMenu(null);setPanel('paths');}}>{lz('时序路径','Timing paths')}</button>}
     {!!meta?.diagnostics?.length&&<button type="button" onClick={()=>{closeMenu();setPanel('messages');}}>{lz('消息汇总','Message summary')}</button>}
-    {report.review&&<button type="button" onClick={()=>{setMenu(null);setOverlay(null);setRange(null);setPanel('review');act(inspectReview);}}>{lz('审阅 Agent 修改','Review Agent changes')}</button>}
+    {report.review&&<button type="button" onClick={()=>{act(reviewChanges);}}>{lz('审阅 Agent 修改','Review Agent changes')}</button>}
     {isLog&&report.readWindow&&<button type="button" aria-pressed={following} onClick={()=>{toggleFollow();closeMenu();}}>{lz('跟随日志','Follow log')}{following&&<IconCheck size={13}/>}</button>}
     {onCompare&&<button type="button" onClick={()=>{closeMenu();act(()=>onCompare(report));}}>{lz('与上次运行比较','Compare with previous run')}</button>}
   </>;
-  const selectionItems=<>
-    {onCite&&<button type="button" title={lz('加入对话 (Ctrl+L)','Add to chat (Ctrl+L)')} onClick={()=>act(()=>cite())}><IconChat size={14}/>{lz('加入对话','Add to chat')}</button>}
-    <FileButton label={lz('复制选中行','Copy selected lines')} icon={IconCopy} onClick={()=>act(()=>copy('lines'))}/>
-    <FileButton label={lz('复制为引用','Copy as reference')} icon={IconTag} onClick={()=>act(()=>copy('reference'))}/>
-    {onCite&&meta?.paths?.some(path=>current>=path.line&&current<=path.end)&&
-      <button type="button" onClick={()=>act(()=>cite(lz('解释这条时序路径。','Explain this timing path.')))}>{lz('解释路径','Explain path')}</button>}
-    {onCite&&meta?.diagnostics?.some(row=>row.severity==='error'&&row.line>=range?.[0]&&row.line<=range?.[1])&&
-      <button type="button" onClick={()=>act(()=>cite(lz('定位并修复所引用的违例。','Investigate and fix the referenced violation.')))}>{lz('修复违例','Fix violation')}</button>}
-  </>;
-  const pathAction=meta?.paths?.some(path=>current>=path.line&&current<=path.end);
-  const errorAction=meta?.diagnostics?.some(row=>row.severity==='error'&&row.line>=(range?.[0]??current)&&row.line<=(range?.[1]??current));
+  const selectionProps={onCite,act,cite,copy,meta,current,range,closeMenu};
   const modified=meta?.modifiedAt ? fmtDate(meta.modifiedAt) : null;
-  const selectionMenu=<>
-    {onCite&&<button type="button" onClick={()=>{closeMenu();act(cite);}}>{lz('加入对话','Add to chat')}</button>}
-    <button type="button" onClick={()=>{closeMenu();act(()=>copy('lines'));}}>{lz('复制','Copy')}</button>
-    <button type="button" onClick={()=>{closeMenu();act(()=>copy('reference'));}}>{lz('复制为引用','Copy as reference')}</button>
-    {onCite&&(pathAction||errorAction)&&<hr/>}
-    {onCite&&pathAction&&<button type="button" onClick={()=>{closeMenu();act(()=>cite(lz('解释这条时序路径。','Explain this timing path.')));}}>{lz('解释路径','Explain path')}</button>}
-    {onCite&&errorAction&&<button type="button" onClick={()=>{closeMenu();act(()=>cite(lz('定位并修复所引用的违例。','Investigate and fix the referenced violation.')));}}>{lz('修复违例','Fix violation')}</button>}
-  </>;
   return <div className="eda-file-viewer eda-reader" data-eda-file-viewer data-eda-wrap={wrapped||undefined} data-log={isLog||undefined} data-tree-open={showTree||undefined}
     style={{'--reader-gutter-size':`${String(Math.max(lineCount,1)).length}ch`}} onKeyDown={keyboard}>
     <nav className="eda-reader-crumb" aria-label={lz('文件路径','File breadcrumbs')} onContextMenu={event=>{event.preventDefault();setMenu('file');}}>
@@ -624,14 +482,14 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
       </div>
     </nav>
     {menu==='file'&&<FileMenu onDismiss={closeMenu}>{fileItems}</FileMenu>}
-    {menu==='selection'&&<FileMenu point={menuPoint} onDismiss={closeMenu}>{selectionMenu}</FileMenu>}
+    {menu==='selection'&&<FileMenu point={menuPoint} onDismiss={closeMenu}><SelectionActions menu {...selectionProps}/></FileMenu>}
     {menu==='directory'&&<FileMenu point={menuPoint} onDismiss={closeMenu}>
       {directory?.error?<p role="alert">{directory.error}</p>:!directory?.rows?<p role="status">{lz('读取目录…','Reading folder…')}</p>:
         directory.rows.length?directory.rows.map(item=><button key={item.path} type="button" onClick={()=>{closeMenu();act(()=>openSibling(item.path));}}>{item.name}</button>):
         <p>{lz('此目录没有可预览的文件。','No previewable files in this folder.')}</p>}
     </FileMenu>}
     {overlay==='find'&&<div className={`eda-reader-float eda-reader-find${panel?' eda-reader-find-docked':''}`} role="search">
-      <input ref={find} value={query} maxLength={500} placeholder={lz('查找','Find')} aria-label={lz('文件内查找','Find in file')} onChange={e=>{manual.current=null;setQuery(e.target.value);}}/>
+      <input ref={find} value={query} maxLength={500} placeholder={lz('查找','Find')} aria-label={lz('文件内查找','Find in file')} onChange={e=>{setQuery(e.target.value);}}/>
       <span className="eda-reader-count" role="status">{query||severity!=='all'?`${match?match.index+1:0}/${hits?.occurrences??0}`:''}</span>
       <FileButton label={lz('区分大小写','Match case')} aria-pressed={!!flags.caseSensitive} onClick={()=>setFlags({...flags,caseSensitive:!flags.caseSensitive})}>Aa</FileButton>
       <FileButton label={lz('全字匹配','Match whole word')} aria-pressed={!!flags.wholeWord} onClick={()=>setFlags({...flags,wholeWord:!flags.wholeWord})}>ab</FileButton>
@@ -758,7 +616,7 @@ export function ReportReader({report,actions,fieldLine,onOpenSidebar,onCite,acti
       </div>
       {!!ruler.length&&!reviewLines&&<div className="eda-reader-ruler" aria-hidden="true">{ruler.map(item=><i key={`${item.severity}:${item.line}`}
         data-severity={item.severity} style={{top:`${item.position}%`}}/>)}</div>}
-      {showSelection&&!reviewLines&&<div className="eda-reader-selection" style={{top:selectionTop}}>{selectionItems}</div>}
+      {showSelection&&!reviewLines&&<div className="eda-reader-selection" style={{top:selectionTop}}><SelectionActions {...selectionProps}/></div>}
     </div>
     {showTree&&<FileTree source={treeSource} key={treeSource.key} active={active}
       activeFile={displayPath.replaceAll('\\','/')} commands={treeCommands}/>}

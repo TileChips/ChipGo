@@ -1,7 +1,8 @@
 import {dshDom} from './dsh-dom.mjs';
 import React, {createContext, useEffect, useLayoutEffect, useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
-import {FileButton,ReportReader,fileLanguage} from './report-reader.jsx';
+import {FileButton} from './reader/controls.jsx';
+import {ReportReader,fileLanguage} from './reader/report-reader.jsx';
 import {FileTree} from './file-tree.jsx';
 import {baseName} from './bridge.js';
 import {IconClose,IconMore,IconExpand,IconFolder} from './icons.jsx';

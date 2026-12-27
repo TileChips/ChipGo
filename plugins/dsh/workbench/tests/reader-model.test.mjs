@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {lineIndex, matchTarget, overviewMarks, MAX_VIEW} from '../src/reader-model.mjs';
+import {lineIndex, matchTarget, overviewMarks, MAX_VIEW} from '../src/reader/reader-model.mjs';
 
 test('folds map hidden lines to their parent across virtual sections', () => {
   const {count, lineAt, indexAt} = lineIndex(MAX_VIEW + 12, {2: 9, 3: 7}, null);

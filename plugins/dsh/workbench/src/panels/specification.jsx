@@ -7,7 +7,7 @@ import {DEFAULT_PDK, PDK_PLATFORMS, platformId} from '../../../../../engine/runn
 import {tr, lz} from '../i18n.js';
 import {designInputKindLabel, finite, metricUnit, fmtBytes, requirementSummary} from '../format.mjs';
 import {WorkbenchSelect} from '../workbench-select.jsx';
-import {previewWindow} from '../report-reader.jsx';
+import {previewWindow} from '../reader/report-reader.jsx';
 import {IconFile, IconFolder, IconPackage, IconRefresh, IconSave, IconSpec} from '../icons.jsx';
 
 import {Card,Note} from '../panels/card.jsx';

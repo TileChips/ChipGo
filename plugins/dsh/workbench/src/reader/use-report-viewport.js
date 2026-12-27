@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
 import {useVirtualizer} from '@tanstack/react-virtual';
-import {errorMessage} from './bridge.js';
-import {highlightDesignCode} from './design-input-code.jsx';
+import {errorMessage} from '../bridge.js';
+import {highlightDesignCode} from '../design-input-code.jsx';
 import {CHUNK, MAX_VIEW, lineIndex, overviewMarks} from './reader-model.mjs';
 
 // Own the revision, visible rows and bounded chunk cache together. The reader

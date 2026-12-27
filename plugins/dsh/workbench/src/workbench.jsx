@@ -23,7 +23,9 @@ import {SurfaceHeaderActions} from './surface-header-actions.jsx';
 import {lz} from './i18n.js';
 import {EngineeringPanel, PhysicalLocations, DecisionMemory} from './engineering.jsx';
 import {useLayoutInspection} from './layout-inspection.jsx';
-import {markerIssueLocation, timingIssueEvidence} from './physical-locations.mjs';
+import {layoutCommand} from './commands/layout.js';
+import {fileCommand} from './commands/files.js';
+import {focusWorkbenchCard, sectionCommand} from './commands/sections.js';
 import {ConstraintChecks, ConstraintView} from './constraint-view.jsx';
 import {FileSidebar, FileSidebarContext, fileTabKey} from './file-sidebar.jsx';
 import {registerWorkbenchController, settleView} from './presentation.js';
@@ -53,14 +55,6 @@ const TAB_ICONS = {
 const TABS = workbenchTabs.map(id => ({id, labelKey: `workbench.tab.${id}`, icon: TAB_ICONS[id]}));
 
 /** Keep card headings inside the workspace scrollport for UI and API jumps. */
-function focusWorkbenchCard(target) {
-  if (!target) return;
-  const root=document.querySelector('[data-eda-workbench-scroll]');
-  if (!root) return;
-  const card=target.closest('.eda-card') || target;
-  root.scrollTo({top:Math.max(0,root.scrollTop+card.getBoundingClientRect().top-root.getBoundingClientRect().top-16),behavior:'instant'});
-}
-
 /** Top-level guard: a malformed host row must never blank the whole main page. */
 class WorkbenchBoundary extends React.Component {
   constructor(props) {
@@ -669,44 +663,14 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
       if(args.tab==='delivery') { await settleView(); focusWorkbenchCard(document.querySelector('[data-eda-acceptance]')); }
     },
     action:async args=>{
+      if (args.action === 'issue-locate' || args.action?.startsWith('layout-'))
+        return layoutCommand(args, {layoutInspection,showLayout,tab,issues,run,openLayoutWindow});
+      if (args.action === 'source-open' || args.action === 'file-tab' || args.action?.startsWith('report-'))
+        return fileCommand(args, {
+          openReport, sidebarActions, reportActions, openSourceLocation, fileTabs, fileSidebarOpen,
+          closeFileTab, selectFileTab, reportRequest, setReport,
+        });
       switch(args.action){
-        case 'layout-load-checkpoint':await layoutInspection.loadCheckpoint();return {loaded:true};
-        case 'layout-open':return showLayout();
-        case 'layout-focus':return showLayout(args.kind,['marker','path'].includes(args.kind) ? args.index : args.value);
-        case 'issue-locate': {
-          const issue = tab === 'issues' && issues.find(row=>row.id===args.issueId);
-          const location = issue && (['setup','hold'].includes(issue.id) ? timingIssueEvidence(run,issue.id,issue.metric).locate
-            : markerIssueLocation(run?.engineering?.markers,issue));
-          if (!location || !layoutInspection.available) throw Error('Issue has no available layout location');
-          return showLayout(location.kind,location.value);
-        }
-        case 'layout-layer':
-          layoutInspection.setLayer(args.value,args.visible);
-          return layoutInspection.snapshot();
-        case 'layout-layers':
-          layoutInspection.setLayersOpen(args.expanded);
-          return layoutInspection.snapshot();
-        case 'layout-overlays':
-          layoutInspection.setOverlayOpen(args.expanded);
-          return layoutInspection.snapshot();
-        case 'layout-layer-preset':
-          layoutInspection.setLayerPreset(args.value);
-          return layoutInspection.snapshot();
-        case 'layout-search':
-          return layoutInspection.search(args.value || '');
-        case 'layout-heatmap':
-          layoutInspection.setHeatmap(args.value);
-          return layoutInspection.snapshot();
-        case 'layout-clear':
-          layoutInspection.clear();
-          return layoutInspection.snapshot();
-        case 'layout-preview':
-          layoutInspection.preview();
-          return layoutInspection.snapshot();
-        case 'layout-window':
-          if (args.windowAction !== 'open') return optionalBridge.layoutWindow(args.windowAction);
-          if (!openLayoutWindow.current) throw Error('Open the layout card first');
-          return openLayoutWindow.current();
         case 'optimization-select':
         case 'optimization-pin':
         case 'optimization-expand':
@@ -791,38 +755,6 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         case 'select-close':closeWorkbenchSelect();return {closed:true};
         case 'select-option':return chooseWorkbenchOption(args.control,args.value);
         case 'refresh': {const next=await loadData({sessionId:effectiveSessionId,runId:run?.id});setData({status:'ready',...next});return {refreshed:true,sessionId:next.sessionId,runId:next.selectedRunId};}
-        case 'report-open': {
-          if(typeof args.path!=='string' || !args.path || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(args.path))throw Error('Report path must be relative to the selected run');
-          const loaded=await openReport(args.path,args.title,undefined,undefined,args.anchor);
-          if (loaded?.error) throw Error(loaded.error);
-          await settleView();
-          return loaded;
-        }
-        case 'report-filter':
-        case 'report-external':
-        case 'report-view-state':
-        case 'report-reveal':
-        case 'report-dismiss':
-        case 'report-jump':
-        case 'report-wrap':
-        case 'report-match':
-        case 'report-copy':
-        case 'report-tools':
-        case 'report-cite': {
-          const action=args.viewer==='sidebar'?sidebarActions.current:args.viewer==='report'?reportActions.current:reportActions.current??sidebarActions.current;
-          if(!action)throw Error(lz('请先打开文件','Open a file first'));
-          return action(args);
-        }
-        case 'source-open':return openSourceLocation({path:args.path,first:args.line,last:args.endLine});
-        case 'file-tab': {
-          const file=fileTabs.files[args.index];
-          if(!fileSidebarOpen||!file)throw Error(lz('文件标签不可用','File tab is unavailable'));
-          const key=fileTabKey(file);
-          if(args.tabAction==='close')closeFileTab(key);
-          else selectFileTab(key);
-          return {path:file.path,closed:args.tabAction==='close'};
-        }
-        case 'report-close': reportRequest.current++;setReport(null);return {closed:true};
         case 'task-prepare': await prepare(args.task||{});return {prepared:true,submitted:false};
         case 'task-open': if(!['spec','rtl','repair','ppa'].includes(args.mode))throw Error('Unknown task mode');setLauncher(args.mode);return {opened:true};
         case 'task-section': {
@@ -831,49 +763,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         }
         case 'task-close': setLauncher(null);return {closed:true};
         case 'scroll-section':
-        case 'focus-section': {
-          const targets={pipeline:'[data-eda-pipeline]',top:'[data-eda-workbench-scope]',comparison:'[data-eda-run-comparison]',layout:'[data-eda-workbench-implementation]',metrics:'[data-eda-overview-metrics]',engineering:'[data-eda-engineering]',memory:'[data-eda-scroll=memory]', 'design-inputs':'[data-eda-design-inputs] > .eda-file-list','design-requirements':'.eda-spec-form',artifacts:'[data-eda-workbench-artifacts]',reports:'[data-eda-report-files]',acceptance:'[data-eda-acceptance]',paths:'[data-eda-scroll=paths]',evidence:'[data-eda-scroll=evidence]',timing:'[data-eda-scroll=timing]'};
-          const additionalTargets={'qor-stages':'[data-eda-opt-matrix]','optimization-parameters':'[data-eda-opt-parameters]',pareto:'[data-eda-opt-pareto]',constraints:'[data-eda-constraint-view]','run-log':'[data-eda-run-log]',
-            environment:'[data-eda-environment-check]',
-            'execution-timeline':'[data-eda-execution-timeline]','slack-histogram':'[data-eda-slack-histogram]'};
-          const selector=targets[args.section] || additionalTargets[args.section];if(!selector)throw Error('Unknown section');
-          const targetTab = args.section === 'engineering' && tab === 'flow' ? 'history' : tab;
-          if (targetTab !== tab) {
-            setTab(targetTab);
-            // The frame fallback in settleView can fire before React commits a
-            // heavy panel in a background window. Wait for the selected panel.
-            const deadline = Date.now() + 3000;
-            while (Date.now() < deadline && document.getElementById('eda-page-'+targetTab)?.hidden) {
-              await settleView();
-            }
-          }
-          await settleView();
-          if(args.action==='focus-section' && args.section==='top'){
-            document.querySelector('[data-eda-workbench-scroll]')?.scrollTo({top:0,behavior:'instant'});
-            document.querySelectorAll(`#eda-page-${tab}:not([hidden]) :is(.eda-scroll-region,.eda-file-list,.eda-activity)`).forEach(element=>element.scrollTo({top:0,left:0,behavior:'instant'}));
-            return {section:'top'};
-          }
-          const target=document.querySelector(`#eda-page-${targetTab}:not([hidden]) ${selector}`) || (args.section==='top'?document.querySelector(selector):null);
-          if(!target)throw Error(`Section ${args.section} is unavailable in ${targetTab}`);
-          if(args.action==='scroll-section'){
-            if(args.section==='design-requirements'){
-              const root=target.closest('[data-eda-workbench-scroll]');
-              focusWorkbenchCard(target);
-              const start=root.scrollTop;
-              root.scrollTo({top:start+(args.top ?? 0),behavior:'instant'});
-              return {section:args.section,top:root.scrollTop-start,scrollHeight:target.scrollHeight,clientHeight:root.clientHeight};
-            }
-            const area=args.section==='constraints' ? target.querySelector('.eda-sdc-lines')
-              : args.section==='qor-stages' ? target.querySelector('.eda-opt-matrix-scroll')
-              : ['design-inputs','paths','reports','evidence','memory','timing'].includes(args.section) ? target : null;
-            if(!area)throw Error('Section has no independent scroll area');
-            area.scrollTo({top:args.top ?? 0,behavior:'instant'});
-            return {section:args.section,top:area.scrollTop,scrollHeight:area.scrollHeight,clientHeight:area.clientHeight};
-          }
-          for(let parent=target.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
-          focusWorkbenchCard(target);
-          return {section:args.section};
-        }
+        case 'focus-section': return sectionCommand(args, tab, setTab);
         default: throw Error('Unknown workbench action');
       }
     },

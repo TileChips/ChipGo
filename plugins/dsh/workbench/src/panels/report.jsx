@@ -1,7 +1,7 @@
 import React from 'react';
 import {useEffect, useRef, useState} from 'react';
 import {tr} from '../i18n.js';
-import {ReportReader} from '../report-reader.jsx';
+import {ReportReader} from '../reader/report-reader.jsx';
 import {IconClose, IconFile} from '../icons.jsx';
 
 /** Read-only report/evidence viewer. */

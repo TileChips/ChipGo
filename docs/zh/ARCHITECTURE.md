@@ -59,7 +59,7 @@ Desktop 通过 [Runner 运行时入口](../../engine/runner/api/runtime.cjs)读�
 
 1. [执行桥](../../engine/chipgo_engine/harness_bridge.py)检查权限和执行状态，再分派具体动作。[物理流程](../../engine/chipgo_engine/physical_flow.py)选择后端并读取指标。[阶段定义](../../engine/chipgo_engine/flow-stages.json)供引擎、时间轴、优化和导航共用。导航单独保留验证入口，旧记录沿用原有阶段顺序。
 2. [脚本入口](../../engine/chipgo_engine/script_flow.py)选择[本地适配器](../../engine/chipgo_engine/script_adapter.py)或继承它的 [SSH 适配器](../../engine/chipgo_engine/ssh_flow.py)。移动 Python 文件时，核对引擎清单、注册流程的源码清单与远程工作包。引擎的循环依赖检查包括函数内导入。
-3. Agent 扫描[持久运行目录与心跳](../../plugins/dsh/agent/src/durable-runs.mjs)，再[整理验收证据和进度](../../plugins/dsh/agent/src/read-model.mjs)。工作台[阅读器](../../plugins/dsh/workbench/src/report-reader.jsx)负责操作与选择，[视口](../../plugins/dsh/workbench/src/use-report-viewport.js)按文件版本管理分块缓存，[行索引](../../plugins/dsh/workbench/src/reader-model.mjs)处理折叠与搜索。
+3. Agent 扫描[持久运行目录与心跳](../../plugins/dsh/agent/src/durable-runs.mjs)，再[整理验收证据和进度](../../plugins/dsh/agent/src/read-model.mjs)。工作台[阅读器](../../plugins/dsh/workbench/src/reader/report-reader.jsx)负责操作与选择，[视口](../../plugins/dsh/workbench/src/reader/use-report-viewport.js)按文件版本管理分块缓存，[行索引](../../plugins/dsh/workbench/src/reader/reader-model.mjs)处理折叠与搜索。
 4. Desktop 和 Community 复用[工作台页面](../../plugins/dsh/workbench/src/client-surface.jsx)。缺少兼容的原生桥时，用户可从浏览器侧栏打开工作台，原生操作保持关闭。推荐使用独立桌面版。自行安装到 DSH 的插件按尽力支持，第三方插件和自定义配置可能影响行为。
 
 ## 应用与执行边界

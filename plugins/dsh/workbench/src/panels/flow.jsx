@@ -9,7 +9,7 @@ import {endpointLabel, issueCategories, markerIssueLocation, prioritizedTimingPa
 import {tr, lz} from '../i18n.js';
 import {acceptanceDetailsMissing, flowPresentation, remoteStatusUnconfirmed, finite, fmt, fmtMetric, fmtDate, fmtDuration, fmtNs, fmtRelativeTime, overviewAcceptanceChecks, issueGroupLabel, physicalViolationCount, stageStates, violationCountLabel} from '../format.mjs';
 import {baseName} from '../bridge.js';
-import {reportSeverity} from '../report-reader.jsx';
+import {reportSeverity} from '../reader/report-reader.jsx';
 import {IconActivity, IconAlert, IconArrowRight, IconFile, IconFlow, IconBolt, IconWarning} from '../icons.jsx';
 
 import {Card,useActionNote,Note} from '../panels/card.jsx';
