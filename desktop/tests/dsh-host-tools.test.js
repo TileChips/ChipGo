@@ -400,7 +400,7 @@ test('eda_host diagnostics report pinned engine files', async () => {
   assert.equal(info.engine, true);
   assert.equal(info.bridge, true);
   assert.equal(info.verifier, true);
-  assert.ok(info.toolCount >= 34);
+  assert.equal(info.toolCount, mainTools.size);
 });
 
 // ── Read-only project tools, confinement and per-session isolation ────────

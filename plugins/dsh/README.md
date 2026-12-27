@@ -11,6 +11,10 @@
 | DSH | Managed production lock and tested adaptations | Stock Web profile at the exact version in [compatibility.json](compatibility.json) |
 | Provisioning | Desktop checks the engine and runtime | Bring a prepared engine workspace, controller and toolchain |
 
+Community leaves DSH shell commands, skills, prompts and other plugins under the user's existing policy. ChipGO checks permissions and task confirmation inside its own tools. Use Desktop for profile-wide project isolation.
+
+社区版只在 ChipGO 工具内检查权限和任务确认。普通 DSH 命令、技能、提示词和其他插件沿用用户配置。需要整个会话受工程隔离策略约束时，请使用独立桌面版。
+
 ## Try the Community packages
 
 Use Node.js 24.24.0 and a separate checkout for this profile. Start in that checkout's root. Check `dsh --version` against [compatibility.json](compatibility.json). Both tarballs declare `engines.dsh`. The Agent verifies the running CLI again before loading its services.

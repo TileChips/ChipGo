@@ -17,7 +17,7 @@ import {registerEdaTools} from './tools.mjs';
 import {installWorkspaceDeletion} from './workspace-deletion.mjs';
 import {installConfirmationGuard} from './confirmation.mjs';
 import {getHost} from './host-services.cjs';
-import {refreshClientState, CLIENT_STATE_RELATIVE} from './read-model.mjs';
+import {refreshClientState, stopClientRefresh, CLIENT_STATE_RELATIVE} from './read-model.mjs';
 import {installProtocolRecovery} from './protocol-recovery.mjs';
 import {installScopedFiles} from './scoped-files.mjs';
 import {installTaskCost} from './task-cost.mjs';
@@ -34,7 +34,7 @@ export const name = PLUGIN_ID;
 export const inject = ['tools', 'skills', 'workspaceRegistry', 'userQuestions', 'agents', 'sessions', 'sessionPersistence', 'agentPresets', 'connection', 'typert', 'typertGateway', 'permissionPresets', 'llm', 'agentTeams', 'subagents'];
 
 export async function apply(ctx) {
-  if (getHost().kind !== 'desktop') return applyHost(ctx);
+  if (getHost().kind !== 'desktop') return applyHost(ctx, {community:true});
   ctx.effect(() => installPresetCompatibility(ctx.agentPresets), 'chipgo: retired preset compatibility');
   const starterProject = process.env.CHIPGO_STARTER_PROJECT;
   if (starterProject && process.env.DSH_HOME) {
@@ -54,7 +54,7 @@ export async function apply(ctx) {
 
 // Explicit dependency seam for deterministic host-library tests. The Cordis
 // entry above always uses the real resource probe; no environment flag bypasses it.
-export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProbe,admissionWorkload,probeExecutionTarget}={}) {
+export function applyHost(ctx,{community=false,probeResources,acceptancePreflight,drivingPinProbe,admissionWorkload,probeExecutionTarget}={}) {
   const workspace = resolveWorkspace();
   if (!workspace) {
     // The shell itself refuses to start without a checkout; keep activation
@@ -67,14 +67,18 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
   const distro = configuredDistro() || (typeof prefs.distro === 'string' && prefs.distro) || 'Ubuntu';
   const store = new SessionStore({workspace, distro});
   store.agentModeOf = agent => agent?.ctx && modeConfig.canonicalPreset(ctx.agentPresets?.composedPreset(agent.ctx));
-  installWorkspaceDeletion(ctx, store, process.env.DSH_HOME);
-  installCollaboration(ctx, store);
-  installConfirmationGuard(ctx, store);
-  installProtocolRecovery(ctx, store);
-  installScopedFiles(ctx, store);
-  installTaskCost(ctx, store);
-  installRunProgress(ctx,store);
-  installQuestionAttribution(ctx,store);
+  // Only the isolated Desktop profile owns global DSH policy. Community tools
+  // enforce confirmation and access checks inside their own execute handlers.
+  if (!community) {
+    installWorkspaceDeletion(ctx, store, process.env.DSH_HOME);
+    installCollaboration(ctx, store);
+    installConfirmationGuard(ctx, store);
+    installProtocolRecovery(ctx, store);
+    installScopedFiles(ctx, store);
+    installTaskCost(ctx, store);
+    installRunProgress(ctx,store);
+    installQuestionAttribution(ctx,store);
+  }
   const log = line => store.log(line);
   log(`[plugin] activate schema=${HOST_SCHEMA} workspace=${workspace} access=${store.access} distro=${store.distro} node=${process.version}`);
 
@@ -100,7 +104,7 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
         bridge: fs.existsSync(path.join(engineDirectory(workspace), 'harness_bridge.py')),
         verifier: fs.existsSync(path.join(engineDirectory(workspace), 'verify.py')),
         access: store.access,
-        toolCount: tools.length + 1,
+        toolCount: tools.length,
       };
     },
   }));
@@ -118,6 +122,7 @@ export function applyHost(ctx,{probeResources,acceptancePreflight,drivingPinProb
 
   ctx.effect(() => async () => {
     clearInterval(refreshTimer);
+    stopClientRefresh(workspace);
     await Promise.all([...store.cores.values()].map(c=>c.db.close()));
     await (await api)?.close();
     try { store.dispose(); } catch {}

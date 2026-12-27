@@ -16,7 +16,7 @@ import {isOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import {isBuiltinOrfs} from '../../../../engine/runner/flow-profiles.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import {Worker} from 'node:worker_threads';
+import {createWorkbenchProjection} from './workbench-projection.cjs';
 import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot, PLUGIN_VERSION} from './state.mjs';
 import {pidAlive, HEARTBEAT_STALE_MS} from './runs.mjs';
 import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from './result-state.mjs';
@@ -1439,6 +1439,17 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   };
 }
 
+const projections = new Map();
+
+export function stopClientRefresh(workspace) {
+  clearTimeout(scheduled.get(workspace)?.timer);
+  scheduled.delete(workspace);
+  projections.get(workspace)?.close();
+  projections.delete(workspace);
+  refreshChains.delete(workspace);
+  queuedRefresh.delete(workspace);
+}
+
 const refreshChains = new Map();
 const queuedRefresh = new Map();
 const scheduled = new Map();
@@ -1453,26 +1464,23 @@ export function writeClientState({workspace, pluginVersion}) {
 export function refreshClientState({workspace, pluginVersion = PLUGIN_VERSION, log = null} = {}) {
   // A refresh requested after a completed stage must see its newly written receipt.
   // Coalesce concurrent callers into one follow-up scan after the in-flight scan.
+  if (!projections.has(workspace)) projections.set(workspace, createWorkbenchProjection());
+  const projection = projections.get(workspace);
   if(refreshChains.has(workspace)){
     if(!queuedRefresh.has(workspace)){
       queuedRefresh.set(workspace,refreshChains.get(workspace).then(()=>{
+        if (projections.get(workspace) !== projection) return null;
         queuedRefresh.delete(workspace);
         return refreshClientState({workspace,pluginVersion,log});
       }));
     }
     return queuedRefresh.get(workspace);
   }
-  const next=new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL('./read-model-worker.mjs',import.meta.url),{
-      workerData:{workspace,pluginVersion}});
-    worker.once('message',message=>message.error?reject(Error(message.error)):resolve(message.state));
-    worker.once('error',reject);
-    worker.once('exit',code=>{if(code)reject(Error('Read-model worker exited '+code));});
-  }).catch(error=>{
+  const next=projection.refresh(workspace, pluginVersion).catch(error=>{
     log?.('[client-state] refresh failed: '+error.message);
     return null;
   }).finally(()=>{
-    refreshChains.delete(workspace);
+    if (refreshChains.get(workspace) === next) refreshChains.delete(workspace);
   });
   refreshChains.set(workspace,next);
   return next;
