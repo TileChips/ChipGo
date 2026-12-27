@@ -132,6 +132,7 @@ class EvidenceTests(unittest.TestCase):
             self.assertNotIn(PINS['simulation_image'],simulator)
         custom=['docker','run','--entrypoint','sh','another/image','-c','echo '+IMAGE]
         self.assertEqual(prepare_docker_command(custom),custom)
+    @patch.dict('os.environ', {}, clear=True)
     def test_memory_reserve_and_cpu_bound(self):
         gib=1024**3
         p=resource_policy({'MemTotal':16*gib,'MemAvailable':14*gib},4)

@@ -8,7 +8,7 @@ const desktop=path.resolve(__dirname,'..'),root=path.resolve(desktop,'..');
 
 test('DSH shell boots the official UI with the EDA workspace and plugins',async({}, testInfo)=>{
   test.setTimeout(240000);
-  const data=fs.mkdtempSync(path.join(root,'desktop/.runtime/dsh-shell-ui-'));
+  const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-shell-ui-'));
   const env={...process.env,EDA_WORKSPACE:root,EDA_STUDIO_TEST_DATA:data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app=await electron.launch({args:[desktop],env,cwd:desktop,timeout:180000});
