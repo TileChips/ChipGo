@@ -122,6 +122,71 @@ function resourceBlock(args, report) {
   return null;
 }
 
+function checkRecoveryPolicy(args, {previous, previousState, scripted, physical}) {
+  if (
+    args.recovery_checkpoint &&
+    (!args.recovery_reason ||
+      !previous ||
+      scripted ||
+      !physical ||
+      !Number.isInteger(args.recovery_checkpoint.baseline_attempt) ||
+      args.recovery_checkpoint.baseline_attempt < 1 ||
+      args.recovery_checkpoint.baseline_attempt > previousState.attempt ||
+      !orfsCheckpointOrder().includes(args.recovery_checkpoint.checkpoint_stage))
+  )
+    throw Error('Select a checkpoint from the prior physical ORFS run');
+  if (scripted && !physical) throw Error('Script flow requires a physical-signoff contract');
+}
+
+function checkRtlRevision({previousState, session, admitted, admissionOptions, task}) {
+  const {sdcAdjustment} = admissionOptions;
+  let rtlRevision = null;
+  const feedback = previousState?.frontend_feedback;
+  if (feedback?.status === 'rtl_revision_required') {
+    const preview = enforceRequirements(session.taskDir, admitted, {
+      ...admissionOptions,
+      freeze: false,
+    });
+    const changedTiming =
+      sdcAdjustment &&
+      task.definition.sdcPolicy === 'adaptive' &&
+      task.requirementHash !== preview.requirementHash;
+    if (!changedTiming) rtlRevision = admitRtlRevision(feedback, admitted, preview);
+  }
+  return rtlRevision;
+}
+
+function reuseSource(args, session, scripted) {
+  const donor = args.reuse_from ? runPort(session).readRun(args.reuse_from) : null;
+  if (
+    donor &&
+    (!scripted ||
+      !donor.run.begin?.flowProfile?.adapters ||
+      donor.run.sessionId !== session.sessionId ||
+      donor.live)
+  )
+    throw Error('Reuse requires a stopped, owned script run');
+  return donor;
+}
+
+function publishAdmittedRtl(session, task, args, admitted) {
+  let projectRtl;
+  try {
+    const publicationFile = path.join(session.taskDir, 'rtl-publication.json');
+    const {ledger, ...publication} = publishNewRtl(
+      task,
+      args.design,
+      admitted,
+      readJson(publicationFile, {}),
+    );
+    projectRtl = publication;
+    atomicJsonWrite(publicationFile, ledger);
+  } catch (error) {
+    projectRtl = {published: [], conflicts: [{reason: error.message}]};
+  }
+  return projectRtl;
+}
+
 export function createRunAdmission({
   store,
   pluginSha,
@@ -277,6 +342,38 @@ export function createRunAdmission({
     return null;
   }
 
+  async function confirmRepeat(args, {exec, session, task, previous, tag, admitted}) {
+    if (
+      args.rerun_reason ||
+      args.recovery_reason ||
+      args.reuse_from ||
+      (task && previous?.run?.taskVersion === task.version)
+    )
+      await confirmRerun(exec, session, task, {
+        tag,
+        baseline: previous?.run?.tag,
+        config: args.design?.config,
+        configSha256: digest(path.join(admitted.dir, 'config.json')),
+        reason: args.recovery_reason || args.rerun_reason,
+      });
+  }
+
+  async function applyPendingPlan(session, started, exec) {
+    const pending = readJson(session.sessionFile, {})?.pendingPlan;
+    let planApplied = null;
+    if (pending?.steps) {
+      planApplied = await sendRunRequest(
+        session,
+        started.runId,
+        'plan',
+        {steps: pending.steps},
+        {signal: exec.signal},
+      );
+      session.persist({pendingPlan: null});
+    }
+    return planApplied;
+  }
+
   return async function beginRun(args, {exec, session}) {
     const admissionStarted = Date.now();
     const definition = session.task()?.definition;
@@ -337,19 +434,7 @@ export function createRunAdmission({
       Boolean(args.recovery_reason),
     );
     const physical = verificationPolicy === PHYSICAL_POLICY;
-    if (
-      args.recovery_checkpoint &&
-      (!args.recovery_reason ||
-        !previous ||
-        scripted ||
-        !physical ||
-        !Number.isInteger(args.recovery_checkpoint.baseline_attempt) ||
-        args.recovery_checkpoint.baseline_attempt < 1 ||
-        args.recovery_checkpoint.baseline_attempt > previousState.attempt ||
-        !orfsCheckpointOrder().includes(args.recovery_checkpoint.checkpoint_stage))
-    )
-      throw Error('Select a checkpoint from the prior physical ORFS run');
-    if (scripted && !physical) throw Error('Script flow requires a physical-signoff contract');
+    checkRecoveryPolicy(args, {previous, previousState, scripted, physical});
     const admitted = prepareDesign(
       {
         ...session.spec(),
@@ -419,19 +504,13 @@ export function createRunAdmission({
       historicalPolicy,
       sdcAdjustment,
     };
-    let rtlRevision = null;
-    const feedback = previousState?.frontend_feedback;
-    if (feedback?.status === 'rtl_revision_required') {
-      const preview = enforceRequirements(session.taskDir, admitted, {
-        ...admissionOptions,
-        freeze: false,
-      });
-      const changedTiming =
-        sdcAdjustment &&
-        task.definition.sdcPolicy === 'adaptive' &&
-        task.requirementHash !== preview.requirementHash;
-      if (!changedTiming) rtlRevision = admitRtlRevision(feedback, admitted, preview);
-    }
+    const rtlRevision = checkRtlRevision({
+      previousState,
+      session,
+      admitted,
+      admissionOptions,
+      task,
+    });
     const taskIdentity = task
       ? enforceRequirements(session.taskDir, admitted, admissionOptions)
       : null;
@@ -456,32 +535,12 @@ export function createRunAdmission({
     // Admit first. A frozen-oracle/config error must leave the old binding and
     // its PASS intact. Successful reruns never close/rewrite the accepted run.
     const tag = 'dsh-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
-    const donor = args.reuse_from ? runPort(session).readRun(args.reuse_from) : null;
-    if (
-      donor &&
-      (!scripted ||
-        !donor.run.begin?.flowProfile?.adapters ||
-        donor.run.sessionId !== session.sessionId ||
-        donor.live)
-    )
-      throw Error('Reuse requires a stopped, owned script run');
+    const donor = reuseSource(args, session, scripted);
     if (args.recovery_checkpoint) {
       const conflict = await checkRecoveryCheckpoint(args, session, previous, exec);
       if (conflict) return conflict;
     }
-    if (
-      args.rerun_reason ||
-      args.recovery_reason ||
-      args.reuse_from ||
-      (task && previous?.run?.taskVersion === task.version)
-    )
-      await confirmRerun(exec, session, task, {
-        tag,
-        baseline: previous?.run?.tag,
-        config: args.design?.config,
-        configSha256: digest(path.join(admitted.dir, 'config.json')),
-        reason: args.recovery_reason || args.rerun_reason,
-      });
+    await confirmRepeat(args, {exec, session, task, previous, tag, admitted});
     if (previous && !rerun) await closeRun(session, previous.runId, {signal: exec.signal});
     const begin = {
       ...(donor ? {handoff_source: donor.run.tag} : {}),
@@ -528,18 +587,7 @@ export function createRunAdmission({
       stage: {enabled: true, sourceDir: admitted.dir},
       signal: exec.signal,
     });
-    const pending = readJson(session.sessionFile, {})?.pendingPlan;
-    let planApplied = null;
-    if (pending?.steps) {
-      planApplied = await sendRunRequest(
-        session,
-        started.runId,
-        'plan',
-        {steps: pending.steps},
-        {signal: exec.signal},
-      );
-      session.persist({pendingPlan: null});
-    }
+    const planApplied = await applyPendingPlan(session, started, exec);
     session.currentIdentity = taskIdentity;
     session.remainingAttempts = remainingAttempts;
     session.persist({
@@ -558,20 +606,7 @@ export function createRunAdmission({
         evidence: [{path: 'manifest.json', run: tag}],
       });
     }
-    let projectRtl;
-    try {
-      const publicationFile = path.join(session.taskDir, 'rtl-publication.json');
-      const {ledger, ...publication} = publishNewRtl(
-        task,
-        args.design,
-        admitted,
-        readJson(publicationFile, {}),
-      );
-      projectRtl = publication;
-      atomicJsonWrite(publicationFile, ledger);
-    } catch (error) {
-      projectRtl = {published: [], conflicts: [{reason: error.message}]};
-    }
+    const projectRtl = publishAdmittedRtl(session, task, args, admitted);
     log(`[flow] begin session=${session.sessionId} run=${started.runId} tag=${tag}`);
     if (args.autonomous === true && !begin.model_supervised) {
       recordCost(costDirectory(session.taskDir, task), {

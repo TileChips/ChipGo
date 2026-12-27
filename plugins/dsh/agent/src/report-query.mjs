@@ -246,6 +246,47 @@ function timingDetails({folder, root, stage, ref, metric, offset, limit}) {
   return {rows, metricRow, worst, reports, timingStage, endpoints};
 }
 
+function previousConfiguration({attempts, attempt, root, tag, folder, read, roots}) {
+  const previous=attempts.find(value=>value<attempt);
+  let prior=previous ? {root,tag,attempt:previous} : null;
+  if (!prior && folder) {
+    const harness=read('desktop-task.json')?.harness ?? read('manifest.json')?.harness;
+    const supersedes=harness?.supersedes ?? harness?.rerun_of;
+    const priorRun=roots.find(row=>supersedes && row.tag===supersedes);
+    if (priorRun) prior={...priorRun,attempt:latestAttempt(priorRun.root)[0]};
+  }
+  if (prior?.attempt) {
+    const relative=attemptFolder(prior.attempt)+'/input/config.json';
+    prior={...prior,value:read(relative,prior.root),ref:artifactReference(relative,prior.tag)};
+    if (!prior.value) prior=null;
+  }
+  return prior;
+}
+
+function reportViolations(verdict, folder, read, ref) {
+  const status=read('status.json');
+  const checkProgress=folder?read(folder+'/verification-progress.json'):null;
+  const receiptPath=/^verification-[0-9]+\/physical-checks\.json$/.test(checkProgress?.receipt ?? '')
+    ?folder+'/'+checkProgress.receipt:null;
+  const checkReceipts=receiptPath?read(receiptPath):null;
+  return {categories:verdict?.failure_categories ?? [status?.stage_failure?.category].filter(Boolean),
+  timing:(verdict?.failed_timing ?? []).slice(0,12),physical:(verdict?.failed_physical ?? []).slice(0,12),
+  electrical:verdict?.electrical_checks ?? null,
+  lvs:verdict?.lvs_diagnosis ?? null,
+  measuredRepairs:verdict?.measured_repairs ?? null,
+  checks:Object.fromEntries(Object.entries(verdict?.physical_checks??checkReceipts?.checks??{}).map(([name,row])=>
+    [name,{status:row.status,returncode:row.returncode??null,seconds:row.seconds??null,
+      timeoutStage:row.timeout_stage??null,count:row.count??null}])),
+  checkProgress,
+  checkReceipt:checkReceipts?ref(receiptPath):null,
+  verdict:verdict?ref(folder+'/verdict.json'):null,
+  ...(verdict?.layout_verification?{klayout:{count:verdict.layout_verification.violations,
+    ...(verdict.layout_verification.well_review ? {wellReview:verdict.layout_verification.well_review,
+      nativeReport:ref(folder+'/'+verdict.layout_verification.native_report)} : {}),
+    categories:verdict.layout_verification.categories,report:verdict.layout_verification.report &&
+      ref(folder+'/'+verdict.layout_verification.report)}}:{})};
+}
+
 export function queryReports(session,{run,attempt,stage,metric,check,object,offset=0,limit=16}={}) {
   if (!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(limit)||limit<1)
     throw Error('Evidence range');
@@ -279,26 +320,9 @@ export function queryReports(session,{run,attempt,stage,metric,check,object,offs
   const architecture=folder?read(folder+'/accelerator-diagnosis.json'):null;
   const boundary=folder?read(folder+'/design-boundary.json'):null;
   const {rows, metricRow, worst, reports, timingStage, endpoints} = timingDetails({folder, root, stage, ref, metric, offset, limit});
-  const previous=attempts.find(value=>value<attempt);
-  let prior=previous ? {root,tag,attempt:previous} : null;
-  if (!prior && folder) {
-    const harness=read('desktop-task.json')?.harness ?? read('manifest.json')?.harness;
-    const supersedes=harness?.supersedes ?? harness?.rerun_of;
-    const priorRun=roots.find(row=>supersedes && row.tag===supersedes);
-    if (priorRun) prior={...priorRun,attempt:latestAttempt(priorRun.root)[0]};
-  }
-  if (prior?.attempt) {
-    const relative=attemptFolder(prior.attempt)+'/input/config.json';
-    prior={...prior,value:read(relative,prior.root),ref:artifactReference(relative,prior.tag)};
-    if (!prior.value) prior=null;
-  }
+  const prior=previousConfiguration({attempts,attempt,root,tag,folder,read,roots});
   const indexed=metric?rows.filter(row=>row.key===metric).map(metricRow):[];
   const matched=indexed.length?indexed:measurements;
-  const status=read('status.json');
-  const checkProgress=folder?read(folder+'/verification-progress.json'):null;
-  const receiptPath=/^verification-[0-9]+\/physical-checks\.json$/.test(checkProgress?.receipt ?? '')
-    ?folder+'/'+checkProgress.receipt:null;
-  const checkReceipts=receiptPath?read(receiptPath):null;
   const changes=folder?configDiff(prior,read(folder+'/input/config.json'),folder,attempt,tag):null;
   if (changes && ['route','signoff'].includes(timingStage)) {
     const earlier=metricRows(prior.root,attemptFolder(prior.attempt),timingStage);
@@ -326,22 +350,7 @@ export function queryReports(session,{run,attempt,stage,metric,check,object,offs
       finding:architecture.finding,evidence:ref(folder+'/accelerator-diagnosis.json')}}:{}),
     ...(findings?{findings:{summary:findings.summary,worst:findings.worst}}:{}),
     worstTiming:{setup:worst('setup_ns'),hold:worst('hold_ns')},endpoints,
-    violations:{categories:verdict?.failure_categories ?? [status?.stage_failure?.category].filter(Boolean),
-      timing:(verdict?.failed_timing ?? []).slice(0,12),physical:(verdict?.failed_physical ?? []).slice(0,12),
-      electrical:verdict?.electrical_checks ?? null,
-      lvs:verdict?.lvs_diagnosis ?? null,
-      measuredRepairs:verdict?.measured_repairs ?? null,
-      checks:Object.fromEntries(Object.entries(verdict?.physical_checks??checkReceipts?.checks??{}).map(([name,row])=>
-        [name,{status:row.status,returncode:row.returncode??null,seconds:row.seconds??null,
-          timeoutStage:row.timeout_stage??null,count:row.count??null}])),
-      checkProgress,
-      checkReceipt:checkReceipts?ref(receiptPath):null,
-      verdict:verdict?ref(folder+'/verdict.json'):null,
-      ...(verdict?.layout_verification?{klayout:{count:verdict.layout_verification.violations,
-        ...(verdict.layout_verification.well_review ? {wellReview:verdict.layout_verification.well_review,
-          nativeReport:ref(folder+'/'+verdict.layout_verification.native_report)} : {}),
-        categories:verdict.layout_verification.categories,report:verdict.layout_verification.report &&
-          ref(folder+'/'+verdict.layout_verification.report)}}:{})},
+    violations:reportViolations(verdict,folder,read,ref),
     changes,
     ...(metric?{metric,metrics:matched.slice(offset,offset+limit),nextOffset:offset+limit<matched.length?offset+limit:null}
       :{entries:reports.reports.map(name=>({...ref(name),stage:reportStage(name)})),nextOffset:reports.next_offset,scanTruncated:reports.scan_truncated})};

@@ -96,6 +96,43 @@ async function reverifyRun(store, args, {exec, session}) {
   };
 }
 
+function recoverySource(args, session, task, active, store) {
+  const previousState=active.state?.engineState;
+  const reviewedFailure=previousState?.reviewed?.includes('failure');
+  const earlierAttempt=args.baseline_attempt!==undefined;
+  const prior=active.run;
+  const current=runPort(session).currentRun();
+  const sourceAttempt=args.baseline_attempt??previousState?.attempt;
+  const retryOriginalGlobalRoute=args.checkpoint_stage==='global_route' &&
+    current?.run?.begin?.harness?.supersedes===prior.tag &&
+    current.run.begin.recovery_checkpoint?.checkpoint_stage==='global_route' &&
+    current.run.begin.recovery_checkpoint.baseline_attempt===sourceAttempt &&
+    current.state?.engineState?.current_verdict?.passed!==true &&
+    (['cancelled','closed','interrupted','failed'].includes(current.status) ||
+      (current.status==='idle' && current.state?.engineState?.failed===true));
+  if((current?.runId!==active.runId && !retryOriginalGlobalRoute) || prior.taskId!==task.id ||
+      prior.taskVersion!==task.version || !prior.begin?.model_supervised ||
+      prior.begin.verificationPolicy!==PHYSICAL_POLICY)
+    throw Error('Checkpoint recovery requires the current stopped run and unchanged physical task');
+  if(active.status==='running' || active.status==='cancelling')
+    throw Error('Wait for the active stage to finish');
+  if((previousState?.failed || earlierAttempt) && !reviewedFailure)
+    throw Error('Review the implementation failure before restarting');
+  if(args.swap_mib!==undefined && (!Number.isInteger(args.swap_mib) || args.swap_mib<0 || args.swap_mib>32768))
+    throw Error('swap_mib must be an integer between 0 and 32768');
+  const job=engineRunDir(store.workspace,prior.tag);
+  const ordinal=args.baseline_attempt??previousState?.attempt;
+  if(!Number.isInteger(ordinal) || ordinal<1 || ordinal>previousState?.attempt)
+    throw Error('Previous attempt unavailable');
+  const attempt=path.join(job,'attempt-'+String(ordinal).padStart(2,'0'));
+  if(earlierAttempt && ordinal!==previousState.attempt){
+    const review=readJson(path.join(attempt,'harness-review-failure.json'),null);
+    if(review?.phase!=='failure' || !['model','external-api'].includes(review.source))
+      throw Error('The selected baseline has no supervised failure review');
+  }
+  return {prior, current, retryOriginalGlobalRoute, job, ordinal, attempt};
+}
+
 async function recoverOwnedRuns({ctx, store, probeResources}, args, {session, exec}) {
   if(args.resume===true){
     const task=session.task();
@@ -110,41 +147,12 @@ async function recoverOwnedRuns({ctx, store, probeResources}, args, {session, ex
       return {resumed:true,reattaching:true,run:flowState(result)};
     }
     const previousState=active.state?.engineState;
-    const reviewedFailure=previousState?.reviewed?.includes('failure');
     const earlierAttempt=args.baseline_attempt!==undefined;
     const interruptedExecutor=active.status==='interrupted' && !active.live &&
       active.state?.terminationCategory==='executor_failure';
     if(active.status==='cancelled' || interruptedExecutor || previousState?.failed===true || earlierAttempt){
-      const prior=active.run;
-      const current=runPort(session).currentRun();
-      const sourceAttempt=args.baseline_attempt??previousState?.attempt;
-      const retryOriginalGlobalRoute=args.checkpoint_stage==='global_route' &&
-        current?.run?.begin?.harness?.supersedes===prior.tag &&
-        current.run.begin.recovery_checkpoint?.checkpoint_stage==='global_route' &&
-        current.run.begin.recovery_checkpoint.baseline_attempt===sourceAttempt &&
-        current.state?.engineState?.current_verdict?.passed!==true &&
-        (['cancelled','closed','interrupted','failed'].includes(current.status) ||
-          (current.status==='idle' && current.state?.engineState?.failed===true));
-      if((current?.runId!==active.runId && !retryOriginalGlobalRoute) || prior.taskId!==task.id ||
-          prior.taskVersion!==task.version || !prior.begin?.model_supervised ||
-          prior.begin.verificationPolicy!==PHYSICAL_POLICY)
-        throw Error('Checkpoint recovery requires the current stopped run and unchanged physical task');
-      if(active.status==='running' || active.status==='cancelling')
-        throw Error('Wait for the active stage to finish');
-      if((previousState?.failed || earlierAttempt) && !reviewedFailure)
-        throw Error('Review the implementation failure before restarting');
-      if(args.swap_mib!==undefined && (!Number.isInteger(args.swap_mib) || args.swap_mib<0 || args.swap_mib>32768))
-        throw Error('swap_mib must be an integer between 0 and 32768');
-      const job=engineRunDir(store.workspace,prior.tag);
-      const ordinal=args.baseline_attempt??previousState?.attempt;
-      if(!Number.isInteger(ordinal) || ordinal<1 || ordinal>previousState?.attempt)
-        throw Error('Previous attempt unavailable');
-      const attempt=path.join(job,'attempt-'+String(ordinal).padStart(2,'0'));
-      if(earlierAttempt && ordinal!==previousState.attempt){
-        const review=readJson(path.join(attempt,'harness-review-failure.json'),null);
-        if(review?.phase!=='failure' || !['model','external-api'].includes(review.source))
-          throw Error('The selected baseline has no supervised failure review');
-      }
+      const {prior, current, retryOriginalGlobalRoute, job, ordinal, attempt} =
+              recoverySource(args, session, task, active, store);
       const scripted=!isBuiltinOrfs(prior.begin.flowProfile?.id);
       const checkpointOrder=scripted?flowStages:orfsCheckpointOrder();
       const candidates=scripted?[...flowStages].reverse():checkpointOrder.filter(key=>prior.begin.flowSchema===flowSchema || checkpointOrder.indexOf(key)<=checkpointOrder.indexOf('global_route')).reverse();

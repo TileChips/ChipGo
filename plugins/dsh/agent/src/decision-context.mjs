@@ -10,6 +10,36 @@ import {diagnosticSources,physicalHintSummary,routeFailureReports,synthesisResul
 import {probeSummary,probeReceipts} from './route-probes.mjs';
 import {violationIndex} from './violation-index.mjs';
 
+function operationResult(response, state, probe) {
+  const isProbe = response.action === 'route_probe';
+  const result = response.result ?? {};
+  return {ok:isProbe?Boolean(response.ok && probe && probe.returncode===0):response.ok,transportOk:response.ok,
+  status:isProbe?(probe?.status??(result.blocked?'blocked':response.ok?'unknown':'failed')):result.result_status??state.result_status,
+  returncode:result.returncode??result.result?.returncode,
+  ...(!isProbe?{independentPassed:result.acceptance_id?result.passed:state.current_verdict?.passed,
+    acceptanceId:result.acceptance_id??state.current_verdict?.acceptance_id}:{}),
+  failure:isProbe?(result.failure_category??response.error):result.failure_category??state.stage_failure?.category};
+}
+
+function adapterDetails(receipt, routeFacts, checkedVerdict, reference) {
+  return {
+    ...(receipt?{tools:receipt.tools,stageMeasurements:receipt.metrics?.slice(0,12),adapterError:receipt.error,stageBudget:receipt.budget??receipt.steps?.at(-1)?.budget,
+      failureLabel:adapterFailureLabel(receipt.failure_category),
+      vendorObservations:(receipt.diagnostic?.observations??[]).slice(0,4).map(row=>({...row,evidence:reference(row.path),sourceEvidence:row.sourcePath?reference(row.sourcePath):undefined})),
+      routing:receipt.steps?.find(step=>step.diagnostic?.routing?.geometry)?.diagnostic.routing}:{}),
+    ...(routeFacts?{routing:{...routeFacts,source:reference('route-execution.json')}}:{}),
+    ...(checkedVerdict?{checkCoverage:checkedVerdict.checkCoverage,acceptanceEvidence:reference('verdict.json')}:{}),
+  };
+}
+
+function scopedMonitor(session, task) {
+  const monitor=task?.version&&session.taskDir&&
+    readJson(path.join(session.taskDir,'design-state','v'+task.version,'monitor.json'));
+  const scoped=monitor&&monitor.scope?.owner===session.sessionId&&monitor.scope?.task===task.id&&
+    monitor.scope?.hash===task.requirementHash&&monitor.scope?.version===task.version;
+  return scoped ? monitor : null;
+}
+
 export function decisionSnapshot(session,run,op,response) {
   const task=session.task(), state=response.result?.state??run.state?.engineState??{};
   const roots=artifactRoots(session).filter(row=>row.tag);
@@ -37,33 +67,20 @@ export function decisionSnapshot(session,run,op,response) {
     .candidates.map(c=>({...c,run:r.tag})));
   const reference=file=>artifactReference(dir+'/'+file,tag);
   const metrics=state.metrics??{};
-  const monitor=task?.version&&session.taskDir&&
-    readJson(path.join(session.taskDir,'design-state','v'+task.version,'monitor.json'));
-  const scoped=monitor&&monitor.scope?.owner===session.sessionId&&monitor.scope?.task===task.id&&
-    monitor.scope?.hash===task.requirementHash&&monitor.scope?.version===task.version;
+  const monitor=scopedMonitor(session,task);
   return {schema:1,operationId:op.id,runId:run.runId,attempt,receipt:response.id,
     taskVersion:task?.version,contract:task?.definition,requirementHash:task?.requirementHash,
-    ...(scoped?{designState:{sequence:monitor.sequence,lastProjection:monitor.pointers,
+    ...(monitor?{designState:{sequence:monitor.sequence,lastProjection:monitor.pointers,
       refresh:'design_summary',policy:'Use measured evidence and independent acceptance. Branch only with an evidence-backed hypothesis and remaining budget.'}}:{}),
     budget,phase:state.phase,stage,operation:response.action,
     ...(probes.length||isProbe?{probe,completedProbes:probes,formalRouteFailure:routeFailure}:{}),
     ...(probe && state.attempt===attempt?{nextReview:{phase:state.stage_failure?'failure':state.phase,
       evidence_refs:[probe.evidence.evidenceId]}}:{}),
     reviewed:state.reviewed,nextActions:probe?['eda_review','eda_repair_policy']:state.next_actions,pendingAction:run.state?.action??null,
-    result:{ok:isProbe?Boolean(response.ok && probe && probe.returncode===0):response.ok,transportOk:response.ok,
-      status:isProbe?(probe?.status??(result.blocked?'blocked':response.ok?'unknown':'failed')):result.result_status??state.result_status,
-      returncode:result.returncode??result.result?.returncode,
-      ...(!isProbe?{independentPassed:result.acceptance_id?result.passed:state.current_verdict?.passed,
-        acceptanceId:result.acceptance_id??state.current_verdict?.acceptance_id}:{}),
-      failure:isProbe?(result.failure_category??response.error):result.failure_category??state.stage_failure?.category},
+    result:operationResult(response, state, probe),
     measurements:Object.fromEntries(Object.entries(metrics).filter(([key,v])=>Number.isFinite(v)&&
       ['timing__setup__ws','timing__hold__ws','timing__drv__max_cap','timing__drv__max_slew','power__total','route__drc_errors'].includes(key))),
-    ...(receipt?{tools:receipt.tools,stageMeasurements:receipt.metrics?.slice(0,12),adapterError:receipt.error,stageBudget:receipt.budget??receipt.steps?.at(-1)?.budget,
-      failureLabel:adapterFailureLabel(receipt.failure_category),
-      vendorObservations:(receipt.diagnostic?.observations??[]).slice(0,4).map(row=>({...row,evidence:reference(row.path),sourceEvidence:row.sourcePath?reference(row.sourcePath):undefined})),
-      routing:receipt.steps?.find(step=>step.diagnostic?.routing?.geometry)?.diagnostic.routing}:{}),
-    ...(routeFacts?{routing:{...routeFacts,source:reference('route-execution.json')}}:{}),
-    ...(checkedVerdict?{checkCoverage:checkedVerdict.checkCoverage,acceptanceEvidence:reference('verdict.json')}:{}),
+    ...adapterDetails(receipt, routeFacts, checkedVerdict, reference),
     findings:index?{summary:index.summary,worst:index.worst}:null,
     ...(!scripted&&root&&attempt&&stage==='synthesis'?{synthesis:synthesisResults(root,tag,attempt)}:{}),
     ...(!scripted&&root&&attempt&&stage==='route'&&state.stage_failure?{routing:routeFailureReports(root,tag,attempt)}:{}),

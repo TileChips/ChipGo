@@ -132,6 +132,28 @@ def project_scripts(config, root, rows, folder):
         rows[target] = script
 
 
+def apply_numeric_parameters(config, rows):
+    for key, limits in NUMERIC_RANGES.items():
+        if key in config:
+            value = number(config[key])
+            integer_required = IMPLEMENTATION[key]['type']=='integer'
+            if value is None or not limits[0] <= value <= limits[1] or (integer_required and int(value)!=value):
+                raise ValueError('ORFS parameter out of range: ' + key)
+            if key=='CTS_REPAIR_MAX_BUFFER_PERCENT':
+                rows['PRE_CTS_TCL']='/repo/desktop/eda/cts_repair_budget.tcl'
+            elif key=='CTS_DEFER_HOLD_REPAIR':
+                if value:
+                    rows['PRE_CTS_TCL']='/repo/desktop/eda/cts_repair_budget.tcl'
+                    rows['PRE_GLOBAL_ROUTE_TCL']='/work/implementation/GLOBAL_ROUTE_RECOVERY.tcl'
+            elif key=='ROUTING_LAYER_ADJUSTMENT' or key in GRT_REPAIR_MARGINS:
+                rows['PRE_GLOBAL_ROUTE_TCL']='/work/implementation/GLOBAL_ROUTE_RECOVERY.tcl'
+            elif key=='IO_PIN_MIN_DISTANCE_TRACKS':
+                rows['PLACE_PINS_ARGS']=f'-min_distance {int(value)} -min_distance_in_tracks'
+            else:
+                rows[key] = int(value) if integer_required else value
+    rows.setdefault('PLACE_DENSITY', .55)
+
+
 def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
     unknown = sorted(set(config)-INPUT_FIELDS-PARAMETERS)
     if unknown:
@@ -173,25 +195,7 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
         if config['SYNTH_HDL_FRONTEND'] != 'slang':
             raise ValueError('SYNTH_HDL_FRONTEND must be slang when specified')
         rows['SYNTH_HDL_FRONTEND'] = 'slang'
-    for key, limits in NUMERIC_RANGES.items():
-        if key in config:
-            value = number(config[key])
-            integer_required = IMPLEMENTATION[key]['type']=='integer'
-            if value is None or not limits[0] <= value <= limits[1] or (integer_required and int(value)!=value):
-                raise ValueError('ORFS parameter out of range: ' + key)
-            if key=='CTS_REPAIR_MAX_BUFFER_PERCENT':
-                rows['PRE_CTS_TCL']='/repo/desktop/eda/cts_repair_budget.tcl'
-            elif key=='CTS_DEFER_HOLD_REPAIR':
-                if value:
-                    rows['PRE_CTS_TCL']='/repo/desktop/eda/cts_repair_budget.tcl'
-                    rows['PRE_GLOBAL_ROUTE_TCL']='/work/implementation/GLOBAL_ROUTE_RECOVERY.tcl'
-            elif key=='ROUTING_LAYER_ADJUSTMENT' or key in GRT_REPAIR_MARGINS:
-                rows['PRE_GLOBAL_ROUTE_TCL']='/work/implementation/GLOBAL_ROUTE_RECOVERY.tcl'
-            elif key=='IO_PIN_MIN_DISTANCE_TRACKS':
-                rows['PLACE_PINS_ARGS']=f'-min_distance {int(value)} -min_distance_in_tracks'
-            else:
-                rows[key] = int(value) if integer_required else value
-    rows.setdefault('PLACE_DENSITY', .55)
+    apply_numeric_parameters(config, rows)
     for key in CONSTRAINT_KEYS:
         if key in config:
             validate_constraint(key, config[key])
@@ -336,18 +340,7 @@ def checkpoint_make_args(work, stage):
     return shlex.join([*options,*goals])
 
 
-def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None):
-    verified_inputs(work)
-    folder = work/'implementation'
-    folder.mkdir(exist_ok=True)
-    if TECHNOLOGY['defPinGeometry'] and stage == 'extracted_sta':
-        materialize_stream_tech(folder)
-    cfg = folder/'config.mk'
-    content = config_text(config, work/'input', folder=folder, probe=bool(probe_progress))
-    if cfg.exists() and cfg.read_text() != content:
-        raise ValueError('Frozen ORFS configuration changed')
-    if not cfg.exists():
-        cfg.write_text(content, encoding='utf-8')
+def freeze_stage_hooks(config, folder, probe_progress):
     for key in CONSTRAINT_KEYS:
         if config.get(key):
             for operation, filename in HOOKS[key].values():
@@ -407,6 +400,21 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None)
                 '}',
             ])
         freeze_script(folder/'GLOBAL_ROUTE_RECOVERY.tcl',commands)
+
+
+def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None):
+    verified_inputs(work)
+    folder = work/'implementation'
+    folder.mkdir(exist_ok=True)
+    if TECHNOLOGY['defPinGeometry'] and stage == 'extracted_sta':
+        materialize_stream_tech(folder)
+    cfg = folder/'config.mk'
+    content = config_text(config, work/'input', folder=folder, probe=bool(probe_progress))
+    if cfg.exists() and cfg.read_text() != content:
+        raise ValueError('Frozen ORFS configuration changed')
+    if not cfg.exists():
+        cfg.write_text(content, encoding='utf-8')
+    freeze_stage_hooks(config, folder, probe_progress)
     # Relative initialization paths are resolved during Yosys elaboration
     # from the ORFS working directory. Bind the frozen data read-only there.
     goals = "" if probe_progress else checkpoint_make_args(work, stage)

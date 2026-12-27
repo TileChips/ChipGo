@@ -103,6 +103,98 @@ export class AgentCore {
     this.queue = job.catch(() => {});
     return job;
   }
+  #evaluateExperiment({task, view: v, rows, events}, exp, row) {
+    if (terminal(row) && v.reservation.some((r) => r.id === exp.id && !r.closed))
+      events.push(event('reservation', {closed: true}, exp.id));
+    const old = v.conclusion.find((c) => c.experiment === exp.id);
+    const h = find(v.hypothesis, exp.hypothesis);
+    const before = find(v.snapshot, exp.base);
+    const control = enriched(h.control ? find(v.snapshot, h.control) : before, rows);
+    let applied = false,
+      formal = null;
+    try {
+      this.ports.validate(row);
+      this.ports.validate(before);
+      if (control !== before) this.ports.validate(control);
+      if (control.accepted && row.accepted) formal = this.ports.compare(control, row);
+      applied =
+        hash(row.changes ?? {}) === hash(h.changes) &&
+        this.ports.matchesExperiment(
+          this.ports.flow(task),
+          before.config,
+          row.config,
+          h.changes,
+        ) &&
+        (!exp.checkpoint ||
+          (row.reused?.sourceTag === before.tag &&
+            row.reused?.sourceAttempt === before.attempt &&
+            row.checkpointDigest ===
+              before.evidence.find(
+                (e) => e.path === 'checkpoints/' + exp.checkpoint.checkpoint_stage + '.json',
+              )?.sha)) &&
+        (!h.control || formal?.basis === 'matched');
+    } catch {
+      applied = false;
+    }
+    const result = evaluateVersion(exp, h, control, row, applied, old, formal);
+    if (result.id !== old?.id) {
+      events.push(
+        event('conclusion', result, result.id),
+        event('evaluationHead', {version: result.id}, exp.id),
+        event(
+          'experiment',
+          {...exp, status: row.status, phase: result.phase, result: row.id},
+          exp.id,
+        ),
+      );
+    }
+  }
+
+  #reconcileOperations(v, rows, events) {
+    // A supervisor can stop before the engine writes its first task receipt.
+    // Release only a matching run with a terminal acknowledgement, never a lost connection.
+    for (const exp of v.experiment.filter((e) => e.status === 'running')) {
+      if (!exp.runId || rows.some((r) => r.tag === exp.tag)) continue;
+      const {run, state} = this.ports.runReceipt(exp.runId);
+      if (
+        run?.sessionId !== this.scope.owner ||
+        run.tag !== exp.tag ||
+        run.runId !== exp.runId ||
+        run.begin?.optimization_experiment?.request_id !== exp.id ||
+        !['cancelled', 'failed'].includes(state?.status)
+      )
+        continue;
+      if (run.begin.flowProfile?.runtime === 'ssh' && !this.ports.sshCancelled(exp.tag)) continue;
+      events.push(
+        event('reservation', {closed: true}, exp.id),
+        event(
+          'experiment',
+          {
+            ...exp,
+            status: state.status,
+            phase: state.status === 'failed' ? 'execution-failed' : 'cancelled',
+          },
+          exp.id,
+        ),
+      );
+    }
+    for (const cmd of v.outbox.filter((c) => c.status === 'pending')) {
+      const op = this.ports.operation(cmd.operationId);
+      const row = rows.find((r) => r.tag === cmd.tag);
+      if (row || op?.executionStatus === 'failed') {
+        events.push(
+          event(
+            'outbox',
+            {...cmd, status: row ? 'linked' : 'failed', runId: row?.runId, links: op?.actions},
+            cmd.id,
+          ),
+          ...(!row || terminal(row) ? [event('reservation', {closed: true}, cmd.id)] : []),
+          ...(!row ? [event('experiment', {...cmd, status: 'dispatch-failed'}, cmd.id)] : []),
+        );
+      }
+    }
+  }
+
   async refresh(feedback) {
     const task = this.task(),
       v = await this.db.view(),
@@ -156,94 +248,10 @@ export class AgentCore {
         );
       }
       if (exp && lifecycle(row) !== 'pending') {
-        if (terminal(row) && v.reservation.some((r) => r.id === exp.id && !r.closed))
-          events.push(event('reservation', {closed: true}, exp.id));
-        const old = v.conclusion.find((c) => c.experiment === exp.id);
-        const h = find(v.hypothesis, exp.hypothesis);
-        const before = find(v.snapshot, exp.base);
-        const control = enriched(h.control ? find(v.snapshot, h.control) : before, rows);
-        let applied = false,
-          formal = null;
-        try {
-          this.ports.validate(row);
-          this.ports.validate(before);
-          if (control !== before) this.ports.validate(control);
-          if (control.accepted && row.accepted) formal = this.ports.compare(control, row);
-          applied =
-            hash(row.changes ?? {}) === hash(h.changes) &&
-            this.ports.matchesExperiment(
-              this.ports.flow(task),
-              before.config,
-              row.config,
-              h.changes,
-            ) &&
-            (!exp.checkpoint ||
-              (row.reused?.sourceTag === before.tag &&
-                row.reused?.sourceAttempt === before.attempt &&
-                row.checkpointDigest ===
-                  before.evidence.find(
-                    (e) => e.path === 'checkpoints/' + exp.checkpoint.checkpoint_stage + '.json',
-                  )?.sha)) &&
-            (!h.control || formal?.basis === 'matched');
-        } catch {
-          applied = false;
-        }
-        const result = evaluateVersion(exp, h, control, row, applied, old, formal);
-        if (result.id !== old?.id) {
-          events.push(
-            event('conclusion', result, result.id),
-            event('evaluationHead', {version: result.id}, exp.id),
-            event(
-              'experiment',
-              {...exp, status: row.status, phase: result.phase, result: row.id},
-              exp.id,
-            ),
-          );
-        }
+        this.#evaluateExperiment({task, view: v, rows, events}, exp, row);
       }
     }
-    // A supervisor can stop before the engine writes its first task receipt.
-    // Release only a matching run with a terminal acknowledgement, never a lost connection.
-    for (const exp of v.experiment.filter((e) => e.status === 'running')) {
-      if (!exp.runId || rows.some((r) => r.tag === exp.tag)) continue;
-      const {run, state} = this.ports.runReceipt(exp.runId);
-      if (
-        run?.sessionId !== this.scope.owner ||
-        run.tag !== exp.tag ||
-        run.runId !== exp.runId ||
-        run.begin?.optimization_experiment?.request_id !== exp.id ||
-        !['cancelled', 'failed'].includes(state?.status)
-      )
-        continue;
-      if (run.begin.flowProfile?.runtime === 'ssh' && !this.ports.sshCancelled(exp.tag)) continue;
-      events.push(
-        event('reservation', {closed: true}, exp.id),
-        event(
-          'experiment',
-          {
-            ...exp,
-            status: state.status,
-            phase: state.status === 'failed' ? 'execution-failed' : 'cancelled',
-          },
-          exp.id,
-        ),
-      );
-    }
-    for (const cmd of v.outbox.filter((c) => c.status === 'pending')) {
-      const op = this.ports.operation(cmd.operationId);
-      const row = rows.find((r) => r.tag === cmd.tag);
-      if (row || op?.executionStatus === 'failed') {
-        events.push(
-          event(
-            'outbox',
-            {...cmd, status: row ? 'linked' : 'failed', runId: row?.runId, links: op?.actions},
-            cmd.id,
-          ),
-          ...(!row || terminal(row) ? [event('reservation', {closed: true}, cmd.id)] : []),
-          ...(!row ? [event('experiment', {...cmd, status: 'dispatch-failed'}, cmd.id)] : []),
-        );
-      }
-    }
+    this.#reconcileOperations(v, rows, events);
     const delivered = enriched(find(v.snapshot, accepted) ?? find(rows, accepted), rows);
     if (delivered && p.delivery !== delivered.id) events.push(pointer('delivery', delivered.id));
     if (active && p.active !== active.id) {

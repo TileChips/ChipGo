@@ -191,6 +191,201 @@ function selectionPosition({range, items, lineAt, start, virtual, scroll, overla
   return {selectionTop, showSelection};
 }
 
+function readerSource(report, live, inSidebar) {
+  const [language, label] = fileLanguage(report);
+  const rtl = language === 'SV' || language === 'V';
+  const file = report.absolutePath ?? report.path;
+  const isLog = /\.(?:log|out|err)(?:\.txt)?$/i.test(report.path);
+  const autoFollow = isLog && (live || inSidebar) && !!report.readWindow;
+  const absolute = /^(?:[a-z]:[/\\]|[/\\])/i.test(file);
+  const read = async (options) => {
+    const value = await report.readWindow?.(options);
+    return value && (options.mode === 'search' ? 'marks' in value : 'revision' in value)
+      ? value
+      : fallback(report, options);
+  };
+  return {label, rtl, file, isLog, autoFollow, absolute, read};
+}
+
+function useEditorName(menu) {
+  const [editorName, setEditorName] = useState(null);
+  useEffect(() => {
+    if (menu !== 'file') return;
+    let alive = true;
+    void loadSettings()
+      .then((result) => {
+        if (alive && result?.settings?.externalEditor)
+          setEditorName(result.settings.externalEditor);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [menu]);
+  return editorName;
+}
+
+function rtlNavigation({folds, setFolded, setCurrent, pending, meta, jump, onProbe}) {
+  const toggleFold = (line) => {
+    const end = folds.get(line);
+    if (!end) return;
+    setFolded((old) => {
+      const next = {...old};
+      if (next[line]) delete next[line];
+      else next[line] = end;
+      return next;
+    });
+    setCurrent(line);
+    pending.current = {line};
+  };
+  const locate = (name) => {
+    const matches = (meta?.symbols ?? []).filter(
+      (item) => item.kind === 'module' && item.name === name,
+    );
+    if (matches.length === 1) return jump(matches[0].line);
+    if (onProbe) return onProbe(name);
+    throw Error(lz('找不到唯一的 RTL 定义。', 'No unique RTL definition found.'));
+  };
+  return {toggleFold, locate};
+}
+
+function reviewNavigation(reviewHunks, current, reveal) {
+  const nextChange = (direction = 1) => {
+    const lines = [...reviewHunks.keys()];
+    const line =
+      direction > 0
+        ? (lines.find((item) => item > current) ?? lines[0])
+        : (lines.findLast((item) => item < current) ?? lines.at(-1));
+    if (line) {
+      reveal(line);
+      return {line};
+    }
+  };
+  return nextChange;
+}
+
+function ReaderPanelActions({
+  symbols,
+  meta,
+  report,
+  isLog,
+  onCompare,
+  setMenu,
+  setPanel,
+  closeMenu,
+  act,
+  reviewChanges,
+  following,
+  toggleFollow,
+}) {
+  return (
+    <>
+      {symbols.length ||
+      meta?.paths?.length ||
+      meta?.diagnostics?.length ||
+      report.review ||
+      isLog ||
+      onCompare ? (
+        <hr />
+      ) : null}
+      {symbols.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setMenu(null);
+            setPanel('outline');
+          }}
+        >
+          {lz('RTL 大纲', 'RTL outline')}
+        </button>
+      )}
+      {meta?.paths?.length > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            setMenu(null);
+            setPanel('paths');
+          }}
+        >
+          {lz('时序路径', 'Timing paths')}
+        </button>
+      )}
+      {!!meta?.diagnostics?.length && (
+        <button
+          type="button"
+          onClick={() => {
+            closeMenu();
+            setPanel('messages');
+          }}
+        >
+          {lz('消息汇总', 'Message summary')}
+        </button>
+      )}
+      {report.review && (
+        <button
+          type="button"
+          onClick={() => {
+            act(reviewChanges);
+          }}
+        >
+          {lz('审阅 Agent 修改', 'Review Agent changes')}
+        </button>
+      )}
+      {isLog && report.readWindow && (
+        <button
+          type="button"
+          aria-pressed={following}
+          onClick={() => {
+            toggleFollow();
+            closeMenu();
+          }}
+        >
+          {lz('跟随日志', 'Follow log')}
+          {following && <IconCheck size={13} />}
+        </button>
+      )}
+      {onCompare && (
+        <button
+          type="button"
+          onClick={() => {
+            closeMenu();
+            act(() => onCompare(report));
+          }}
+        >
+          {lz('与上次运行比较', 'Compare with previous run')}
+        </button>
+      )}
+    </>
+  );
+}
+
+function DirectoryItems({directory, closeMenu, act, openSibling}) {
+  return (
+    <>
+      {directory?.error ? (
+        <p role="alert">{directory.error}</p>
+      ) : !directory?.rows ? (
+        <p role="status">{lz('读取目录…', 'Reading folder…')}</p>
+      ) : directory.rows.length ? (
+        directory.rows.map((item) => (
+          <button
+            key={item.path}
+            type="button"
+            onClick={() => {
+              closeMenu();
+              act(() => openSibling(item.path));
+            }}
+          >
+            {item.name}
+          </button>
+        ))
+      ) : (
+        <p>{lz('此目录没有可预览的文件。', 'No previewable files in this folder.')}</p>
+      )}
+    </>
+  );
+}
+
 export function ReportReader({
   report,
   actions,
@@ -236,7 +431,6 @@ export function ReportReader({
     [reviewBusy, setReviewBusy] = useState(false);
   const [menuPoint, setMenuPoint] = useState(null),
     [directory, setDirectory] = useState(null);
-  const [editorName, setEditorName] = useState(null);
   const scroll = useRef(null),
     find = useRef(null),
     lineInput = useRef(null),
@@ -255,18 +449,11 @@ export function ReportReader({
     setTreeOpen(next);
     return {open: next};
   };
-  const [language, label] = fileLanguage(report);
-  const rtl = language === 'SV' || language === 'V';
-  const file = report.absolutePath ?? report.path;
-  const isLog = /\.(?:log|out|err)(?:\.txt)?$/i.test(report.path);
-  const autoFollow = isLog && (live || inSidebar) && !!report.readWindow;
-  const absolute = /^(?:[a-z]:[/\\]|[/\\])/i.test(file);
-  const read = async (options) => {
-    const value = await report.readWindow?.(options);
-    return value && (options.mode === 'search' ? 'marks' in value : 'revision' in value)
-      ? value
-      : fallback(report, options);
-  };
+  const {label, rtl, file, isLog, autoFollow, absolute, read} = readerSource(
+    report,
+    live,
+    inSidebar,
+  );
   const act = (task) => {
     setNotice(null);
     void Promise.resolve()
@@ -374,19 +561,7 @@ export function ReportReader({
     autoFollow,
     watch,
   });
-  useEffect(() => {
-    if (menu !== 'file') return;
-    let alive = true;
-    void loadSettings()
-      .then((result) => {
-        if (alive && result?.settings?.externalEditor)
-          setEditorName(result.settings.externalEditor);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [menu]);
+  const editorName = useEditorName(menu);
   useEffect(() => {
     (overlay === 'find' ? find.current : overlay === 'jump' ? lineInput.current : null)?.focus({
       preventScroll: true,
@@ -454,26 +629,15 @@ export function ReportReader({
     setFollowing(true);
   };
   const toggleFollow = () => (following ? setFollowing(false) : latest());
-  const toggleFold = (line) => {
-    const end = folds.get(line);
-    if (!end) return;
-    setFolded((old) => {
-      const next = {...old};
-      if (next[line]) delete next[line];
-      else next[line] = end;
-      return next;
-    });
-    setCurrent(line);
-    pending.current = {line};
-  };
-  const locate = (name) => {
-    const matches = (meta?.symbols ?? []).filter(
-      (item) => item.kind === 'module' && item.name === name,
-    );
-    if (matches.length === 1) return jump(matches[0].line);
-    if (onProbe) return onProbe(name);
-    throw Error(lz('找不到唯一的 RTL 定义。', 'No unique RTL definition found.'));
-  };
+  const {toggleFold, locate} = rtlNavigation({
+    folds,
+    setFolded,
+    setCurrent,
+    pending,
+    meta,
+    jump,
+    onProbe,
+  });
   const snapshot = () => ({
     query,
     severity,
@@ -488,17 +652,7 @@ export function ReportReader({
     menu,
     following: watch ? following : undefined,
   });
-  const nextChange = (direction = 1) => {
-    const lines = [...reviewHunks.keys()];
-    const line =
-      direction > 0
-        ? (lines.find((item) => item > current) ?? lines[0])
-        : (lines.findLast((item) => item < current) ?? lines.at(-1));
-    if (line) {
-      reveal(line);
-      return {line};
-    }
-  };
+  const nextChange = reviewNavigation(reviewHunks, current, reveal);
   const dismiss = () => {
     if (menu) closeMenu();
     else if (overlay) closeOverlay();
@@ -683,81 +837,22 @@ export function ReportReader({
         <kbd>Alt+Z</kbd>
         {wrapped && <IconCheck size={13} />}
       </button>
-      {symbols.length ||
-      meta?.paths?.length ||
-      meta?.diagnostics?.length ||
-      report.review ||
-      isLog ||
-      onCompare ? (
-        <hr />
-      ) : null}
-      {symbols.length > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            setMenu(null);
-            setPanel('outline');
-          }}
-        >
-          {lz('RTL 大纲', 'RTL outline')}
-        </button>
-      )}
-      {meta?.paths?.length > 0 && (
-        <button
-          type="button"
-          onClick={() => {
-            setMenu(null);
-            setPanel('paths');
-          }}
-        >
-          {lz('时序路径', 'Timing paths')}
-        </button>
-      )}
-      {!!meta?.diagnostics?.length && (
-        <button
-          type="button"
-          onClick={() => {
-            closeMenu();
-            setPanel('messages');
-          }}
-        >
-          {lz('消息汇总', 'Message summary')}
-        </button>
-      )}
-      {report.review && (
-        <button
-          type="button"
-          onClick={() => {
-            act(reviewChanges);
-          }}
-        >
-          {lz('审阅 Agent 修改', 'Review Agent changes')}
-        </button>
-      )}
-      {isLog && report.readWindow && (
-        <button
-          type="button"
-          aria-pressed={following}
-          onClick={() => {
-            toggleFollow();
-            closeMenu();
-          }}
-        >
-          {lz('跟随日志', 'Follow log')}
-          {following && <IconCheck size={13} />}
-        </button>
-      )}
-      {onCompare && (
-        <button
-          type="button"
-          onClick={() => {
-            closeMenu();
-            act(() => onCompare(report));
-          }}
-        >
-          {lz('与上次运行比较', 'Compare with previous run')}
-        </button>
-      )}
+      <ReaderPanelActions
+        {...{
+          symbols,
+          meta,
+          report,
+          isLog,
+          onCompare,
+          setMenu,
+          setPanel,
+          closeMenu,
+          act,
+          reviewChanges,
+          following,
+          toggleFollow,
+        }}
+      />
     </>
   );
   const selectionProps = {onCite, act, cite, copy, meta, current, range, closeMenu};
@@ -805,26 +900,7 @@ export function ReportReader({
       )}
       {menu === 'directory' && (
         <FileMenu point={menuPoint} onDismiss={closeMenu}>
-          {directory?.error ? (
-            <p role="alert">{directory.error}</p>
-          ) : !directory?.rows ? (
-            <p role="status">{lz('读取目录…', 'Reading folder…')}</p>
-          ) : directory.rows.length ? (
-            directory.rows.map((item) => (
-              <button
-                key={item.path}
-                type="button"
-                onClick={() => {
-                  closeMenu();
-                  act(() => openSibling(item.path));
-                }}
-              >
-                {item.name}
-              </button>
-            ))
-          ) : (
-            <p>{lz('此目录没有可预览的文件。', 'No previewable files in this folder.')}</p>
-          )}
+          <DirectoryItems {...{directory, closeMenu, act, openSibling}} />
         </FileMenu>
       )}
       <ReaderSearchControls

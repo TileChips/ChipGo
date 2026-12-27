@@ -82,6 +82,40 @@ function writeVerificationContract({spec, design, config, dest, root, base, file
   }
 }
 
+function collectPhysicalData(design, root, files, add) {
+  if (design.data_files !== undefined) {
+    if (!design.data_files || typeof design.data_files !== 'object' || Array.isArray(design.data_files))
+      throw Error('design.data_files must map implementation paths to project files');
+    for (const [relative, source] of Object.entries(design.data_files)) {
+      const target = relative.replaceAll('\\','/');
+      if (!target || /^[A-Za-z]:|^\//.test(target) || target.split('/').some(part => !part || part === '.' || part === '..' || blocked(part))
+          || ['config.json','task-requirements.json','benchmark-spec.json','input-paths.json','implementation-intent.json','power-policy.json'].includes(target))
+        throw Error('Invalid design.data_files destination: '+relative);
+      const file = confined(root,source);
+      if (files.has(target) && digest(files.get(target)) !== digest(file))
+        throw Error('design.data_files conflicts with another implementation input: '+relative);
+      add(file,target);
+    }
+  }
+}
+
+function validatePlatformInputs(spec, config) {
+  const target = spec.technology?.pdk ?? platformId(spec.targetPdk ?? config.PDK);
+  const platform = spec.technology ?? PDK_PLATFORMS[target];
+  if ((config.PDK && (spec.technology?config.PDK:platformId(config.PDK))!==target) ||
+      (config.STD_CELL_LIBRARY && config.STD_CELL_LIBRARY!==platform.library))
+    throw Error('Configuration differs from the confirmed PDK');
+  config.PDK=target;
+  config.STD_CELL_LIBRARY=platform.library;
+  if(!/^[a-zA-Z_][a-zA-Z0-9_$]{0,100}$/.test(config.DESIGN_NAME)||!/^[a-zA-Z_][a-zA-Z0-9_]{0,100}$/.test(config.CLOCK_PORT)||typeof config.CLOCK_PERIOD!=='number'||!Number.isFinite(config.CLOCK_PERIOD)||config.CLOCK_PERIOD<=0||config.CLOCK_PERIOD>10000)throw Error('Provide DESIGN_NAME, a single CLOCK_PORT and CLOCK_PERIOD');
+  if(!Array.isArray(config.VERILOG_FILES)||!config.VERILOG_FILES.length)throw Error('Missing VERILOG_FILES');
+  const local=value=>{if(typeof value!=='string'||!value.startsWith('dir::')||value.slice(5).split(/[\\/]/).includes('..')||path.isAbsolute(value.slice(5)))throw Error('Use local dir:: paths within the design snapshot');};
+  for(const value of config.VERILOG_FILES)local(value);
+  for(const value of config.VERILOG_INCLUDE_DIRS||[])local(value);
+  for(const key of ['PNR_SDC_FILE','SIGNOFF_SDC_FILE'])if(config[key])local(config[key]);
+  return platform;
+}
+
 function admitDesign(spec,input){
   const physical = spec.verificationPolicy === PHYSICAL_POLICY;
   const {design, deprecated} = normalizeDesign(input, physical);
@@ -131,34 +165,9 @@ function admitDesign(spec,input){
     if(hdlTestbench && design.config)
       for(const ref of Object.keys(verificationDependencies(root,hdlTestbench,config)))addProjectFile(ref);
   }
-  if (physical && design.data_files !== undefined) {
-    if (!design.data_files || typeof design.data_files !== 'object' || Array.isArray(design.data_files))
-      throw Error('design.data_files must map implementation paths to project files');
-    for (const [relative, source] of Object.entries(design.data_files)) {
-      const target = relative.replaceAll('\\','/');
-      if (!target || /^[A-Za-z]:|^\//.test(target) || target.split('/').some(part => !part || part === '.' || part === '..' || blocked(part))
-          || ['config.json','task-requirements.json','benchmark-spec.json','input-paths.json','implementation-intent.json','power-policy.json'].includes(target))
-        throw Error('Invalid design.data_files destination: '+relative);
-      const file = confined(root,source);
-      if (files.has(target) && digest(files.get(target)) !== digest(file))
-        throw Error('design.data_files conflicts with another implementation input: '+relative);
-      add(file,target);
-    }
-  }
+  if (physical) collectPhysicalData(design, root, files, add);
   const powerPolicy = spec.requireWorkload ? admitPowerWorkload(root, spec.previousPowerInput, files, add) : null;
-  const target = spec.technology?.pdk ?? platformId(spec.targetPdk ?? config.PDK);
-  const platform = spec.technology ?? PDK_PLATFORMS[target];
-  if ((config.PDK && (spec.technology?config.PDK:platformId(config.PDK))!==target) ||
-      (config.STD_CELL_LIBRARY && config.STD_CELL_LIBRARY!==platform.library))
-    throw Error('Configuration differs from the confirmed PDK');
-  config.PDK=target;
-  config.STD_CELL_LIBRARY=platform.library;
-  if(!/^[a-zA-Z_][a-zA-Z0-9_$]{0,100}$/.test(config.DESIGN_NAME)||!/^[a-zA-Z_][a-zA-Z0-9_]{0,100}$/.test(config.CLOCK_PORT)||typeof config.CLOCK_PERIOD!=='number'||!Number.isFinite(config.CLOCK_PERIOD)||config.CLOCK_PERIOD<=0||config.CLOCK_PERIOD>10000)throw Error('Provide DESIGN_NAME, a single CLOCK_PORT and CLOCK_PERIOD');
-  if(!Array.isArray(config.VERILOG_FILES)||!config.VERILOG_FILES.length)throw Error('Missing VERILOG_FILES');
-  const local=value=>{if(typeof value!=='string'||!value.startsWith('dir::')||value.slice(5).split(/[\\/]/).includes('..')||path.isAbsolute(value.slice(5)))throw Error('Use local dir:: paths within the design snapshot');};
-  for(const value of config.VERILOG_FILES)local(value);
-  for(const value of config.VERILOG_INCLUDE_DIRS||[])local(value);
-  for(const key of ['PNR_SDC_FILE','SIGNOFF_SDC_FILE'])if(config[key])local(config[key]);
+  const platform = validatePlatformInputs(spec, config);
   fs.mkdirSync(dest,{recursive:true});for(const [rel,p]of files){const out=path.join(dest,rel);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(p,out);}
   if(pathResolution.length)fs.writeFileSync(path.join(dest,'input-paths.json'),JSON.stringify(pathResolution,null,2));
   if(!config.SIGNOFF_SDC_FILE && config.PNR_SDC_FILE)config.SIGNOFF_SDC_FILE=config.PNR_SDC_FILE;
