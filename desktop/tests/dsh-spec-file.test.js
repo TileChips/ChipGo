@@ -460,11 +460,11 @@ test('client bridge wrappers forward project calls and normalize bridge failures
 
 test('shell wiring registers the project file IPC channels and preload methods', () => {
   const shellDir=path.join(__dirname,'..','src');
-  const main=fs.readFileSync(path.join(shellDir,'main.cjs'),'utf8');
   const preload=fs.readFileSync(path.join(shellDir,'preload.cjs'),'utf8');
-  assert.ok(main.includes("require('../../plugins/dsh/shared/project-files.cjs')"));
+  const channels = new Map();
+  require('../src/ipc/project.cjs').registerProject({handle: (name, fn) => channels.set(name, fn)});
   for (const channel of ['eda-desktop:read-spec','eda-desktop:write-spec','eda-desktop:list-design-inputs','eda-desktop:project-file-tree']) {
-    assert.ok(main.includes(`'${channel}'`),`main.cjs must register ${channel}`);
+    assert.equal(typeof channels.get(channel), 'function', channel);
   }
   for (const method of ['readSpec','writeSpec','listDesignInputs','projectFileTree']) {
     assert.match(preload,new RegExp(`\\b${method}:`),`preload must expose ${method}`);
@@ -504,4 +504,26 @@ test('project tree paginates complete folder contents',t=>{
   assert.equal(first.entries[0].name,'support');
   assert.equal(last.nextOffset,null);
   assert.equal(new Set([...first.entries,...last.entries].map(item=>item.path)).size,503);
+});
+
+test('IPC verifies the current sender and applies trial restrictions to native jobs too', async () => {
+  const {createIpcRegistry} = require('../src/ipc/registry.cjs');
+  const ipc = new Map(), nativeHandlers = new Map();
+  const url = 'http://127.0.0.1:18451/';
+  const makeWindow = () => ({isDestroyed:()=>false,webContents:{mainFrame:{url}}});
+  const sender = win => ({sender:win.webContents,senderFrame:win.webContents.mainFrame});
+  const state = {win:makeWindow(),host:{url},checkingComponents:false};
+  const handle = createIpcRegistry({
+    ipcMain:{handle:(channel,fn)=>ipc.set(channel,fn)}, nativeHandlers, state,
+  });
+  handle('eda-desktop:write-spec', ()=>true);
+  handle('eda-desktop:settings', ()=>42);
+  const previous = sender(state.win);
+  assert.equal(await ipc.get('eda-desktop:write-spec')(previous),true);
+  state.win = makeWindow();
+  await assert.rejects(ipc.get('eda-desktop:write-spec')(previous), /sender/);
+  state.checkingComponents = true;
+  await assert.rejects(ipc.get('eda-desktop:write-spec')(sender(state.win)), /COMPONENT_TRIAL/);
+  assert.throws(nativeHandlers.get('eda-desktop:write-spec'), /COMPONENT_TRIAL/);
+  assert.equal(nativeHandlers.get('eda-desktop:settings')(),42);
 });
