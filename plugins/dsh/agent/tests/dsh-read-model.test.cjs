@@ -970,7 +970,14 @@ test('the history bound applies before loading reports and after deduplication',
     fs.mkdirSync(path.join(runtime, 'runs', tag, 'attempt-01'), {recursive: true});
   }
   const reads = t.mock.method(fs, 'readdirSync');
+  const files = t.mock.method(fs, 'readFileSync');
   const state = buildClientState({workspace, maxRuns: 2});
+  const heartbeats = files.mock.calls.map(call => call.arguments[0])
+    .filter(file => typeof file === 'string' && path.basename(file) === 'heartbeat.json');
+  assert.deepEqual(heartbeats, [
+    path.join(runtime, 'dsh/b/runs/run-1/heartbeat.json'),
+    path.join(runtime, 'dsh/a/runs/run-3/heartbeat.json'),
+  ]);
   assert.deepEqual(state.runs.map(row => row.tag), ['new-copy', 'visible']);
   assert.equal(state.totals.runs, 3);
   const folders = reads.mock.calls.map(call => call.arguments[0]);

@@ -64,7 +64,6 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
         const dir = path.join(parent, runId);
         const run = readJson(path.join(dir, 'run.json'), null);
         const state = readJson(path.join(dir, 'state.json'), null);
-        const heartbeat = readJson(path.join(dir, 'heartbeat.json'), null);
         if (!run) continue;
         const includeDetails = !progressOnly && (detailRunId == null || runId === detailRunId);
         const tag = run.tag || state?.tag || runId;
@@ -75,7 +74,6 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
           runId,
           run,
           state,
-          heartbeat,
           tag,
           includeDetails,
           session,
@@ -93,7 +91,9 @@ export function hasVerifierVerdict(verdict) {
 
 const terminal = new Set(['completed', 'failed', 'cancelled', 'closed', 'interrupted']);
 
-export function durableStatus({heartbeat, state, run}, verdict) {
+export function durableStatus({dir, state, run}, verdict) {
+  // Only displayed rows need liveness. Ordering uses state.updatedAt or run.createdAt.
+  const heartbeat = readJson(path.join(dir, 'heartbeat.json'), null);
   const heartbeatAt =
     Number(heartbeat?.at) ||
     Date.parse(state?.updatedAt || '') ||

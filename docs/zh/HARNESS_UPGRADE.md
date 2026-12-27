@@ -16,7 +16,7 @@ npm run --silent harness:report -- --compare "$CANDIDATE"
 node scripts/harness-version.mjs --check-install "$CANDIDATE"
 ```
 
-`changed` 包含上游文件、客户端注入声明及 CLI、Cordis 关键元数据的差异。`versions` 列出变化的包，`missing` 列出缺少的必需输入。依赖冲突会出现在 `validationError` 中并使命令失败，仍保留可用的文件差异。报告只读取数据。即使差异为空，仍需运行行为测试。
+`changed` 包含上游文件、客户端注入声明及 CLI、Cordis 关键元数据的差异。`versions` 列出变化的包，`missing` 列出缺少的必需输入。比较命令会用当前分支的客户端覆盖清单核对候选版本的 `dsh.client` 声明。依赖冲突或声明不匹配时，`validationError` 会记录原因，`review.blocked` 置为 `true`，命令返回非零并保留文件差异。报告只读取数据。即使差异为空，仍需运行行为测试。
 
 `harness:check` 和工作台构建前的版本检查会拒绝缺失绑定的安装。报告中的 `selectors.checked` 统计工作台引用的 DSH 私有类名。`selectors.missing` 按客户端包列出未找到的类名，有缺失时命令返回非零。比较模式还用 `selectors.added` 提示新增的疑似 CSS 模块类名。检查只读取候选包的文本，无法证明元素的层级、样式或交互兼容。
 

@@ -4,7 +4,7 @@ import path from 'node:path';
 import {inspectSelectors} from './harness-selectors.mjs';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {installRoot, clientOverrides, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
+import {installRoot, clientOverrides, verifyClientManifest, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
@@ -129,6 +129,11 @@ export function compareInstallations(root, candidate) {
     const lock = read(installRoot(candidate), 'package-lock.json');
     verifyHarnessTree(candidate, pkg, lock);
     verifyRuntimeLock(candidate, pkg, lock);
+    // Check the trusted adapters against candidate data, without running candidate code.
+    for (const local of clientOverrides(root).values()) {
+      const pkgName = local.name.split('/')[1];
+      verifyClientManifest(local, b.fields[pkgName + '/package.json#dsh.client']);
+    }
   } catch (error) {
     if (error.code || error instanceof SyntaxError) throw error;
     result.validationError = error.message;
@@ -147,6 +152,6 @@ if (import.meta.main) {
     const result = compareInstallations(root, args[1]);
     result.review = reviewPlan(result);
     console.log(JSON.stringify(result, null, 2));
-    if (result.selectors.missing.length || result.missing.length || result.validationError) process.exitCode = 1;
+    if (result.review.blocked) process.exitCode = 1;
   } else throw Error('Use npm run harness:report [-- --compare <absolute desktop path>]');
 }

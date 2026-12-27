@@ -65,7 +65,7 @@ function installFixture(t, version = '1.0.0') {
   write('package-lock.json', {packages: {...packages, '': shell}});
   write('runtime/dsh/package.json', {...manifest, version});
   write('runtime/dsh/package-lock.json', {packages: {...packages, '': {...manifest, version}}});
-  write('src/example-client/package.json', {name: client});
+  write('src/example-client/package.json', {name: client, dsh: {client: {inject: []}}});
   write('node_modules/' + client + '/lib/client.js', 'client');
   const digest = (data) => require('node:crypto').createHash('sha256').update(data).digest('hex');
   const file = 'dsh/lib/bin.js';
@@ -169,6 +169,13 @@ test('comparison inspects the original upstream client declarations and bundles'
     'dsh-client-ui-test/package.json#dsh.client',
   ]);
   assert.doesNotMatch(JSON.stringify(result), /new client source|new-service/);
+  assert.match(result.validationError, /upstream client manifest: @deepseek-ai\/dsh-client-ui-test/);
+  const {reviewPlan} = await import('../scripts/harness-qualification.mjs');
+  const selectors = {missing: [], added: []};
+  assert.equal(reviewPlan({...result, selectors}).blocked, true);
+  // Changing the candidate's own override cannot bypass the trusted checkout.
+  b.write('src/example-client/package.json', {name: b.client, dsh: {client: {inject: ['new-service']}}});
+  assert.equal(compareInstallations(a.root, b.root).validationError, result.validationError);
 });
 
 test('watcher selects one newer version per channel, checks manual pins and rejects broken data', async () => {

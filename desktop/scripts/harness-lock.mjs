@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import semver from 'semver';
+import {isDeepStrictEqual} from 'node:util';
 
 // A checkout uses the workspace lock. Standalone inspection targets carry their own.
 export function installRoot(directory) {
@@ -35,6 +36,11 @@ export function verifyRuntimeLock(directory, shell, shellLock) {
       throw Error('Different Harness package in runtime lock: ' + location);
   }
   return verifyHarnessTree(directory, runtime, lock);
+}
+
+export function verifyClientManifest(local, upstream) {
+  if (upstream == null || !isDeepStrictEqual(local.dsh?.client, upstream))
+    throw Error('Check the upstream client manifest: ' + local.name);
 }
 
 export function clientOverrides(directory) {

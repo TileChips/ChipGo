@@ -3,7 +3,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
 import {inspectSelectors} from './harness-selectors.mjs';
-import {installRoot, clientOverrides, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
+import {installRoot, clientOverrides, verifyClientManifest, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const args = process.argv.slice(2);
 // A trusted checkout can validate another installation without executing its scripts.
@@ -67,8 +67,7 @@ if (pin) {
     if (lock.packages[key]?.version !== target || installed.version !== target)
       throw Error('Install the pinned dependency: ' + name);
     const local = [...changes.values()].find((item) => item.name === name);
-    if (local && JSON.stringify(local.dsh.client) !== JSON.stringify(installed.dsh.client))
-      throw Error('Check the upstream client manifest: ' + name);
+    if (local) verifyClientManifest(local, installed.dsh?.client);
   }
   const selectors = inspectSelectors(installRoot(desktop));
   if (selectors.missing.length)
