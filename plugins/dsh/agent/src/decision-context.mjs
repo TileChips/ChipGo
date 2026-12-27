@@ -4,7 +4,7 @@ import {adapterFailureLabel} from './evaluation-events.mjs';
 import {attemptBudget} from '@chipgo/core/policy/execution-policy';
 import {readJson} from './state.mjs';
 import {evidenceRoots} from './session-evidence.mjs';
-import {evidenceReference} from '../../../../engine/runner/report-index.mjs';
+import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
 import {repairCandidates} from './repair-candidates.mjs';
 import {diagnosticSources,physicalHintSummary,routeFailureEvidence,synthesisEvidence} from './evidence-query.mjs';
 import {probeSummary,probeReceipts} from './route-probes.mjs';

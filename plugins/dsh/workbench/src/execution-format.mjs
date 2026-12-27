@@ -1,6 +1,6 @@
 import {fmt, fmtNs, finite, STAGES} from './format.mjs';
 import {lz} from './i18n.js';
-import {timelineMetrics} from '../../agent/src/execution-metrics.mjs';
+import {timelineMetrics} from '../../shared/execution-metrics.mjs';
 import {flowStage} from './flow-stages.mjs';
 
 export const EDA_TOOL_NAMES = ['eda_begin','eda_advance','eda_stage','eda_review','eda_route_probe',

@@ -287,7 +287,7 @@ async function restoreUpdateDrafts(contents) {
 }
 
 async function downloadUpdateAsset(asset) {
-  const {isNewerVersion} = await import('../../plugins/dsh/workbench/src/update-core.mjs');
+  const {isNewerVersion} = await import('../../plugins/dsh/workbench/desktop.mjs');
   const {setupInstallerIdentity} = await import('../../plugins/dsh/shared/setup-release-contract.mjs');
   const target = {win32:'windows',darwin:'macos',linux:'linux'}[process.platform] + '-' + process.arch;
   try {
@@ -482,9 +482,7 @@ function workbenchTarget(incoming, {allowDirectory = false} = {}) {
   return {workspace, target: canonicalTarget};
 }
 
-const workbenchProjection = require('../../plugins/dsh/agent/src/workbench-projection.cjs').createWorkbenchProjection({
-  workerFile: path.resolve(profile.runtimeRoot(app), '../plugins/dsh/agent/src/workbench-projection-worker.mjs'),
-});
+const workbenchProjection = require('../../plugins/dsh/agent/desktop.cjs').createProjection(profile.runtimeRoot(app));
 async function localWorkbenchSummary(sessionId, cwd = '', detailRunId, progressOnly = false) {
   // The web catalog uses bare UUIDs while older EDA host state uses the same
   // id with a `session-` prefix. Reject traversal, but accept both identities.
@@ -1206,7 +1204,7 @@ app.whenReady().then(async () => {
     profile.writeJsonAtomic(picoTutorialFile, {offered:true, status});
     return true;
   });
-  for(const method of require('../../plugins/dsh/agent/src/desktop-contract.cjs').presentationMethods)handle('eda-desktop:'+method,(_event,args)=>presentationApi(method,args));
+  for(const method of require('../../plugins/dsh/shared/desktop-contract.cjs').presentationMethods)handle('eda-desktop:'+method,(_event,args)=>presentationApi(method,args));
   handle('eda-desktop:clear-cache', async () => {
     const browserSession = session.defaultSession;
     const bytesBefore = await browserSession.getCacheSize();
@@ -1477,7 +1475,7 @@ app.whenReady().then(async () => {
     return restoreWorkbenchSession({...incoming, sourceWorkspace, workspace:workbenchWorkspace()});
   });
   handle('eda-desktop:compare-runs',async(_event,incoming={})=>{
-    require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate('compare-runs',incoming);
+    require('../../plugins/dsh/shared/desktop-contract.cjs').validate('compare-runs',incoming);
     const summary=await localWorkbenchSummary(incoming.sessionId,incoming.cwd);
     if(!summary.ok)return summary;
     const rows=summary.summary?.rows||[];
@@ -1485,22 +1483,22 @@ app.whenReady().then(async () => {
     const find=id=>rows.find(row=>row.id===id && normalize(row.sessionId)===normalize(incoming.sessionId));
     const baseline=find(incoming.baselineRunId),candidate=find(incoming.candidateRunId);
     if(!baseline || !candidate)throw Error('Both runs must belong to the selected session');
-    const {compareRuns}=await import('../../plugins/dsh/workbench/src/run-comparison.mjs');
+    const {compareRuns}=await import('../../plugins/dsh/workbench/desktop.mjs');
     const comparison = compareRuns(baseline,candidate,incoming);
     if (!comparison.baseline || !comparison.candidate || baseline.id === candidate.id && comparison.baseline.n === comparison.candidate.n) throw Error('Select two distinct attempts');
     return {ok:true,baselineRunId:baseline.id,candidateRunId:candidate.id,comparison};
   });
   handle('eda-desktop:optimization-stage', async (_event,incoming={})=>{
-    require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate('optimization-stage',incoming);
+    require('../../plugins/dsh/shared/desktop-contract.cjs').validate('optimization-stage',incoming);
     const {root,folder} = await ownedOptimizationAttempt(incoming);
-    const {optimizationStageFiles,optimizationStageDirectories,optimizationCommands} = await import('../../plugins/dsh/agent/src/optimization-evidence.mjs');
+    const {optimizationStageFiles,optimizationStageDirectories,optimizationCommands} = await require('../../plugins/dsh/agent/desktop.cjs').evidence();
     const files = optimizationStageFiles(root,folder,incoming.stage);
     return {ok:true,files,directories:optimizationStageDirectories(root,folder,incoming.stage),commands:optimizationCommands(root,files.find(file=>file.kind==='command')?.path)};
   });
   handle('eda-desktop:optimization-plan', async (_event,incoming={})=>{
-    require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate('optimization-plan',incoming);
+    require('../../plugins/dsh/shared/desktop-contract.cjs').validate('optimization-plan',incoming);
     const {root,workspace} = await ownedOptimizationAttempt(incoming);
-    const {optimizationSessionDir,optimizationCatalog,previewOptimization,saveOptimizationRequest} = await import('../../plugins/dsh/agent/src/optimization-plan.mjs');
+    const {optimizationSessionDir,optimizationCatalog,previewOptimization,saveOptimizationRequest} = await require('../../plugins/dsh/agent/desktop.cjs').planning();
     const sessionDir = optimizationSessionDir(workspace,incoming.sessionId);
     const scope = {...incoming,root,workspace,sessionDir};
     if (incoming.action === 'catalog') {
@@ -1569,7 +1567,7 @@ app.whenReady().then(async () => {
     return require('./tool-catalog.cjs').readToolCatalog(discovery,sessionId);
   });
   handle('eda-desktop:manual-library', async (_event,args)=>{
-    require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate('manual-library',args);
+    require('../../plugins/dsh/shared/desktop-contract.cjs').validate('manual-library',args);
     if(args.action==='import-pdf'){
       const worker=path.join(profile.pluginRoot(app),'manual-pdf-worker.mjs');
       const pages=await require('./manual-pdf.cjs').extractPdf(args.encoded,worker);
@@ -1578,7 +1576,7 @@ app.whenReady().then(async () => {
     return manuals[args.action](args);
   });
   handle('eda-desktop:ssh-evidence', async (_event,incoming={})=>{
-    const contract=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+    const contract=require('../../plugins/dsh/shared/desktop-contract.cjs');
     contract.validate('ssh-evidence',incoming);
     const discovery=apiDiscoveryFile();
     if(!discovery)throw Error(uiText('后台服务未就绪','The backend service is not ready'));
@@ -1595,7 +1593,7 @@ app.whenReady().then(async () => {
     return {ok:true,...result};
   });
   handle('eda-desktop:execution-target', async (_event,incoming={})=>{
-    require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate('execution-target',incoming);
+    require('../../plugins/dsh/shared/desktop-contract.cjs').validate('execution-target',incoming);
     const discovery=apiDiscoveryFile();
     if(!discovery)throw Error(uiText('后台服务未就绪','The backend service is not ready'));
     const selected=readConnection(discovery);
@@ -1611,7 +1609,7 @@ app.whenReady().then(async () => {
     return {ok:true,...value};
   });
   handle('eda-desktop:environment-check', async (event,incoming={})=>{
-    require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate('environment-check',incoming);
+    require('../../plugins/dsh/shared/desktop-contract.cjs').validate('environment-check',incoming);
     const discovery=apiDiscoveryFile();
     const unavailable = () => ({ok:false,code:'local-api-unavailable',
       message:uiText('后台服务未就绪。服务恢复后可重新运行自检。','The local service is unavailable. Run the environment check again once it is ready.')});
@@ -1662,7 +1660,7 @@ app.whenReady().then(async () => {
     const row=summary.summary?.rows?.find(row=>row.id===incoming.runId && identity(row.sessionId)===identity(incoming.sessionId));
     if (!row || row.source!=='dsh-durable' || !/^run-[A-Za-z0-9-]{1,80}$/.test(row.id)) throw Error(uiText('运行不属于所选会话或不支持直接停止','Run is not owned by this session or does not support direct stop'));
     const dir=workbenchTarget({path:path.join(summary.workspace,row.sessionStateDir,'runs',row.id)},{allowDirectory:true}).target;
-    const {cancelRun}=await import('../../plugins/dsh/agent/src/runs.mjs');
+    const {cancelRun}=await require('../../plugins/dsh/agent/desktop.cjs').runs();
     const result=await cancelRun({workspace:summary.workspace,runDir:id=>{if(id!==row.id)throw Error('Invalid run');return dir;},log},row.id,
       {source:_event?.sender?'user':'external-api'});
     return {ok:true,run:result};
@@ -1788,7 +1786,7 @@ app.whenReady().then(async () => {
     if (layoutJobs.has(key)) return layoutJobs.get(key);
     const {execFile} = require('node:child_process');
     const job = require('../../engine/runner/environment-command.cjs').withController(command, plan => new Promise(resolve => {
-      const child = execFile(plan.executable, plan.args, {timeout: interactive ? require('../../plugins/dsh/agent/src/desktop-contract.cjs').layoutExportTimeoutMs : 240000, windowsHide: true, env}, (error, stdout, stderr) => {
+      const child = execFile(plan.executable, plan.args, {timeout: interactive ? require('../../plugins/dsh/shared/desktop-contract.cjs').layoutExportTimeoutMs : 240000, windowsHide: true, env}, (error, stdout, stderr) => {
         const detail = String(stdout || '').trim().split(/\r?\n/).map(line=>{
           try { return JSON.parse(line); } catch { return null; }
         }).findLast(line=>typeof line?.ok === 'boolean') ?? null;
@@ -1900,7 +1898,7 @@ app.whenReady().then(async () => {
     return {ok: true, url};
   });
   handle('eda-desktop:check-update',async()=>{
-    const {normalizeReleaseApi,parseRelease,isNewerVersion}=await import('../../plugins/dsh/workbench/src/update-core.mjs');
+    const {normalizeReleaseApi,parseRelease,isNewerVersion}=await import('../../plugins/dsh/workbench/desktop.mjs');
     const releaseApi=normalizeReleaseApi(releaseApiOverride());
     const response=await fetch(releaseApi,{headers:{Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(5000)});
     if(!response.ok)throw Error(`Update check failed (HTTP ${response.status})`);

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {executionOutcome} from './execution-outcome.mjs';
-import {timelineMetrics} from './execution-metrics.mjs';
+import {timelineMetrics} from '../../shared/execution-metrics.mjs';
 
 const LIMIT = 480;
 const MAX_RECEIPT = 2 * 1024 * 1024;

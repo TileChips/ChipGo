@@ -1,6 +1,6 @@
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import inventory from '../../../../engine/runner/engine-inventory.cjs';
-import {runtimeRoot,selectEngine,runComponents,supervisorScript,verifyExecution,pinDocker,supervisorEnv} from '../../../../engine/runner/run-engine.mjs';
+import {runtimeRoot,selectEngine,runComponents,supervisorScript,verifyExecution,pinDocker,supervisorEnv} from '../../../../engine/runner/api/execution.mjs';
 import {isRenewable} from '@chipgo/core/policy/verification-policy';
 // Durable EDA run manager (host side).
 //
@@ -31,14 +31,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import os from 'node:os';
-import {authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from './result-state.mjs';
+import {authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from '../../shared/result-state.mjs';
 import {spawn} from 'node:child_process';
 import {getHost} from './host-services.cjs';
 import {atomicJsonWrite, readJson, appendLog, PLUGIN_VERSION} from './state.mjs';
-import {digest} from '../../../../engine/runner/project.mjs';
+import {digest} from '../../../../engine/runner/api/projects.mjs';
 import {linkOperation,operationContext} from './tool-operations.mjs';
 import {actionOrigin,cancelCategory,modelStepOrigin} from './evaluation-events.mjs';
-import {toolEnvironment, linuxPath} from '../../../../engine/runner/transport.mjs';
+import {toolEnvironment, linuxPath} from '../../../../engine/runner/api/execution.mjs';
 import {DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/execution-policy';
 
 export const RUN_SCHEMA = 1;

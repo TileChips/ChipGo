@@ -1,7 +1,7 @@
 'use strict';
 
 const path = require('node:path');
-const {installHost} = require('../../plugins/dsh/agent/src/host-services.cjs');
+const {installHost} = require('../../plugins/dsh/agent/desktop.cjs');
 const {inTrial} = require('./runtime/trial-gate.cjs');
 
 installHost({
@@ -18,11 +18,12 @@ installHost({
       userDir: process.env.CHIPGO_USER_MANUALS,
     }),
   async startApi(options) {
-    const {startHostApi} = await import('../../plugins/dsh/agent/src/api-host.mjs');
+    const {startHostApi} = await require('../../plugins/dsh/agent/desktop.cjs').api();
     return startHostApi(options);
   },
   fingerprintFiles: [
     'desktop/src/agent-host.cjs',
+    'plugins/dsh/agent/desktop.cjs',
     'desktop/src/host-bootstrap.cjs',
     'desktop/src/runtime/trial-gate.cjs',
     'desktop/src/setup/managed-runtime.cjs',

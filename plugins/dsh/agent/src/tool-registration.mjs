@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import {defineTool} from '@deepseek-ai/dsh-tools';
 import {authorize, requiresWriteAccess} from '../../../../engine/runner/access.mjs';
-import {flowStages} from '../../../../engine/runner/flow-profiles.mjs';
+import {flowStages} from '../../../../engine/runner/api/execution.mjs';
 import {planModeActive, readJson, atomicJsonWrite} from './state.mjs';
 import {currentRun, readRun} from './runs.mjs';
 import {scheduleClientStateRefresh} from './read-model.mjs';

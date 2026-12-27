@@ -74,7 +74,10 @@ jobs:
       # Exercise Linux path handling and process behavior on a native Linux runner.
       - run: npx --yes npm@11.17.0 --prefix .. ci
       - name: Install Community tarballs in a clean stock DSH profile
-        run: npm --prefix .. run test:community
+        run: |
+          version=$(node -p "require('../plugins/dsh/compatibility.json').dsh")
+          npm install --prefix "$RUNNER_TEMP/community" --ignore-scripts --no-audit --no-fund "@deepseek-ai/dsh@$version"
+          CHIPGO_COMMUNITY_DSH="$RUNNER_TEMP/community/node_modules/@deepseek-ai/dsh/lib/bin.js" npm --prefix .. run test:community
       - name: Run all agent core scenarios with Linux path handling
         run: node --test tests/agent-core.test.js
       - run: |

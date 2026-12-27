@@ -59,8 +59,8 @@ const schemas={
   'conversation-action':{...object({action:{enum:['view','scroll','open-view-menu','new-task','tool-list','model-menu','open-prompt-templates','apply-prompt-template','draft-state','draft-set','file-changes']},expanded:{type:'boolean'},text:{type:'string',maxLength:1000000},whenDraftExists:{enum:['replace','keep','append']},query:{type:'string',maxLength:500},seq:{type:'integer',minimum:0,maximum:Number.MAX_SAFE_INTEGER},template:str,callId:str,source:{enum:['recorded','registered']},view:{enum:['chat','trajectory','workbench']},position:{enum:['top','middle','bottom']}}),required:['action']},
   'appearance-state':object({}), 'settings-state':object({}), 'settings-open':object({editor:{enum:['directory','storage','runtime','external','panels']},section:{type:'string',pattern:'^[a-z][a-z0-9-]{0,63}$'}}),
   'reload-ui':object({}), 'clear-cache':object({}),
-  'loading-preview':{...object({visible:{type:'boolean'},stage:{enum:Object.keys(require('../../shared/startup-stages.cjs').stages)}}),required:['visible']},
-  'set-appearance':object({density:{enum:require('../../shared/appearance.cjs').densities},theme:{enum:require('../../shared/appearance.cjs').themes},reduceTransparency:{type:'boolean'},colorScheme:{enum:['light','dark','system']}}),
+  'loading-preview':{...object({visible:{type:'boolean'},stage:{enum:Object.keys(require('./startup-stages.cjs').stages)}}),required:['visible']},
+  'set-appearance':object({density:{enum:require('./appearance.cjs').densities},theme:{enum:require('./appearance.cjs').themes},reduceTransparency:{type:'boolean'},colorScheme:{enum:['light','dark','system']}}),
   'update-state':object({}), 'update-action':{...object({action:{enum:['check','show','dismiss','install']}}),required:['action']},
   navigate:object({panel:{...str,maxLength:120},sessionId:str,runId:str,tab:{enum:[...tabs,'delivery']},baselineRunId:str}),
   'view-state':object({}), 'dismiss-dialog':object({}), 'set-locale':{...object({locale:{enum:['zh','en']}}),required:['locale']},
@@ -70,7 +70,7 @@ const schemas={
 };
 const bool={type:'boolean'};
 presentationMethods.push('file-viewer','trajectory-action','conversation-action', 'sidebar-toggle','right-sidebar','material-preview','delete-dialog','pico-tutorial');
-const {menus:captionMenus,commands:captionCommands}=require('../../shared/caption-commands.cjs');
+const {menus:captionMenus,commands:captionCommands}=require('./caption-commands.cjs');
 schemas['caption-menu']={anyOf:[
   {...object({action:{enum:['state','close']}}),required:['action']},
   {...object({action:{enum:['open']},menu:{enum:Object.keys(captionMenus)}}),required:['action','menu']},
@@ -99,7 +99,7 @@ schemas['delete-dialog']=required({action:{enum:['open','confirm']},kind:{enum:[
 const jsonObject={type:'object',additionalProperties:true};
 for(const method of ['refresh-brand-icon','capture-taskbar','bootstrap','settings','detect-edaworkspace','storage-info','relaunch','workbench-health','restart-host','check-update'])schemas[method]=object({});
 Object.assign(schemas,{
-  'save-settings':object({endpoint:str,model:str,contextWindow:{type:'integer',minimum:8000,maximum:4000000},distro:str,thinking:bool,useProjectKey:bool,apiKey:{anyOf:[{type:'string',maxLength:4096},{type:'null'}]},workspace:str,defaultWorkspace:{type:'string',maxLength:4096},externalEditor:{enum:['VS Code','GVim','Emacs','system']},appearanceDensity:{enum:require('../../shared/appearance.cjs').densities},appearanceTheme:{enum:require('../../shared/appearance.cjs').themes},reduceTransparency:bool,appearanceColorScheme:{enum:['light','dark','system']}}),
+  'save-settings':object({endpoint:str,model:str,contextWindow:{type:'integer',minimum:8000,maximum:4000000},distro:str,thinking:bool,useProjectKey:bool,apiKey:{anyOf:[{type:'string',maxLength:4096},{type:'null'}]},workspace:str,defaultWorkspace:{type:'string',maxLength:4096},externalEditor:{enum:['VS Code','GVim','Emacs','system']},appearanceDensity:{enum:require('./appearance.cjs').densities},appearanceTheme:{enum:require('./appearance.cjs').themes},reduceTransparency:bool,appearanceColorScheme:{enum:['light','dark','system']}}),
   'storage-set':required({dir:str}),
   'read-spec':required({cwd:str}), 'write-spec':required({cwd:str,spec:jsonObject}), 'list-design-inputs':required({cwd:str,sessionId:str},['cwd']),
   'read-design-input':required({cwd:str,path:str,sessionId:str},['cwd','path']),
@@ -230,7 +230,7 @@ schemas['trajectory-action']={anyOf:[
 
 schemas['workbench-action'].properties.metric={enum:['area','setup','hold','violations','power','all']};
 schemas['workbench-action'].properties.mission=object({cwd:str,files:{type:'array',maxItems:256,items:str},details:{type:'string',maxLength:1000000},spec:object({top:{type:'string',maxLength:300},clock:{type:'string',maxLength:300},periodNs:{type:'string',maxLength:30},maxArea:{type:'string',maxLength:30}})});
-schemas['workbench-action'].properties.mission.properties.spec.properties.pdk={enum:Object.keys(require('../../../../engine/chipgo_engine/flow-providers.json').builtin)};
+schemas['workbench-action'].properties.mission.properties.spec.properties.pdk={enum:Object.keys(require('../../../engine/chipgo_engine/flow-providers.json').builtin)};
 Object.assign(schemas['workbench-action'].properties.mission.properties.spec.properties,{
   utilization:{type:'string',maxLength:30}, maxAttempts:{type:'string',maxLength:10}, maxMinutes:{type:'string',maxLength:30},
   maxPower:{type:'string',maxLength:30}, confirmRerun:bool, acceptance:{enum:['physical-signoff','functional-and-physical']},

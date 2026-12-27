@@ -1,11 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {confined,digest} from '../../../../engine/runner/project.mjs';
+import {confined,digest} from '../../../../engine/runner/api/projects.mjs';
 import {readJson} from './state.mjs';
 import {currentRun,engineRunDir,readRun} from './runs.mjs';
 import {reportText,TEXT_EVIDENCE} from './report-text.mjs';
-import {evidenceReference} from '../../../../engine/runner/report-index.mjs';
-export {evidenceReference} from '../../../../engine/runner/report-index.mjs';
+import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
+export {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
 
 export function evidenceRoots(session) {
   const roots=[{root:session.dir,scope:'session'}];

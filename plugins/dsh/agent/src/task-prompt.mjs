@@ -1,5 +1,5 @@
 import path from 'node:path';
-import {flowStages, isBuiltinOrfs} from '../../../../engine/runner/flow-profiles.mjs';
+import {flowStages, isBuiltinOrfs} from '../../../../engine/runner/api/execution.mjs';
 import {readJson} from './state.mjs';
 
 export const identity =

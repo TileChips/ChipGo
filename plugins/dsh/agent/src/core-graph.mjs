@@ -3,7 +3,7 @@ import {readJson} from './state.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {gunzipSync} from 'node:zlib';
-import {confined, digest} from '../../../../engine/runner/project.mjs';
+import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
 import {validate} from './core-evidence.mjs';
 
 function load(dir, name) {

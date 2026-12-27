@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {confined, digest} from '../../../../engine/runner/project.mjs';
+import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
 import {readJson} from './state.mjs';
 import {isSshOrfsRun, sshDelivery} from './ssh-delivery.mjs';
 import {readRun} from './runs.mjs';

@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {setTimeout: delay} = require('node:timers/promises');
-const METHODS = new Set(require('../../plugins/dsh/agent/src/desktop-contract.cjs').methods);
+const METHODS = new Set(require('../../plugins/dsh/shared/desktop-contract.cjs').methods);
 
 function createNativeApi({directory, handlers}) {
   const pending = new Set();
@@ -80,7 +80,7 @@ function createNativeApi({directory, handlers}) {
       await save(id, {status: 'running', method});
       const handler = handlers.get('eda-desktop:' + method);
       if (!handler) throw Error('Desktop method is not registered');
-      require('../../plugins/dsh/agent/src/desktop-contract.cjs').validate(method,args);
+      require('../../plugins/dsh/shared/desktop-contract.cjs').validate(method,args);
       const result = await handler({api: true}, args);
       await save(id, {status: result?.ok === false ? 'failed' : 'succeeded', result});
     } catch (error) {

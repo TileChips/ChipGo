@@ -2,7 +2,7 @@ import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import path from 'node:path';
 import {toolEnvironment, withController} from '../../../../engine/runner/environment-command.cjs';
 import {spawn} from 'node:child_process';
-import {environmentCommand, linuxPath} from '../../../../engine/runner/transport.mjs';
+import {environmentCommand, linuxPath} from '../../../../engine/runner/api/execution.mjs';
 
 // Keep Docker and launcher diagnostics separate from the probe's JSON.
 // Accept UTF-16 stderr from Windows and rely on the child exit status.

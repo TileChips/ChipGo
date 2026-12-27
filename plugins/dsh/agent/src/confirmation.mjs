@@ -4,11 +4,11 @@ import {isAnalyst,analystAccess,analystDenial,analystGuidance,leadEnabled,leadGu
 // Before confirmation expose preparation/observation capabilities, not a shell
 // keyword filter: scripts, wrappers and unknown MCP executors must not bypass it.
 import path from 'node:path';
-import {confirmedFlow,flowCapabilities,isBuiltinOrfs} from '../../../../engine/runner/flow-profiles.mjs';
+import {confirmedFlow,flowCapabilities,isBuiltinOrfs} from '../../../../engine/runner/api/execution.mjs';
 import {requiresWriteAccess} from '../../../../engine/runner/access.mjs';
 import {identity, promptRun, taskGuidance} from './task-prompt.mjs';
 import {planModeActive,readJson} from './state.mjs';
-import {taskAcceptance} from '../../../../engine/runner/task.mjs';
+import {taskAcceptance} from '../../../../engine/runner/api/tasks.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {consumesWork,deliveryOnly} from './task-cost.mjs';
 import {captureModeState,modeToolDenial} from './agent-mode-policy.mjs';

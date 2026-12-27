@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {diffLines} from 'diff';
-import {confined} from '../../../../engine/runner/project.mjs';
+import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {atomicJsonWrite,readJson} from './state.mjs';
 
 const MAX_SNAPSHOT=512*1024;

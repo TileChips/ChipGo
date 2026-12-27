@@ -35,7 +35,29 @@ export function hostFingerprint(root = repository, profile) {
   }
 
   collect('plugins/dsh/agent/src');
-  collect('plugins/dsh/shared');
+  // Visual preferences and release notices cannot change execution evidence.
+  for (const name of [
+    'project-files.cjs',
+    'file-tree-rules.cjs',
+    'report-window.cjs',
+    'text-preview.cjs',
+    'session-id.cjs',
+    'desktop-contract.cjs',
+    'verification-log.mjs',
+    'result-state.mjs',
+    'execution-metrics.mjs',
+  ])
+    files.push('plugins/dsh/shared/' + name);
+  if (
+    getHost().kind === 'community' &&
+    fs.existsSync(path.join(root, 'plugins/dsh/community-agent.mjs'))
+  ) {
+    files.push(
+      'plugins/dsh/community-agent.mjs',
+      'plugins/dsh/compatibility.json',
+      'plugins/dsh/check-compatibility.mjs',
+    );
+  }
   collect('engine/runner');
   const core = fs.existsSync(path.join(root, 'core/src')) ? 'core' : 'node_modules/@chipgo/core';
   files.push(core + '/package.json');

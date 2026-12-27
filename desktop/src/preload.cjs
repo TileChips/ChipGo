@@ -117,7 +117,7 @@ const bridge = {
   registerPresentation: handler => {
     if(typeof handler!=='function')throw Error('A presentation handler is required');
     const listener=async (_event,message)=>{
-      if(!message || (message.method!=='caption-menu' && !require('../../plugins/dsh/agent/src/desktop-contract.cjs').presentationMethods.includes(message.method)))return;
+      if(!message || (message.method!=='caption-menu' && !require('../../plugins/dsh/shared/desktop-contract.cjs').presentationMethods.includes(message.method)))return;
       try {ipcRenderer.send('chipgo:presentation-result',{id:message.id,ok:true,value:await handler(message.method,message.args)});}
       catch(error){ipcRenderer.send('chipgo:presentation-result',{id:message.id,ok:false,error:{code:error?.code,message:String(error?.message || error)}});}
     };

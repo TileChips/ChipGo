@@ -1,11 +1,11 @@
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import {confined, digest} from '../../../../engine/runner/project.mjs';
+import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
 import {engineRunDir} from './runs.mjs';
 import {readJson} from './state.mjs';
 import {runOrfsSshDiagnostic} from './preflight.mjs';
-import desktopContract from './desktop-contract.cjs';
+import desktopContract from '../../shared/desktop-contract.cjs';
 
 export function isSshOrfsRun(run) {
   const flow = run?.begin?.flowProfile;

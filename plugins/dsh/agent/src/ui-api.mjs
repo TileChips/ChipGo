@@ -3,7 +3,7 @@ import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
 import {apiError} from './agent-api.mjs';
 import {atomicJsonWrite, readJson} from './state.mjs';
-import desktopContract from './desktop-contract.cjs';
+import desktopContract from '../../shared/desktop-contract.cjs';
 
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const schema = (codec) =>

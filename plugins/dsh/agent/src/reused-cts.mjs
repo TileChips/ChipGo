@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {confined} from '../../../../engine/runner/project.mjs';
+import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {atomicJsonWrite, readJson} from './state.mjs';
 
 const ordinal = n => `attempt-${String(n).padStart(2, '0')}`;

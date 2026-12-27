@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
 import {AsyncLocalStorage} from 'node:async_hooks';
-import {canonical} from '../../../../engine/runner/task.mjs';
+import {canonical} from '../../../../engine/runner/api/tasks.mjs';
 import {atomicJsonWrite,readJson} from './state.mjs';
 import {probeSummary} from './route-probes.mjs';
 import {executionOutcome} from './execution-outcome.mjs';
-import {evidenceReference} from '../../../../engine/runner/report-index.mjs';
+import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
 
 export const operationContext = new AsyncLocalStorage();
 const idFor = key => 'op-'+createHash('sha256').update(key).digest('hex');
@@ -14,7 +14,7 @@ const root = session => path.join(session.dir,'operations');
 const fileFor = (session,id) => path.join(root(session),id,'operation.json');
 
 // The same reviewed stage may be submitted through advance, stage or autopilot.
-export {reviewedStageKey} from '../../../../engine/runner/run-events.mjs';
+export {reviewedStageKey} from '../../../../engine/runner/api/execution.mjs';
 
 export function claimOperation(session,tool,args,callId,key,source=null) {
   if (key !== undefined && (typeof key!=='string' || !/^[\w.:-]{1,128}$/.test(key)))

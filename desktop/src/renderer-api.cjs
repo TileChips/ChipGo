@@ -1,5 +1,5 @@
 const {randomUUID}=require('node:crypto');
-const {sshLayoutTimeoutMs}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+const {sshLayoutTimeoutMs}=require('../../plugins/dsh/shared/desktop-contract.cjs');
 
 // An authenticated desktop job can ask the live client to use its owned services.
 // No eval, selectors from callers, synthetic events, or arbitrary IPC channels.

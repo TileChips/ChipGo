@@ -74,3 +74,81 @@ test('source engine and persisted workspace data have distinct locations', () =>
   assert.ok(existsSync(resolve(root, 'desktop/eda/engine.py')));
   assert.match(selectEngine(root).sha256, /^[a-f0-9]{64}$/);
 });
+
+test('production adapters consume only public module entry points', async () => {
+  const runner = Object.values(read('engine/runner/package.json').exports ?? {}).map(
+    (p) => 'engine/runner/' + p.slice(2),
+  );
+  const entryPoints = [
+    'plugins/dsh/agent/src',
+    'plugins/dsh/workbench/src',
+    'plugins/dsh/shared',
+    'desktop/src',
+  ].flatMap((dir) =>
+    readdirSync(resolve(root, dir), {recursive: true})
+      .filter((p) => /\.[mc]?jsx?$/.test(p))
+      .map((p) => dir + '/' + p),
+  );
+  const {metafile} = await build({
+    absWorkingDir: root,
+    entryPoints,
+    bundle: true,
+    write: false,
+    outdir: 'out',
+    entryNames: '[dir]/[name]-[hash]',
+    metafile: true,
+    platform: 'node',
+    format: 'esm',
+    packages: 'external',
+    loader: {'.css': 'text', '.svg': 'dataurl'},
+    logLevel: 'silent',
+  });
+  for (const [file, info] of Object.entries(metafile.inputs)) {
+    for (const {path} of info.imports) {
+      if (file.startsWith('desktop/src/'))
+        assert.doesNotMatch(path, /^plugins\/dsh\/(agent|workbench)\/src\//, file + ' -> ' + path);
+      if (file.startsWith('plugins/dsh/workbench/') || file.startsWith('plugins/dsh/shared/'))
+        assert.doesNotMatch(path, /^plugins\/dsh\/agent\//, file + ' -> ' + path);
+      if (file.startsWith('plugins/dsh/') && path.startsWith('engine/runner/'))
+        assert.ok(runner.includes(path), file + ' -> ' + path);
+    }
+  }
+});
+
+test('execution manifest covers transitive Supervisor code including Core policies', async () => {
+  const {metafile} = await build({
+    absWorkingDir: root,
+    entryPoints: ['engine/runner/supervisor.mjs'],
+    bundle: true,
+    write: false,
+    metafile: true,
+    platform: 'node',
+    format: 'esm',
+    logLevel: 'silent',
+  });
+  const sources = Object.keys(metafile.inputs)
+    .filter((name) => /\.[cm]js$/.test(name))
+    .sort();
+  assert.ok(sources.includes('engine/runner/transport.mjs'));
+  assert.ok(sources.includes('core/src/policy/execution-policy.mjs'));
+  assert.deepEqual(read('engine/runner/execution-files.json'), sources);
+});
+
+test('runner evidence rejects mismatches while retaining the legacy execution format', async () => {
+  const {runComponents, verifyExecution} = await import('../engine/runner/run-engine.mjs');
+  const bridgeCommand = ['fixture'];
+  const begin = {},
+    schema = 1;
+  const components = runComponents(selectEngine(root, null, bridgeCommand), begin, schema);
+  const run = {workspace: root, runId: 'test', tag: 'tag', begin, schema, components};
+  const config = {...run, bridgeCommand, runDir: root, runFile: resolve(root, 'run.json')};
+  const verify = () => verifyExecution(root, root, run, config);
+  assert.match(components.runnerSha256, /^[0-9a-f]{64}$/);
+  verify();
+  components.runnerSha256 = '0'.repeat(64);
+  assert.throws(verify, /ENGINE_UNAVAILABLE/);
+  delete components.runnerSha256;
+  verify();
+  config.components = {...components, runnerSha256: '0'.repeat(64)};
+  assert.throws(verify, /ENGINE_UNAVAILABLE/);
+});

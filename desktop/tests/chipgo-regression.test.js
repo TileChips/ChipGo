@@ -167,7 +167,7 @@ test('issue actions preserve both the STA corner and the owning marker report',a
   assert.equal(markerIssueLocation(markers,{id:'antenna'}),null);
 });
 test('new desktop API validates published enums, fields and geometry before dispatch',()=>{
-  const contract=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+  const contract=require('../../plugins/dsh/shared/desktop-contract.cjs');
   assert.deepEqual(contract.methods.filter(name=>!contract.schemas[name]),[]);
   assert.throws(()=>contract.validate('read-workbench-file',{path:'file',preview:'false'}));
   assert.throws(()=>contract.validate('workbench-action',{action:'detail-open'}));

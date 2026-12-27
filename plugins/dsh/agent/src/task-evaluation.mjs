@@ -2,10 +2,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {engineRunDir} from './runs.mjs';
 import {readJson} from './state.mjs';
-import {evidenceReference} from '../../../../engine/runner/report-index.mjs';
+import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {appendEvaluationEvent,failureClass} from './evaluation-events.mjs';
-import {singleImplementationEvidence} from '../../../../engine/runner/engineering-evidence.mjs';
+import {singleImplementationEvidence} from '../../../../engine/runner/api/evidence.mjs';
 
 function readLines(file){
   try {

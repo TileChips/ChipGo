@@ -210,7 +210,7 @@ verify('plugins/dsh/agent/src');
 verify('plugins/dsh/shared');
 verify('plugins/dsh/workbench/src');
 verify(path.normalize('core/src'));
-for (const name of ['core/package.json', 'plugins/dsh/agent/package.json', 'plugins/dsh/agent/host.mjs']) {
+for (const name of ['core/package.json', 'plugins/dsh/agent/package.json', 'plugins/dsh/agent/host.mjs', 'plugins/dsh/agent/desktop.cjs', 'plugins/dsh/workbench/desktop.mjs']) {
   if (hash(installed(path.normalize(name))) !== hash(path.join(repository, name))) throw Error('Changed package entry: ' + name);
 }
 const coreLock = JSON.parse(fs.readFileSync(path.join(repository,'core/package-lock.json')));

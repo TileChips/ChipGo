@@ -149,7 +149,7 @@ function deleteSession({dshHome, sessionId, workspace} = {}) {
   let removedEvidencePaths = [];
   try {
     if (workspace) {
-      removedEvidencePaths = require('../../plugins/dsh/agent/src/session-cleanup.cjs').purgeSessionEvidence(workspace,[sessionId],true).paths;
+      removedEvidencePaths = require('../../plugins/dsh/agent/desktop.cjs').purgeSessionEvidence(workspace,[sessionId],true).paths;
     }
     if (located.ok) fs.rmSync(located.dir, {recursive: true, force: true, maxRetries:4, retryDelay:100});
   } catch (error) {

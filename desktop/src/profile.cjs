@@ -512,7 +512,7 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
   }
   const patch = path.join(profileDir, 'eda-patch.json');
   const rows = [];
-  const {modePresetRows, retiredPresets} = require('../../plugins/dsh/agent/src/agent-modes.cjs');
+  const {modePresetRows, retiredPresets} = require('../../plugins/dsh/agent/desktop.cjs');
   for (const id of retiredPresets) rows.push({id:`preset-${id}`,disabled:true});
   rows.push({insert:modePresetRows()});
   rows.push({id:'agent-team',config:{defaultEnabled:true}},

@@ -1,14 +1,14 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import {adapterCheckpoints, optimizationPatch} from '../../../../engine/runner/optimization-binding.mjs';
-import {orfsCheckpointOrder, checkpointPlan} from '../../../../engine/runner/implementation-changes.mjs';
-import {digest, confined} from '../../../../engine/runner/project.mjs';
+import {adapterCheckpoints, optimizationPatch} from '../../../../engine/runner/api/evidence.mjs';
+import {orfsCheckpointOrder, checkpointPlan} from '../../../../engine/runner/api/evidence.mjs';
+import {digest, confined} from '../../../../engine/runner/api/projects.mjs';
 import {
   powerIdentity,
   exploratoryPower,
   singleImplementationEvidence,
   compareImplementationEvidence,
-} from '../../../../engine/runner/engineering-evidence.mjs';
+} from '../../../../engine/runner/api/evidence.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {readJson} from './state.mjs';
 import {evidenceRoots} from './session-evidence.mjs';

@@ -36,10 +36,13 @@ test(
     const {buildCommunity} = await import('./build-community.mjs');
     const packages = await buildCommunity(path.join(root, 'dist'));
     assert.equal(packages.length, 2);
-    const cli = path.join(
-      path.dirname(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh/package.json'))),
-      'lib/bin.js',
-    );
+    // A separate CLI lets CI exercise a different Community compatibility pin.
+    const cli = process.env.CHIPGO_COMMUNITY_DSH
+      ? fs.realpathSync(process.env.CHIPGO_COMMUNITY_DSH)
+      : path.join(
+          path.dirname(fileURLToPath(import.meta.resolve('@deepseek-ai/dsh/package.json'))),
+          'lib/bin.js',
+        );
     const dsh = checkCompatibility(createRequire(cli));
     const env = {
       HOME: root,

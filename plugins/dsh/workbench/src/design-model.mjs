@@ -1,6 +1,6 @@
 // Display and task preparation only. Acceptance always comes from the verifier.
 import {metricUnit, runLabel as presentationRunLabel} from './format.mjs';
-import {executionError} from '../../agent/src/result-state.mjs';
+import {executionError} from '../../shared/result-state.mjs';
 import {tr, lz} from './i18n.js';
 import {zhMission} from './locales-mission.js';
 import {platformId, PDK_PLATFORMS} from '../../../../engine/runner/platforms.mjs';

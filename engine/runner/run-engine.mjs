@@ -9,6 +9,7 @@ import {isDeepStrictEqual} from 'node:util';
 import releases from './engine-release.cjs';
 import version from './engine-version.json' with {type: 'json'};
 import controller from './controller.json' with {type: 'json'};
+import executionFiles from './execution-files.json' with {type: 'json'};
 export const {runtimeRoot} = releases;
 
 export const supervisorScript = fileURLToPath(new URL('./supervisor.mjs', import.meta.url));
@@ -44,10 +45,27 @@ export function selectEngine(workspace, components, bridgeCommand) {
     // A test bridge has no installed EDA inventory. Bind the exact command
     // separately so the synthetic receipt cannot masquerade as a release.
     if (bridgeCommand) return {version: '0.0.0-test', sha256: pin(bridgeCommand), root: workspace};
-    return {...version, ...releases.directoryIdentity(engineDirectory(fs.realpathSync(workspace))), root: workspace};
+    return {
+      ...version,
+      ...releases.directoryIdentity(engineDirectory(fs.realpathSync(workspace))),
+      root: workspace,
+    };
   } catch (cause) {
     throw unavailable(cause);
   }
+}
+
+// Only execution code is bound here. Engine, platform and image data have
+// their own versioned pins. Normalize the packaged Core layout to source names.
+function runnerDigest() {
+  const root = path.resolve(import.meta.dirname, '../..');
+  const installed = !fs.existsSync(path.join(root, 'core/src'));
+  return pin(
+    executionFiles.map((name) => {
+      const file = installed ? name.replace(/^core\//, 'node_modules/@chipgo/core/') : name;
+      return [name, hash(fs.readFileSync(path.join(root, file)))];
+    }),
+  );
 }
 
 export function runComponents(engine, begin, runSchema) {
@@ -65,6 +83,7 @@ export function runComponents(engine, begin, runSchema) {
   return {
     engineVersion: engine.version,
     engineSha256: engine.sha256,
+    runnerSha256: runnerDigest(),
     supervisorSha256: hash(fs.readFileSync(supervisorScript)),
     runSchema,
     flowDigest: flow?.digest ?? (flow ? pin(flow) : null),
@@ -153,8 +172,15 @@ export function verifyExecution(workspace, runDir, run, config) {
     )
       throw Error('Invalid run location');
     const engine = selectEngine(workspace, run.components, config.bridgeCommand);
+    const expected = runComponents(engine, run.begin, run.schema);
+    // Previous records only pinned the supervisor. Never allow a mixed pair.
     if (
-      !isDeepStrictEqual(run.components, runComponents(engine, run.begin, run.schema)) ||
+      !Object.hasOwn(run.components, 'runnerSha256') &&
+      !Object.hasOwn(config.components, 'runnerSha256')
+    )
+      delete expected.runnerSha256;
+    if (
+      !isDeepStrictEqual(run.components, expected) ||
       !isDeepStrictEqual(run.components, config.components) ||
       !isDeepStrictEqual(run.begin, config.begin) ||
       !isDeepStrictEqual(run.docker, config.docker) ||

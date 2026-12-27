@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {atomicJsonWrite, readJson, sessionKey} from './state.mjs';
 import {collectPreflight, writePreflight} from './preflight.mjs';
-import {confirmedFlow,resolveFlow} from '../../../../engine/runner/flow-profiles.mjs';
+import {confirmedFlow,resolveFlow} from '../../../../engine/runner/api/execution.mjs';
 
 const statuses=new Set(['pass','fail','warn','skip']);
 const filename='environment-check.json';

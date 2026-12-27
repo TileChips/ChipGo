@@ -1,7 +1,7 @@
 import {createHash} from 'node:crypto';
 import {analystAccess,isAnalyst} from './collaboration.mjs';
 import {deliveryOnly, costBudget, costConfig, costDirectory, recordCost, budgetExhausted} from '@chipgo/core/policy/cost-budget';
-import {linuxPath} from '../../../../engine/runner/transport.mjs';
+import {linuxPath} from '../../../../engine/runner/api/execution.mjs';
 import {appendEvaluationEvent} from './evaluation-events.mjs';
 
 const modelFields = ['wallSeconds','inputTokens','cacheReadTokens','cacheWriteTokens','outputTokens','costUsd'];

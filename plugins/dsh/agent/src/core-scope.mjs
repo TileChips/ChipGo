@@ -1,4 +1,4 @@
-import {taskSupportsOptimization} from '../../../../engine/runner/optimization-binding.mjs';
+import {taskSupportsOptimization} from '../../../../engine/runner/api/evidence.mjs';
 
 export function scopeOf(session, task = session.task()) {
   return task?.requirementHash ? confirmedScope(session, task) : null;

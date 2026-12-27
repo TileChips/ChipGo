@@ -18,7 +18,7 @@ import os from 'node:os';
 import {spawn} from 'node:child_process';
 import {adapterFailureLabel} from './evaluation-events.mjs';
 import {randomUUID} from 'node:crypto';
-import {linuxPath} from '../../../../engine/runner/transport.mjs';
+import {linuxPath} from '../../../../engine/runner/api/execution.mjs';
 import {atomicJsonWrite} from './state.mjs';
 import transport from '../../../../engine/runner/environment-command.cjs';
 

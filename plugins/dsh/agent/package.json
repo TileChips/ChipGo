@@ -6,7 +6,8 @@
   "type": "module",
   "main": "host.mjs",
   "exports": {
-    ".": "./host.mjs"
+    ".": "./host.mjs",
+    "./desktop": "./desktop.cjs"
   },
   "license": "MIT",
   "dependencies": {

@@ -4,7 +4,7 @@ import {createUserMessage} from '@deepseek-ai/dsh-llm';
 import fs from 'node:fs';
 import path from 'node:path';
 import {readJson,atomicJsonWrite} from './state.mjs';
-import {canonical} from '../../../../engine/runner/task.mjs';
+import {canonical} from '../../../../engine/runner/api/tasks.mjs';
 import {currentRun,readRun,canResumeRun} from './runs.mjs';
 
 import {compactDecisionHistory,decisionSnapshot,noticeSnapshot} from './decision-context.mjs';

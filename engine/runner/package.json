@@ -5,5 +5,23 @@
   "type": "module",
   "dependencies": {
     "@chipgo/core": "1.0.0"
+  },
+  "exports": {
+    "./projects": "./api/projects.mjs",
+    "./tasks": "./api/tasks.mjs",
+    "./execution": "./api/execution.mjs",
+    "./evidence": "./api/evidence.mjs",
+    "./access": "./access.mjs",
+    "./engine-directory": "./engine-directory.cjs",
+    "./engine-inventory": "./engine-inventory.cjs",
+    "./environment-command": "./environment-command.cjs",
+    "./input-policy": "./input-policy.cjs",
+    "./file-bytes": "./file-bytes.cjs",
+    "./image-identity": "./image-identity.cjs",
+    "./platform-files": "./platform-files.mjs",
+    "./platforms": "./platforms.mjs",
+    "./runtime-paths": "./runtime-paths.cjs",
+    "./toolchain": "./toolchain.cjs",
+    "./workspace-binding": "./workspace-binding.cjs"
   }
 }

@@ -1,9 +1,9 @@
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import {acceptanceReadiness} from '../../../../engine/runner/acceptance-readiness.mjs';
-import {enforceRequirements} from '../../../../engine/runner/task.mjs';
-import {environmentCommand, linuxPath} from '../../../../engine/runner/transport.mjs';
+import {acceptanceReadiness} from '../../../../engine/runner/api/tasks.mjs';
+import {enforceRequirements} from '../../../../engine/runner/api/tasks.mjs';
+import {environmentCommand, linuxPath} from '../../../../engine/runner/api/execution.mjs';
 import {costCommandArgs} from './task-cost.mjs';
 
 export async function acceptancePreflight({session, admitted, directory, signal, runCommand, timeout, constraintRepair}) {

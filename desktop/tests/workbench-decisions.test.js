@@ -46,7 +46,7 @@ test('power comparisons require matching activity, method, corner and coverage i
 });
 
 test('named decision API rejects incomplete or arbitrary actions before dispatch',()=>{
-  const {validate}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+  const {validate}=require('../../plugins/dsh/shared/desktop-contract.cjs');
   assert.doesNotThrow(()=>validate('workbench-action',{action:'flow-next'}));
   assert.throws(()=>validate('workbench-action',{action:'candidate-prepare',searchId:'search',candidateId:'trial'}), /Invalid arguments.action/);
   assert.throws(()=>validate('workbench-action',{action:'candidate-prepare',searchId:'search'}));

@@ -21,7 +21,7 @@ import {executionEventTitle} from './execution-format.mjs';
 import {getDeletedSessionIds, getSessionProject, subscribeActiveSession} from './eda-session.js';
 import {visibleSessionCatalog, workbenchSessionChoices} from './session-choices.mjs';
 import {createWorkbenchCache} from './workbench-cache.mjs';
-import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../agent/src/verification-log.mjs';
+import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../shared/verification-log.mjs';
 import {sameSessionId} from './session-id.mjs';
 import {EdaBrandName, EdaVersionLabel} from './brand.jsx';
 import {

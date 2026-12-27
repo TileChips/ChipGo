@@ -1,4 +1,4 @@
-export {appendEvaluationEvent, cancelCategory, failureClass, adapterFailureLabel} from '../../../../engine/runner/run-events.mjs';
+export {appendEvaluationEvent, cancelCategory, failureClass, adapterFailureLabel} from '../../../../engine/runner/api/execution.mjs';
 import {apiOperationContext} from './api-context.mjs';
 import {operationContext} from './tool-operations.mjs';
 

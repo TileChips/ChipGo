@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash,randomUUID} from 'node:crypto';
-import {confined,digest} from '../../../../engine/runner/project.mjs';
-import {canonical} from '../../../../engine/runner/task.mjs';
-import {evidenceReference} from '../../../../engine/runner/report-index.mjs';
+import {confined,digest} from '../../../../engine/runner/api/projects.mjs';
+import {canonical} from '../../../../engine/runner/api/tasks.mjs';
+import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
 import {readJson} from './state.mjs';
 
 const attemptFolder = n=>'attempt-'+String(n).padStart(2,'0');

@@ -161,6 +161,8 @@
           "plugins/dsh/shared/**/*",
           "plugins/dsh/agent/package.json",
           "plugins/dsh/agent/host.mjs",
+          "plugins/dsh/agent/desktop.cjs",
+          "plugins/dsh/workbench/desktop.mjs",
           "plugins/dsh/workbench/src/{run-comparison.mjs,update-core.mjs,format.mjs,analysis-basis.mjs,i18n.js,flow-stages.mjs}",
           "engine/chipgo_engine/platforms/**/*.json",
           "engine/chipgo_engine/power_window.py",

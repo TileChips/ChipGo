@@ -3,8 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {readJson, atomicJsonWrite} from './state.mjs';
-import {authoritativePassed} from './result-state.mjs';
-import {confined} from '../../../../engine/runner/project.mjs';
+import {authoritativePassed} from '../../shared/result-state.mjs';
+import {confined} from '../../../../engine/runner/api/projects.mjs';
 
 function inside(root, target) {
   const rel = path.relative(root, target);

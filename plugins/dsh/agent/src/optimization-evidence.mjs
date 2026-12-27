@@ -2,7 +2,7 @@ import {orfsReports} from './orfs-reports.mjs';
 import {adapterStepDirs} from './adapter-projection.mjs';
 import {evidenceOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
-import {confined} from '../../../../engine/runner/project.mjs';
+import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {readMetricsJson} from './state.mjs';
 
 const stages = {

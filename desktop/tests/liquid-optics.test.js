@@ -8,7 +8,7 @@ test('lens displaces only the edge band, preserves neutral center and bounds the
   const large=displacementPixels(1920,1000,24);assert(large.width<=384&&large.height<=384);
 });
 test('material preview contract admits only bounded presentation inputs',()=>{
-  const {validate}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+  const {validate}=require('../../plugins/dsh/shared/desktop-contract.cjs');
   validate('material-preview',{surface:'header',state:'hover',x:.3,y:.4});
   validate('material-preview',{surface:'calibration',refraction:false});
   for(const args of [{surface:'body'},{surface:'header',selector:'button'},{surface:'header',x:2},{surface:'header',script:'x'}])assert.throws(()=>validate('material-preview',args));

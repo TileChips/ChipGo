@@ -2,7 +2,7 @@ import {orfsReports} from './orfs-reports.mjs';
 import {evidenceOrfsPdk} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
 import {createHash} from 'node:crypto';
-import {confined} from '../../../../engine/runner/project.mjs';
+import {confined} from '../../../../engine/runner/api/projects.mjs';
 import {evidenceReference} from './session-evidence.mjs';
 import {readJson} from './state.mjs';
 

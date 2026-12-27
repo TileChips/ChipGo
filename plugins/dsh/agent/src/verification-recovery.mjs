@@ -2,8 +2,8 @@ import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {PROGRESS_POLICY} from '@chipgo/core/policy/verification-policy';
-import {canonical} from '../../../../engine/runner/task.mjs';
-import {digest} from '../../../../engine/runner/project.mjs';
+import {canonical} from '../../../../engine/runner/api/tasks.mjs';
+import {digest} from '../../../../engine/runner/api/projects.mjs';
 import {readJson} from './state.mjs';
 
 function snapshot(dir) {

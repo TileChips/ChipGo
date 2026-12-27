@@ -24,7 +24,7 @@ function sessionRuns(directory) {
 // Materialize completed evidence in a new checkout without restarting its Host.
 // Publish the session last, so readers never see a partially copied run.
 async function restoreWorkbenchSession({workspace, sourceWorkspace, sessionId, cwd, merge = false}) {
-  const {pidAlive} = await import('../../plugins/dsh/agent/src/runs.mjs');
+  const {pidAlive} = await require('../../plugins/dsh/agent/desktop.cjs').runs();
   if (!SESSION_ID_PATTERN.test(sessionId || '') || !cwd) throw Error('Invalid session identity or project');
   const source = fs.realpathSync(sourceWorkspace), target = fs.realpathSync(workspace);
   if (source === target) throw Error('Source and destination workspaces must differ');

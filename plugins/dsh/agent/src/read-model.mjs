@@ -13,13 +13,13 @@ import {orfsReports} from './orfs-reports.mjs';
 //     verdict.json / durable state.json), never computed here;
 //   * classic run evidence is read, never rewritten.
 import {isOrfsPdk} from '../../../../engine/runner/platforms.mjs';
-import {isBuiltinOrfs} from '../../../../engine/runner/flow-profiles.mjs';
+import {isBuiltinOrfs} from '../../../../engine/runner/api/execution.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createWorkbenchProjection} from './workbench-projection.cjs';
 import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot, PLUGIN_VERSION} from './state.mjs';
 import {pidAlive, HEARTBEAT_STALE_MS} from './runs.mjs';
-import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from './result-state.mjs';
+import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from '../../shared/result-state.mjs';
 import {externalBindings, externalProjectRow} from './external.mjs';
 import {adapterMeasurements, adapterStepDirs, applyStageMetrics} from './adapter-projection.mjs';
 import {engineeringEvidence} from './engineering-evidence.mjs';
@@ -27,8 +27,8 @@ import {optimizationEvidence} from './optimization-evidence.mjs';
 import {projectExecutionTimeline} from './execution-timeline.mjs';
 import {readRoutingConvergence} from './routing-convergence.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
-import {verifiedLefArtifact} from '../../../../engine/runner/engineering-evidence.mjs';
-import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from './verification-log.mjs';
+import {verifiedLefArtifact} from '../../../../engine/runner/api/evidence.mjs';
+import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../shared/verification-log.mjs';
 
 export const CLIENT_STATE_SCHEMA = 1;
 export const CLIENT_STATE_RELATIVE = 'desktop/eda/.runtime/dsh-client-state.json';

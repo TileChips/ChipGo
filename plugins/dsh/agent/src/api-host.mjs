@@ -14,11 +14,11 @@ import {readOperations} from './tool-operations.mjs';
 import workbenchProjection from './workbench-projection.cjs';
 import {fileURLToPath} from 'node:url';
 import {reviewProjectFile} from './file-review.mjs';
-import {assertOutsideSource} from '../../../../engine/runner/source-access.mjs';
+import {assertOutsideSource} from '../../../../engine/runner/api/projects.mjs';
 import {createEnvironmentChecks} from './environment-report.mjs';
 import {collectPreflight} from './preflight.mjs';
-import {executionTarget,readExecutionTarget} from '../../../../engine/runner/execution-target.mjs';
-import {resolveFlow} from '../../../../engine/runner/flow-profiles.mjs';
+import {executionTarget,readExecutionTarget} from '../../../../engine/runner/api/execution.mjs';
+import {resolveFlow} from '../../../../engine/runner/api/execution.mjs';
 import {sshDelivery} from './ssh-delivery.mjs';
 import agentModes from './agent-modes.cjs';
 

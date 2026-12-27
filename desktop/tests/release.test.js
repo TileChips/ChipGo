@@ -431,6 +431,8 @@ test('Host fingerprint covers admission modules and is independent of directory 
   }
   const original = hostFingerprint();
   assert.equal(hostFingerprint(parent), original);
+  fs.appendFileSync(path.join(parent, 'plugins/dsh/shared/appearance.cjs'), '\n');
+  assert.equal(hostFingerprint(parent), original);
   const scope = path.join(parent, 'node_modules/@chipgo');
   fs.mkdirSync(scope, {recursive: true});
   fs.renameSync(path.join(parent, 'core'), path.join(scope, 'core'));

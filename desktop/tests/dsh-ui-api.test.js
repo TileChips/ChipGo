@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 test('conversation presentation accepts bounded view/scroll actions only',()=>{
-  const {validate,presentationMethods}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+  const {validate,presentationMethods}=require('../../plugins/dsh/shared/desktop-contract.cjs');
   assert.ok(presentationMethods.includes('conversation-action'));
   validate('conversation-action',{action:'view',view:'trajectory'});
   validate('conversation-action',{action:'scroll',position:'middle'});
@@ -244,7 +244,7 @@ test('native bridge admits only named actions and persists failure and restart o
 });
 
 test('desktop view actions accept only supported editors, layout targets and sections',()=>{
-  const {validate}=require('../../plugins/dsh/agent/src/desktop-contract.cjs');
+  const {validate}=require('../../plugins/dsh/shared/desktop-contract.cjs');
   for(const editor of ['runtime','directory','external','storage','panels'])validate('settings-open',{section:'general',editor});
   validate('workbench-action',{action:'select-open',control:'page'});
   validate('capture',{target:'layout'});
