@@ -25,6 +25,8 @@ npm run build:community
 npm run test:community
 ```
 
+The test uses the workspace CLI by default. To validate a separate installation, set `CHIPGO_COMMUNITY_DSH` to the absolute path of its `@deepseek-ai/dsh/lib/bin.js`. The declared Community version still applies. Set `CHIPGO_COMMUNITY_BROWSER=chrome` to open the temporary profile in a clean browser and check the workbench.
+
 The following example uses a new DSH home. It leaves existing profiles untouched. Keep the printed directory for subsequent launches. The profile initialization and patch copy are first-run steps only.
 
 ```sh

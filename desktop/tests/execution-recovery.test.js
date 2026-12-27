@@ -70,7 +70,7 @@ test('scoped file aliases shadow host readers and hide shell tools in the real r
  const {createScope}=await import('@deepseek-ai/dsh-scope');
  const {SessionStore}=await import('../../plugins/dsh/agent/src/state.mjs'),{installScopedFiles}=await import('../../plugins/dsh/agent/src/scoped-files.mjs'),{installConfirmationGuard}=await import('../../plugins/dsh/agent/src/confirmation.mjs');
  const root=temp(t);fs.writeFileSync(path.join(root,'top.v'),'module top;endmodule');fs.writeFileSync(path.join(root,'.env'),'not-public');
-  const {executeTool} = await import('./harness-fixture.mjs');
+  const {executeTool} = await import('../../plugins/dsh/agent/tests/fixtures/harness.mjs');
  const ctx=new Context();ctx.provide('systemPrompt',{tools(){}});const runtime=new ToolRuntime(ctx),store=new SessionStore({workspace:root,access:'full-access'});
   runtime.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
   let escaped=0,preset='workspace-write';
@@ -155,7 +155,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  const {AgentRegistry}=await import('@deepseek-ai/dsh-agent'),{AgentLoop}=await import('@deepseek-ai/dsh-agent-loop');
  const {LlmRuntime,LlmAdapter}=await import('@deepseek-ai/dsh-llm'),{ToolRuntime,defineTool}=await import('@deepseek-ai/dsh-tools'),{SystemPrompt}=await import('@deepseek-ai/dsh-system-prompt');
  const {installProtocolRecovery}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
- const ctx=new Context();new (await import('./harness-fixture.mjs')).FixtureData(ctx);new SessionProjectionRegistry(ctx);new SessionStore(ctx);const registry=new AgentRegistry(ctx);await registry[(await import('@deepseek-ai/cordis')).Service.init]();const prompt=new SystemPrompt(ctx,SystemPrompt.Config({includeHarnessIdentity:false}));await prompt[(await import('@deepseek-ai/cordis')).Service.init]();const tools=new ToolRuntime(ctx);
+ const ctx=new Context();new (await import('../../plugins/dsh/agent/tests/fixtures/harness.mjs')).FixtureData(ctx);new SessionProjectionRegistry(ctx);new SessionStore(ctx);const registry=new AgentRegistry(ctx);await registry[(await import('@deepseek-ai/cordis')).Service.init]();const prompt=new SystemPrompt(ctx,SystemPrompt.Config({includeHarnessIdentity:false}));await prompt[(await import('@deepseek-ai/cordis')).Service.init]();const tools=new ToolRuntime(ctx);
   tools.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
   const llm=new LlmRuntime(ctx);
  let calls=0,executions=0;const routes=[];

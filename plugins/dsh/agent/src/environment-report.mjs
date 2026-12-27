@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {atomicJsonWrite, readJson, sessionKey} from './state.mjs';
@@ -33,8 +34,8 @@ export function environmentReport(record,{platform=process.platform,flow}={}) {
 
 export function createEnvironmentChecks({workspace,distro,log,collect=collectPreflight,write=writePreflight}) {
   const pending=new Map();
-  const directory=id=>id ? path.join(workspace,'desktop/eda/.runtime/dsh',sessionKey(id))
-    : path.join(workspace,'desktop/eda/.runtime/environment');
+  const directory=id=>id ? path.join(workspace,`${EDA_RUNTIME_RELATIVE}/dsh`,sessionKey(id))
+    : path.join(workspace,`${EDA_RUNTIME_RELATIVE}/environment`);
   function read(id) {
     const file=path.join(directory(id),filename);
     const stat=fs.lstatSync(file,{throwIfNoEntry:false});

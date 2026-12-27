@@ -6,8 +6,8 @@ const os = require('node:os');
 
 async function correctionFixture(t) {
   const f = await fixture(t);
-  const {createVersion} = await import('../../engine/runner/task.mjs');
-  const {correctUnexecutedAdmission} = await import('../../engine/runner/admission-correction.mjs');
+  const {createVersion} = await import('../../../../engine/runner/task.mjs');
+  const {correctUnexecutedAdmission} = await import('../../../../engine/runner/admission-correction.mjs');
   const vault = path.join(f.root, 'vault');
   const old = createVersion(vault, f.admitted.dir, {
     functionalSpec: 'Original 22-vector function',
@@ -114,8 +114,8 @@ test('admission correction rejects stale versions and incomplete maintainer iden
 });
 
 test('unexecuted correction preserves a valid sealed maintainer reference byte for byte', async t=>{
-  const f=await correctionFixture(t),{createVersion}=await import('../../engine/runner/task.mjs');
-  const reference=require('./fixture-design').reference();
+  const f=await correctionFixture(t),{createVersion}=await import('../../../../engine/runner/task.mjs');
+  const reference=require('../../../../engine/tests/fixtures/design.cjs').reference();
   const withReference=createVersion(f.vault,f.old.sourceFolder,f.old.definition,reference);
   withReference.requirements={definition:withReference.definition};
   fs.writeFileSync(path.join(f.vault,'task.json'),JSON.stringify(withReference));
@@ -148,8 +148,8 @@ async function fixture(t) {
   const stateFile = path.join(root, 'state.json');
   fs.writeFileSync(stateFile, JSON.stringify(state));
   const active = {runId: 'run-test', live: false, paths: {stateFile}};
-  const {reviewStoppedFailure} = await import('../../plugins/dsh/agent/src/stopped-review.mjs');
-  const {checkDesignAdmission} = await import('../../core/src/policy/admission-checks.mjs');
+  const {reviewStoppedFailure} = await import('../src/stopped-review.mjs');
+  const {checkDesignAdmission} = await import('../../../../core/src/policy/admission-checks.mjs');
   const args = {
     phase: 'failure',
     findings: 'The frozen pass marker was absent; original assertions passed.',
@@ -184,7 +184,7 @@ test('cancelled failures can be cited and reviewed without restarting or alterin
   assert.deepEqual(state.engineState, {...f.state.engineState, reviewed: ['failure']});
   assert.deepEqual(fs.readFileSync(path.join(f.work, 'simulation.log')), before);
   assert.equal(fs.existsSync(path.join(f.work, 'verdict.json')), false);
-  const {replacementBudget} = await import('../../engine/runner/recovery.mjs');
+  const {replacementBudget} = await import('../../../../engine/runner/recovery.mjs');
   assert.equal(
     replacementBudget(
       state.engineState,
@@ -260,7 +260,7 @@ test('marker syntax is checked during real verification, not as an admission blo
 
 test('CTS recovery seals the validated copy and preserves the stopped attempt input lock', async (t) => {
   const {createHash} = require('node:crypto');
-  const {sealReusedCts} = await import('../../plugins/dsh/agent/src/reused-cts.mjs');
+  const {sealReusedCts} = await import('../src/reused-cts.mjs');
   const job = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-reused-cts-'));
   t.after(() => fs.rmSync(job, {recursive: true, force: true}));
   function put(relative, contents) {

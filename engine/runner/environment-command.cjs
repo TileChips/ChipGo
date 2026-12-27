@@ -1,3 +1,4 @@
+const {EDA_RUNTIME_RELATIVE} = require('./runtime-paths.cjs');
 const {engineDirectory} = require('./engine-directory.cjs');
 const path = require('node:path');
 const fs = require('node:fs');
@@ -23,7 +24,7 @@ function previewCommand(workspace, evidenceDir, attempt, distro, platform = proc
     throw Error('Unknown layout checkpoint');
   if (typeof evidenceDir !== 'string' || !evidenceDir || !/^attempt-\d+$/.test(attempt))
     throw Error('Invalid preview run or attempt');
-  const root = fs.realpathSync(path.join(workspace, 'desktop/eda/.runtime/runs'));
+  const root = fs.realpathSync(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/runs`));
   const run = fs.realpathSync(path.resolve(workspace, evidenceDir));
   const work = fs.realpathSync(path.join(run, attempt));
   const inside = (parent, child) => {const relative = path.relative(parent, child); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);};

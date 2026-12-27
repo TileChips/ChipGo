@@ -1,3 +1,4 @@
+const {EDA_RUNTIME_RELATIVE} = require('../../engine/runner/runtime-paths.cjs');
 const {sessionIdentity} = require('../../plugins/dsh/shared/session-id.cjs');
 // Electron entry for the official DeepSeek Harness Web UI and ChipGO plugins.
 
@@ -257,12 +258,12 @@ function workbenchEvidenceRoots() {
 
 function workbenchTarget(incoming, {allowDirectory = false} = {}) {
   const workspace = workbenchEvidenceRoots().find(root =>
-    typeof incoming?.path === 'string' && pathInside(path.resolve(incoming.path), path.join(root, 'desktop/eda/.runtime'))) || workbenchWorkspace();
+    typeof incoming?.path === 'string' && pathInside(path.resolve(incoming.path), path.join(root, EDA_RUNTIME_RELATIVE))) || workbenchWorkspace();
   if (!workspace || !incoming || typeof incoming.path !== 'string' || !path.isAbsolute(incoming.path)) {
     throw Object.assign(Error(uiText('工作台路径无效', 'Invalid workbench path')), {code: 'invalid-workbench-path'});
   }
   const target = path.resolve(incoming.path);
-  const runtimeRoot = path.join(workspace, 'desktop/eda/.runtime');
+  const runtimeRoot = path.join(workspace, EDA_RUNTIME_RELATIVE);
   if (!pathInside(target, runtimeRoot)) {
     throw Object.assign(Error(uiText('工作台路径超出 EDA runtime', 'Workbench path is outside the EDA runtime')), {code: 'workbench-path-outside-runtime'});
   }
@@ -339,8 +340,8 @@ async function localWorkbenchSummary(sessionId, cwd = '', detailRunId, progressO
       projectCwd: projectRoot || null,
       summary: {
         status: 'ok',
-        indexPath: path.join(workspace, 'desktop/eda/.runtime/desktop-index.json'),
-        runsDir: path.join(workspace, 'desktop/eda/.runtime/runs'),
+        indexPath: path.join(workspace, `${EDA_RUNTIME_RELATIVE}/desktop-index.json`),
+        runsDir: path.join(workspace, `${EDA_RUNTIME_RELATIVE}/runs`),
         indexed: rows.length,
         total: model.totals?.runs ?? rows.length,
         rows,

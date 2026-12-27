@@ -27,6 +27,19 @@ class AdapterEvidenceTests(unittest.TestCase):
             {'digest': 'fixture', 'adapters': {}, 'technology': {'files': {}}, 'stages': {}}
         )
 
+    def test_adapter_report_requires_both_measurement_and_matching_report(self):
+        from adapter_verification import check_evidence
+        report = self.root / 'setup.rpt'
+        report.write_text('fixture')
+        measurement = dict(report=report.name, sha256=sha(report), passed=True, slackNs={'slow': 1})
+        check = lambda: check_evidence('setup', measurement, self.root, self.root, ['slow'])
+        self.assertTrue(check()['accepted'])
+        report.write_text('replaced')
+        self.assertIsNone(check()['accepted'])
+        measurement['sha256'] = sha(report)
+        measurement['slackNs'] = {}
+        self.assertIsNone(check()['accepted'])
+
     def test_concurrent_admissions_share_probe_and_failure_cooldown(self):
         cache = self.root / 'cache'
         calls = []

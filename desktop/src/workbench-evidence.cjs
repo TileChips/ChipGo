@@ -1,3 +1,4 @@
+const {EDA_RUNTIME_RELATIVE} = require('../../engine/runner/runtime-paths.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {SESSION_ID_PATTERN, sessionIdentity} = require('./session-store.cjs');
@@ -56,7 +57,7 @@ function sessionEvidenceWorkspace({workspace, candidates = [], sessionId, cwd = 
   let runRoot = null, taskRoot = null;
   for (const root of evidenceRoots([workspace, ...candidates])) {
     let sessions;
-    try { sessions = fs.realpathSync(path.join(root, 'desktop/eda/.runtime/dsh')); } catch { continue; }
+    try { sessions = fs.realpathSync(path.join(root, `${EDA_RUNTIME_RELATIVE}/dsh`)); } catch { continue; }
     if (!inside(root, sessions)) continue;
     for (const key of [sessionId, 'session-' + identity, identity]) {
       try {

@@ -8,7 +8,7 @@ const hash=file=>crypto.createHash('sha256').update(fs.readFileSync(file)).diges
 const put=(file,value)=>{fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,typeof value==='string'?value:JSON.stringify(value));};
 
 test('a backfilled LEF is visible only when it matches the accepted ODB and export hash',async t=>{
-  const {verifiedLefArtifact}=await import('../../engine/runner/engineering-evidence.mjs');
+  const {verifiedLefArtifact}=await import('../../../../engine/runner/engineering-evidence.mjs');
   const work=fs.mkdtempSync(path.join(os.tmpdir(),'harness-lef-'));
   t.after(()=>fs.rmSync(work,{recursive:true,force:true}));
   const rel='input/runs/flow/final/lef/chip.lef';
@@ -25,7 +25,7 @@ test('a backfilled LEF is visible only when it matches the accepted ODB and expo
 });
 
 test('physical boundary freezes numerical geometry and coverage is explicitly declarative',async()=>{
-  const {enforcePhysical,physicalDefinition,coverageDeclaration}=await import('../../engine/runner/engineering-evidence.mjs');
+  const {enforcePhysical,physicalDefinition,coverageDeclaration}=await import('../../../../engine/runner/engineering-evidence.mjs');
   const definition={physical:{die_area_um:[0,0,281.22,291.94]}};
   enforcePhysical({FP_SIZING:'absolute',DIE_AREA:'0 0 281.22 291.94'},definition);
   assert.throws(()=>enforcePhysical({FP_CORE_UTIL:45},definition),/PHYSICAL_BOUNDARY_CHANGED/);
@@ -54,7 +54,7 @@ function fixture(root,name,area,power){
 }
 
 test('same-contract comparison exposes regression and blocks mismatched/stale power evidence',async t=>{
-  const {compareImplementationEvidence}=await import('../../engine/runner/engineering-evidence.mjs');
+  const {compareImplementationEvidence}=await import('../../../../engine/runner/engineering-evidence.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-ppa-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const a=fixture(root,'baseline',43050,.001821723),b=fixture(root,'candidate',43641.9,.001911620);
@@ -78,7 +78,7 @@ test('same-contract comparison exposes regression and blocks mismatched/stale po
 });
 
 test('209 added physical cells are decomposed without claiming a causal proof',async()=>{
-  const {physicalOverhead}=await import('../../engine/runner/engineering-evidence.mjs');
+  const {physicalOverhead}=await import('../../../../engine/runner/engineering-evidence.mjs');
   const a={design__instance__count:7021,route__wirelength:92603},b={design__instance__count:7230,route__wirelength:94960};
   for(const [k,x,y] of [['tap_cell',1010,1113],['antenna_cell',2139,2229],['clock_buffer',48,54],['clock_inverter',36,41],['timing_repair_buffer',438,443]]){
     a['design__instance__count__class:'+k]=x;b['design__instance__count__class:'+k]=y;
@@ -89,7 +89,7 @@ test('209 added physical cells are decomposed without claiming a causal proof',a
 });
 
 test('a single accepted baseline is reportable in both languages with hash-checked facts',async t=>{
-  const {singleImplementationEvidence,renderSingleReport}=await import('../../engine/runner/engineering-evidence.mjs');
+  const {singleImplementationEvidence,renderSingleReport}=await import('../../../../engine/runner/engineering-evidence.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-baseline-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const work=fixture(root,'baseline',146181,.003482868);
@@ -108,8 +108,8 @@ test('a single accepted baseline is reportable in both languages with hash-check
 });
 
 test('explicit optimization priorities accept only supported tradeoffs and render authoritative deltas',async t=>{
-  const {compareImplementationEvidence,renderComparisonReport}=await import('../../engine/runner/engineering-evidence.mjs');
-  const {objectiveDecision}=await import('../../core/src/policy/optimization-objective.mjs');
+  const {compareImplementationEvidence,renderComparisonReport}=await import('../../../../engine/runner/engineering-evidence.mjs');
+  const {objectiveDecision}=await import('../../../../core/src/policy/optimization-objective.mjs');
   const d={areaPct:1.37,powerPct:4.93,setupNs:.3,holdNs:.01};
   assert.equal(objectiveDecision({mode:'timing',max_power_pct:5},d,{setup:3,hold:.2},20).improvement,true);
   assert.equal(objectiveDecision({mode:'timing',max_power_pct:4},d,{setup:3,hold:.2},20).improvement,false);
@@ -125,8 +125,8 @@ test('explicit optimization priorities accept only supported tradeoffs and rende
 });
 
 test('source-list defaults launch without redundant assertions or unrelated config discovery',async t=>{
-  const {implementationIntent}=await import('../../engine/runner/implementation-intent.mjs');
-  const {checkDesignAdmission}=await import('../../core/src/policy/admission-checks.mjs');
+  const {implementationIntent}=await import('../../../../engine/runner/implementation-intent.mjs');
+  const {checkDesignAdmission}=await import('../../../../core/src/policy/admission-checks.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-intent-'));t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const config={DESIGN_NAME:'chip',FP_CORE_UTIL:30,PL_TARGET_DENSITY_PCT:40};
   assert.equal(implementationIntent(root,{},config).source,'backend-defaults');
@@ -139,7 +139,7 @@ test('source-list defaults launch without redundant assertions or unrelated conf
 });
 
 test('advance results remain lossless JSON when the bridge omits stage-specific fields',async()=>{
-  const {compactAdvanceResult}=await import('../../plugins/dsh/agent/src/advance-result.mjs');
+  const {compactAdvanceResult}=await import('../src/advance-result.mjs');
   for(const response of [
     {executed:{action:'plan'},result:{steps:['a']},state:{phase:'input_frozen',attempt:1}},
     {executed:{action:'functional'},result:{passed:true,observed_checks:54},state:{functional_pass:true}},
@@ -153,7 +153,7 @@ test('advance results remain lossless JSON when the bridge omits stage-specific 
 });
 
 test('physical reports accept null functional status and comparisons require matching RTL',async t=>{
-  const {compareImplementationEvidence,singleImplementationEvidence,renderSingleReport}=await import('../../engine/runner/engineering-evidence.mjs');
+  const {compareImplementationEvidence,singleImplementationEvidence,renderSingleReport}=await import('../../../../engine/runner/engineering-evidence.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-physical-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const a=fixture(root,'a',500,0.001),b=fixture(root,'b',480,0.0009);

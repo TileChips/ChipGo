@@ -18,7 +18,7 @@ async function fixture(t) {
   const store = new SessionStore({workspace: root, access: 'full-access'});
   const context = new Context();
   context.provide('systemPrompt', {tools() {}});
-  const {executeTool} = await import('./harness-fixture.mjs');
+  const {executeTool} = await import('../../plugins/dsh/agent/tests/fixtures/harness.mjs');
   const runtime = new ToolRuntime(context);
   runtime.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
 

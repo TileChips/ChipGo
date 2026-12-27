@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 test('default workspace applies to new sessions and respects explicit targets and a cleared override', async () => {
-  const {installDefaultWorkspace} = await import('../../plugins/dsh/workbench/src/default-workspace.mjs');
+  const {installDefaultWorkspace} = await import('../src/default-workspace.mjs');
   const calls = [], created = [], events = new EventTarget();
   let controller;
   const original = function(...args) { calls.push(args); controller?.abort(); };
@@ -33,7 +33,7 @@ test('default workspace applies to new sessions and respects explicit targets an
 });
 
 test('slow directory creation cannot replace a later navigation; failures do not use another directory', async () => {
-  const {installDefaultWorkspace} = await import('../../plugins/dsh/workbench/src/default-workspace.mjs');
+  const {installDefaultWorkspace} = await import('../src/default-workspace.mjs');
   const calls = [], errors = [], events = new EventTarget();
   let controller, resolve;
   const ctx = {

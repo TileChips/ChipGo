@@ -1,6 +1,6 @@
 # ChipGO Workbench
 
-The [client entry](src/client.jsx) connects React panels to DSH. The [native bridge](src/bridge.js) exposes desktop actions when the host supports them. [Layout viewer](layout-window.html) runs in a separate window.
+The [Desktop entry](src/client.jsx) and [Community entry](src/community.jsx) connect the same [panels](src/panels/) and [data loader](src/data/loader.mjs) to DSH. Run `npm run test:workbench` at the repository root to check both bundles. The [native bridge](src/bridge.js) exposes desktop actions when the host supports them. [Layout viewer](layout-window.html) runs in a separate window.
 
 Build the browser files alone with `npm run build -w plugins/dsh/workbench`. The [Community package](../README.md) adds a sidebar entry and leaves native controls disabled.
 

@@ -3,7 +3,7 @@
 // These tests load plugins/dsh/agent/src/host.mjs with a stub Cordis context and
 // exercise the pure/read-only tools plus the durable run manager. The durable
 // supervisor is a real detached child process, but it is pointed at
-// tests/fixtures/dsh/fake-bridge.mjs. The tests require no Electron, network
+// ../plugins/dsh/agent/tests/fixtures/fake-bridge.mjs. The tests require no Electron, network
 // access, Docker daemon or real EDA flow.
 const {test, before, after} = require('node:test');
 const assert = require('node:assert/strict');
@@ -14,7 +14,7 @@ const {pathToFileURL} = require('node:url');
 
 const desktop = path.resolve(__dirname, '..');
 const hostPlugin = require('../../plugins/dsh/agent/package.json');
-const fakeBridge = path.join(desktop, 'tests/fixtures/dsh/fake-bridge.mjs');
+const fakeBridge = path.join(desktop, '../plugins/dsh/agent/tests/fixtures/fake-bridge.mjs');
 const hostModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/host.mjs')).href;
 const runsModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/runs.mjs')).href;
 const stateModuleUrl = pathToFileURL(path.join(desktop, '../plugins/dsh/agent/src/state.mjs')).href;

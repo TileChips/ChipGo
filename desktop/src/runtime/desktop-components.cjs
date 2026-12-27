@@ -1,4 +1,6 @@
 'use strict';
+const {EDA_RUNTIME_RELATIVE} = require('../../../engine/runner/runtime-paths.cjs');
+
 const fs = require('node:fs');
 const path = require('node:path');
 const {isDeepStrictEqual} = require('node:util');
@@ -39,7 +41,7 @@ function directories(root) {
 function canSwitch(userData, currentPid) {
   for (const name of [
     'dsh-home/eda-agent-api',
-    'eda-environment/workspace/desktop/eda/.runtime/dsh',
+    `eda-environment/workspace/${EDA_RUNTIME_RELATIVE}/dsh`,
   ]) {
     let folder = userData;
     for (const part of name.split('/')) {

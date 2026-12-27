@@ -10,6 +10,7 @@
     "adapter_evidence.py",
     "adapter_review.py",
     "adapter_tool.py",
+    "adapter_verification.py",
     "benchmark_spec.py",
     "container_watch.py",
     "controller_runtime.py",

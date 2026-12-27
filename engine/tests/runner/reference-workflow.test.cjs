@@ -3,13 +3,13 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const os=require('node:os');
 const path=require('node:path');
-const {build}=require('./fixtures/reference-adder.cjs');
+const {build}=require('../fixtures/reference-adder.cjs');
 test('arbitrary unlisted design can seal a reference, repair before admission, and cannot weaken frozen acceptance',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'reference-workflow-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const f=await build(root);
-  const {registerReference}=await import('../../engine/runner/reference-workflow.mjs');
-  const {enforceRequirements,taskState}=await import('../../engine/runner/task.mjs');
+  const {registerReference}=await import('../../runner/reference-workflow.mjs');
+  const {enforceRequirements,taskState}=await import('../../runner/task.mjs');
   assert.equal(f.registered.registered,true);
   assert.equal(f.registered.ready,false,'registration is not qualification');
   assert.equal(f.task.acceptance.source,'specification-reference');
@@ -25,7 +25,7 @@ test('reference registration rejects DUT-capture provenance, path escape and tam
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'reference-invalid-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const f=await build(root);
-  const {registerReference}=await import('../../engine/runner/reference-workflow.mjs');
+  const {registerReference}=await import('../../runner/reference-workflow.mjs');
   const file=path.join(f.ref,'reference.json'),m=JSON.parse(fs.readFileSync(file));
   for(const changes of [{basis:'dut-capture'},{model:'../adder.py'},{specification:{functionalSpec:'weaker'}}]){
     fs.writeFileSync(file,JSON.stringify({...m,...changes}));
@@ -41,7 +41,7 @@ test('reference simulator inherits design choice and freezes it; explicit refere
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'reference-simulator-'));
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const f=await build(root);
-  const {enforceRequirements}=await import('../../engine/runner/task.mjs');
+  const {enforceRequirements}=await import('../../runner/task.mjs');
   const file=path.join(f.admission.dir,'verification-contract.json');
   const c=JSON.parse(fs.readFileSync(file));
   fs.writeFileSync(file,JSON.stringify({...c,simulator:'verilator'}));

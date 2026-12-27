@@ -32,11 +32,17 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 | 综合、布局布线、仿真和验收 | [engine/chipgo_engine](../../engine/chipgo_engine/) | Python 引擎、工艺平台、工具调用与独立验证 |
 | 镜像与工具链清单 | [toolchain](../../toolchain/) | 固定工具版本、镜像和发布资源 |
 
+跨模块改动从公开入口开始。Desktop 通过 [Agent 接口](../../plugins/dsh/agent/desktop.cjs) 和 [Workbench 接口](../../plugins/dsh/workbench/desktop.mjs) 调用插件。所有原生 IPC 通道共用[来源与试运行校验](../../desktop/src/ipc/registry.cjs)。[桌面入口](../../plugins/dsh/workbench/src/client.jsx)和[社区入口](../../plugins/dsh/workbench/src/community.jsx)共用会话导航与证据展示。桌面专属设置、更新和应用外观由桌面入口加载。
+
+新增工具时，在 [Agent 工具目录](../../plugins/dsh/agent/src/tools/)选择对应流程，在[工具策略表](../../engine/runner/tool-policies.mjs)声明权限和可见性。Agent 只引用 [Runner 公开导出](../../engine/runner/package.json)指向的文件，源码、独立 Supervisor 和打包后的文件布局一致。会话 ID 的比较统一使用[共享函数](../../plugins/dsh/shared/session-id.cjs)，原始标识和磁盘目录保持原样。
+
 在仓库根目录执行 `npm ci`。按[源码启动说明](../../README.zh.md#从源码启动桌面应用)准备解析组件后，执行 `npm run dev`。`npm run test:structure` 检查模块边界，`npm run test:core` 独立打包并验证 Core，`npm run check` 运行源码检查。
+
+按改动范围运行 `npm run test:runner`、`npm run test:agent`、`npm run test:workbench` 或 `npm run test:desktop`。Python 引擎使用 `npm run test:engine`，工具链集成使用 `npm run test:integration`，独立社区包使用 `npm run test:community`。默认 `npm test` 仍覆盖各模块的可移植测试。
 
 开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。Agent 和工作台都不直接导入桌面源码。用户自装 DSH 可使用[社区版插件](../../plugins/dsh/README.md#社区版安装)，其他插件与自定义配置可能导致冲突，项目不保证可靠性或兼容性。详见 [Harness 升级](HARNESS_UPGRADE.md)。
 
-`desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和证据。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。已有任务恢复时仍要核对执行快照和组件摘要。
+`desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和证据。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。新增任务还会记录 Supervisor 实际使用的 Runner 和 Core 代码摘要。依赖变化时同步更新[执行文件清单](../../engine/runner/execution-files.json)，结构测试会比对实际依赖图。旧记录按原有字段核对执行快照和组件摘要。若执行代码不匹配，仍可查阅历史证据，恢复执行需要匹配的版本。
 
 ## 应用与执行边界
 

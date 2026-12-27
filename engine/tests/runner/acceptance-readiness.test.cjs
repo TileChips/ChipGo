@@ -5,7 +5,7 @@ const os=require('node:os');
 const path=require('node:path');
 
 test('readiness exposes missing contract/reference before any physical run',async()=>{
-  const {acceptanceReadiness}=await import('../../engine/runner/acceptance-readiness.mjs');
+  const {acceptanceReadiness}=await import('../../runner/acceptance-readiness.mjs');
   const r=acceptanceReadiness({definition:{functionalSpec:'counter'}});
   assert.equal(r.ready,false);
   assert.deepEqual(r.blockers.map(x=>x.code),['CONTRACT_INTERFACESPEC','CONTRACT_CLOCK']);
@@ -13,17 +13,17 @@ test('readiness exposes missing contract/reference before any physical run',asyn
 });
 
 test('preview validates immutable reference without prematurely freezing requirements',async()=>{
-  const {createVersion,enforceRequirements,taskState}=await import('../../engine/runner/task.mjs');
-  const {prepareDesign}=await import('../../engine/runner/design.mjs');
-  const {acceptanceReadiness}=await import('../../engine/runner/acceptance-readiness.mjs');
+  const {createVersion,enforceRequirements,taskState}=await import('../../runner/task.mjs');
+  const {prepareDesign}=await import('../../runner/design.mjs');
+  const {acceptanceReadiness}=await import('../../runner/acceptance-readiness.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'acceptance-preview-'));
   try{
     const source=path.join(root,'source');fs.mkdirSync(source);
     fs.writeFileSync(path.join(source,'core.v'),'module dut(input clk,output q); assign q=clk; endmodule');
     const vault=path.join(root,'vault');
-    const t=createVersion(vault,source,{functionalSpec:'test protocol',interfaceSpec:'clk/q',period:20},require('./fixture-design').reference());
+    const t=createVersion(vault,source,{functionalSpec:'test protocol',interfaceSpec:'clk/q',period:20},require('../fixtures/design.cjs').reference());
     assert.equal(acceptanceReadiness(t).ready,true);
-    const admitted=prepareDesign({workspace:path.resolve(__dirname,'../..'),projectFolder:t.workFolder,traceDir:path.join(root,'trace'),reference:t.acceptance},{sources:['core.v'],top:'dut',clock:'clk',period:20});
+    const admitted=prepareDesign({workspace:path.resolve(__dirname,'../../..'),projectFolder:t.workFolder,traceDir:path.join(root,'trace'),reference:t.acceptance},{sources:['core.v'],top:'dut',clock:'clk',period:20});
     const preview=enforceRequirements(vault,admitted,{freeze:false});
     assert.equal(taskState(vault).requirements,null);
     assert.equal(preview.acceptancePreflightRequired,false);

@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import {sessionIdentity} from '../../shared/session-id.cjs';
 import {confirmationReason} from './confirmation.mjs';
 import {isAnalyst} from './collaboration.mjs';
@@ -135,7 +136,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
       if (!/^run-[\w-]{1,80}$/.test(request.runId ?? '')) {
         throw apiError(400,'INVALID_RUN','Invalid SSH run ID');
       }
-      const dir = path.join(store.workspace,'desktop/eda/.runtime/dsh',sessionKey(owner.id),'runs');
+      const dir = path.join(store.workspace,`${EDA_RUNTIME_RELATIVE}/dsh`,sessionKey(owner.id),'runs');
       const run = readJson(path.join(dir,request.runId,'run.json'));
       if (!run || run.sessionId!==owner.id || run.runId!==request.runId) {
         throw apiError(404,'RUN_NOT_FOUND','Unknown run in this conversation');
@@ -264,7 +265,7 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
           if (
             !existing &&
             (ctx.workspaceRegistry.archivedSessionIds.includes(id) ||
-              fs.existsSync(path.join(store.workspace, 'desktop/eda/.runtime/dsh', sessionKey(id))))
+              fs.existsSync(path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/dsh`, sessionKey(id))))
           ) {
             throw apiError(
               410,

@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import {sessionIdentity} from '../../shared/session-id.cjs';
 import {orfsReports} from './orfs-reports.mjs';
 // Versioned client read-model projection for the EDA client plugin.
@@ -32,7 +33,7 @@ import {verifiedLefArtifact} from '../../../../engine/runner/api/evidence.mjs';
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../shared/verification-log.mjs';
 
 export const CLIENT_STATE_SCHEMA = 1;
-export const CLIENT_STATE_RELATIVE = 'desktop/eda/.runtime/dsh-client-state.json';
+export const CLIENT_STATE_RELATIVE = `${EDA_RUNTIME_RELATIVE}/dsh-client-state.json`;
 export const MAX_RUNS = 100;
 const STAGES = ['functional', 'synthesis', 'route', 'signoff'];
 import flowDefinition from '../../../../engine/chipgo_engine/flow-stages.json' with {type:'json'};
@@ -358,7 +359,7 @@ export function clientStateFile(workspace) {
 }
 
 function engineRunsRoot(workspace) {
-  return path.join(workspace, 'desktop/eda/.runtime/runs');
+  return path.join(workspace, `${EDA_RUNTIME_RELATIVE}/runs`);
 }
 
 function safeStat(file) {
@@ -521,7 +522,7 @@ function newestAttempt(dir) {
 }
 
 function titleFor(workspace, tag) {
-  const index = readJson(path.join(workspace, 'desktop/eda/.runtime/desktop-index.json'), null);
+  const index = readJson(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/desktop-index.json`), null);
   const title = index && typeof index === 'object' ? index[tag]?.title : null;
   return typeof title === 'string' && title.trim() ? title : tag;
 }
@@ -1046,7 +1047,7 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
     gdsPath: gds?.path ? `${attempt}/${gds.path}` : null,
     lastError: executionError(summary?.error || (status?.error === rawSummary?.error ? summary?.error : status?.error)),
     updatedAt: new Date(updatedAtMs).toISOString(),
-    evidenceDir: `desktop/eda/.runtime/runs/${tag}`,
+    evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/${tag}`,
     stageDirectories: stageDirectories(dir,attempt,null,null,tag),
     // Additive projection fields (schemaVersion 1). A classic evidence run has no
     // durable supervisor record, so action/time fields stay explicitly null.
@@ -1124,7 +1125,7 @@ function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly 
       const evidenceSummary = acceptanceSummary(rawSummary, verdict);
       const layoutStat = !progressOnly && attempt ? safeStat(path.join(engineDir, attempt, 'layout.png')) : null;
       const layoutRel = layoutStat?.isFile()
-        ? `desktop/eda/.runtime/runs/${tag}/${attempt}/layout.png`
+        ? `${EDA_RUNTIME_RELATIVE}/runs/${tag}/${attempt}/layout.png`
         : null;
       const layoutMetadata = layoutRel ? readJson(path.join(engineDir,attempt,'layout-preview.json'),null) : null;
       const layout=artifacts?.gds ?? (artifacts?.layout?.format==='gds'?artifacts.layout:null);
@@ -1266,9 +1267,9 @@ function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly 
         lifecycleNote: state?.lifecycleNote || (isIdleNotice(state?.lastError) ? IDLE_NOTE : null),
         updatedAt: state?.updatedAt || run.createdAt || new Date(0).toISOString(),
         activity: state?.action || null,
-        evidenceDir: `desktop/eda/.runtime/runs/${tag}`,
+        evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/${tag}`,
         stageDirectories: includeDetails ? stageDirectories(engineDir,attempt,session?.cwd,runEntry.name,tag) : undefined,
-        sessionStateDir: `desktop/eda/.runtime/dsh/${sessionEntry.name}`,
+        sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${sessionEntry.name}`,
         // Additive projection fields (schemaVersion 1): attempt trend table,
         // durable supervisor action log, run lifetime and report/log evidence.
         attemptRows: progressOnly ? [] : attemptRowsForTag(workspace, tag, Boolean(optimizationSessionId && sessionIdentity(optimizationSessionId) === sessionIdentity(session.sessionId || run.sessionId))),
@@ -1349,7 +1350,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
     if (binding.engineTag) {
       if (durable.some(row => row.tag === binding.engineTag)) continue;
       const row = classicRunRow(workspace, binding.engineTag, 'external-engine', Boolean(sessionId && identity(sessionId) === identity(binding.session.id)));
-      const task = readJson(path.join(workspace, 'desktop/eda/.runtime/dsh', binding.session.key, 'task/task.json'), {});
+      const task = readJson(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/dsh`, binding.session.key, 'task/task.json'), {});
       const expected = task.definition?.sdcPolicy === 'adaptive' ? task.requirements?.period
         : task.requirements?.definition?.period ?? task.definition?.period;
       const config = row?.attempts ? readJson(path.join(engineRunsRoot(workspace), binding.engineTag, `attempt-${String(row.attempts).padStart(2,'0')}`, 'input/config.json'), {}) : {};
@@ -1361,7 +1362,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
         metrics: {...row.metrics, clockPeriod: Number.isFinite(actual) ? actual : null},
         lastError: mismatch ? criteria[0].detail : row.lastError,
         externalVerdict: {reported: row.verdictPassed === true ? 'pass' : row.verdictPassed === false ? 'fail' : null, criteria, path: row.attempts ? `attempt-${String(row.attempts).padStart(2,'0')}/verdict.json` : null},
-        verdictPassed: null, summary: null, sessionStateDir: `desktop/eda/.runtime/dsh/${binding.session.key}`});
+        verdictPassed: null, summary: null, sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${binding.session.key}`});
     } else {
       const row = externalProjectRow(workspace, binding);
       if (row) runs.push(row);

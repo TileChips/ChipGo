@@ -16,7 +16,7 @@ endmodule
 `;
 
 function temporaryDirectory() {
-  const dir = path.join(__dirname, '../.runtime');
+  const dir = fs.realpathSync(require('node:os').tmpdir());
   fs.mkdirSync(dir, {recursive:true});
   return fs.mkdtempSync(path.join(dir, 'fixture-'));
 }

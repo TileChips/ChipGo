@@ -15,6 +15,20 @@ ROUTING = re.compile(r'\+\s+(?:ROUTED|FIXED|COVER)\s')
 STAGE_TAG = re.compile(r'DESIGN\s+flow_implementation_stage\s+STRING\s+"([^"]+)"', re.IGNORECASE)
 
 
+def artifact(root, relative, *, allow_empty=False):
+    p = Path(relative)
+    if p.is_absolute() or '..' in p.parts:
+        raise ValueError('Invalid adapter artifact path: ' + str(relative))
+    file = (root / p).resolve(strict=True)
+    if (
+        not file.is_relative_to(root.resolve())
+        or not file.is_file()
+        or (not allow_empty and not file.stat().st_size)
+    ):
+        raise ValueError('Missing adapter artifact: ' + str(relative))
+    return file
+
+
 def step_file(directory, name):
     path = Path(name)
     if path.is_absolute() or '..' in path.parts:

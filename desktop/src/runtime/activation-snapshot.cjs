@@ -1,4 +1,5 @@
 'use strict';
+const {EDA_RUNTIME_RELATIVE} = require('../../../engine/runner/runtime-paths.cjs');
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -6,7 +7,7 @@ const {createHash, randomUUID} = require('node:crypto');
 
 // This is a closed list of instance-relative locations. The source checkout,
 // engine binaries, API connection and the user's other DSH homes are out of scope.
-const runtime = 'eda-environment/workspace/desktop/eda/.runtime';
+const runtime = `eda-environment/workspace/${EDA_RUNTIME_RELATIVE}`;
 const DEFAULT_PATHS = Object.freeze([
   'settings.json',
   'dsh-home/sessions',

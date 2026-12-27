@@ -1,8 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const model=()=>import('../../plugins/dsh/workbench/src/design-model.mjs');
+const model=()=>import('../src/design-model.mjs');
 test('navigation waits for both initial catalogs and resolves only visible session identities',async()=>{
-  const {createSurfaceNavigation}=await import('../../plugins/dsh/workbench/src/surface-navigation.mjs');
+  const {createSurfaceNavigation}=await import('../src/surface-navigation.mjs');
   const store=()=>{
     const listeners=new Set();
     let value={phase:'pending'};
@@ -41,8 +41,8 @@ test('navigation waits for both initial catalogs and resolves only visible sessi
 });
 test('task drafts follow the selected language and preserve tool calls and project data',async()=>{
   const {taskPrompt}=await model();
-  const {setEdaTranslator}=await import('../../plugins/dsh/workbench/src/i18n.js');
-  const {enMission,zhMission}=await import('../../plugins/dsh/workbench/src/locales-mission.js');
+  const {setEdaTranslator}=await import('../src/i18n.js');
+  const {enMission,zhMission}=await import('../src/locales-mission.js');
   try {
     for(const [locale,copy] of [['en',enMission],['zh',zhMission]]){
       setEdaTranslator(key=>key==='__lang'?locale:copy[key]);
@@ -66,7 +66,7 @@ test('Spec launcher uses the supported ORFS platform', async () => {
   assert.throws(() => taskPrompt('spec',{spec:{pdk:'unsupported-pdk'}}), /Unsupported PDK/);
 });
 test('workbench excludes deleted, archived and foreign-profile conversations despite retained evidence',async()=>{
-  const {workbenchSessionChoices,chooseVisibleSession}=await import('../../plugins/dsh/workbench/src/session-choices.mjs');
+  const {workbenchSessionChoices,chooseVisibleSession}=await import('../src/session-choices.mjs');
   const projected=[{id:'deleted',currentRunId:'keep-this-evidence'},{id:'archived'},{id:'other-profile'},{id:'live',title:'old title'}];
   const catalog={byId:{live:{id:'live',cwd:'D:/live',displayTitle:'Current title'},archived:{id:'archived'},fresh:{id:'fresh',cwd:'D:/fresh'},nativeDeleted:{id:'nativeDeleted'},stale:{id:'stale',status:'deleted'}}};
   const choices=workbenchSessionChoices(projected,catalog,['archived'],'fresh',['nativeDeleted']);
@@ -80,24 +80,24 @@ test('workbench excludes deleted, archived and foreign-profile conversations des
   assert.equal(projected[0].currentRunId,'keep-this-evidence');
 });
 test('restoring an archived conversation makes its retained workbench data selectable again',async()=>{
-  const {workbenchSessionChoices}=await import('../../plugins/dsh/workbench/src/session-choices.mjs');
+  const {workbenchSessionChoices}=await import('../src/session-choices.mjs');
   const catalog={byId:{a:{id:'a'}}}, projected=[{id:'a',currentRunId:'run-a'}];
   assert.deepEqual(workbenchSessionChoices(projected,catalog,['a']),[]);
   assert.equal(workbenchSessionChoices(projected,catalog,[])[0].currentRunId,'run-a');
 });
 test('visible catalog sessions remain selectable before the EDA projection catches up',async()=>{
-  const {workbenchSessionChoices}=await import('../../plugins/dsh/workbench/src/session-choices.mjs');
+  const {workbenchSessionChoices}=await import('../src/session-choices.mjs');
   const choices=workbenchSessionChoices([], {byId:{fresh:{id:'fresh',cwd:'D:/fresh',displayTitle:'Fresh design'}}});
   assert.deepEqual(choices, [{id:'fresh',cwd:'D:/fresh',title:'Fresh design'}]);
 });
 test('a blank draft with a selected project remains selectable while deleted rows stay hidden',async()=>{
-  const {workbenchSessionChoices,chooseVisibleSession}=await import('../../plugins/dsh/workbench/src/session-choices.mjs');
+  const {workbenchSessionChoices,chooseVisibleSession}=await import('../src/session-choices.mjs');
   const catalog={byId:{blank:{id:'blank',cwd:'D:/blank',blank:true},live:{id:'live',cwd:'D:/live',blank:false}}};
   assert.deepEqual(workbenchSessionChoices([],catalog).map(row=>row.id),['blank','live']);
   assert.equal(chooseVisibleSession(catalog,[],'blank','blank'),'blank');
 });
 test('bare web session ids join prefixed EDA projection rows',async()=>{
-  const {workbenchSessionChoices,chooseVisibleSession}=await import('../../plugins/dsh/workbench/src/session-choices.mjs');
+  const {workbenchSessionChoices,chooseVisibleSession}=await import('../src/session-choices.mjs');
   const catalog={byId:{'abc12345-6789-4abc-8def-0123456789ab':{id:'abc12345-6789-4abc-8def-0123456789ab',cwd:'D:/tinyODIN',title:'TinyODIN'}}};
   const projected=[{id:'session-abc12345-6789-4abc-8def-0123456789ab',sessionId:'session-abc12345-6789-4abc-8def-0123456789ab',state:'completed'}];
   const choices=workbenchSessionChoices(projected,catalog);
@@ -131,7 +131,7 @@ test('design mission retains exact run and task context without inventing a cloc
   assert.throws(()=>taskPrompt('unknown'));
 });
 test('mission handoff uses the selected session and preserves an existing draft',async()=>{
-  const {createMissionActions}=await import('../../plugins/dsh/workbench/src/mission-actions.mjs');
+  const {createMissionActions}=await import('../src/mission-actions.mjs');
   const calls=[];let result='preserved';const binding={id:'chosen'};
   const ctx={conversation:{input:{requestDraftInitialization:(b,opts)=>{assert.equal(b,binding);assert.equal(opts.clearPreviousDraft,false);return result;}}},
     sessions:{using:async(id,options,fn)=>{assert.equal(id,'chosen');await fn({ready:Promise.resolve(binding)});}},uiWorkspace:{openSession:id=>calls.push(id)}};
@@ -141,7 +141,7 @@ test('mission handoff uses the selected session and preserves an existing draft'
   result='applied';await actions.prepareTask({sessionId:'chosen',prompt:'repair'});assert.deepEqual(calls,['chosen']);
 });
 test('new mission adopts the chosen design folder before preparing its draft',async()=>{
-  const {createMissionActions}=await import('../../plugins/dsh/workbench/src/mission-actions.mjs');
+  const {createMissionActions}=await import('../src/mission-actions.mjs');
   const calls=[];const binding={id:'new'};
   const ctx={workspaces:{create:async v=>{calls.push(v.path);return {workspaceId:'w'};}},
     uiWorkspace:{openWorkspace:async(id,prepare)=>{calls.push(id);prepare('new');}},

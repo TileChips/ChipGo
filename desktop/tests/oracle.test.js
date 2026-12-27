@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const workspace=path.resolve(__dirname,'../..');
 test('independent maintainer oracle rejects incorrect RTL even when agent self-test prints PASS',require('./integration-environment').verifier,async()=>{
  const {createVersion,enforceRequirements}=await import('../../engine/runner/task.mjs'),{prepareDesign}=await import('../../engine/runner/design.mjs'),root=fs.mkdtempSync(path.join(workspace,'desktop/.runtime/oracle-test-')),vault=path.join(root,'vault');
- const t=createVersion(vault,require('./fixture-design')(),{period:30},require('./fixture-design').reference());
+ const t=createVersion(vault,require('../../engine/tests/fixtures/design.cjs')(),{period:30},require('../../engine/tests/fixtures/design.cjs').reference());
  const rtl=path.join(t.workFolder,'src/dut.v');let text=fs.readFileSync(rtl,'utf8');assert.ok(text.includes('q <= a & b'));fs.writeFileSync(rtl,text.replace('q <= a & b','q <= a | b'));
  fs.writeFileSync(path.join(t.workFolder,'verification/tb.v'),'module tb;initial begin $display("FUNCTIONAL_PASS");$finish;end endmodule');
  const a=prepareDesign({workspace,projectFolder:t.workFolder,traceDir:path.join(root,'trace')},{config:'config.json',testbench:'verification/tb.v'});enforceRequirements(vault,a);

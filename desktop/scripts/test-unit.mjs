@@ -8,12 +8,10 @@ import {fileURLToPath} from 'node:url';
 const suites = [
   'agent-core',
   'desktop-components',
-  'agent-audit',
   'agent-api-discovery',
   'machine-paths',
   'core',
   'flow-registry',
-  'harness-engineering',
   'external-recovery',
   'release',
   'toolchain-setup',
@@ -23,54 +21,32 @@ const suites = [
   'setup-qualification',
   'access-review',
   'credential-boundary',
-  'recovery',
-  'admission-recovery',
-  'verification-dependencies',
-  'design-workbench',
-  'decision-evidence',
   'dsh-profile',
   'harness-compat',
   'harness-report',
   'harness-adapters',
-  'default-workspace',
   'startup-overlay',
   'font-stack',
   'dsh-startup',
   'dsh-host-tools',
-  'dsh-lifecycle-regression',
   'dsh-confirmation',
-  'task-cost',
-  'acceptance-readiness',
-  'reference-workflow',
-  'sdc-workflow',
   'execution-recovery',
   'execution-timeline',
-  'common-flow-recovery',
-  'trajectory-framework',
-  'rtl-feedback',
   'dsh-agent-api',
   'dsh-ui-api',
   'dsh-read-model',
-  'dsh-file-reader',
   'editor-launcher',
-  'workbench-projection',
   'dsh-spec-file',
   'dsh-session-store',
   'dsh-session-export',
   'update-notice',
   'workbench-format',
-  'workbench-decisions',
-  'workbench-cache',
-  'liquid-optics',
   'engineering-evidence',
   'chipgo-regression',
-  'build-jobs',
-  'command-evidence',
   'constraint-provenance',
   'data-dir',
   'project-evidence',
   'update-launcher',
-  'verification-policy',
   'workbench-boundary',
   'workbench-evidence',
   'workbench-review-fixes',
@@ -100,7 +76,8 @@ const legacy = [
 ];
 
 const groups = {unit: suites, integration, legacy};
-const group = process.argv[2] || 'unit';
+const target = process.argv[2] || 'unit';
+const group = target === 'desktop' ? 'unit' : target;
 if (!Object.hasOwn(groups, group)) throw new Error(`Unknown desktop test group: ${group}`);
 
 const suffix = '.test.js';
@@ -117,14 +94,23 @@ if (unclassified.length || missing.length || new Set(declared).size !== declared
 }
 mkdirSync(new URL('../.runtime/', import.meta.url), {recursive: true});
 const temp = realpathSync.native(tmpdir());
-const result = spawnSync(
-  process.execPath,
-  ['--test', '--test-concurrency=1', ...groups[group].map((name) => `tests/${name}${suffix}`)],
-  {
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    stdio: 'inherit',
-    env: {...process.env, TEMP: temp, TMP: temp, TMPDIR: temp},
-  },
-);
+// CI and the historical test:unit command still exercise every portable suite.
+const files = groups[group].map((name) => 'tests/' + name + suffix);
+if (target === 'unit') {
+  for (const dir of [
+    '../engine/tests/runner',
+    '../plugins/dsh/agent/tests',
+    '../plugins/dsh/workbench/tests',
+  ]) {
+    for (const file of readdirSync(new URL('../' + dir + '/', import.meta.url)).sort()) {
+      if (/\.test\.[cm]js$/.test(file)) files.push(dir + '/' + file);
+    }
+  }
+}
+const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...files], {
+  cwd: fileURLToPath(new URL('..', import.meta.url)),
+  stdio: 'inherit',
+  env: {...process.env, TEMP: temp, TMP: temp, TMPDIR: temp},
+});
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

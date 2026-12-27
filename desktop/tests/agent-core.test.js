@@ -609,7 +609,7 @@ async function runBranch(t, scenario) {
   const old = {...process.env};
   process.env.EDA_STUDIO_BRIDGE_COMMAND = JSON.stringify([
     process.execPath,
-    path.join(__dirname, 'fixtures/dsh/fake-bridge.mjs'),
+    path.join(__dirname, '../../plugins/dsh/agent/tests/fixtures/fake-bridge.mjs'),
   ]);
   process.env.EDA_STUDIO_SKIP_STAGE = '1';
   delete process.env.FAKE_ENGINE_ROOT;

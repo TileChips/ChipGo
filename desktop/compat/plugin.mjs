@@ -1,7 +1,8 @@
+import {EDA_RUNTIME_RELATIVE} from '../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../engine/runner/engine-directory.cjs';
 import harnessPackage from '@deepseek-ai/dsh/package.json' with {type:'json'};
 import {validateDefinition,confirmedRevision} from '../../engine/runner/task.mjs';
-import {proposalExecution,attemptBudget,recordPolicy,validateExecution} from '../../core/src/policy/execution-policy.mjs';
+import {proposalExecution,attemptBudget,recordPolicy,validateExecution} from '@chipgo/core/policy/execution-policy';
 import {installProtocolRecovery} from '../../plugins/dsh/agent/src/protocol-recovery.mjs';
 import {commandEvidence} from '../../engine/runner/evidence.mjs';
 // EDA extension mounted into the upstream sdk-minimal profile; not an imitation loop.
@@ -21,10 +22,10 @@ import {ProgressTracker} from '../../engine/runner/progress.mjs';
 import {stageDirectory,environmentCommand} from '../../engine/runner/transport.mjs';
 import {StudioAdapter} from './adapter.mjs';
 import {ProjectTools,linuxPath,confined,digest} from '../../engine/runner/project.mjs';
-import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy} from '../../core/src/policy/verification-policy.mjs';
+import {PHYSICAL_POLICY, normalizeBeginArguments, runVerificationPolicy} from '@chipgo/core/policy/verification-policy';
 import {prepareDesign} from '../../engine/runner/design.mjs';
 import {orfsCommandArgs,orfsProfileForPdk,resolveFlow} from '../../engine/runner/flow-profiles.mjs';
-import {checkDesignAdmission} from '../../core/src/policy/admission-checks.mjs';
+import {checkDesignAdmission} from '@chipgo/core/policy/admission-checks';
 import {implementationIntent} from '../../engine/runner/implementation-intent.mjs';
 import {prepareSdc} from '../../engine/runner/sdc.mjs';
 import {constraintRecovery} from '../../engine/runner/constraint-recovery.mjs';
@@ -65,7 +66,7 @@ export function apply(ctx){
     let previous=null,nextBudget=remaining;
     if(currentRun){previous=await req('state');nextBudget=replacementBudget(previous,args.recovery_reason,remaining);}
     prepareWorkspace();
-    const budget=attemptBudget(taskState(spec.taskDir),spec.taskDir,[...ownedRuns].map(tag=>path.join(spec.workspace,'desktop/eda/.runtime/runs',tag)));
+    const budget=attemptBudget(taskState(spec.taskDir),spec.taskDir,[...ownedRuns].map(tag=>path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,tag)));
     if(!budget.remaining)return {started:false,blocked:true,failure_category:'budget_exhausted',budget,next_actions:['eda_repair_policy'],proof_of_infeasibility:false};
     const admissionTrace=path.join(spec.traceDir,'admissions',crypto.randomUUID());
     args=normalizeBeginArguments(args);
@@ -74,13 +75,13 @@ export function apply(ctx){
     const admitted=prepareDesign({...spec,traceDir:admissionTrace,verificationPolicy,targetPdk:task?.definition?.pdk,
       reference:verificationPolicy===PHYSICAL_POLICY?null:task?.acceptance},args.design);
     if(previous){
-      admitted.config=recoveryConfigFromRun(path.join(spec.workspace,'desktop/eda/.runtime/runs',currentRun),previous.attempt,task,admitted.config);
+      admitted.config=recoveryConfigFromRun(path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,currentRun),previous.attempt,task,admitted.config);
       fs.writeFileSync(path.join(admitted.dir,'config.json'),JSON.stringify(admitted.config,null,2));
     }
     const intent=implementationIntent(project.root,args.design,admitted.config,args.expected_config);
     checkDesignAdmission(admitted,intent.expected);
     fs.writeFileSync(path.join(admitted.dir,'implementation-intent.json'),JSON.stringify({...intent,excludedExecutables:admitted.excludedExecutables},null,2));
-    const constraintRepair=previous?constraintRecovery(taskState(spec.taskDir),previous,[...ownedRuns].map(tag=>path.join(spec.workspace,'desktop/eda/.runtime/runs',tag))):null;
+    const constraintRepair=previous?constraintRecovery(taskState(spec.taskDir),previous,[...ownedRuns].map(tag=>path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,tag))):null;
     const taskIdentity=spec.taskDir?enforceRequirements(spec.taskDir,admitted,{constraintRepair,verificationPolicy,
       sdcAdjustment:previous && args.recovery_reason ? {reason:args.recovery_reason,run:currentRun,attempt:previous.attempt} : null}):null;
     if(previous){
@@ -133,7 +134,7 @@ export function apply(ctx){
     remember(spec.taskDir,{kind:'task-revision',text:args.reason,evidence:[{path:'versions/v'+task.version+'/revision.json'}]});return {changed:true,task:publicTask(spec.taskDir),instruction:'Task updated. Edit the configuration, RTL or SDC in the new work copy and continue. No manual task card update is needed.'};
   });
   register('eda_repair_policy','Read task-version attempt budgets or the implementation parameter catalog.',{changes:{type:'json'},parameters:{type:'array',items:{type:'string'}}},async(args,exec)=>{
-    const task=prepareWorkspace(),jobs=[...ownedRuns].map(tag=>path.join(spec.workspace,'desktop/eda/.runtime/runs',tag)),before=attemptBudget(task,spec.taskDir,jobs);
+    const task=prepareWorkspace(),jobs=[...ownedRuns].map(tag=>path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,tag)),before=attemptBudget(task,spec.taskDir,jobs);
     if(args.parameters!==undefined){
       if(args.changes)throw Error('Query parameters or update budgets in separate calls');
       const locks=taskParameterLocks(task);
@@ -208,9 +209,9 @@ export function apply(ctx){
     register('eda_power','Run pinned post-route OpenSTA power analysis after signoff. Returns worst-corner total and internal/switching/leakage Watts, corner reports and activity assumptions. Vectorless estimate, not workload-measured power. Call before eda_verify.',{},()=>req('power'));
     register('eda_verify','Run the independent verifier on current artifacts. Requires all stages and current signoff review.',{},async()=>{const result=await req('verify');if(spec.taskDir){const state=await req('state'),ref=`attempt-${String(state.attempt).padStart(2,'0')}/verdict.json`,report=await req('read',{path:ref});remember(spec.taskDir,{kind:'result',run:currentRun,text:result.passed?'Independent acceptance passed':'Independent acceptance failed',evidence:[{run:currentRun,path:ref,sha256:report.sha256}],result:{passed:result.passed,problems:result.problems}});}return result;});
   }
-  register('run_report','Read evidence from a run already owned by this session, including superseded attempts. Returns the actual SHA256 and bounded tail; historical findings must be checked against these reports.',{tag:{type:'string',required:true},path:{type:'string',required:true}},args=>{if(!ownedRuns.has(args.tag))throw Error('Run does not belong to this session');const root=path.join(spec.workspace,'desktop/eda/.runtime/runs',args.tag),file=confined(root,args.path);if(!/\.(json|jsonl|log|rpt|sdc|txt|v|sv|vh|md)$/.test(file)||!fs.statSync(file).isFile())throw Error('Choose text evidence');const bytes=fs.statSync(file).size,fd=fs.openSync(file,'r');try{const b=Buffer.alloc(Math.min(bytes,24000));fs.readSync(fd,b,0,b.length,Math.max(0,bytes-b.length));return {tag:args.tag,path:args.path,sha256:digest(file),text:b.toString('utf8'),truncated:bytes>b.length};}finally{fs.closeSync(fd);}});
+  register('run_report','Read evidence from a run already owned by this session, including superseded attempts. Returns the actual SHA256 and bounded tail; historical findings must be checked against these reports.',{tag:{type:'string',required:true},path:{type:'string',required:true}},args=>{if(!ownedRuns.has(args.tag))throw Error('Run does not belong to this session');const root=path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,args.tag),file=confined(root,args.path);if(!/\.(json|jsonl|log|rpt|sdc|txt|v|sv|vh|md)$/.test(file)||!fs.statSync(file).isFile())throw Error('Choose text evidence');const bytes=fs.statSync(file).size,fd=fs.openSync(file,'r');try{const b=Buffer.alloc(Math.min(bytes,24000));fs.readSync(fd,b,0,b.length,Math.max(0,bytes-b.length));return {tag:args.tag,path:args.path,sha256:digest(file),text:b.toString('utf8'),truncated:bytes>b.length};}finally{fs.closeSync(fd);}});
   register('run_summary','Read immutable evidence for a run already attached to this session.',{tag:{type:'string',required:true}},async args=>{
-    if(!ownedRuns.has(args.tag))throw Error('Run does not belong to this session');const dir=path.join(spec.workspace,'desktop/eda/.runtime/runs',args.tag);const summary=JSON.parse(fs.readFileSync(path.join(dir,'summary.json'),'utf8'));return {summary,manifest:JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'))};
+    if(!ownedRuns.has(args.tag))throw Error('Run does not belong to this session');const dir=path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/runs`,args.tag);const summary=JSON.parse(fs.readFileSync(path.join(dir,'summary.json'),'utf8'));return {summary,manifest:JSON.parse(fs.readFileSync(path.join(dir,'manifest.json'),'utf8'))};
   });
   ctx.on('agent/turn-stopping',async({agent,signal})=>{
     if(!signal.aborted&&adapter.lastFinish==='length'&&handledTruncation!==adapter.lastFinishCall){

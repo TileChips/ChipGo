@@ -1,3 +1,4 @@
+const {EDA_RUNTIME_RELATIVE} = require('../../../engine/runner/runtime-paths.cjs');
 const {sessionIdentity} = require('../../../plugins/dsh/shared/session-id.cjs');
 const fs = require('node:fs');
 const {id: controllerId} = require('../../../engine/runner/controller.json');
@@ -232,7 +233,7 @@ function legacySessionDiagnostic(workspace,sessionId,key) {
     const candidate = path.join(releases,release.name,'engine');
     for (const name of keys) {
       if (!name || name==='.' || name.includes('..') || /[\\/]/.test(name)) continue;
-      const file = path.join(candidate,'desktop/eda/.runtime/dsh',name,'session.json');
+      const file = path.join(candidate,`${EDA_RUNTIME_RELATIVE}/dsh`,name,'session.json');
       if (!fs.existsSync(file)) continue;
       try {
         if (fs.realpathSync(file)===file && fs.lstatSync(file).isFile()) {

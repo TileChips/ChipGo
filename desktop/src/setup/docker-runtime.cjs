@@ -1,4 +1,6 @@
 'use strict';
+const {EDA_RUNTIME_RELATIVE} = require('../../../engine/runner/runtime-paths.cjs');
+
 const {engineDirectory} = require('../../../engine/runner/engine-directory.cjs');
 
 const fs = require('node:fs');
@@ -68,7 +70,7 @@ async function setupDocker({resources,userData,version,engine:reference,sourceWo
   if (!sourceWorkspace) stageEngine(resources,userData,reference);
   const workspace=sourceWorkspace || prepareEngineWorkspace(userData,reference);
   const engine=engineDirectory(workspace);
-  fs.mkdirSync(path.join(workspace, 'desktop/eda/.runtime'),{recursive:true});
+  fs.mkdirSync(path.join(workspace, EDA_RUNTIME_RELATIVE),{recursive:true});
   const lock=JSON.parse(fs.readFileSync(path.join(engine,'orfs-lock.json'),'utf8'));
   // Pin only this app's subprocesses. Never change the user's current context.
   const env={CHIPGO_DOCKER_CLI:cli,CHIPGO_DOCKER_CONTROLLER:controller.id,

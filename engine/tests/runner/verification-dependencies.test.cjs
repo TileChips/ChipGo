@@ -19,8 +19,8 @@ async function fixture(t) {
     path.join(source, 'nested.vh'),
     'initial begin if (1) $fatal; $display("FUNCTIONAL_PASS"); end',
   );
-  const {createVersion, enforceRequirements} = await import('../../engine/runner/task.mjs');
-  const {prepareDesign} = await import('../../engine/runner/design.mjs');
+  const {createVersion, enforceRequirements} = await import('../../runner/task.mjs');
+  const {prepareDesign} = await import('../../runner/design.mjs');
   const vault = path.join(root, 'vault');
   const task = createVersion(vault, source, {period: 10, functionalSpec: 'fixed assertions'});
   let counter = 0;
@@ -58,7 +58,7 @@ test('nested assertion dependencies freeze across retries while RTL repairs rema
 test('dynamic, missing, escaping, ambiguous and symlinked includes cannot be frozen', async (t) => {
   const f = await fixture(t);
   const {verificationDependencies: scan} = await import(
-    '../../engine/runner/verification-dependencies.mjs'
+    '../../runner/verification-dependencies.mjs'
   );
   const root = f.task.workFolder;
   for (const directive of [
@@ -85,7 +85,7 @@ test('dynamic, missing, escaping, ambiguous and symlinked includes cannot be fro
 test('comments do not introduce dependencies and include cycles terminate', async (t) => {
   const f = await fixture(t);
   const {verificationDependencies: scan} = await import(
-    '../../engine/runner/verification-dependencies.mjs'
+    '../../runner/verification-dependencies.mjs'
   );
   fs.writeFileSync(
     path.join(f.task.workFolder, 'tb.v'),

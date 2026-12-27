@@ -22,6 +22,7 @@ FILES = (
     'adapter_review.py',
     'engineering.py',
     'adapter_tool.py',
+    'adapter_verification.py',
     'script_flow.py',
     'signoff_protocol.py',
     'tool_runtime.py',

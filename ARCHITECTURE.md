@@ -7,15 +7,19 @@ Start in [Desktop](desktop/src/main.cjs) to follow application startup. Start in
 ```text
 desktop/                        Electron shell, setup, packaging and native bridge
   src/                          Main process, preload and DSH client overrides
+    ipc/                        Sender checks and native channel handlers
   runtime/dsh/                  Independent production CLI manifest and lock
 plugins/dsh/
-  workbench/                    Renderer, panels and layout viewer
-  agent/                        Session binding, tools, Host API and recovery
+  workbench/                    Desktop and Community clients, panels and layout viewer
+    src/data/                   Evidence and session loading
+  agent/                        Session binding, Host API and recovery
+    src/tools/                  Registrations grouped by workflow
   shared/                       Project files, session IDs and presentation contracts
   build-community.mjs           Standalone npm packages for stock DSH
 core/                           Design state, optimization and execution policy
 engine/
   runner/                       Node supervisor, tool transport and run snapshots
+    api/                        Named project, task, execution and evidence exports
   chipgo_engine/                Python flows, technology data and verification
 toolchain/                      Pinned tool distributions and provisioning
 tests/                          Repository boundary checks
@@ -32,14 +36,23 @@ Core has no DSH, Electron or runner dependency. The runner imports public Core e
 
 Desktop is the supported distribution. The [Community packages](plugins/dsh/README.md) reuse the same Agent and Workbench in a user-managed DSH profile. They share the running CLI's services and leave profile settings, native session deletion, local API startup and application updates to the user. Compatibility with third-party plugins and custom configuration is best effort.
 
+## Extension points
+
+- Native operations enter through the [IPC registry](desktop/src/ipc/registry.cjs). Desktop loads the [Agent port](plugins/dsh/agent/desktop.cjs) and the [Workbench port](plugins/dsh/workbench/desktop.mjs). Both plugins share [contracts](plugins/dsh/shared/) without importing each other.
+- Register a new tool in [its workflow](plugins/dsh/agent/src/tools/) and declare its access and visibility in the [policy catalog](engine/runner/tool-policies.mjs). The registration wrapper enforces confirmation even when Community uses stock DSH policies.
+- The [Runner public exports](engine/runner/package.json) point at the same files in source and packaged builds. Plugins use those relative paths so the detached process needs no extra module resolver. [Execution files](engine/runner/execution-files.json) list the transitive JavaScript sources pinned for new runs. Update the list when the supervisor import graph changes. Older records keep their original snapshot checks.
+- The [Desktop client](plugins/dsh/workbench/src/client.jsx) and [Community client](plugins/dsh/workbench/src/community.jsx) mount a [shared surface](plugins/dsh/workbench/src/client-surface.jsx). Keep native actions, application updates and shell styling in the Desktop entry.
+
 ## What changes together
 
 | Change | Where to start | Check from the root |
 | --- | --- | --- |
 | DSH or Cordis | [Upgrade guide](docs/zh/HARNESS_UPGRADE.md), [watch workflow](.github/workflows/harness-watch.yml) | `npm run harness:check` |
-| Workbench or native bridge | [Workbench](plugins/dsh/workbench/), [Desktop](desktop/) | `npm run build` and `npm run test:e2e` |
+| Agent tools and policy | [Agent](plugins/dsh/agent/) | `npm run test:agent` |
+| Workbench, native bridge | [Workbench](plugins/dsh/workbench/), [Desktop](desktop/) | `npm run test:workbench`, `npm run test:desktop` and `npm run test:e2e` |
+| Community tarballs | [Community](plugins/dsh/README.md) | `npm run test:community` |
 | State, policies and contracts | [Core](core/) | `npm run test:core` |
-| Scheduling or tool execution | [Engine](engine/) | `npm run test:engine` and `npm run test:integration` |
+| Scheduling or tool execution | [Engine](engine/) | `npm run test:runner`, `npm run test:engine` and `npm run test:integration` |
 | Cross-package changes | [Workspace manifest](package.json) | `npm run check` |
 
 Install dependencies at the root with `npm ci`. Prepare the PDF parser as described in the [source quick start](README.md#run-the-desktop-application-from-source). `npm run dev` delegates to `desktop/`, where `npm start` still works. The root lock controls development. The CLI production lock and the Core isolation lock remain separate. Packaged Core uses the same npm exports as local workspaces.

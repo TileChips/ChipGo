@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import inventory from '../../../../engine/runner/engine-inventory.cjs';
 import {runtimeRoot,selectEngine,runComponents,supervisorScript,verifyExecution,pinDocker,supervisorEnv} from '../../../../engine/runner/api/execution.mjs';
@@ -287,7 +288,7 @@ export function summarizeRun(recovered) {
     resultStatus: state?.engineState?.current_verdict?.result_status
       ?? state?.verdict?.result_status ?? null,
     designInput: run.designInputDir ?? null,
-    evidenceDir: 'desktop/eda/.runtime/runs/' + run.tag,
+    evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/` + run.tag,
   };
 }
 

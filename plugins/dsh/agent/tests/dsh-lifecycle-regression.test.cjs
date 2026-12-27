@@ -7,7 +7,7 @@ const {spawnSync} = require('node:child_process');
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('state writes retry transient Windows locks without removing the prior snapshot', async () => {
-  const {atomicJsonWrite} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {atomicJsonWrite} = await import('../src/state.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-atomic-'));
   const file = path.join(root, 'state.json'),
     rename = fs.renameSync;
@@ -32,9 +32,9 @@ test('state writes retry transient Windows locks without removing the prior snap
 });
 
 async function fixture(t, access = 'workspace') {
-  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
-  const {registerEdaTools} = await import('../../plugins/dsh/agent/src/tools.mjs');
-  const runs = await import('../../plugins/dsh/agent/src/runs.mjs');
+  const {SessionStore} = await import('../src/state.mjs');
+  const {registerEdaTools} = await import('../src/tools.mjs');
+  const runs = await import('../src/runs.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-lifecycle-'));
   const store = new SessionStore({workspace: root, access});
   const events = [];
@@ -88,13 +88,13 @@ async function fixture(t, access = 'workspace') {
     if (!session.task()) {
       fs.writeFileSync(path.join(root, 'fixture.v'), 'module fixture; endmodule');
       await session.prepareWorkspace();
-      const {confirmRequirements} = await import('../../engine/runner/task.mjs');
+      const {confirmRequirements} = await import('../../../../engine/runner/task.mjs');
       confirmRequirements(session.taskDir, {functionalSpec: 'lifecycle fixture', period: 10});
     }
     const started = await runs.startRun(session, {
       tag: 'fixture',
       begin: {tag: 'fixture'},
-      bridgeCommand: [process.execPath, path.join(__dirname, 'fixtures/dsh/fake-bridge.mjs')],
+      bridgeCommand: [process.execPath, path.join(__dirname, 'fixtures/fake-bridge.mjs')],
       cancelGraceMs: 250,
       ...options,
     });
@@ -158,7 +158,7 @@ test('state and inspect return during a busy stage without queueing behind it', 
 });
 
 test('native probe separates stderr warnings from exit failure and rejects malformed output', async () => {
-  const {probeCommand} = await import('../../plugins/dsh/agent/src/runtime-probe.mjs');
+  const {probeCommand} = await import('../src/runtime-probe.mjs');
   const run = (script) => probeCommand({executable: process.execPath, args: ['-e', script]});
   const result = await run(
     "process.stderr.write(Buffer.from('WSL proxy warning','utf16le')); console.log(JSON.stringify({ready:false}))",
@@ -179,7 +179,7 @@ test('failed verification survives host reattachment, permits review/restart/rep
   const send = (action, args = {}) => f.runs.sendRunRequest(f.session, id, action, args);
   await send('verify', {forceFail: true});
   assert.equal(f.runs.readRun(f.session, id).live, true);
-  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {SessionStore} = await import('../src/state.mjs');
   const reattached = new SessionStore({workspace: f.root});
   t.after(() => reattached.dispose());
   const restored = reattached.forExec({agent: {id: 'fixture', session: {header: {cwd: f.root}}}});
@@ -192,7 +192,7 @@ test('failed verification survives host reattachment, permits review/restart/rep
     claims,
   });
   assert.deepEqual(review.claims, claims);
-  const {replacementBudget} = await import('../../engine/runner/recovery.mjs');
+  const {replacementBudget} = await import('../../../../engine/runner/recovery.mjs');
   assert.equal(replacementBudget(await send('state'), 'repair assertion mismatch', 3), null);
   assert.equal((await f.call('eda_restart', {changes: {CORE_UTILIZATION: 35}})).attempt, 2);
   assert.equal((await send('state')).current_verdict, null);
@@ -245,7 +245,7 @@ test('durable RTL handoff reaches Agent tools and survives host reattachment wit
   assert.deepEqual(result.state.frontend_feedback, feedback);
   assert.deepEqual(result.steps, []);
   assert.equal(result.report, undefined);
-  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {SessionStore} = await import('../src/state.mjs');
   const store = new SessionStore({workspace: f.root});
   t.after(() => store.dispose());
   const restored = store.forExec({agent: {id: 'fixture', session: {header: {cwd: f.root}}}});
@@ -257,7 +257,7 @@ test('durable RTL handoff reaches Agent tools and survives host reattachment wit
 test('eda_report delivers an accepted single-run baseline through the tool registry', async (t) => {
   const f = await fixture(t);
   const id = await f.start();
-  const {digest} = await import('../../engine/runner/project.mjs');
+  const {digest} = await import('../../../../engine/runner/project.mjs');
   const job = f.runs.engineRunDir(f.root, 'fixture');
   const write = (name, object) => {
     const file = path.join(job, name);
@@ -330,11 +330,9 @@ test('task evaluation attributes controller actions, recorded answers and a late
   await f.runs.cancelRun(f.session, second, {source: 'user'});
   const task = f.session.task();
   const {appendEvaluationEvent, questionOrigin, failureClass} = await import(
-    '../../plugins/dsh/agent/src/evaluation-events.mjs'
+    '../src/evaluation-events.mjs'
   );
-  const {installQuestionAttribution} = await import(
-    '../../plugins/dsh/agent/src/task-evaluation.mjs'
-  );
+  const {installQuestionAttribution} = await import('../src/task-evaluation.mjs');
   const session = new Map([[f.session.sessionId, f.session]]);
   let event;
   installQuestionAttribution({on: (_name, handler) => (event = handler)}, {sessions: session});
@@ -398,7 +396,7 @@ test('real DSH result validation accepts autopilot and replay does not dispatch 
   const {ToolRuntime} = await import('@deepseek-ai/dsh-tools');
   const ctx = new Context();
   ctx.provide('systemPrompt', {tools() {}});
-  const {executeTool} = await import('./harness-fixture.mjs');
+  const {executeTool} = await import('./fixtures/harness.mjs');
   const tools = new ToolRuntime(ctx);
   tools.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
 
@@ -519,13 +517,13 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
     /step 0/,
   );
   assert.deepEqual(await f.call('eda_plan', plan), compact);
-  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {SessionStore} = await import('../src/state.mjs');
   const store = new SessionStore({workspace: f.root});
   try {
     const foreign = store.forExec({
       agent: {id: 'foreign-fixture', session: {header: {cwd: f.root}}},
     });
-    const {readSessionEvidence} = await import('../../plugins/dsh/agent/src/session-evidence.mjs');
+    const {readSessionEvidence} = await import('../src/session-evidence.mjs');
     assert.throws(
       () => readSessionEvidence(foreign, {evidence_id: evidence.endpoints[0].source.evidenceId}),
       /EVIDENCE_NOT_FOUND/,
@@ -538,7 +536,7 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
 test('parameter catalog and readmission enforce an explicitly fixed timing contract', async (t) => {
   const f = await fixture(t);
   await f.session.prepareWorkspace();
-  const {confirmRequirements} = await import('../../engine/runner/task.mjs');
+  const {confirmRequirements} = await import('../../../../engine/runner/task.mjs');
   confirmRequirements(f.session.taskDir, {
     functionalSpec: 'fixed timing fixture',
     period: 10,
@@ -561,7 +559,7 @@ test('parameter catalog and readmission enforce an explicitly fixed timing contr
   assert.equal(unsupported.failure_category, 'unsupported_implementation_parameter');
   assert.match(unsupported.instruction, /IO_PIN_MIN_DISTANCE_TRACKS/);
   const {readmissionConfig, validateImplementationPatch} = await import(
-    '../../engine/runner/implementation-changes.mjs'
+    '../../../../engine/runner/implementation-changes.mjs'
   );
   const base = {CLOCK_PERIOD: 10, PDK: 'nangate45', PLACE_DENSITY: 0.55};
   assert.equal(validateImplementationPatch(base, {PLACE_DENSITY: 0.6}).earliestStage, 'placement');
@@ -588,9 +586,9 @@ test('attempt ledger refreshes verdicts and verifies transfer without claiming a
   const original = await f.start();
   const heldout = await f.start({tag: 'heldout', begin: {tag: 'heldout'}});
   const task = f.session.task();
-  const {evidenceReference} = await import('../../plugins/dsh/agent/src/session-evidence.mjs');
-  const {hypothesisFingerprint} = await import('../../plugins/dsh/agent/src/repair-candidates.mjs');
-  const {digest} = await import('../../engine/runner/project.mjs');
+  const {evidenceReference} = await import('../src/session-evidence.mjs');
+  const {hypothesisFingerprint} = await import('../src/repair-candidates.mjs');
+  const {digest} = await import('../../../../engine/runner/project.mjs');
   const changes = {GRT_ANTENNA_ITERS: 20};
   const hypothesis = {
     cause: 'Additional repair iterations remove electrical violations',
@@ -773,7 +771,7 @@ test('idle cleanup preserves acceptance and never becomes an execution error', a
 });
 
 test('progress reminders follow actual stages, checkpoints and operation state', async () => {
-  const {installRunProgress} = await import('../../plugins/dsh/agent/src/run-progress.mjs');
+  const {installRunProgress} = await import('../src/run-progress.mjs');
   const hooks = new Map();
   installRunProgress(
     {on: (name, fn) => hooks.set(name, fn)},
@@ -810,9 +808,7 @@ test('progress reminders follow actual stages, checkpoints and operation state',
 });
 
 test('electrical improvement with setup regression remains a tradeoff', async () => {
-  const {compareRepairObservations} = await import(
-    '../../plugins/dsh/agent/src/repair-candidates.mjs'
-  );
+  const {compareRepairObservations} = await import('../src/repair-candidates.mjs');
   const metric = (value) => ({value, corners: ['ss', 'tt']});
   const baseline = {
     setupNs: metric(0.494),
@@ -838,7 +834,7 @@ test('electrical improvement with setup regression remains a tradeoff', async ()
 test('reattaching legacy exhausted sessions removes the fixed repair quota', async (t) => {
   const f = await fixture(t);
   f.session.persist({remainingAttempts: 0});
-  const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
+  const {SessionStore} = await import('../src/state.mjs');
   const store = new SessionStore({workspace: f.root});
   t.after(() => store.dispose());
   const restored = store.forExec({agent: {id: 'fixture', session: {header: {cwd: f.root}}}});
@@ -961,7 +957,7 @@ test('a late child cannot resurrect a sparse terminal recovery record', async (t
   );
   const result = spawnSync(
     process.execPath,
-    [path.join(__dirname, '../../engine/runner/supervisor.mjs'), config],
+    [path.join(__dirname, '../../../../engine/runner/supervisor.mjs'), config],
     {windowsHide: true, encoding: 'utf8', timeout: 5000},
   );
   assert.equal(result.status, 0, result.stderr);
@@ -973,7 +969,7 @@ test('initial admission correction preserves contracts with unknown prior execut
   const source = path.join(f.root, 'fixture.v');
   fs.writeFileSync(source, 'module fixture; endmodule');
   await f.session.prepareWorkspace();
-  const {confirmRequirements} = await import('../../engine/runner/task.mjs');
+  const {confirmRequirements} = await import('../../../../engine/runner/task.mjs');
   const task = confirmRequirements(f.session.taskDir, {
     functionalSpec: 'lifecycle fixture',
     period: 10,
@@ -1029,7 +1025,7 @@ test('model stage review submits one durable action even when the model ends its
     findings: 'Inputs verified',
     decision: {action: 'stage', stage: 'synthesis', reason: 'Inputs verified'},
   };
-  const {installRunProgress} = await import('../../plugins/dsh/agent/src/run-progress.mjs');
+  const {installRunProgress} = await import('../src/run-progress.mjs');
   const notices = [];
   const hooks = new Map();
   f.exec.agent.steer = (message) => notices.push(message);
@@ -1087,7 +1083,7 @@ test('a paused run and an operator review do not implicitly submit a model stage
     findings: 'Inputs verified',
     decision: {action: 'stage', stage: 'synthesis', reason: 'Inputs verified'},
   };
-  const {apiOperationContext} = await import('../../plugins/dsh/agent/src/api-context.mjs');
+  const {apiOperationContext} = await import('../src/api-context.mjs');
   const manual = await apiOperationContext.run({}, () =>
     f.call('eda_review', review, {callId: 'api-review'}),
   );

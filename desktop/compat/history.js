@@ -1,6 +1,7 @@
+const {EDA_RUNTIME_RELATIVE} = require('../../engine/runner/runtime-paths.cjs');
 const fs=require('node:fs'),path=require('node:path');
 function purgeHistory(store,userData,workspace){
-  const base=path.resolve(userData),runs=path.resolve(workspace,'desktop/eda/.runtime/runs');
+  const base=path.resolve(userData),runs=path.resolve(workspace,`${EDA_RUNTIME_RELATIVE}/runs`);
   const targets=[path.resolve(store.root,'sessions'),path.join(base,'harness-home','sessions')];
   const ids=[...new Set(store.data.sessions.flatMap(s=>s.runIds||[]))];
   for(const id of ids){if(!/^[a-zA-Z0-9_-]+$/.test(id))throw Error('Invalid historical run tag');for(const name of ['desktop-chat.json','harness-trajectory.jsonl','llm'])targets.push(path.join(runs,id,name));}

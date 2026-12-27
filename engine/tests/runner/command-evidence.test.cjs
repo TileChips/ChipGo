@@ -1,7 +1,7 @@
 const {test}=require('node:test'), assert=require('node:assert/strict');
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os');
 test('command evidence survives turn changes, accepts returned IDs and stays in this session',async()=>{
- const {commandEvidence}=await import('../../engine/runner/evidence.mjs');
+ const {commandEvidence}=await import('../../runner/evidence.mjs');
  const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-evidence-'));
  try {
   const old=path.join(root,'turn-1'),now=path.join(root,'turn-2');fs.mkdirSync(old);fs.mkdirSync(now);

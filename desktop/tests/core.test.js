@@ -17,3 +17,13 @@ test('path confinement rejects traversal and absolute paths',()=>{const root=fs.
 test('provider validation enforces HTTPS and separates credentials',()=>{assert.throws(()=>C.validateProvider({endpoint:'http://api.example.com/chat/completions',model:'x'}));assert.throws(()=>C.validateProvider({endpoint:'https://key:secret@example.com/chat/completions',model:'x'}));assert.throws(()=>C.validateProvider({endpoint:'https://example.com/chat/completions?k=secret',model:'x'}));assert.equal(C.validateProvider({endpoint:'https://api.deepseek.com/chat/completions',model:'deepseek-flash'}).model,'deepseek-flash');});
 test('nonfinite report tokens stay nonnumeric without corrupting quoted text',()=>{const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-json-'));const p=path.join(root,'metrics.json');fs.writeFileSync(p,'{"slack":Infinity,"negative":-Infinity,"nan":NaN,"label":"Infinity NaN"}');const d=C.json(p);assert.equal(d.slack,'Infinity');assert.equal(d.negative,'-Infinity');assert.equal(d.nan,'NaN');assert.equal(d.label,'Infinity NaN');fs.rmSync(root,{recursive:true});});
 test('run budgets accept arbitrary project work but reject invalid bounds',()=>{const s={attempts:2,timeout:1800};assert.deepEqual(C.validateBudget(s),s);for(const bad of [{timeout:99999},{attempts:1.5}])assert.throws(()=>C.validateBudget({...s,...bad}));assert.deepEqual(C.validateBudget({...s,maxCalls:1}),s);assert.equal(C.comparison,undefined);});
+
+test('legacy evidence applies the same electrical acceptance rule as the Agent', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-legacy-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(dir,'attempt-01'));
+  fs.writeFileSync(path.join(dir,'attempt-01','verdict.json'),JSON.stringify({
+    acceptance_schema:2,result_status:'PASS',passed:true,electrical_pass:false,
+  }));
+  assert.equal(C.brief(dir).state, 'failed');
+});

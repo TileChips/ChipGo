@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const modulePath='../../plugins/dsh/workbench/src/workbench-cache.mjs';
+const modulePath='../src/workbench-cache.mjs';
 const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
 const options=read=>({read,keyOf:s=>JSON.stringify([s.sessionId,s.runId||null,s.cwd||'']),valid:(v,s)=>v.sessionId===s.sessionId});
 

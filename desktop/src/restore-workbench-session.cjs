@@ -1,3 +1,4 @@
+const {EDA_RUNTIME_RELATIVE} = require('../../engine/runner/runtime-paths.cjs');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -28,8 +29,8 @@ async function restoreWorkbenchSession({workspace, sourceWorkspace, sessionId, c
   if (!SESSION_ID_PATTERN.test(sessionId || '') || !cwd) throw Error('Invalid session identity or project');
   const source = fs.realpathSync(sourceWorkspace), target = fs.realpathSync(workspace);
   if (source === target) throw Error('Source and destination workspaces must differ');
-  const oldRuntime = path.join(source, 'desktop/eda/.runtime');
-  const runtime = path.join(target, 'desktop/eda/.runtime');
+  const oldRuntime = path.join(source, EDA_RUNTIME_RELATIVE);
+  const runtime = path.join(target, EDA_RUNTIME_RELATIVE);
   const identity = sessionIdentity(sessionId);
   const key = [sessionId, 'session-' + identity, identity].find(name => fs.existsSync(path.join(oldRuntime, 'dsh', name, 'session.json')));
   if (!key || key.includes('..')) throw Error('Source session is missing');

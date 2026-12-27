@@ -24,7 +24,7 @@ for(const simulator of ['iverilog','verilator']) test(`unlisted reference author
   // the per-stage deadlines and allow the entire multi-stage test to finish.
   test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 720000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'reference-api-'));
-  const fixture=await require('./fixtures/reference-adder.cjs').build(path.join(data,'fixture'));
+  const fixture=await require('../../engine/tests/fixtures/reference-adder.cjs').build(path.join(data,'fixture'));
   const project=path.join(data,'project');fs.mkdirSync(project);
   fs.copyFileSync(path.join(fixture.task.workFolder,'adder.v'),path.join(project,'adder.v'));
   const env={...process.env,EDA_WORKSPACE:path.dirname(desktop),EDA_STUDIO_TEST_DATA:data,EDA_STUDIO_ACCESS:'full-access'};
@@ -116,7 +116,7 @@ for(const fails of [false,true]) test(`simple RTL simulation gates physical synt
   // the per-stage deadlines and allow the entire multi-stage test to finish.
   test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 720000);
   const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'reference-api-'));
-  const fixture=await require('./fixtures/reference-adder.cjs').build(path.join(data,'fixture'));
+  const fixture=await require('../../engine/tests/fixtures/reference-adder.cjs').build(path.join(data,'fixture'));
   const project=path.join(data,'project');fs.mkdirSync(project);
   fs.copyFileSync(path.join(fixture.task.workFolder,'adder.v'),path.join(project,'adder.v'));
   let tb=fs.readFileSync(path.join(fixture.ref,'tb.v'),'utf8').replace('$display("COVERAGE_HIT overflow count=1");','').replace('FUNCTIONAL_PASS checks=4','FUNCTIONAL_PASS');

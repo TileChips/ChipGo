@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import {installCollaboration} from './collaboration.mjs';
 // ChipGO host plugin for the official DSH web profile.
@@ -98,8 +99,8 @@ export function applyHost(ctx,{community=false,probeResources,acceptancePrefligh
     async execute() {
       return {
         plugin: PLUGIN_ID, schema: HOST_SCHEMA, workspace, host: getHost().kind, hostApi: getHost().api,
-        runtimeRoot: path.join(workspace, 'desktop/eda/.runtime/dsh'),
-        runtimeRootExists: fs.existsSync(path.join(workspace, 'desktop/eda/.runtime/dsh')),
+        runtimeRoot: path.join(workspace, `${EDA_RUNTIME_RELATIVE}/dsh`),
+        runtimeRootExists: fs.existsSync(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/dsh`)),
         engine: fs.existsSync(path.join(engineDirectory(workspace), 'engine.py')),
         bridge: fs.existsSync(path.join(engineDirectory(workspace), 'harness_bridge.py')),
         verifier: fs.existsSync(path.join(engineDirectory(workspace), 'verify.py')),

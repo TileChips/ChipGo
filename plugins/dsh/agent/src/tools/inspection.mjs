@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../../engine/runner/runtime-paths.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {engineDirectory} from '../../../../../engine/runner/engine-directory.cjs';
@@ -52,7 +53,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     host: process.env.EDA_STUDIO_DSH_SHELL === '1' ? 'dsh-web' : 'unknown',
     workspace: store.workspace,
     workspaceExists: fs.existsSync(store.workspace),
-    runsRootExists: fs.existsSync(path.join(store.workspace, 'desktop/eda/.runtime/runs')),
+    runsRootExists: fs.existsSync(path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`)),
     engine: fs.existsSync(path.join(engineDirectory(store.workspace), 'engine.py')),
     dshHome: process.env.DSH_HOME || null,
     node: process.version,
@@ -61,7 +62,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     sessionStateDir: path.relative(store.workspace, session.dir).replaceAll('\\', '/'),
     access: store.access,
     limits: store.limits,
-    durableRuns: {supported: true, heartbeatMs: 2000, idleCloseMs: RUN_IDLE_MS(), stateDir: 'desktop/eda/.runtime/dsh/<session>/runs'},
+    durableRuns: {supported: true, heartbeatMs: 2000, idleCloseMs: RUN_IDLE_MS(), stateDir: `${EDA_RUNTIME_RELATIVE}/dsh/<session>/runs`},
     clientState: CLIENT_STATE_RELATIVE,
     tools: toolsInventory.slice().sort(),
     availableTools: toolsInventory.filter(toolAvailability(store,exec).allows).sort(),
@@ -84,8 +85,8 @@ export function registerInspection({store, toolsInventory, probeResources, regis
   }, (args, {session}) => {
     const limit = Number.isInteger(args.limit) ? Math.max(1, Math.min(50, args.limit)) : 20;
     const durable = listRuns(session, {limit});
-    const index = readJson(path.join(store.workspace, 'desktop/eda/.runtime/desktop-index.json'), {});
-    const runsRoot = path.join(store.workspace, 'desktop/eda/.runtime/runs');
+    const index = readJson(path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/desktop-index.json`), {});
+    const runsRoot = path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`);
     const owned = ownedTags(session);
     const evidence = [];
     for (const id of fs.existsSync(runsRoot) ? fs.readdirSync(runsRoot) : []) {
@@ -112,7 +113,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
         verdictPassed,
         resultStatus,
         owned: owned.has(id),
-        evidenceDir: 'desktop/eda/.runtime/runs/' + id,
+        evidenceDir: `${EDA_RUNTIME_RELATIVE}/runs/` + id,
       });
     }
     evidence.sort((a, b) => b.id.localeCompare(a.id));
@@ -206,7 +207,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     const owned = runId ? runPort(session).readRun(runId) : null;
     const tag = owned?.run.tag ?? args.run;
     if (!ownedTags(session).has(tag)) throw Error('SESSION_ISOLATION_REQUIRED: Run is not owned by this session');
-    const runsRoot = path.join(store.workspace, 'desktop/eda/.runtime/runs');
+    const runsRoot = path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`);
     const runDir = confined(runsRoot, tag);
     let relative = args.path;
     let file = confined(runDir, relative, true);

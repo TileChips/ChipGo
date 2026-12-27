@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../../engine/runner/runtime-paths.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -88,7 +89,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
     if(args.mapped_run){
       if(args.design||!Number.isInteger(args.attempt)||args.attempt<1||args.attempt>99)throw Error('Mapped replay needs an attempt number and no design');
       if(!ownedTags(session).has(args.mapped_run))throw Error('SESSION_ISOLATION_REQUIRED: Run is not owned by this session');
-      const run=confined(path.join(store.workspace,'desktop/eda/.runtime/runs'),args.mapped_run);
+      const run=confined(path.join(store.workspace,`${EDA_RUNTIME_RELATIVE}/runs`),args.mapped_run);
       inputPath=confined(run,`attempt-${String(args.attempt).padStart(2,'0')}`);
       const policy=readJson(path.join(inputPath,'input/task-requirements.json'),{}).verificationPolicy;
       if(policy===PHYSICAL_POLICY)return {passed:null,status:'not-performed',next_actions:['eda_inspect']};

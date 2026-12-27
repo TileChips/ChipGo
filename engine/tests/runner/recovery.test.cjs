@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os');
 test('replacement requires failure review, removes legacy quotas and rejects passed runs',async()=>{
-  const {replacementBudget,continuation}=await import('../../engine/runner/recovery.mjs');
+  const {replacementBudget,continuation}=await import('../../runner/recovery.mjs');
   const s={tag:'run-1',attempt:1,stage_index:0,failed:true,reviewed:['failure']};
   for(const budget of [null,0,1,2]) assert.equal(replacementBudget({...s,attempt:100},'Freeze corrected memory inputs',budget),null);
   assert.throws(()=>replacementBudget({...s,reviewed:[]},'repair',2));
@@ -14,7 +14,7 @@ test('replacement requires failure review, removes legacy quotas and rejects pas
 test('memory data is frozen from original testbench directory; missing input admission can be retried',async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-memory-'));
   try{
-    const {prepareDesign}=await import('../../engine/runner/design.mjs');fs.mkdirSync(path.join(root,'verification'));fs.writeFileSync(path.join(root,'core.sv'),'module core;endmodule');
+    const {prepareDesign}=await import('../../runner/design.mjs');fs.mkdirSync(path.join(root,'verification'));fs.writeFileSync(path.join(root,'core.sv'),'module core;endmodule');
     fs.writeFileSync(path.join(root,'verification/tb.sv'),'module tb;reg [7:0] mem[0:0];initial $readmemh("program.hex",mem);endmodule');
     const spec={projectFolder:root,traceDir:path.join(root,'trace')},design={sources:['core.sv'],top:'core',clock:'clock',period:20,testbench:'verification/tb.sv'};
     assert.throws(()=>prepareDesign(spec,design),/Missing test data/);assert.equal(fs.existsSync(path.join(spec.traceDir,'design-input')),false);

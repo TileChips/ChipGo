@@ -1,6 +1,6 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
-const load=()=>import('../../plugins/dsh/workbench/src/format.mjs');
+const load=()=>import('../src/format.mjs');
 
 test('flow actions follow acceptance and terminal state instead of treating every stopped run as recoverable',async()=>{
   const {flowPresentation}=await load();
@@ -24,7 +24,7 @@ test('blocked runs explain the pending condition in both overview and flow witho
 });
 
 test('condition comparisons identify changed fields and never infer equivalence from missing evidence',async()=>{
-  const {analysisComparison}=await import('../../plugins/dsh/workbench/src/analysis-basis.mjs');
+  const {analysisComparison}=await import('../src/analysis-basis.mjs');
   const analysis={requirementHash:'same',image:'image@sha256:1',pdk:'nangate45',pdkRevision:'rev',library:'NangateOpenCellLibrary',period:20,corners:['ss','tt']};
   assert.equal(analysisComparison(analysis,{...analysis,corners:['tt','ss']}).basis,'matched');
   const changed=analysisComparison(analysis,{...analysis,period:10,pdk:'different-process'});
@@ -36,7 +36,7 @@ test('condition comparisons identify changed fields and never infer equivalence 
 });
 
 test('power comparisons require matching activity, method, corner and coverage independently of area/timing',async()=>{
-  const {powerComparable}=await import('../../plugins/dsh/workbench/src/analysis-basis.mjs');
+  const {powerComparable}=await import('../src/analysis-basis.mjs');
   const a={activity:'default',powerMethod:'OpenSTA',powerCorner:'tt',coverage:'full'};
   assert.equal(powerComparable(a,{...a}),true);
   for(const key of Object.keys(a)){
@@ -46,7 +46,7 @@ test('power comparisons require matching activity, method, corner and coverage i
 });
 
 test('named decision API rejects incomplete or arbitrary actions before dispatch',()=>{
-  const {validate}=require('../../plugins/dsh/shared/desktop-contract.cjs');
+  const {validate}=require('../../shared/desktop-contract.cjs');
   assert.doesNotThrow(()=>validate('workbench-action',{action:'flow-next'}));
   assert.throws(()=>validate('workbench-action',{action:'candidate-prepare',searchId:'search',candidateId:'trial'}), /Invalid arguments.action/);
   assert.throws(()=>validate('workbench-action',{action:'candidate-prepare',searchId:'search'}));
@@ -55,7 +55,7 @@ test('named decision API rejects incomplete or arbitrary actions before dispatch
 
 // The picker and result summary must agree with the flow banner while a run is active.
 test('run picker labels do not mistake an unfinished false verdict for a terminal failure',async()=>{
-  const {runLabel}=await import('../../plugins/dsh/workbench/src/design-model.mjs');
+  const {runLabel}=await import('../src/design-model.mjs');
   const {runLabel:statusLabel}=await load();
   for(const state of ['running','blocked','paused','waiting_for_user','failed','completed']){
     const run={state,verdictPassed:false};

@@ -18,7 +18,7 @@ const examples = {
   'desktop/tests/chipgo-api.spec.js': ['D:/benchmark/clock-mirror'],
   'desktop/tests/chipgo-regression.test.js': ['D:/design', 'D:/design/top.v', 'D:/design/../secret', 'D:/design2/top.v'],
   'desktop/tests/data-dir.test.js': ['D:/data'],
-  'desktop/tests/design-workbench.test.js': ['D:/live', 'D:/fresh', 'D:/blank', 'D:/tinyODIN', 'D:/design', 'D:/actual-chip'],
+  'plugins/dsh/workbench/tests/design-workbench.test.cjs': ['D:/live', 'D:/fresh', 'D:/blank', 'D:/tinyODIN', 'D:/design', 'D:/actual-chip'],
   'desktop/tests/dsh-confirmation.test.js': ['D:/profile/dsh-home/storages/session_projcache'],
   'desktop/tests/dsh-host-tools.test.js': ['D:/benchmark/original'],
   'desktop/tests/dsh-profile.test.js': ['D:/w'],

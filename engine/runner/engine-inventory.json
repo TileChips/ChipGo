@@ -5,6 +5,7 @@
   "adapter_evidence.py",
   "adapter_review.py",
   "adapter_tool.py",
+  "adapter_verification.py",
   "analysis/design_graph.py",
   "benchmark_spec.py",
   "build_cache.py",

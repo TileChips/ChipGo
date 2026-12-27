@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const TAG = /^[A-Za-z0-9_-]{1,60}$/;
 const recentReads=new Map();
-const authoritativePassed=(verdict,fallback=null)=>['PASS','PASS_WITH_LIMITATIONS'].includes(verdict?.result_status)?true:['FAIL','INCOMPLETE','INVALID_BENCHMARK'].includes(verdict?.result_status)?false:typeof verdict?.passed==='boolean'?verdict.passed:fallback;
+const {authoritativePassed} = require('../../plugins/dsh/shared/result-state.mjs');
 const json = (p, fallback = null) => {
   try {
     // ORFS writes Python-style Infinity in some intermediate/final reports.

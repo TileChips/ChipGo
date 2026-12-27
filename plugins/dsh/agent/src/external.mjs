@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 // External flows remain external evidence. Registration never grants ORFS acceptance.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -23,10 +24,10 @@ export function registerExternal(session, args) {
   let binding;
   if (args.engine_tag) {
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(args.engine_tag)) throw Error('Invalid run tag');
-    const engineRoot = fs.realpathSync(path.join(session.workspace, 'desktop/eda/.runtime/runs'));
+    const engineRoot = fs.realpathSync(path.join(session.workspace, `${EDA_RUNTIME_RELATIVE}/runs`));
     const dir = fs.realpathSync(path.join(engineRoot, args.engine_tag));
     if (!inside(engineRoot, dir)) throw Error('Run path outside engine directory');
-    const root = path.join(session.workspace, 'desktop/eda/.runtime/dsh');
+    const root = path.join(session.workspace, `${EDA_RUNTIME_RELATIVE}/dsh`);
     for (const entry of fs.readdirSync(root, {withFileTypes: true})) {
       if (!entry.isDirectory() || entry.name === session.key) continue;
       const otherDir = path.join(root, entry.name);
@@ -92,7 +93,7 @@ const archived = file => /(?:^|\/)(?:attempt[-_]\d+|archive[^/]*|_archived[^/]*)
 
 export function externalBindings(workspace, sessions) {
   return sessions.flatMap(session => {
-    const stateDir = path.join(workspace, 'desktop/eda/.runtime/dsh', session.key);
+    const stateDir = path.join(workspace, `${EDA_RUNTIME_RELATIVE}/dsh`, session.key);
     const rawBindings = readJson(path.join(stateDir, 'external-runs.json'), []);
     const bindings = Array.isArray(rawBindings) ? rawBindings.filter(x => x && typeof x === 'object').slice(-100) : [];
     // Only explicit bindings: a new conversation in the same project must not
@@ -173,7 +174,7 @@ export function externalProjectRow(workspace, binding) {
       power: power === null ? null : {totalW: power, status: 'external-reported'},
       evidenceDir: dir.replaceAll('\\','/'), reportFiles: files.filter(x => x.kind !== 'artifact').slice(0,120), artifacts, gdsPath: artifacts.gds?.path || null, layoutPath: layout?.path || null,
       layoutRevision: layoutStat ? `${layoutStat.mtimeMs}:${layoutStat.size}` : null,
-      sessionStateDir: `desktop/eda/.runtime/dsh/${binding.session.key}`,
+      sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${binding.session.key}`,
       updatedAt: new Date(Math.max(...[verdictFile, metricFile].filter(Boolean).map(x => fs.statSync(path.join(dir,x.path)).mtimeMs), fs.statSync(dir).mtimeMs)).toISOString(),
       lastError: failed ? 'External acceptance reports failures' : missing ? 'Some external evidence is missing. Review the acceptance entries.' : null,
       summary: null, actions: [], attemptRows: [],

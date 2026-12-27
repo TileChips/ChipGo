@@ -152,3 +152,20 @@ test('runner evidence rejects mismatches while retaining the legacy execution fo
   config.components = {...components, runnerSha256: '0'.repeat(64)};
   assert.throws(verify, /ENGINE_UNAVAILABLE/);
 });
+
+test('each module has an independent test command and colocated suites', () => {
+  const {scripts} = read('package.json');
+  for (const [name, dir] of Object.entries({
+    core: 'core/tests',
+    runner: 'engine/tests/runner',
+    agent: 'plugins/dsh/agent/tests',
+    workbench: 'plugins/dsh/workbench/tests',
+    desktop: 'desktop/tests',
+  })) {
+    assert.ok(scripts['test:' + name], name);
+    assert.ok(
+      readdirSync(resolve(root, dir)).some((file) => /\.test\.[mc]?js$/.test(file)),
+      dir,
+    );
+  }
+});

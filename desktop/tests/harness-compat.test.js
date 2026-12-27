@@ -42,7 +42,7 @@ async function harness() {
   const {NativeToolRegistry} = await import('@deepseek-ai/dsh-tool-registry-native');
   const {SessionStore} = await import('@deepseek-ai/dsh-session-store');
   const {SessionProjectionRegistry} = await import('@deepseek-ai/dsh-session-projection');
-  const {FixtureData} = await import('./harness-fixture.mjs');
+  const {FixtureData} = await import('../../plugins/dsh/agent/tests/fixtures/harness.mjs');
   const ctx = new Context();
   new FixtureData(ctx);
   new SessionProjectionRegistry(ctx);

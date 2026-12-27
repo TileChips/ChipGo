@@ -1,3 +1,4 @@
+import {EDA_RUNTIME_RELATIVE} from './runtime-paths.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -48,7 +49,7 @@ export async function stageDirectory(root,spec,previous=null){
     for(const f of existing.files)if(!Object.hasOwn(hashes,f.path))fs.unlinkSync(f.absolute);
     previous.hashes=hashes;previous.coverage=input.coverage;previous.reused=true;return previous;
   }
-  const base=path.join(spec.workspace,'desktop/eda/.runtime/transport'),dir=path.join(base,crypto.randomUUID());
+  const base=path.join(spec.workspace,`${EDA_RUNTIME_RELATIVE}/transport`),dir=path.join(base,crypto.randomUUID());
   fs.mkdirSync(dir,{recursive:true});
   try{
     const input=inventory(root),hashes=Object.create(null);
