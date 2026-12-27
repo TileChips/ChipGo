@@ -7,8 +7,8 @@ download_installer() {
   local target=$1 directory=$2 archive digest
   runtime=$(mktemp -d "$directory/.bootstrap.XXXXXX")
   echo 'Preparing the ChipGO installer...' >&2
-  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/eb3708ef7b9ce4db050e063deb7be77751958af6/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
-  digest=5985f095e9ffd67003f62c13c32173f76041dbb05a324825d4c359057b48978f
+  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
+  digest=ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2
   if [[ "$(uname -s)" == Darwin ]]; then
     (cd "$runtime" && printf '%s  download.mjs\n' "$digest" | shasum -a 256 -c - >&2)
   else

@@ -77,7 +77,7 @@ body[data-cm-liquid-mode] [data-cm-liquid] {
   --cm-lens-ambient:blur(2px) saturate(1.03);
 }
 [data-cm-liquid="primary"] { --cm-lens-shadow:var(--cm-wb-control-shadow); }
-body[data-cm-overlay-open] :is([data-cm-liquid="sidebar"],[data-cm-liquid="header"],[data-cm-liquid="composer"],[data-cm-liquid="selection"],.eda-wb-workspace,.wSkVaW_body)::before {
+body[data-cm-overlay-open] :is([data-cm-liquid="sidebar"],[data-cm-liquid="header"],[data-cm-liquid="composer"],[data-cm-liquid="selection"])::before {
   backdrop-filter:none !important;
 }
 .cm-liquid-reading-backing {--cm-reading-inset:8px;position:absolute;inset:var(--cm-reading-inset);z-index:-1;pointer-events:none;border-radius:max(calc(var(--eda-radius-sm) / 2), calc(var(--cm-optical-radius) - var(--cm-reading-inset)));corner-shape:inherit;background:var(--cm-solid);filter:blur(3px);}

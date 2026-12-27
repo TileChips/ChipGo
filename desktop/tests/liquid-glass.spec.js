@@ -53,6 +53,11 @@ test('Liquid Glass bends background edges while preserving content and frame geo
     expect(workspaceEdge.composite).toContain('exclude');
     expect(workspaceEdge).toEqual(await islandEdge('.eda-wb-header'));
     expect(workspaceEdge).toEqual(await islandEdge('.pI_x6G_sidebarCol'));
+    // Reading surfaces keep the tinted rim without a full-viewport filter.
+    // Navigation still refracts its backdrop.
+    const backdrop=selector=>page.locator(selector).evaluate(node=>getComputedStyle(node,'::before').backdropFilter);
+    expect(await backdrop('.eda-wb-workspace')).toBe('none');
+    for(const selector of ['.eda-wb-header','.pI_x6G_sidebarCol'])await expect.poll(()=>backdrop(selector)).toContain('#cm-lens-');
     await snap('workbench-first');
     for(const surface of ['header','sidebar','tabs']){
       await native('material-preview',{surface,state:'hover',x:.85,y:.3});await page.waitForTimeout(180);await snap(surface+'-hover');
@@ -93,20 +98,37 @@ test('Liquid Glass bends background edges while preserving content and frame geo
     await expect(page.locator('[data-eda-design-inputs] .eda-file-list')).toBeVisible();
     for(const phase of ['baseline','idle']){
       await native('material-preview',{surface:'all',state:phase});await page.waitForTimeout(350);
-      const sampling=page.evaluate(()=>new Promise(resolve=>{
-        const frames=[],longTasks=[];let last=performance.now();
-        const observer=new PerformanceObserver(list=>longTasks.push(...list.getEntries().map(e=>e.duration)));observer.observe({type:'longtask'});
-        const sample=now=>{frames.push(now-last);last=now;if(frames.length<150)requestAnimationFrame(sample);else{observer.disconnect();frames.sort((a,b)=>a-b);resolve({p95:frames[Math.floor(frames.length*.95)],longTasks});}};requestAnimationFrame(sample);
-      }));
-      const exercise=async()=>{
+      await expect.poll(async()=> (await native('appearance-state')).material.pendingMaps).toBe(0);
+      // Start on a painted frame. Include every navigation, even when the
+      // software compositor needs longer than 150 frames for the exercise.
+      const sampling=await page.evaluateHandle(()=>new Promise(ready=>requestAnimationFrame(first=>{
+        const frames=[],longTasks=[];
+        const observer=new PerformanceObserver(list=>longTasks.push(...list.getEntries().map(e=>e.duration)));
+        observer.observe({type:'longtask'});
+        let last=first,finished=false;
+        const result=new Promise(resolve=>{
+          const sample=now=>{
+            frames.push(now-last);last=now;
+            if(!finished||frames.length<150){requestAnimationFrame(sample);return;}
+            observer.disconnect();
+            frames.sort((a,b)=>a-b);
+            resolve({count:frames.length,p95:frames[Math.floor(frames.length*.95)],longTasks});
+          };
+          requestAnimationFrame(sample);
+        });
+        ready(()=>{finished=true;return result;});
+      })));
+      try{
         for(const tab of ['issues','flow','ppa','spec','history','overview','flow','spec'])await native('navigate',{panel:'workbench',tab});
         for(const section of ['design-inputs','top','design-inputs','top'])await native('workbench-action',{action:'focus-section',section});
-      };
-      const [frames]=await Promise.all([sampling,exercise()]);
-      metrics.push({phase,...frames});
+        const frames=await sampling.evaluate(finish=>finish());
+        const material=(await native('appearance-state')).material;
+        expect(material.backend).toBe(phase==='baseline'?'baseline':'svg-refraction');
+        metrics.push({phase,...frames});
+      }finally{await sampling.dispose();}
     }
     fs.writeFileSync(path.join(data,'performance.json'),JSON.stringify({frames:metrics,material:(await native('appearance-state')).material},null,2));
-    expect(metrics[1].p95).toBeLessThanOrEqual(metrics[0].p95*1.1);
+    expect(metrics[1].p95,JSON.stringify(metrics)).toBeLessThanOrEqual(metrics[0].p95*1.1);
     expect((await native('appearance-state')).material.maxWorkMs).toBeLessThan(50);
     await native('navigate',{panel:'chat',sessionId:session.value.sessionId});await expect(page.locator('[data-cm-liquid=composer]')).toBeVisible();await snap('composer');
     await native('set-appearance',{reduceTransparency:true});expect((await native('appearance-state')).material.backend).toBe('opaque-or-classic');await expect(page.locator('[data-cm-liquid]')).toHaveCount(0);

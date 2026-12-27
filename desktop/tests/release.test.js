@@ -351,7 +351,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../harness/release-series.json');
-  const helperCommit = 'eb3708ef7b9ce4db050e063deb7be77751958af6';
+  const helperCommit = '2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
@@ -464,15 +464,23 @@ test('only successful installation steps invoke the standalone banner', () => {
   assert.ok(sh.includes('open "$app"\n  "$node_bin" "$runtime/download.mjs" --installed'));
   assert.ok(sh.includes('sudo apt install -y --reinstall "$directory/$package"\n"$node_bin" "$runtime/download.mjs" --installed'));
   const ps = read('install.ps1');
-  assert.match(ps, /\[Console\]::OutputEncoding = \[System.Text.UTF8Encoding\]::new\(\$false\)\s+\$name = & \$nodePath \$helper windows-x64/);
+  assert.match(ps, /\[Console\]::OutputEncoding = \[System.Text.UTF8Encoding\]::new\(\$false\)/);
   assert.match(ps, /finally \{\s+\[Console\]::OutputEncoding = \$previousEncoding/);
+  assert.match(ps, /\$name -isnot \[string\] -or \$name -cnotmatch/);
+  assert.match(ps, /\$name = & \$nodePath \$helper windows-x64 \$directory.FullName --powershell \| ForEach-Object/);
+  assert.ok(ps.includes("$prefix = '[progress] '") && ps.includes('Write-Host ($_.Substring($prefix.Length))'));
+  assert.doesNotMatch(ps, /\$ErrorActionPreference = 'Continue'/);
   assert.equal(ps.match(/--installed/g).length,1);
-  assert.match(ps,/if \(\$setup.ExitCode -ne 0\) \{ throw [^\n]+\n    & \$nodePath \$helper --installed/);
+  assert.match(ps,/if \(\$setup.ExitCode -ne 0\) \{ throw [^\n]+\n    & \$nodePath \$helper --installed --powershell/);
   const {spawnSync} = require('node:child_process');
   const result = spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/download-stable.mjs'),'--installed'],{encoding:'utf8'});
   assert.equal(result.status,0);
   assert.equal(result.stdout,'');
   assert.equal(result.stderr,'ChipGO installed successfully.\n');
+  const logged = spawnSync(process.execPath,[path.resolve(__dirname,'../scripts/download-stable.mjs'),'--installed','--powershell'],{encoding:'utf8'});
+  assert.equal(logged.status,0);
+  assert.equal(logged.stdout,'ChipGO installed successfully.\n');
+  assert.equal(logged.stderr,'');
 });
 
 test('an API rate limit falls back to the release page without accepting an unsigned manifest', t => {
@@ -497,6 +505,15 @@ test('an API rate limit falls back to the release page without accepting an unsi
     assert.equal(result.stdout,'');
     assert.match(result.stderr,new RegExp('HTTP '+status));
     assert.match(result.stderr,/Invalid signed setup release manifest/);
+    const ps = spawnSync(process.execPath,['--import','data:text/javascript,'+encodeURIComponent(preload),
+      helper,'windows-x64',root,'--powershell'],{encoding:'utf8'});
+    assert.equal(ps.status,1);
+    const lines=ps.stdout.trim().split(/\r?\n/);
+    assert.equal(lines.length,2);
+    assert.ok(lines.every(line=>line.startsWith('[progress] ')));
+    assert.ok(lines[1].includes('HTTP '+status));
+    assert.doesNotMatch(ps.stderr,/Checking|Downloading/);
+    assert.match(ps.stderr,/Invalid signed setup release manifest/);
     assert.deepEqual(fs.readdirSync(root),[]);
   }
 });
