@@ -74,10 +74,13 @@ export function useReaderSearch({
       manual.current = null;
       return;
     }
-    const timer = setTimeout(
-      () => void search(options, !following && (!saved || overlay === 'find')),
-      200,
-    );
+    // An explicit Host search can start before React cleans up the prior debounce.
+    // In that window the older timer must not invalidate the in-flight request.
+    const scheduledAt = searchID.current;
+    const timer = setTimeout(() => {
+      if (scheduledAt === searchID.current)
+        void search(options, !following && (!saved || overlay === 'find'));
+    }, 200);
     return () => clearTimeout(timer);
   }, [active, searchKey, meta?.revision]);
   const nextMatch = async (direction) => {
