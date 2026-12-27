@@ -28,7 +28,8 @@ async function fixture(t) {
   let executions = 0, questions = 0;
   let answer = {answers: [{selected: ['Confirm and run']}]};
   const ui = {ask: async request => { questions++; return typeof answer === 'function' ? answer(request) : answer; }};
-  registerEdaTools({ctx: {tools: runtime, userQuestions: ui}, store, pluginSha: 'fixture'});
+  registerEdaTools({ctx: {tools: runtime, userQuestions: ui}, store, pluginSha: 'fixture',
+    probeResources:async()=>({admission:{ready:true,status:'fixture'}})});
   for (const name of ['pwsh', 'bash', 'write', ...extraHostTools, 'subagent', 'mcp_unknown_execute', 'read', 'job_output']) {
     runtime.register(defineTool({name, description: 'fixture capability', parameters: {},
       output: {schema: {type: 'json'}, render: () => []}, execute: () => {executions++; return {ran:true};}}));

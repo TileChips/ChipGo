@@ -48,6 +48,7 @@ async function fixture(t, access = 'workspace') {
   registerEdaTools({
     store,
     pluginSha: 'fixture',
+    probeResources: async () => ({admission: {ready: true, status: 'fixture'}}),
     ctx: {
       tools: {register: (d) => definitions.set(d.name, d)},
       userQuestions: {

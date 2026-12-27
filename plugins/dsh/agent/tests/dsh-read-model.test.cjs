@@ -764,8 +764,8 @@ test('attemptVerdictForTag reads the real verifier verdict and returns null when
     verifier_exit: 1,
     problems: ['route__drc_errors=5', 'timing__setup__ws=-0.182'],
   });
-  const model = await readModel();
-  const verdict = model.attemptVerdictForTag(workspace, tag, 2);
+  const {attemptVerdictForTag} = await import('../src/results/verdict.mjs');
+  const verdict = attemptVerdictForTag(workspace, tag, 2);
   assert.equal(verdict.attempt, 2);
   assert.equal(verdict.passed, false);
   assert.equal(verdict.rtl2gdsComplete, true);
@@ -774,9 +774,9 @@ test('attemptVerdictForTag reads the real verifier verdict and returns null when
   assert.equal(verdict.timingPass, false);
   assert.equal(verdict.verifierExit, 1);
   assert.deepEqual(verdict.problems, ['route__drc_errors=5', 'timing__setup__ws=-0.182']);
-  assert.equal(model.attemptVerdictForTag(workspace, tag, 99), null);
-  assert.equal(model.attemptVerdictForTag(workspace, 'bad tag!', 1), null);
-  assert.deepEqual(model.attemptRowsForTag(workspace, 'bad tag!'), []);
+  assert.equal(attemptVerdictForTag(workspace, tag, 99), null);
+  assert.equal(attemptVerdictForTag(workspace, 'bad tag!', 1), null);
+  assert.deepEqual((await readModel()).attemptRowsForTag(workspace, 'bad tag!'), []);
 });
 
 test('attempt verdict projection prefers result_status over a stale passed flag', async () => {
@@ -785,12 +785,12 @@ test('attempt verdict projection prefers result_status over a stale passed flag'
   classicRun(workspace, tag, {attempt: 1});
   const attemptDir = writeAttempt(workspace, tag, 1, {passed: true});
   writeJson(path.join(attemptDir, 'verdict.json'), {passed: true, result_status: 'INVALID_BENCHMARK'});
-  const model = await readModel();
-  assert.equal(model.attemptVerdictForTag(workspace, tag, 1).passed, false);
+  const {attemptVerdictForTag} = await import('../src/results/verdict.mjs');
+  assert.equal(attemptVerdictForTag(workspace, tag, 1).passed, false);
   writeJson(path.join(attemptDir, 'verdict.json'), {passed:true,result_status:'PASS',acceptance_schema:2});
-  assert.equal(model.attemptVerdictForTag(workspace, tag, 1).passed, false);
+  assert.equal(attemptVerdictForTag(workspace, tag, 1).passed, false);
   writeJson(path.join(attemptDir, 'verdict.json'), {passed:true,result_status:'PASS',acceptance_schema:2,electrical_pass:true});
-  assert.equal(model.attemptVerdictForTag(workspace, tag, 1).passed, true);
+  assert.equal(attemptVerdictForTag(workspace, tag, 1).passed, true);
 });
 
 test('the verifier can provide acceptance details without a separate summary or flow metrics file', async () => {

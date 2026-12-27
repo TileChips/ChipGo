@@ -14,9 +14,10 @@ import {implementationIntent, orfsCheckpointOrder, projectCheckpointEdits, recov
 import {unchangedVerificationStop} from '../verification-recovery.mjs';
 import {readJson, atomicJsonWrite} from '../state.mjs';
 import {sendRunRequest, closeRun, engineRunDir} from '../runs.mjs';
-import {attemptVerdictForTag} from '../read-model.mjs';
+import {attemptVerdictForTag} from '../results/verdict.mjs';
+import {resourceAdmission} from '../services/resources.mjs';
 import {runPort} from '../run-port.mjs';
-import {writePreflight, adapterMemory, sshResources, runOrfsSshDiagnostic} from '../preflight.mjs';
+import {writePreflight, runOrfsSshDiagnostic} from '../preflight.mjs';
 import {compactAdvanceResult} from '../advance-result.mjs';
 import {attemptBudget, DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/execution-policy';
 import {evidenceReference} from '../session-evidence.mjs';
@@ -180,23 +181,10 @@ export function registerAdmission({ctx, store, pluginSha, admissionWorkload, pro
     const active = runPort(session).currentRun();
     const prior = args.recovery_reason ? active?.run?.begin : null;
     const minimumMemory = args.minimum_memory_mib ?? prior?.harness?.resource_admission?.requiredMiB ?? 16384;
-    let admission;
-    // Minimal host fixtures used by the unit suite do not mount a runtime
-    // probe service. Production Cordis hosts always do; preserving the old
-    // fixture path keeps lifecycle tests deterministic without weakening the
-    // real admission gate.
-    if(flow.runtime==='ssh')admission=await sshResources(flow.sshTarget,minimumMemory);
-    else if(scripted)admission=await adapterMemory(minimumMemory,{flow,session,probe:probeResources,signal:exec.signal});
-    else if (!ctx || (typeof ctx.get !== 'function' && !ctx.workspaceRegistry)) {
-      admission = {admission: {ready: true, status: 'probe-unavailable-in-fixture', requiredMiB: minimumMemory}, skipped: true};
-    } else {
-      try {
-        admission = await probeResources(session, {minimum_memory_mib: minimumMemory}, exec.signal);
-      } catch (error) {
-        admission = {admission: {ready: false, status: 'diagnostic-error', reason: error?.message || String(error)}};
-      }
-    }
-    const admissionState = admission?.admission || {ready: false, status: 'diagnostic-error', reason: 'resource probe returned no admission'};
+    const admission = await resourceAdmission({
+      flow, session, args: {minimum_memory_mib: minimumMemory}, signal: exec.signal, probeResources,
+    });
+    const admissionState = admission.admission;
     if (admissionState.ready !== true && args.resource_override !== true) {
       return {
         started: false,

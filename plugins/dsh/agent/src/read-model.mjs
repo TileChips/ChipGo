@@ -1,3 +1,4 @@
+import {engineRunsRoot, safeStat, regularFileStat, MAX_RESULT_BYTES, readResultJson} from './results/files.mjs';
 import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import {sessionIdentity} from '../../shared/session-id.cjs';
 import {orfsReports} from './orfs-reports.mjs';
@@ -103,7 +104,7 @@ function readStageProgress(dir, attempt, {activeStage, stageStartedAt, verificat
   for (const stage of PROGRESS_STAGES) {
     const file = path.join(root, `${stage}-progress.json`);
     if (stage === activeStage && Number.isFinite(stageStartedAt) && regularFileStat(file)?.mtimeMs < stageStartedAt) continue;
-    const report = readEvidenceJson(file);
+    const report = readResultJson(file);
     if (!Number.isInteger(report?.total) || report.total < 1 || report.total > 256) continue;
     if (!Number.isInteger(report.completed) || report.completed < 0 || report.completed > report.total) continue;
     // The engine's phase result is a separate checkpoint after the tool steps.
@@ -113,12 +114,12 @@ function readStageProgress(dir, attempt, {activeStage, stageStartedAt, verificat
   if (activeStage === 'verify' && (combinedSignoff || verification?.receipt)) {
     const file = verification?.receipt;
     const receipt = typeof file === 'string' && PHYSICAL_CHECK_RECEIPT.test(file)
-      ? readEvidenceJson(path.join(root, file)) : null;
+      ? readResultJson(path.join(root, file)) : null;
     const checks = scripted ? [] : PHYSICAL_CHECKS;
     const evaluated = checks.filter(key => EVALUATED_CHECKS.has(receipt?.checks?.[key]?.status)).length;
     const toolReceipts = scripted ? progress.signoff?.total ?? 1 : 1;
     const deliveryTotal = combinedSignoff ? toolReceipts : 0;
-    const delivered = combinedSignoff && readEvidenceJson(path.join(root, 'signoff-execution.json'))?.passed === true
+    const delivered = combinedSignoff && readResultJson(path.join(root, 'signoff-execution.json'))?.passed === true
       ? deliveryTotal : 0;
     progress[combinedSignoff ? 'signoff' : 'verify'] = {completed: delivered + evaluated, total: deliveryTotal + checks.length + 1};
     return progress;
@@ -131,7 +132,7 @@ function readStageProgress(dir, attempt, {activeStage, stageStartedAt, verificat
   const orfs = outputs && !scripted && Number.isFinite(stageStartedAt) ? orfsLogs(root) : null;
   if (orfs) {
     const folder = path.join(root, 'implementation','results',orfs.config.PDK,orfs.config.DESIGN_NAME,'base');
-    const remoteOutputs = readEvidenceJson(path.join(root,'ssh-stage-outputs.json'));
+    const remoteOutputs = readResultJson(path.join(root,'ssh-stage-outputs.json'));
     const completed = outputs.filter(name => {
       if (Number.isFinite(remoteOutputs?.[name]) && remoteOutputs[name] >= stageStartedAt) return true;
       const stat = regularFileStat(path.join(folder, name));
@@ -139,7 +140,7 @@ function readStageProgress(dir, attempt, {activeStage, stageStartedAt, verificat
     }).length;
     progress[activeStage] = {completed, total: outputs.length + 1};
   } else if (activeStage === 'signoff' && combinedSignoff && !scripted) {
-    const delivery = readEvidenceJson(path.join(root, 'physical-evidence.json'));
+    const delivery = readResultJson(path.join(root, 'physical-evidence.json'));
     const {mtimeMs} = regularFileStat(path.join(root, 'physical-evidence.json')) ?? {};
     progress.signoff = {
       completed: delivery?.artifacts && mtimeMs >= stageStartedAt ? 1 : 0,
@@ -152,7 +153,7 @@ function readStageProgress(dir, attempt, {activeStage, stageStartedAt, verificat
 function runningStageReceipt(dir, attempt, notBefore) {
   if (!attempt || !Number.isFinite(notBefore)) return null;
   return flowDefinition.stages.map(stage => {
-    const receipt = readEvidenceJson(path.join(dir, attempt, stage + '-execution.json'));
+    const receipt = readResultJson(path.join(dir, attempt, stage + '-execution.json'));
     return receipt?.stage === stage && receipt.status === 'running' &&
       Number.isFinite(receipt.started_at_ms) && receipt.started_at_ms >= notBefore && receipt.started_at_ms <= Date.now()
       ? {stage, startedAt: receipt.started_at_ms} : null;
@@ -168,7 +169,7 @@ function logStartedAt(file, notBefore = null) {
 function readRoutingProgress(dir, attempt, stageStartedAt = null) {
   if (!attempt) return null;
   const root = path.join(dir, attempt);
-  const report = readEvidenceJson(path.join(root, 'routing-progress.json'));
+  const report = readResultJson(path.join(root, 'routing-progress.json'));
   if (!report || (stageStartedAt !== null && report.checked_at * 1000 < stageStartedAt)) return null;
   // ORFS creates this log when it enters detailed routing, before any
   // iteration completes. Keep the creation time separate from iteration time.
@@ -181,7 +182,7 @@ function readVerificationProgress(dir, attempt, stageStartedAt = null) {
   if (!attempt) return null;
   const file = path.join(dir, attempt, 'verification-progress.json');
   const stat = regularFileStat(file);
-  if (!stat || stat.size > MAX_EVIDENCE_JSON_BYTES || (stageStartedAt !== null && stat.mtimeMs < stageStartedAt)) return null;
+  if (!stat || stat.size > MAX_RESULT_BYTES || (stageStartedAt !== null && stat.mtimeMs < stageStartedAt)) return null;
   const report = readJson(file, null);
   return report ? {...report, sampled_at_ms: stat.mtimeMs} : null;
 }
@@ -192,9 +193,9 @@ function completedPipelineStages(engineState, attempt, dir) {
     if(engineState.flowSchema===flowDefinition.schema){
       const root=path.join(dir,attempt);
       return flowDefinition.stages.filter(stage=>{
-        if(readEvidenceJson(path.join(root,stage+'-execution.json'))?.passed!==true)return false;
+        if(readResultJson(path.join(root,stage+'-execution.json'))?.passed!==true)return false;
         if(stage!=='signoff')return true;
-        const verdict=readEvidenceJson(path.join(root,'verdict.json'));
+        const verdict=readResultJson(path.join(root,'verdict.json'));
         return verdict?.passed===true || verdict?.result_status==='TEST_ONLY';
       });
     }
@@ -243,7 +244,6 @@ export const MAX_LOG_TAIL_ROWS = 3;
 export const MAX_LOG_TAIL_LINES = 60;
 export const MAX_LOG_TAIL_CHARS = 12000;
 const LOG_TAIL_READ_BYTES = 96 * 1024;
-const MAX_EVIDENCE_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_REPORT_LOG_BYTES = 2 * 1024 * 1024;
 const STAGE_LOG_NAMES = ['signoff','extracted_sta','route','placement','floorplan','synthesis','functional','verifier'];
 const ATTEMPT_EXECUTION_STAGES = ['synthesis','floorplan','placement','route','extracted_sta','signoff','power','verify'];
@@ -353,18 +353,6 @@ export function clientStateFile(workspace) {
   return path.join(workspace, CLIENT_STATE_RELATIVE);
 }
 
-function engineRunsRoot(workspace) {
-  return path.join(workspace, `${EDA_RUNTIME_RELATIVE}/runs`);
-}
-
-function safeStat(file) {
-  try {
-    return fs.statSync(file);
-  } catch {
-    return null;
-  }
-}
-
 // Read only the pinned ORFS reports for this attempt. Detailed routing does
 // not emit STA, so use the latest available timing report until extraction.
 const ORFS_KPI_REPORTS = [
@@ -380,10 +368,10 @@ const ORFS_KPI_REPORTS = [
 ];
 
 function orfsLogs(attemptRoot) {
-  const config = readEvidenceJson(path.join(attemptRoot, 'input', 'config.json'));
+  const config = readResultJson(path.join(attemptRoot, 'input', 'config.json'));
   if (!isOrfsPdk(config?.PDK) || typeof config.DESIGN_NAME !== 'string' ||
       !/^[A-Za-z_][A-Za-z0-9_]*$/.test(config.DESIGN_NAME)) return null;
-  const binding=orfsReports(readEvidenceJson(path.join(attemptRoot,'..','manifest.json'))?.flowProfile);
+  const binding=orfsReports(readResultJson(path.join(attemptRoot,'..','manifest.json'))?.flowProfile);
   return {config, binding, logs:path.join(attemptRoot, 'implementation', 'logs', config.PDK, config.DESIGN_NAME, 'base')};
 }
 
@@ -394,7 +382,7 @@ function readOrfsStageMetrics(attemptRoot) {
   const fields = ['design__instance__area', 'timing__setup__ws', 'timing__hold__ws'];
   const metrics = {};
   for (const [file, prefix] of ORFS_KPI_REPORTS) {
-    const report = binding.decode(readEvidenceJson(path.join(logs, binding.file(file))));
+    const report = binding.decode(readResultJson(path.join(logs, binding.file(file))));
     if (!report) continue;
     for (const key of fields) {
       if (metrics[key] !== undefined) continue;
@@ -428,13 +416,13 @@ function readOrfsOverviewMetrics(attemptRoot) {
   const source = orfsLogs(attemptRoot);
   if (!source) return null;
   const {config, logs, binding} = source;
-  const final = binding.decode(readEvidenceJson(path.join(logs, binding.file('6_report.json'))));
+  const final = binding.decode(readResultJson(path.join(logs, binding.file('6_report.json'))));
   let standardCellCount = null;
   let coreAreaUm2 = null;
   let coreUtilization = null;
   let routedWirelengthUm = null;
   for (const [file, prefix] of ORFS_KPI_REPORTS) {
-    const report = prefix === 'finish' ? final : binding.decode(readEvidenceJson(path.join(logs, binding.file(file))));
+    const report = prefix === 'finish' ? final : binding.decode(readResultJson(path.join(logs, binding.file(file))));
     if (!report) continue;
     const count = report[prefix + '__design__instance__count__stdcell'];
     if (Number.isSafeInteger(count) && count >= 0) standardCellCount ??= count;
@@ -449,7 +437,7 @@ function readOrfsOverviewMetrics(attemptRoot) {
     }
     if (prefix !== 'finish' && standardCellCount !== null && coreAreaUm2 !== null && coreUtilization !== null) break;
   }
-  const compact = readEvidenceJson(path.join(attemptRoot,'workbench-evidence.json'));
+  const compact = readResultJson(path.join(attemptRoot,'workbench-evidence.json'));
   const hpwl = compact?.hpwlLine || readOrfsMetricLog(path.join(logs, '3_5_place_dp.log'), true);
   const hpwlUm = [...hpwl.matchAll(/^.*?\bHPWL after\s+([\d.]+)\s+u\s*$/gim)].at(-1)?.[1]
     ?? hpwl.match(/^\s*Final HPWL\s+([\d.]+)\s+u\b/im)?.[1];
@@ -471,7 +459,7 @@ function readOrfsOverviewMetrics(attemptRoot) {
 function readMetricsFromAttempt(jobDir, attemptDir, profile) {
   const attemptRoot = path.join(jobDir, attemptDir);
   if (profile?.adapters)
-    return adapterMeasurements(attemptDir, file => readEvidenceJson(path.join(attemptRoot, file)));
+    return adapterMeasurements(attemptDir, file => readResultJson(path.join(attemptRoot, file)));
   const metricsPath = path.join(attemptRoot, 'input/runs/flow/final/metrics.json');
   const fallbackMetricsPath = path.join(attemptRoot, 'metrics.json');
   const recordedMetrics = readMetricsJson(metricsPath, null) || readMetricsJson(fallbackMetricsPath, null);
@@ -522,19 +510,6 @@ function titleFor(workspace, tag) {
   return typeof title === 'string' && title.trim() ? title : tag;
 }
 
-/** Regular-file stat or null; directories, symlinks and unreadable paths are skipped. */
-function regularFileStat(file) {
-  const stat = safeStat(file);
-  return stat && stat.isFile() ? stat : null;
-}
-
-/** Bounded JSON read for attempt evidence; oversized files are reported as missing. */
-function readEvidenceJson(file, fallback = null) {
-  const stat = regularFileStat(file);
-  if (!stat || stat.size > MAX_EVIDENCE_JSON_BYTES) return fallback;
-  return readJson(file, fallback);
-}
-
 /** Attempt directories of one run tag, newest first, bounded by MAX_ATTEMPT_ROWS. */
 function attemptDirsNewestFirst(jobDir, limit = MAX_ATTEMPT_ROWS) {
   let entries;
@@ -561,11 +536,11 @@ function attemptDirsNewestFirst(jobDir, limit = MAX_ATTEMPT_ROWS) {
 function attemptToolSeconds(jobDir, attempt) {
   let total = 0;
   let found = false;
-  const reused=readEvidenceJson(path.join(jobDir,attempt,'checkpoint-reuse.json'),null)?.completed??0;
-  const stages=readEvidenceJson(path.join(jobDir,'manifest.json'))?.flowSchema===flowDefinition.schema
+  const reused=readResultJson(path.join(jobDir,attempt,'checkpoint-reuse.json'),null)?.completed??0;
+  const stages=readResultJson(path.join(jobDir,'manifest.json'))?.flowSchema===flowDefinition.schema
     ?[...flowDefinition.stages,'power','verify']:ATTEMPT_EXECUTION_STAGES;
   for (const stage of stages.slice(Math.min(stages.length-2,reused))) {
-    const execution = readEvidenceJson(path.join(jobDir, attempt, `${stage}-execution.json`), null);
+    const execution = readResultJson(path.join(jobDir, attempt, `${stage}-execution.json`), null);
     const seconds = finiteNumber(execution?.seconds);
     if (Number.isFinite(seconds) && seconds >= 0) {
       total += seconds;
@@ -588,15 +563,15 @@ function normalizePhysicalDetails(details) {
 /** One engine attempt as a bounded projection row (newest-first order kept by caller). */
 function attemptRow(jobDir, attempt, includeOptimization) {
   const attemptDir = path.join(jobDir, attempt.name);
-  const manifest=readEvidenceJson(path.join(jobDir,'manifest.json'),null);
+  const manifest=readResultJson(path.join(jobDir,'manifest.json'),null);
   const profile=manifest?.flowProfile;
   const technology=profile?.adapters ? profile.technology : null;
   const {metrics, violations, physicalDetails, power:adapterPower, stages:adapterStages} =
     readMetricsFromAttempt(jobDir, attempt.name, profile);
-  const verdict = readEvidenceJson(path.join(attemptDir, 'verdict.json'), null);
-  const power = profile?.adapters ? adapterPower : readEvidenceJson(path.join(attemptDir, 'power-estimate.json'), null);
-  const config = readEvidenceJson(path.join(attemptDir,'input/config.json'), null);
-  const identity = readEvidenceJson(path.join(attemptDir,'input/task-requirements.json'), null);
+  const verdict = readResultJson(path.join(attemptDir, 'verdict.json'), null);
+  const power = profile?.adapters ? adapterPower : readResultJson(path.join(attemptDir, 'power-estimate.json'), null);
+  const config = readResultJson(path.join(attemptDir,'input/config.json'), null);
+  const identity = readResultJson(path.join(attemptDir,'input/task-requirements.json'), null);
   const actualMetrics=profile?.adapters ? null : readMetricsJson(path.join(attemptDir,'input/runs/flow/final/metrics.json'),{});
   const actualCorners=[...new Set(Object.keys(actualMetrics||{}).filter(key=>key.startsWith('timing__') && key.includes('__corner:')).map(key=>key.split('__corner:')[1]))].sort();
   const pinnedOrfs = manifest?.flowProfile?.id && isBuiltinOrfs(manifest.flowProfile.id) ? manifest.pins : null;
@@ -647,33 +622,6 @@ export function attemptRowsForTag(workspace, tag, includeOptimization = false) {
   if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(tag || ''))) return [];
   const jobDir = path.join(engineRunsRoot(workspace), tag);
   return attemptDirsNewestFirst(jobDir,includeOptimization ? 1000 : MAX_ATTEMPT_ROWS).map(attempt => attemptRow(jobDir, attempt, includeOptimization));
-}
-
-/** Compact real verifier verdict for one attempt (null when no verdict file exists). */
-export function attemptVerdictForTag(workspace, tag, n) {
-  if (!Number.isInteger(n) || n < 1 || !/^[A-Za-z0-9_-]{1,60}$/.test(String(tag || ''))) return null;
-  const attemptDir = `attempt-${String(n).padStart(2, '0')}`;
-  const verdict = readEvidenceJson(path.join(engineRunsRoot(workspace), tag, attemptDir, 'verdict.json'), null);
-  if (!verdict || typeof verdict !== 'object') return null;
-  const asBool = value => (typeof value === 'boolean' ? value : null);
-  const problems = Array.isArray(verdict.problems)
-    ? verdict.problems.filter(item => typeof item === 'string')
-    : null;
-  return {
-    attempt: n,
-    passed: authoritativePassed(verdict, null),
-    resultStatus: typeof verdict.result_status === 'string' ? verdict.result_status : null,
-    rtl2gdsComplete: asBool(verdict.rtl2gds_complete),
-    functionalPass: asBool(verdict.functional_pass),
-    physicalPass: asBool(verdict.physical_pass),
-    timingPass: asBool(verdict.timing_pass),
-    delivery_completeness: verdict.delivery_completeness || null,
-    agent_process_quality: verdict.agent_process_quality || null,
-    metrics: verdict.metrics || null,
-    verifierExit: finiteNumber(verdict.verifier_exit),
-    problems: problems ? problems.slice(0, 24) : null,
-    problemsTruncated: problems ? problems.length > 24 : false,
-  };
 }
 
 /** Last durable supervisor actions, bounded and string-truncated for the UI. */
@@ -1066,7 +1014,7 @@ function durableEvidence({run, state, tag, includeDetails}, engineDir, attempt, 
   const {metrics, violations,physicalDetails, power:adapterPower} = attempt && !progressOnly ? readMetricsFromAttempt(engineDir, attempt, profile) : {metrics: {}, violations: null,physicalDetails:{}};
   if(!scripted && attempt && !progressOnly && run.begin?.flowSchema===flowDefinition.schema){
     for(const stage of flowDefinition.stages)
-      applyStageMetrics(metrics,readEvidenceJson(path.join(engineDir,attempt,stage+'-execution.json')));
+      applyStageMetrics(metrics,readResultJson(path.join(engineDir,attempt,stage+'-execution.json')));
   }
   if (!scripted && !Number.isFinite(metrics.area) && Number.isFinite(engineState.metrics?.design__instance__area)) metrics.area = engineState.metrics.design__instance__area;
   // The detached supervisor drives the classic engine, so the real acceptance
@@ -1186,7 +1134,7 @@ function durableProgress({run, state}, engineDir, attempt, {profile, verdict}, {
     sshEvidence:profile?.runtime==='ssh' && !profile.adapters,
     sshHostUsage:profile?.runtime==='ssh' ? {
       host:profile.sshTarget?.host || sshState?.target || 'SSH',
-      sample:readEvidenceJson(path.join(engineDir,'ssh-host-usage.json')),
+      sample:readResultJson(path.join(engineDir,'ssh-host-usage.json')),
     } : null,
     flowSchema:run.begin?.flowSchema,stageTools:profile?.stages,flowProfile:profile?.id,
     flowCorners:profile?.technology?.corners,
@@ -1195,7 +1143,7 @@ function durableProgress({run, state}, engineDir, attempt, {profile, verdict}, {
       : Number.isInteger(engineState.stage_index) ? (STAGES[engineState.stage_index] || 'signoff') : null),
     stageStartedAt,
     routingProgress: preparingAttempt || reviewing ? null : state?.action==='route_probe' && attempt
-      ? readEvidenceJson(path.join(engineDir,attempt,'route-probe-progress.json'))
+      ? readResultJson(path.join(engineDir,attempt,'route-probe-progress.json'))
       : scripted ? null : readRoutingProgress(engineDir, attempt, activeStage === 'route' ? stageStartedAt : null),
     verificationProgress,
     stageProgress: authoritativePassed(verdict, null) === true ? {} : readStageProgress(engineDir, attempt, {

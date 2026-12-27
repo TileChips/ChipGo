@@ -7,12 +7,12 @@ import {confined, digest} from '../../../../../engine/runner/api/projects.mjs';
 import {PHYSICAL_POLICY} from '@chipgo/core/policy/verification-policy';
 import {readJson, PLUGIN_ID, PLUGIN_VERSION} from '../state.mjs';
 import {listRuns, summarizeRun, canResumeRun, engineRunDir, RUN_IDLE_MS, findRunId} from '../runs.mjs';
-import {CLIENT_STATE_RELATIVE, attemptRowsForTag, attemptVerdictForTag} from '../read-model.mjs';
+import {CLIENT_STATE_RELATIVE, attemptRowsForTag} from '../read-model.mjs';
+import {attemptVerdictForTag} from '../results/verdict.mjs';
 import {runPort} from '../run-port.mjs';
-import {adapterMemory, sshResources} from '../preflight.mjs';
+import {inspectResources} from '../services/resources.mjs';
 import {sshDelivery, isSshOrfsRun} from '../ssh-delivery.mjs';
 import {registerExternal} from '../external.mjs';
-import {runtimeProbe} from '../runtime-probe.mjs';
 import {physicalOverhead} from '../../../../../engine/runner/api/evidence.mjs';
 import {toolAvailability} from '../confirmation.mjs';
 import {reportText, TEXT_EVIDENCE} from '../report-text.mjs';
@@ -31,10 +31,7 @@ export function registerInspection({store, toolsInventory, probeResources, regis
     isConcurrencySafe: true,
     timeoutMs: 60000,
   }, (args, {exec, session}) => {
-    const flow=sessionFlow(session);
-    if(flow?.runtime==='ssh')return sshResources(flow.sshTarget,args.minimum_memory_mib??16384);
-    if (flow.adapters) return adapterMemory(args.minimum_memory_mib ?? 16384,{flow,session,args,probe:probeResources,signal:exec.signal});
-    return runtimeProbe(session,args,exec.signal);
+    return inspectResources({flow:sessionFlow(session), session, args, probeResources, signal:exec.signal});
   });
   register({
     name: 'eda_register_external',
