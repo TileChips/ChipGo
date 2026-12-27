@@ -9,10 +9,10 @@ body {
 }
 /* A drawer overlays the main view and no longer supplies its leading gutter.
    Split the existing horizontal space evenly to preserve the content width. */
-.pI_x6G_frame[data-sidebar-drawer] {
+.dsh-layout__frame[data-sidebar-drawer] {
   --eda-main-inset: var(--cm-space-frame) calc(var(--cm-space-frame) / 2);
 }
-html:has(.pI_x6G_frame) {
+html:has(.dsh-layout__frame) {
   overflow: hidden;
   scrollbar-gutter: auto;
 }
@@ -107,9 +107,9 @@ body[data-ds-dark-theme] .eda-surface-tabs > button[aria-selected="true"] {
 .eda-surface-error { color: var(--eda-bad-text); font-size: var(--eda-type-12); overflow-wrap: anywhere; }
 .eda-context-select-option:disabled { opacity: .45; cursor: default; }
 
-.wSkVaW_root[data-phase="hero"] .eda-surface-identity { display: none; }
+.dsh-conversation__root[data-phase="hero"] .eda-surface-identity { display: none; }
 
-body .wSkVaW_root:where(:not([data-phase="hero"])) {
+body .dsh-conversation__root:where(:not([data-phase="hero"])) {
   box-sizing: border-box;
   min-height: 0;
   container: chipgo-conversation / inline-size;
@@ -118,9 +118,9 @@ body .wSkVaW_root:where(:not([data-phase="hero"])) {
   background: transparent;
   overflow: hidden;
 }
-body .wSkVaW_root:where(:not([data-phase="hero"])) > [data-slot="conversation.header"] { flex: none; z-index: 21; }
-body .wSkVaW_root:where(:not([data-phase="hero"])) > [data-slot="conversation.content"] { flex: 1; min-height: 0; display: flex; }
-body :is(.eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header) {
+body .dsh-conversation__root:where(:not([data-phase="hero"])) > [data-slot="conversation.header"] { flex: none; z-index: 21; }
+body .dsh-conversation__root:where(:not([data-phase="hero"])) > [data-slot="conversation.content"] { flex: 1; min-height: 0; display: flex; }
+body :is(.eda-wb-header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header) {
   box-sizing: border-box;
   display: flex;
   container: chipgo-header / inline-size;
@@ -138,19 +138,19 @@ body :is(.eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_h
   background: var(--eda-surface);
   overflow: visible;
 }
-body :is(.eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header):has(.eda-surface-tabs) {
+body :is(.eda-wb-header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header):has(.eda-surface-tabs) {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   row-gap: 6px;
 }
-.wSkVaW_header:has(.eda-surface-tabs) [data-conversation-header-leading] { display: contents; }
+.dsh-conversation__header:has(.eda-surface-tabs) [data-conversation-header-leading] { display: contents; }
 .eda-surface-identity { grid-area: 1 / 1; }
-:is(.wSkVaW_header, .eda-wb-header):has(.eda-surface-tabs) :is(.wSkVaW_titleRow, .eda-wb-header-actions) {
+:is(.dsh-conversation__header, .eda-wb-header):has(.eda-surface-tabs) :is(.dsh-conversation__titleRow, .eda-wb-header-actions) {
   grid-area: 1 / 2;
 }
 /* Keep chat and trajectory aligned with the workbench compact header. */
 @container chipgo-conversation (max-width: 680px) {
-  body .wSkVaW_root .wSkVaW_header:has(.eda-surface-tabs) {
+  body .dsh-conversation__root .dsh-conversation__header:has(.eda-surface-tabs) {
     min-height: 0;
     padding: 7px 10px;
     gap: 4px 6px;
@@ -166,17 +166,17 @@ body :is(.eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_h
 }
 @container chipgo-header (max-width: 347.99px) {
   .eda-surface-identity { grid-area: 1 / 1 / 2 / -1; }
-  :is(.wSkVaW_header, .eda-wb-header):has(.eda-surface-tabs) :is(.wSkVaW_titleRow, .eda-wb-header-actions) {
+  :is(.dsh-conversation__header, .eda-wb-header):has(.eda-surface-tabs) :is(.dsh-conversation__titleRow, .eda-wb-header-actions) {
     grid-area: 2 / 1 / 3 / -1;
   }
-  .wSkVaW_header:has(.eda-surface-tabs) .wSkVaW_titleRow { margin-inline-start: 0; }
+  .dsh-conversation__header:has(.eda-surface-tabs) .dsh-conversation__titleRow { margin-inline-start: 0; }
 }
-body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header .wSkVaW_headerLeading {
+body .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header .dsh-conversation__headerLeading {
   flex: 1 0 min-content;
   min-width: 0;
   max-width: 100%;
 }
-body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header .wSkVaW_titleRow {
+body .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header .dsh-conversation__titleRow {
   flex: 0 1 auto;
   min-width: 0;
   min-height: 36px;
@@ -186,23 +186,23 @@ body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header .wSkVaW_titleR
   gap: 8px;
   margin-left: auto;
 }
-body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header .wSkVaW_titleCluster { display: contents; }
-body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header :is(.wSkVaW_tabs, .wSkVaW_crumbs:not(:has(button)), .wSkVaW_crumbCurrent) { display: none; }
-body .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header .wSkVaW_headerActions {
+body .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header .dsh-conversation__titleCluster { display: contents; }
+body .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header :is(.dsh-conversation__tabs, .dsh-conversation__crumbs:not(:has(button)), .dsh-conversation__crumbCurrent) { display: none; }
+body .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header .dsh-conversation__headerActions {
   flex-wrap: wrap;
   gap: 8px;
   margin: 0;
 }
-.wSkVaW_header:has([data-eda-shared-header-actions]) :is(.wSkVaW_headerUtilities, [data-conversation-header-corner]) {
+.dsh-conversation__header:has([data-eda-shared-header-actions]) :is(.dsh-conversation__headerUtilities, [data-conversation-header-corner]) {
   display: none;
 }
-body .wSkVaW_header .eda-hero-sidebar-toggle {
+body .dsh-conversation__header .eda-hero-sidebar-toggle {
   display: none;
 }
-body .wSkVaW_root[data-phase="hero"] .wSkVaW_header:has(.eda-hero-sidebar-toggle) {
+body .dsh-conversation__root[data-phase="hero"] .dsh-conversation__header:has(.eda-hero-sidebar-toggle) {
   position: relative;
 }
-body .wSkVaW_root[data-phase="hero"] .wSkVaW_header .eda-hero-sidebar-toggle {
+body .dsh-conversation__root[data-phase="hero"] .dsh-conversation__header .eda-hero-sidebar-toggle {
   position: absolute;
   inset-block-start: var(--cm-space-frame, 10px);
   inset-inline-end: var(--cm-space-frame, 10px);
@@ -210,7 +210,7 @@ body .wSkVaW_root[data-phase="hero"] .wSkVaW_header .eda-hero-sidebar-toggle {
   z-index: 1;
   -webkit-app-region: no-drag;
 }
-.wSkVaW_root[data-phase="hero"] .wSkVaW_header:has(.eda-hero-sidebar-toggle) [data-sidebar-right-expand] {
+.dsh-conversation__root[data-phase="hero"] .dsh-conversation__header:has(.eda-hero-sidebar-toggle) [data-sidebar-right-expand] {
   display: none;
 }
 .eda-surface-actions {
@@ -278,7 +278,7 @@ body button.eda-surface-control:focus-visible {
     clip-path: inset(50%);
   }
 }
-body :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+body :is(.eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -290,26 +290,26 @@ body :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVa
   overflow: hidden;
   isolation: isolate;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header) {
   border-color: var(--cm-line);
   background: var(--cm-veil), var(--cm-sidebar);
   backdrop-filter: var(--cm-material);
   box-shadow: var(--cm-frame-shadow);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) {
   border-color: var(--cm-line);
   background: color-mix(in srgb, var(--cm-ground) 72%, var(--cm-sidebar));
   box-shadow: var(--cm-frame-shadow);
 }
-body[data-eda-reduce-transparency] :is(.eda-wb-header, .eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+body[data-eda-reduce-transparency] :is(.eda-wb-header, .eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) {
   background: var(--cm-solid);
   backdrop-filter: none;
 }
 @supports (corner-shape: superellipse(1.25)) {
-  :is(.eda-wb-header, .eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) { corner-shape: superellipse(1.25); }
+  :is(.eda-wb-header, .eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) { corner-shape: superellipse(1.25); }
 }
 @media (prefers-reduced-transparency: reduce) {
-  body[data-eda-appearance] :is(.eda-wb-header, .eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+  body[data-eda-appearance] :is(.eda-wb-header, .eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) {
     background: var(--cm-solid);
     backdrop-filter: none;
   }
@@ -317,20 +317,20 @@ body[data-eda-reduce-transparency] :is(.eda-wb-header, .eda-wb-workspace, .wSkVa
 
 /* Keep the client's sticky dock and native message widths. Fade the content
    behind the dock instead of painting a solid stripe across the glass. */
-.wSkVaW_root [data-content-phase="active"] [data-message-bubble] {
+.dsh-conversation__root [data-content-phase="active"] [data-message-bubble] {
   background: var(--eda-palette-white);
   color: var(--eda-palette-ink);
 }
-body[data-ds-dark-theme] .wSkVaW_root [data-content-phase="active"] [data-message-bubble] {
+body[data-ds-dark-theme] .dsh-conversation__root [data-content-phase="active"] [data-message-bubble] {
   background: color-mix(in srgb, var(--cm-solid, var(--eda-palette-slate-850)) 94%, var(--eda-palette-white));
   color: var(--eda-text);
 }
-body .wSkVaW_root[data-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
+body .dsh-conversation__root[data-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
   background: linear-gradient(transparent, var(--cm-solid, var(--eda-canvas)) 36px);
 }
 @media (prefers-reduced-transparency: no-preference) {
   body[data-eda-appearance]:not([data-eda-appearance="classic"], [data-eda-reduce-transparency])
-    .wSkVaW_root[data-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
+    .dsh-conversation__root[data-phase="active"] [data-conversation-scroll] > [data-composer-seat] {
     background: transparent;
     &::before {
       content: "";
@@ -341,21 +341,21 @@ body .wSkVaW_root[data-phase="active"] [data-conversation-scroll] > [data-compos
       backdrop-filter: blur(18px);
       mask-image: linear-gradient(transparent, var(--eda-palette-ink) 36px);
     }
-    &:where(.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) *)::before { backdrop-filter: none; }
+    &:where(.dsh-layout__frame:is([data-eda-frame-resizing], [data-dragging]) *)::before { backdrop-filter: none; }
   }
 }
 
 /* Keep the trajectory ledger and composer in separate rows. */
-body .wSkVaW_root [data-conversation-scroll]:has(.qBU-ya_root) {
+body .dsh-conversation__root [data-conversation-scroll]:has(.dsh-ledger__root) {
   scrollbar-gutter: stable;
   padding: 0;
   overflow: hidden;
 }
-body .wSkVaW_root [data-conversation-scroll]:has(.qBU-ya_root) > [data-composer-seat] {
+body .dsh-conversation__root [data-conversation-scroll]:has(.dsh-ledger__root) > [data-composer-seat] {
   position: relative;
   inset: auto;
 }
-body .wSkVaW_body .qBU-ya_root {
+body .dsh-conversation__body .dsh-ledger__root {
   box-sizing: border-box;
   width: min(var(--dsh-composer-card-max-width), calc(100% - 2 * var(--dsh-composer-side-clearance)));
   height: auto;
@@ -365,21 +365,21 @@ body .wSkVaW_body .qBU-ya_root {
   corner-shape: superellipse(1.25);
   overflow: hidden;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU-ya_root { background: transparent; }
-.wSkVaW_body .qBU-ya_ledger { --dsh-trajectory-bottom-clearance: 12px; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU-ya_root .fV0t5q_root {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__body .dsh-ledger__root { background: transparent; }
+.dsh-conversation__body .dsh-ledger__ledger { --dsh-trajectory-bottom-clearance: 12px; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__body .dsh-ledger__root .dsh-trajectory-search__root {
   background: transparent;
   border-bottom-color: transparent;
 }
-.wSkVaW_body .qBU-ya_root ._1p9O6q_root {
+.dsh-conversation__body .dsh-ledger__root ._1p9O6q_root {
   margin-bottom: 6px;
   border-bottom: 0;
 }
-.wSkVaW_body .qBU-ya_root ._1p9O6q_plot {
+.dsh-conversation__body .dsh-ledger__root ._1p9O6q_plot {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU-ya_root ._1p9O6q_plot {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__body .dsh-ledger__root ._1p9O6q_plot {
   background: color-mix(in srgb, var(--cm-solid) 38%, transparent);
   box-shadow: inset 0 0 0 1px var(--cm-rule);
 }
@@ -391,7 +391,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU
   align-items: center;
   flex-wrap: wrap;
 }
-.eda-trajectory-toolbar > .fV0t5q_root { flex: 1 1 280px; min-width: 0; }
+.eda-trajectory-toolbar > .dsh-trajectory-search__root { flex: 1 1 280px; min-width: 0; }
 .eda-trajectory-collapse {
   color: var(--eda-accent-text);
   background: var(--eda-accent-soft);
@@ -402,11 +402,11 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU
   cursor: pointer;
 }
 .eda-trajectory-collapse:focus-visible { outline: var(--eda-focus); outline-offset: -2px; }
-body .wSkVaW_root [data-conversation-scroll]:has([data-chipgo-trajectory-page][data-cm-composer-hidden]) > [data-composer-seat]:not(:has([data-question-key],[data-plan-review-key])) {
+body .dsh-conversation__root [data-conversation-scroll]:has([data-chipgo-trajectory-page][data-cm-composer-hidden]) > [data-composer-seat]:not(:has([data-question-key],[data-plan-review-key])) {
   display: none;
 }
 @container (max-width: 680px) {
-  [data-chipgo-trajectory-table] > aside.Y0dWHa_details {
+  [data-chipgo-trajectory-table] > aside.dsh-trajectory__details {
     width: 100% !important;
     max-width: 100%;
     position: absolute;

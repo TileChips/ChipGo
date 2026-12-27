@@ -124,8 +124,8 @@ body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"
 
 /* Adapter for the pinned Harness client shell. The sidebar keeps its grid
    track; only its own surface is inset, as requested. No blanket div selectors. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_frame { background: transparent; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_sidebarCol {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-layout__frame { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-layout__sidebarCol {
   margin: var(--cm-space-frame);
   min-height: 0;
   border-radius: var(--cm-radius-island);
@@ -133,27 +133,27 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_sidebarCo
   box-shadow: var(--cm-frame-shadow);
   backdrop-filter: var(--cm-material);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_sidebarCol > * {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-layout__sidebarCol > * {
   width: 100% !important;
   box-sizing: border-box;
   border-radius: inherit;
   background: transparent;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__root {
   width: 100% !important;
   --dsh-sidebar-inline-padding: 10px;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_logoRow { gap: 6px; padding-left: 0; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-sidebar-collapsed] .pI_x6G_sidebarCol {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__logoRow { gap: 6px; padding-left: 0; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-sidebar-collapsed] .dsh-layout__sidebarCol {
   margin: var(--cm-space-frame); border-radius: var(--cm-radius-island);
 }
 /* The 56px rail contains a 36px glass surface after its two 10px insets.
    Its 36px icon buttons already fill that surface: extra inline padding
    displaces them and makes the parent clip their right edge. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root.hHd-Xa_collapsed { padding-inline: 0; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_collapsed :is(.hHd-Xa_logoRow, .hHd-Xa_panelList) { align-items: center; justify-content: center; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_collapsed .hHd-Xa_newSession { align-self: center; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root:not(.hHd-Xa_collapsed) .hHd-Xa_newSession {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__root.dsh-sidebar__collapsed { padding-inline: 0; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__collapsed :is(.dsh-sidebar__logoRow, .dsh-sidebar__panelList) { align-items: center; justify-content: center; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__collapsed .dsh-sidebar__newSession { align-self: center; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__root:not(.dsh-sidebar__collapsed) .dsh-sidebar__newSession {
   background: var(--cm-veil), var(--cm-control);
   border-color: var(--cm-line);
   box-shadow: inset 0 1px 0 var(--cm-highlight);
@@ -186,43 +186,43 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-eda-model-m
   corner-shape: superellipse(1.25);
   overflow: hidden;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .uV2eYG_card {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__card {
   background: var(--cm-veil), var(--cm-panel);
   border-color: var(--cm-line);
   backdrop-filter: var(--cm-material);
   box-shadow: inset 0 1px 0 var(--cm-highlight), var(--cm-shadow);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_header {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__header {
   background: transparent;
   border-color: var(--cm-rule);
   box-shadow: none;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_headerBlank {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__headerBlank {
   background: transparent;
   border: 0;
 }
 /* One tinted reading surface for trajectory, with no repeated translucent
    layers on each row. Sticky controls remain opaque for legibility. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_split {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__split {
   background: var(--cm-panel);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table {
   background: transparent;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.fV0t5q_root, ._1p9O6q_plot) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory-search__root, ._1p9O6q_plot) {
   background: var(--cm-solid);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_tabActive { color: var(--cm-accent); }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_tabActive::after { background: var(--cm-accent); }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_assistantVioletBright {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__tabActive { color: var(--cm-accent); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__tabActive::after { background: var(--cm-accent); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__assistantVioletBright {
   color: var(--cm-assistant);
   background: color-mix(in srgb, var(--cm-assistant) 12%, var(--cm-solid));
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_user {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__user {
   color: var(--cm-info);
   background: color-mix(in srgb, var(--cm-info) 12%, var(--cm-solid));
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_toolAmber, .Y0dWHa_subtoolAmber) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__toolAmber, .dsh-trajectory__subtoolAmber) {
   color: var(--eda-warn-text);
   background: color-mix(in srgb, var(--eda-warn-text) 10%, var(--cm-solid));
 }
@@ -318,8 +318,8 @@ body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance
   }
 }
 
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_split, .Y0dWHa_table) { background: transparent; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.fV0t5q_root, ._1p9O6q_plot) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__split, .dsh-trajectory__table) { background: transparent; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory-search__root, ._1p9O6q_plot) {
   background: var(--cm-control);
   border-color: var(--cm-rule);
 }
@@ -334,15 +334,15 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-card .eda-ca
   backdrop-filter: none;
   box-shadow: none;
 }
-body[data-eda-reduce-transparency] :is(.qBU-ya_root, .eda-card, .eda-status-banner, .eda-kpi-grid) { backdrop-filter: none !important; }
+body[data-eda-reduce-transparency] :is(.dsh-ledger__root, .eda-card, .eda-status-banner, .eda-kpi-grid) { backdrop-filter: none !important; }
 
 @media (prefers-reduced-transparency: reduce) {
-  body[data-eda-appearance] :is(.qBU-ya_root, .eda-card, .eda-status-banner, .eda-kpi-grid) { backdrop-filter: none; }
+  body[data-eda-appearance] :is(.dsh-ledger__root, .eda-card, .eda-status-banner, .eda-kpi-grid) { backdrop-filter: none; }
 }
 
 /* Functional metadata remains legible on translucent surfaces. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_kindTagLabel, .YDXeBa_time) { font-size: var(--eda-type-11); }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]):not([data-ds-dark-theme]) .Y0dWHa_user { color: var(--eda-palette-blue-750); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__kindTagLabel, .dsh-workspace__time) { font-size: var(--eda-type-11); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]):not([data-ds-dark-theme]) .dsh-trajectory__user { color: var(--eda-palette-blue-750); }
 
 /* Small controls inherit the same material as their parent, without a costly
    backdrop layer on every badge. currentColor preserves semantic status hues. */
@@ -362,32 +362,32 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   border-color: transparent;
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-input-preview-trigger:hover { color: var(--eda-accent-text); }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_turnLabel {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__turnLabel {
   background: transparent;
   color: var(--cm-muted);
   box-shadow: none;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_turnLabelActive { color: var(--cm-info); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__turnLabelActive { color: var(--cm-info); }
 
 /* Trajectory roles have their own blue/violet palette. Amber is reserved for
    actual warnings, not the ordinary tool-call lane. Keep timing segmentation. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .qBU-ya_root {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-ledger__root {
   --cm-trace-blue: #2459b0;
   --cm-trace-violet: #6947a4;
   --cm-trace-bar-blue: #4977d5;
   --cm-trace-bar-violet: #8965ca;
 }
-body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) .qBU-ya_root {
+body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-ledger__root {
   --cm-trace-blue: #9bc4ff;
   --cm-trace-violet: #d1b8ff;
   --cm-trace-bar-blue: #7ba8ee;
   --cm-trace-bar-violet: #b79be8;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_toolAmber, .Y0dWHa_subtoolAmber) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__toolAmber, .dsh-trajectory__subtoolAmber) {
   color: var(--cm-trace-blue);
   background: var(--cm-veil), color-mix(in srgb, var(--cm-trace-blue) 10%, var(--cm-panel));
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_assistantVioletBright {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__assistantVioletBright {
   color: var(--cm-trace-violet);
   background: var(--cm-veil), color-mix(in srgb, var(--cm-trace-violet) 10%, var(--cm-panel));
 }
@@ -399,7 +399,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span[dat
   --trajectory-assistant-ttft-color: color-mix(in srgb, var(--cm-trace-bar-violet) 45%, var(--cm-solid));
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span[data-error="true"] { background: var(--eda-bad); }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) tr[data-error="true"] :is(.Y0dWHa_toolAmber, .Y0dWHa_subtoolAmber) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) tr[data-error="true"] :is(.dsh-trajectory__toolAmber, .dsh-trajectory__subtoolAmber) {
   color: var(--eda-bad-text);
   background: color-mix(in srgb, var(--eda-bad-text) 12%, var(--cm-panel));
 }
@@ -458,22 +458,22 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :i
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent) {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   background: var(--cm-wb-sheen), var(--cm-wb-face);
   border-color: var(--cm-line);
   box-shadow: var(--cm-wb-edge), var(--cm-wb-control-shadow);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):not(.eda-input-preview-trigger) {
   transition: background-color var(--eda-transition), border-color var(--eda-transition), color var(--eda-transition);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
   background-color: var(--cm-hover);
   border-color: var(--eda-accent-line);
   box-shadow: var(--cm-wb-edge), 0 3px 8px hsl(var(--cm-hue) 28% 20% / .12);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):active:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):active:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
   background-color: var(--cm-select);
   box-shadow: inset 0 1px 3px var(--cm-rule), inset 0 -1px 0 var(--cm-highlight);
 }
@@ -482,7 +482,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-context-sele
   border-color: var(--eda-accent-line);
   box-shadow: var(--cm-wb-edge);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):disabled {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger):disabled {
   box-shadow: none;
   opacity: .48;
   cursor: not-allowed;
@@ -528,19 +528,19 @@ body[data-eda-appearance][data-eda-reduce-transparency]:not([data-eda-appearance
   body[data-eda-appearance] { --cm-wb-face: var(--cm-solid) !important; --cm-wb-sheen: linear-gradient(transparent, transparent) !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  body[data-eda-appearance] :is(.eda-workbench, .wSkVaW_header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger) { transition: none !important; }
+  body[data-eda-appearance] :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger) { transition: none !important; }
 }
 
 /* Shared shape hierarchy across the shell, workbench and owned overlays. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sidebarCol, .eda-wb-header, .eda-wb-workspace, .eda-detail-dialog, .eda-task-dialog, .eda-modal, [role="dialog"]) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-layout__sidebarCol, .eda-wb-header, .eda-wb-workspace, .eda-detail-dialog, .eda-task-dialog, .eda-modal, [role="dialog"]) {
   border-radius: var(--cm-radius-island);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-log, .eda-layout-frame, .qBU-ya_root) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-card, .eda-status-banner, .eda-kpi-grid, .eda-artifact, .eda-log, .eda-layout-frame, .dsh-ledger__root) {
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-input, .eda-textarea, .eda-artifact-preview, .eda-theme-preset, .hHd-Xa_newSession) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-context-select-menu, .eda-input, .eda-textarea, .eda-artifact-preview, .eda-theme-preset, .dsh-sidebar__newSession) {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
 }
@@ -551,7 +551,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-shortcut-mo
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-grid {
   align-items: stretch;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-tab, .eda-context-select-option, .hHd-Xa_newSession) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-tab, .eda-context-select-option, .dsh-sidebar__newSession) {
   transition: color 140ms ease-out, background-color 140ms ease-out, border-color 140ms ease-out;
 }
 @keyframes eda-page-enter {
@@ -563,7 +563,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-tab, 
   to { opacity: 1; transform: translateY(0); }
 }
 .eda-wb-pages > [role="tabpanel"]:not([hidden]),
-.wSkVaW_body[data-content-phase="active"] :is(.EvIC1a_scroll, .qBU-ya_root) {
+.dsh-conversation__body[data-content-phase="active"] :is(.dsh-chat__scroll, .dsh-ledger__root) {
   animation: eda-page-enter 160ms cubic-bezier(.2,.8,.2,1);
 }
 :is(.eda-modal[open], .eda-detail-dialog, .eda-task-dialog, .eda-context-select-menu) {
@@ -571,9 +571,9 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-tab, 
 }
 @media (prefers-reduced-motion: reduce) {
   .eda-wb-pages > [role="tabpanel"],
-  .wSkVaW_body[data-content-phase="active"] :is(.EvIC1a_scroll, .qBU-ya_root),
+  .dsh-conversation__body[data-content-phase="active"] :is(.dsh-chat__scroll, .dsh-ledger__root),
   :is(.eda-modal, .eda-detail-dialog, .eda-task-dialog, .eda-context-select-menu) { animation: none !important; }
-  body[data-eda-appearance] :is(.eda-wb-tab, .eda-context-select-option, .hHd-Xa_newSession) { transition: none; }
+  body[data-eda-appearance] :is(.eda-wb-tab, .eda-context-select-option, .dsh-sidebar__newSession) { transition: none; }
 }
 
 .eda-theme-mini-panel { display: flex; justify-content: flex-end; align-items: flex-end; padding: 5px; }

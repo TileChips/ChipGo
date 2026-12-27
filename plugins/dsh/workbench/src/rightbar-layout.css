@@ -1,71 +1,71 @@
 /* The dock and the main Islands share the same column boundary throughout
    the transition, including focus mode and the automatic narrow layout. */
-body .pI_x6G_frame[data-eda-rightbar-mode] {
+body .dsh-layout__frame[data-eda-rightbar-mode] {
   --cm-sidebar-duration: 260ms;
   --cm-sidebar-easing: cubic-bezier(.22, .7, .24, 1);
   grid-template-columns: var(--cm-left-track) minmax(0, 1fr) var(--cm-right-track) !important;
 }
-body .pI_x6G_frame[data-eda-sidebar-motion="closing"] { --cm-sidebar-duration: 210ms; }
-body .pI_x6G_frame[data-eda-rightbar-mode]:not([data-dragging]) {
+body .dsh-layout__frame[data-eda-sidebar-motion="closing"] { --cm-sidebar-duration: 210ms; }
+body .dsh-layout__frame[data-eda-rightbar-mode]:not([data-dragging]) {
   transition: grid-template-columns var(--cm-sidebar-duration) var(--cm-sidebar-easing);
 }
 /* Slide the Island edges while keeping document wrapping, table measurement
    and terminal fitting out of the frame-by-frame width changes. */
-.pI_x6G_frame[data-eda-frame-resizing] {
+.dsh-layout__frame[data-eda-frame-resizing] {
   --cm-material: none;
   --cm-motion-body-width: max(0px, calc(var(--cm-motion-center-width) - var(--cm-space-frame, 10px) - 2px));
 }
-.pI_x6G_frame[data-eda-frame-resizing] > .pI_x6G_centerCol
-  :is(.wSkVaW_body[data-content-phase="active"] [data-conversation-scroll], .eda-wb-workspace > .eda-wb-scroll) {
+.dsh-layout__frame[data-eda-frame-resizing] > .dsh-layout__centerCol
+  :is(.dsh-conversation__body[data-content-phase="active"] [data-conversation-scroll], .eda-wb-workspace > .eda-wb-scroll) {
   box-sizing: border-box;
   inline-size: var(--cm-motion-body-width);
   max-inline-size: none;
 }
-.pI_x6G_frame[data-eda-frame-resizing] .wSkVaW_body[data-content-phase="active"] {
+.dsh-layout__frame[data-eda-frame-resizing] .dsh-conversation__body[data-content-phase="active"] {
   --dsh-conversation-column-width: var(--cm-motion-body-width);
 }
-.pI_x6G_frame[data-eda-frame-resizing] .qBU-ya_root { backdrop-filter: none !important; }
-.pI_x6G_frame[data-eda-frame-resizing] [data-rightbar-col] [data-sidebar-right-panel] {
+.dsh-layout__frame[data-eda-frame-resizing] .dsh-ledger__root { backdrop-filter: none !important; }
+.dsh-layout__frame[data-eda-frame-resizing] [data-rightbar-col] [data-sidebar-right-panel] {
   overflow: clip;
 }
-.pI_x6G_frame[data-eda-frame-resizing] [data-rightbar-col]
+.dsh-layout__frame[data-eda-frame-resizing] [data-rightbar-col]
   :is([data-dockkit-host="dock"], .eda-file-sidebar-scroll) {
   box-sizing: border-box;
   inline-size: max(0px, calc(var(--cm-motion-right-width) - var(--cm-space-frame, 10px) - 2px));
   max-inline-size: none;
 }
-.pI_x6G_frame[data-eda-rightbar-mode] .hHd-Xa_fading > * { transition-duration: 120ms; }
-.pI_x6G_frame[data-eda-rightbar-mode] .hHd-Xa_railIn
-  :is(.hHd-Xa_iconButton, .hHd-Xa_newSession, .hHd-Xa_panelList, .hHd-Xa_regionArea) {
+.dsh-layout__frame[data-eda-rightbar-mode] .dsh-sidebar__fading > * { transition-duration: 120ms; }
+.dsh-layout__frame[data-eda-rightbar-mode] .dsh-sidebar__railIn
+  :is(.dsh-sidebar__iconButton, .dsh-sidebar__newSession, .dsh-sidebar__panelList, .dsh-sidebar__regionArea) {
   animation-name: hHd-Xa_rail-fade-in;
 }
-.pI_x6G_frame[data-eda-rightbar-mode] > .pI_x6G_centerCol {
+.dsh-layout__frame[data-eda-rightbar-mode] > .dsh-layout__centerCol {
   transition: opacity var(--cm-sidebar-duration) var(--cm-sidebar-easing);
 }
-.pI_x6G_frame[data-eda-rightbar-mode="fullscreen"] > .pI_x6G_centerCol { opacity: 0; }
-.pI_x6G_frame[data-eda-rightbar-mode] > .pI_x6G_handle[data-side="rightbar"] {
+.dsh-layout__frame[data-eda-rightbar-mode="fullscreen"] > .dsh-layout__centerCol { opacity: 0; }
+.dsh-layout__frame[data-eda-rightbar-mode] > .dsh-layout__handle[data-side="rightbar"] {
   grid-area: 1 / 3 / 2 / 4;
   left: 0 !important;
   transition: none;
 }
-.pI_x6G_frame[data-eda-rightbar-mode] [data-rightbar-col] [data-sidebar-right-panel] {
+.dsh-layout__frame[data-eda-rightbar-mode] [data-rightbar-col] [data-sidebar-right-panel] {
   inset: var(--cm-space-frame, 10px) var(--cm-space-frame, 10px) var(--cm-space-frame, 10px) 0;
   width: auto !important;
   max-width: none;
   border-radius: var(--cm-radius-island);
   corner-shape: superellipse(1.25);
 }
-.pI_x6G_frame[data-eda-rightbar-mode="fullscreen"] [data-rightbar-col] [data-sidebar-right-panel] {
+.dsh-layout__frame[data-eda-rightbar-mode="fullscreen"] [data-rightbar-col] [data-sidebar-right-panel] {
   left: max(0px, calc(var(--cm-space-frame, 10px) - var(--cm-left-track)));
 }
-.pI_x6G_frame[data-eda-rightbar-mode] [data-sidebar-right-panel] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+.dsh-layout__frame[data-eda-rightbar-mode] [data-sidebar-right-panel] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
   transform: none;
   transition: visibility 0s linear var(--cm-sidebar-duration);
 }
-.pI_x6G_frame[data-eda-rightbar-mode] [data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
+.dsh-layout__frame[data-eda-rightbar-mode] [data-sidebar-right-open] :is([data-dockkit-host="dock"], [data-dockkit-empty], [data-dockkit-divider]) {
   transition: none;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .pI_x6G_frame[data-eda-rightbar-mode] [data-sidebar-right-open] {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-layout__frame[data-eda-rightbar-mode] [data-sidebar-right-open] {
   background: var(--cm-veil), var(--cm-sidebar);
   box-shadow: var(--cm-frame-shadow);
 }
@@ -130,8 +130,8 @@ body .eda-file-sidebar .eda-file-sidebar-scroll:focus-visible {
 }
 .eda-file-sidebar .eda-file-sidebar-scroll { max-height: none; }
 @media (prefers-reduced-motion: reduce) {
-  body .pI_x6G_frame[data-eda-rightbar-mode] { --cm-sidebar-duration: 0ms; }
-  .pI_x6G_frame[data-eda-rightbar-mode] .hHd-Xa_fading > * { transition: none; }
-  .pI_x6G_frame[data-eda-rightbar-mode]
-    :is(.hHd-Xa_railIn *, .hHd-Xa_root .hHd-Xa_wide) { animation: none; }
+  body .dsh-layout__frame[data-eda-rightbar-mode] { --cm-sidebar-duration: 0ms; }
+  .dsh-layout__frame[data-eda-rightbar-mode] .dsh-sidebar__fading > * { transition: none; }
+  .dsh-layout__frame[data-eda-rightbar-mode]
+    :is(.dsh-sidebar__railIn *, .dsh-sidebar__root .dsh-sidebar__wide) { animation: none; }
 }

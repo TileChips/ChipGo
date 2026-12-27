@@ -54,7 +54,7 @@ body[data-cm-liquid-mode] [data-cm-liquid] {
   box-shadow:var(--cm-lens-rim);
 }
 /* The content Island shares the optical edge without a displacement map. */
-:is([data-cm-liquid], :where(body[data-cm-liquid-mode]:not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .wSkVaW_root:not([data-phase="hero"]) .wSkVaW_body)))::after {
+:is([data-cm-liquid], :where(body[data-cm-liquid-mode]:not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .dsh-conversation__root:not([data-phase="hero"]) .dsh-conversation__body)))::after {
   padding:1px;box-sizing:border-box;
   background:radial-gradient(ellipse at var(--cm-light-x, 28%) var(--cm-light-y, 15%),var(--cm-lens-bright),transparent 65%),linear-gradient(155deg,var(--cm-lens-bright),transparent 35%,var(--cm-lens-dark) 72%,var(--cm-lens-bright));
   mask:linear-gradient(var(--eda-palette-white) 0 0) content-box,linear-gradient(var(--eda-palette-white) 0 0);mask-composite:exclude;
@@ -85,7 +85,7 @@ body[data-cm-overlay-open] :is([data-cm-liquid="sidebar"],[data-cm-liquid="heade
 body[data-cm-liquid-mode="fallback"] [data-cm-liquid]:not([data-cm-liquid="primary"])::before {backdrop-filter:blur(10px);}
 /* Keep the tint and rim while the shared grid is moving. Sampling a backdrop
    while its bounds change every frame is substantially more expensive. */
-.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) [data-cm-liquid]::before {
+.dsh-layout__frame:is([data-eda-frame-resizing], [data-dragging]) [data-cm-liquid]::before {
   backdrop-filter: none !important;
 }
 /* Match the selected tab during reflow, including frames where the optical

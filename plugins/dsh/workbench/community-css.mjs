@@ -9,7 +9,7 @@ export function communityCss(input) {
     const local = rule.selectors.filter(
       (selector) =>
         /(?:\.(?:eda|chipgo)-|\[data-(?:eda|chipgo)-)/.test(selector) &&
-        !/\.[\w-]{6}_[\w-]/.test(selector),
+        !/\.(?:dsh-[\w-]+__|[\w-]{6}_)[\w-]/.test(selector),
     );
     if (local.length) {
       rule.selectors = local;

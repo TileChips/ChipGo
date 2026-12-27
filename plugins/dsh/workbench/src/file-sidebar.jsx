@@ -1,3 +1,4 @@
+import {dshDom} from './dsh-dom.mjs';
 import React, {createContext, useEffect, useLayoutEffect, useRef,useState} from 'react';
 import {createPortal} from 'react-dom';
 import {FileButton,ReportReader,fileLanguage} from './report-reader.jsx';
@@ -34,7 +35,7 @@ export function FileSidebar({files,file,fullscreen,onToggleFullscreen,onClose,on
     });
     return ()=>cancelAnimationFrame(frame);
   },[file]);
-  const dock=document.querySelector('.pI_x6G_frame > [data-rightbar-col]');
+  const dock=document.querySelector(`${dshDom.frame} > [data-rightbar-col]`);
   useEffect(()=>{
     const element=panel.current;
     if(!element)return;

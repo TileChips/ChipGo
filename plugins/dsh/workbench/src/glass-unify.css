@@ -86,7 +86,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentati
 
 /* Keep the native named grid areas. When the sidebar becomes a row, the
    options need to move below it rather than sharing the same grid track. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-settings-general__mask {
   background: var(--cmu-scrim);
   backdrop-filter: var(--cmu-scrim-blur);
 }
@@ -101,7 +101,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
     background: var(--cm-solid);
     --cm-reading-inset: 5px;
   }
-  :is(.VOzbGW_header, .VOzbGW_navTitle) {
+  :is(.dsh-settings-general__header, .dsh-settings-general__navTitle) {
     display: flex;
     box-sizing: border-box;
     align-items: center;
@@ -110,7 +110,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
     border-block-end: 1px solid var(--cmx-edge);
     background: var(--cmu-pop-head);
   }
-  .VOzbGW_nav {
+  .dsh-settings-general__nav {
     width: auto;
     min-height: 0;
     gap: 0;
@@ -118,12 +118,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
     border-inline-end: 1px solid var(--cmx-edge);
     background: color-mix(in srgb, var(--cm-companion) 15%, var(--cmx-island));
   }
-  .VOzbGW_navTitle {
+  .dsh-settings-general__navTitle {
     color: var(--cmx-title);
     font-size: var(--eda-type-16);
     font-weight: 600;
   }
-  .VOzbGW_navCell {
+  .dsh-settings-general__navCell {
     flex: none;
     height: auto;
     min-height: max(32px, var(--cm-row-min));
@@ -132,109 +132,109 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
     font-size: var(--eda-type-13);
     transition: background-color var(--eda-transition), color var(--eda-transition);
   }
-  .VOzbGW_navCell .VOzbGW_navLabel {
+  .dsh-settings-general__navCell .dsh-settings-general__navLabel {
     overflow-wrap: anywhere;
     white-space: normal;
   }
-  .VOzbGW_navCell[aria-current="true"] {
+  .dsh-settings-general__navCell[aria-current="true"] {
     background: var(--cmx-sheen), var(--cmx-control-hover);
     box-shadow: var(--cmx-inner);
     color: var(--cmx-title);
     font-weight: 600;
   }
-  .VOzbGW_navCell[aria-current="true"] .VOzbGW_navIcon {
+  .dsh-settings-general__navCell[aria-current="true"] .dsh-settings-general__navIcon {
     color: var(--eda-accent-text);
   }
-  :scope .VOzbGW_nav .VOzbGW_navCell:focus-visible {
+  :scope .dsh-settings-general__nav .dsh-settings-general__navCell:focus-visible {
     outline-offset: -2px;
   }
-  .VOzbGW_options {
+  .dsh-settings-general__options {
     min-width: 0;
     padding: 16px var(--cmu-pad-x) 24px;
     overscroll-behavior: contain;
   }
-  .VOzbGW_header .VOzbGW_close {
+  .dsh-settings-general__header .dsh-settings-general__close {
     flex: none;
     width: 32px;
     height: 32px;
     color: var(--eda-text-2);
   }
-  .VOzbGW_header .VOzbGW_actions button,
-  .VOzbGW_options :is(button[class$="_selector"], .eda-setting-launch) {
+  .dsh-settings-general__header .dsh-settings-general__actions button,
+  .dsh-settings-general__options :is(button[class$="_selector"], .eda-setting-launch) {
     border-radius: var(--cm-radius-control);
     background: var(--cmx-control);
     color: var(--cmx-title);
   }
-  .VOzbGW_header .VOzbGW_actions button:hover:not(:disabled),
-  .VOzbGW_options :is(button[class$="_selector"], .eda-setting-launch):hover:not(:disabled) {
+  .dsh-settings-general__header .dsh-settings-general__actions button:hover:not(:disabled),
+  .dsh-settings-general__options :is(button[class$="_selector"], .eda-setting-launch):hover:not(:disabled) {
     background: var(--cmx-control-hover);
   }
-  .VOzbGW_options ._8HJdBW_cubeRow {
+  .dsh-settings-general__options ._8HJdBW_cubeRow {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .VOzbGW_options ._8HJdBW_themeCube {
+  .dsh-settings-general__options ._8HJdBW_themeCube {
     padding: 9px 6px;
     text-align: center;
     border-color: var(--cmx-edge);
     background: var(--cmx-control);
   }
-  :scope .VOzbGW_options :is(._8HJdBW_themeCube, .eda-theme-preset)[aria-pressed="true"] {
+  :scope .dsh-settings-general__options :is(._8HJdBW_themeCube, .eda-theme-preset)[aria-pressed="true"] {
     border-color: var(--eda-accent-line);
     background: var(--cmx-sheen), var(--cmx-control-hover);
     box-shadow: var(--cmx-inner);
   }
-  .VOzbGW_options :is(._8HJdBW_themeCube, .eda-theme-preset)[aria-pressed="true"] svg {
+  .dsh-settings-general__options :is(._8HJdBW_themeCube, .eda-theme-preset)[aria-pressed="true"] svg {
     color: var(--eda-accent-text);
   }
-  .VOzbGW_options :is(._8HJdBW_title, .eda-appearance-settings h3, .zGbnIq_title) {
+  .dsh-settings-general__options :is(._8HJdBW_title, .eda-appearance-settings h3, .dsh-settings-models__title) {
     color: var(--cmx-title);
     font-weight: 600;
   }
-  .VOzbGW_options .zGbnIq_rowCard {
+  .dsh-settings-general__options .dsh-settings-models__rowCard {
     border: 1px solid var(--cmx-edge);
     border-radius: var(--cm-radius-card);
     corner-shape: superellipse(1.25);
     background: var(--cmx-panel);
   }
-  .VOzbGW_options :is(.zGbnIq_secondaryButton, .zGbnIq_addButton) {
+  .dsh-settings-general__options :is(.dsh-settings-models__secondaryButton, .dsh-settings-models__addButton) {
     background: var(--cmx-control);
   }
-  .VOzbGW_options .zGbnIq_primaryButton {
+  .dsh-settings-general__options .dsh-settings-models__primaryButton {
     background: var(--cm-action-fill);
     color: var(--eda-palette-white);
     font-weight: 600;
   }
-  .VOzbGW_options .zGbnIq_primaryButton:hover:not(:disabled) {
+  .dsh-settings-general__options .dsh-settings-models__primaryButton:hover:not(:disabled) {
     background: color-mix(in srgb, var(--cm-action-fill) 90%, var(--eda-text));
   }
-  .VOzbGW_options .zGbnIq_input {
+  .dsh-settings-general__options .dsh-settings-models__input {
     border-color: var(--cmx-edge-strong);
     background: var(--cmx-well);
   }
-  .VOzbGW_options .zGbnIq_input::placeholder {
+  .dsh-settings-general__options .dsh-settings-models__input::placeholder {
     color: var(--eda-text-3);
   }
-  .VOzbGW_options .zGbnIq_input:focus {
+  .dsh-settings-general__options .dsh-settings-models__input:focus {
     border-color: var(--eda-accent);
     box-shadow: var(--cmx-ring);
   }
-  .VOzbGW_options .rtSEdW_card {
+  .dsh-settings-general__options .dsh-agent-preset__card {
     border: 1px solid var(--cmx-edge);
     border-radius: var(--cm-radius-card);
     corner-shape: superellipse(1.25);
     background: var(--cmx-panel);
   }
-  .VOzbGW_options .rtSEdW_cardActive {
+  .dsh-settings-general__options .dsh-agent-preset__cardActive {
     background: var(--cmx-sheen), var(--cmx-control);
     border-color: var(--eda-accent-line);
   }
-  .VOzbGW_options .rtSEdW_cardMain {
+  .dsh-settings-general__options .dsh-agent-preset__cardMain {
     border-start-start-radius: var(--cm-radius-card);
     border-start-end-radius: var(--cm-radius-card);
   }
   @media (prefers-reduced-motion: reduce) {
-    .VOzbGW_navCell { transition: none; }
+    .dsh-settings-general__navCell { transition: none; }
   }
 }
 
@@ -242,52 +242,52 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .VOzbGW_mask {
    labels. Use the same responsive layout threshold as the native shell. */
 @media (width <= 767px) {
   body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-shortcut-modal="settings"] {
-    & :is(.VOzbGW_header, .VOzbGW_navTitle) {
+    & :is(.dsh-settings-general__header, .dsh-settings-general__navTitle) {
       min-height: 48px;
       padding-block: 0;
     }
-    & .VOzbGW_nav {
+    & .dsh-settings-general__nav {
       border-inline-end: 0;
       border-block-end: 1px solid var(--cmx-edge);
     }
-    & .VOzbGW_navList {
+    & .dsh-settings-general__navList {
       padding: 6px 8px;
     }
-    & .VOzbGW_navCell {
+    & .dsh-settings-general__navCell {
       flex: 1 1 auto;
       min-width: 0;
       padding-inline: 4px;
       text-align: center;
     }
-    & .VOzbGW_navLabel {
+    & .dsh-settings-general__navLabel {
       flex: 0 1 auto;
       line-height: 1.25;
     }
     @media (width <= 560px) {
-      & .VOzbGW_navIcon { display: none; }
+      & .dsh-settings-general__navIcon { display: none; }
     }
   }
 }
 
-.rtSEdW_cards {
+.dsh-agent-preset__cards {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
 }
-.rtSEdW_card .rtSEdW_cardIdentity {
+.dsh-agent-preset__card .dsh-agent-preset__cardIdentity {
   flex-wrap: wrap;
 }
-.rtSEdW_card .rtSEdW_cardName {
+.dsh-agent-preset__card .dsh-agent-preset__cardName {
   font-size: var(--eda-type-14);
   white-space: normal;
   overflow-wrap: anywhere;
 }
-.rtSEdW_card:is([data-agent-preset-id="standard"], [data-agent-preset-id^="chipgo-"]) .rtSEdW_cardId {
+.dsh-agent-preset__card:is([data-agent-preset-id="standard"], [data-agent-preset-id^="chipgo-"]) .dsh-agent-preset__cardId {
   display: none;
 }
-.rtSEdW_card .rtSEdW_cardDesc {
+.dsh-agent-preset__card .dsh-agent-preset__cardDesc {
   margin-block: 0;
   display: block;
 }
-.rtSEdW_card .rtSEdW_iconButton::after {
+.dsh-agent-preset__card .dsh-agent-preset__iconButton::after {
   inset-inline: auto 0;
   transform: none;
 }
@@ -429,7 +429,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) dialog.eda-modal 
 }
 
 /* Official footer buttons speak the workbench control language. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] :is(.Mbwy4a_footerActions, .Mbwy4a_headerActions) button[class*="_outline"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] :is(.dsh-user-questions__footerActions, .dsh-user-questions__headerActions) button[class*="_outline"],
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button:is([class*="_outline"], [class*="_ghost"], [class*="_toolbar"]):not(.eda-btn) {
   border: 0;
   border-radius: var(--cm-radius-control);
@@ -440,12 +440,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentati
   font-weight: 600;
   transition: background-color var(--eda-transition), box-shadow var(--eda-transition);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] :is(.Mbwy4a_footerActions, .Mbwy4a_headerActions) button[class*="_outline"]:hover:not(:disabled),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] :is(.dsh-user-questions__footerActions, .dsh-user-questions__headerActions) button[class*="_outline"]:hover:not(:disabled),
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button:is([class*="_outline"], [class*="_ghost"], [class*="_toolbar"]):not(.eda-btn):hover:not(:disabled) {
   background: var(--cmx-sheen), var(--cmx-control-hover);
   box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-1);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] .Mbwy4a_footerActions button[class*="_primary"],
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] .dsh-user-questions__footerActions button[class*="_primary"],
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button[class*="_primary"]:not(.eda-session-delete-confirm) {
   border: 0;
   border-radius: var(--cm-radius-control);
@@ -455,7 +455,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentati
   font-weight: 600;
   box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .35), inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 70%, var(--eda-palette-black) 12%), 0 4px 12px -4px color-mix(in srgb, var(--cm-accent) 60%, transparent);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] .Mbwy4a_footerActions button[class*="_primary"]:hover:not(:disabled),
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] .dsh-user-questions__footerActions button[class*="_primary"]:hover:not(:disabled),
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentation"] > [role="dialog"][aria-modal="true"]:not([data-shortcut-modal]) > [class*="_footer"] button[class*="_primary"]:not(.eda-session-delete-confirm):hover:not(:disabled) {
   background: color-mix(in srgb, var(--cm-action-fill), var(--eda-palette-black) 8%);
   box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .4), inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 70%, var(--eda-palette-black) 12%), 0 8px 18px -6px color-mix(in srgb, var(--cm-accent) 70%, transparent);
@@ -463,7 +463,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [role="presentati
 
 /* The host's question composer stays docked and keeps its own scroll and focus. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-key] {
-  .Mbwy4a_card {
+  .dsh-user-questions__card {
     padding-block-end: 0;
     border-radius: var(--cm-radius-island);
     corner-shape: superellipse(1.25);
@@ -471,62 +471,62 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-ke
     background: var(--cmu-pop-surface);
     box-shadow: var(--cmu-pop-shadow);
   }
-  .Mbwy4a_header {
+  .dsh-user-questions__header {
     align-items: center;
     gap: 8px;
     padding: 12px var(--cmu-pad-x);
     border-bottom: 1px solid var(--cmx-edge);
   }
-  .Mbwy4a_cardMinimized .Mbwy4a_header { border-bottom-color: transparent; }
-  .Mbwy4a_headerActions { flex-wrap: wrap; justify-content: flex-end; }
-  .Mbwy4a_title {
+  .dsh-user-questions__cardMinimized .dsh-user-questions__header { border-bottom-color: transparent; }
+  .dsh-user-questions__headerActions { flex-wrap: wrap; justify-content: flex-end; }
+  .dsh-user-questions__title {
     color: var(--cmx-title);
     font: 600 var(--eda-type-16)/var(--eda-leading-16) var(--eda-font-sans);
     overflow-wrap: anywhere;
   }
-  .Mbwy4a_eyebrow {
+  .dsh-user-questions__eyebrow {
     margin-block-end: 2px;
     color: var(--eda-text-2);
     font: var(--eda-weight-label) var(--eda-type-12)/var(--eda-leading-12) var(--eda-font-sans);
   }
-  .Mbwy4a_iconButton {
+  .dsh-user-questions__iconButton {
     flex: none;
     border-radius: var(--cm-radius-control);
     corner-shape: superellipse(1.25);
   }
-  .Mbwy4a_header .Mbwy4a_iconButton { width: 32px; height: 32px; }
-  .Mbwy4a_options {
+  .dsh-user-questions__header .dsh-user-questions__iconButton { width: 32px; height: 32px; }
+  .dsh-user-questions__options {
     margin: 0;
     gap: 6px;
     padding: 10px var(--cmu-pad-x);
   }
-  .Mbwy4a_detail { margin: 10px var(--cmu-pad-x) 0; }
-  :is(.Mbwy4a_option, .Mbwy4a_customRow, .Mbwy4a_customBlock) {
+  .dsh-user-questions__detail { margin: 10px var(--cmu-pad-x) 0; }
+  :is(.dsh-user-questions__option, .dsh-user-questions__customRow, .dsh-user-questions__customBlock) {
     border-radius: var(--cm-radius-control);
     corner-shape: superellipse(1.25);
   }
-  .Mbwy4a_option {
+  .dsh-user-questions__option {
     background: var(--cmx-sheen), var(--cmx-control);
     border-color: var(--cmx-edge);
     overflow-wrap: anywhere;
   }
-  .Mbwy4a_option:hover:not(:disabled) { background: var(--cmx-sheen), var(--cmx-control-hover); }
-  .Mbwy4a_option[aria-checked="true"] {
+  .dsh-user-questions__option:hover:not(:disabled) { background: var(--cmx-sheen), var(--cmx-control-hover); }
+  .dsh-user-questions__option[aria-checked="true"] {
     background: var(--eda-accent-soft);
     border-color: var(--eda-accent-line);
   }
-  .Mbwy4a_option[aria-checked="true"] .Mbwy4a_optionLabel { font-weight: 600; }
-  :is(.Mbwy4a_number, .Mbwy4a_badge) { border-radius: var(--cm-radius-badge); }
-  .Mbwy4a_number { background: var(--cmr-well); font-variant-numeric: tabular-nums; }
-  .Mbwy4a_badge { color: var(--eda-accent-text); background: var(--eda-accent-soft-strong); }
-  .Mbwy4a_option[aria-checked="true"] .Mbwy4a_number {
+  .dsh-user-questions__option[aria-checked="true"] .dsh-user-questions__optionLabel { font-weight: 600; }
+  :is(.dsh-user-questions__number, .dsh-user-questions__badge) { border-radius: var(--cm-radius-badge); }
+  .dsh-user-questions__number { background: var(--cmr-well); font-variant-numeric: tabular-nums; }
+  .dsh-user-questions__badge { color: var(--eda-accent-text); background: var(--eda-accent-soft-strong); }
+  .dsh-user-questions__option[aria-checked="true"] .dsh-user-questions__number {
     color: var(--eda-accent-text);
     background: var(--eda-accent-soft-strong);
   }
-  .Mbwy4a_checkboxChecked { color: var(--cm-wb-action-ink, var(--eda-palette-white)); }
-  .Mbwy4a_checkboxChecked::before { border-color: var(--cm-accent); background: var(--cm-accent); }
-  .Mbwy4a_customBlock { margin-inline: var(--cmu-pad-x); }
-  .Mbwy4a_footer {
+  .dsh-user-questions__checkboxChecked { color: var(--cm-wb-action-ink, var(--eda-palette-white)); }
+  .dsh-user-questions__checkboxChecked::before { border-color: var(--cm-accent); background: var(--cm-accent); }
+  .dsh-user-questions__customBlock { margin-inline: var(--cmu-pad-x); }
+  .dsh-user-questions__footer {
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 12px;
@@ -534,8 +534,8 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-question-ke
     padding: 10px var(--cmu-pad-x);
     border-top: 1px solid var(--cmx-edge);
   }
-  .Mbwy4a_footerActions { margin-inline-start: auto; gap: 8px; }
-  .Mbwy4a_progress { font-variant-numeric: tabular-nums; }
+  .dsh-user-questions__footerActions { margin-inline-start: auto; gap: 8px; }
+  .dsh-user-questions__progress { font-variant-numeric: tabular-nums; }
   button:focus-visible { outline: var(--eda-focus); outline-offset: -2px; }
 }
 

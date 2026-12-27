@@ -69,18 +69,18 @@ body[data-ds-dark-theme][data-eda-appearance][data-eda-reduce-transparency]:not(
 }
 
 /* ----- 3. islands: sidebar, title bar, workspace -------------------------- */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sidebarCol, .eda-wb-header, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_header) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-layout__sidebarCol, .eda-wb-header, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__header) {
   border-color: transparent;
   box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-island);
   box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
 /* Reading surfaces sit directly over the smooth theme gradients. Keep the
    lens tint and rim without resampling the entire scrollport on each paint. */
-body[data-eda-appearance]:is([data-cm-liquid-mode="optical"], [data-cm-liquid-mode="fallback"]):not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
+body[data-eda-appearance]:is([data-cm-liquid-mode="optical"], [data-cm-liquid-mode="fallback"]):not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .dsh-conversation__root:where(:not([data-phase="hero"])) .dsh-conversation__body) {
   background: transparent;
   box-shadow: var(--cm-lens-shadow);
   &::before, &::after {
@@ -100,30 +100,30 @@ body[data-eda-appearance]:is([data-cm-liquid-mode="optical"], [data-cm-liquid-mo
 }
 
 /* Sidebar: navigation rows share the control language of the workbench. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelRow {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__panelRow {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   transition: background-color var(--eda-transition), color var(--eda-transition), box-shadow var(--eda-transition);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelRow:hover:not([aria-current="page"]) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__panelRow:hover:not([aria-current="page"]) {
   background: var(--cm-hover);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelRow[aria-current="page"] {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__panelRow[aria-current="page"] {
   background: var(--cmx-sheen), var(--cmx-control);
   box-shadow: var(--cmx-inner), 0 1px 3px hsl(var(--cm-hue) 30% 20% / .08);
   color: var(--cm-ink);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_panelRow[aria-current="page"] :is(.hHd-Xa_panelIcon, .hHd-Xa_panelGlyph, svg) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__panelRow[aria-current="page"] :is(.dsh-sidebar__panelIcon, .dsh-sidebar__panelGlyph, svg) {
   color: var(--cm-accent);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root:not(.hHd-Xa_collapsed) .hHd-Xa_newSession {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__root:not(.dsh-sidebar__collapsed) .dsh-sidebar__newSession {
   background: var(--cmx-sheen), var(--cmx-control);
   border-color: transparent;
   box-shadow: var(--cmx-inner), var(--cmx-depth-1);
   font-weight: 600;
   transition: background-color var(--eda-transition), box-shadow var(--eda-transition);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .hHd-Xa_root:not(.hHd-Xa_collapsed) .hHd-Xa_newSession:hover {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__root:not(.dsh-sidebar__collapsed) .dsh-sidebar__newSession:hover {
   background: var(--cmx-sheen), var(--cmx-control-hover);
   box-shadow: var(--cmx-inner), var(--cmx-depth-2);
 }
@@ -609,10 +609,10 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbenc
 @media (prefers-reduced-motion: reduce) {
   body[data-eda-appearance] .eda-workbench :is(.eda-artifact, .eda-kpi, .eda-btn),
   body[data-eda-appearance] .eda-theme-preset,
-  body[data-eda-appearance] :is(.eda-surface-control, .hHd-Xa_panelRow, .hHd-Xa_newSession) {
+  body[data-eda-appearance] :is(.eda-surface-control, .dsh-sidebar__panelRow, .dsh-sidebar__newSession) {
     transition: none !important;
     transform: none !important;
   }
   body[data-eda-appearance] .eda-workbench .eda-status-banner.is-busy .eda-status-icon svg { animation: none; }
 }
-.wSkVaW_heroWorkspaceRow:has([data-eda-prompt-templates]) { flex-wrap: wrap; }
+.dsh-conversation__heroWorkspaceRow:has([data-eda-prompt-templates]) { flex-wrap: wrap; }

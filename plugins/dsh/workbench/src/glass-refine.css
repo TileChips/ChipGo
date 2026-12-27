@@ -32,12 +32,12 @@ body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"
 }
 
 /* ----- 3. islands: a lit top rim on large sheets without an optical rim ---- */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.pI_x6G_sidebarCol, .eda-wb-header, .eda-wb-workspace,
-  .wSkVaW_root:where(:not([data-phase="hero"])) :is(.wSkVaW_header, .wSkVaW_body)) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-layout__sidebarCol, .eda-wb-header, .eda-wb-workspace,
+  .dsh-conversation__root:where(:not([data-phase="hero"])) :is(.dsh-conversation__header, .dsh-conversation__body)) {
   position: relative;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"], [data-cm-liquid-mode]) :is(.pI_x6G_sidebarCol, .eda-wb-header, .eda-wb-workspace,
-  .wSkVaW_root:where(:not([data-phase="hero"])) :is(.wSkVaW_header, .wSkVaW_body)):not([data-cm-liquid])::after {
+body[data-eda-appearance]:not([data-eda-appearance="classic"], [data-cm-liquid-mode]) :is(.dsh-layout__sidebarCol, .eda-wb-header, .eda-wb-workspace,
+  .dsh-conversation__root:where(:not([data-phase="hero"])) :is(.dsh-conversation__header, .dsh-conversation__body)):not([data-cm-liquid])::after {
   content: "";
   position: absolute;
   inset: 0 18px auto;
@@ -48,12 +48,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"], [data-cm-liquid-m
 }
 
 /* ----- 4. sidebar --------------------------------------------------------- */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .YDXeBa_sessionRow.YDXeBa_selected {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-workspace__sessionRow.dsh-workspace__selected {
   background: linear-gradient(90deg, var(--cmr-row-active), var(--cmr-row-hover));
   box-shadow: inset 0 0 0 1px var(--cmr-glow-soft);
   color: var(--cm-ink);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.YDXeBa_projectRow, .YDXeBa_sessionRow):hover:not(.YDXeBa_selected) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-workspace__projectRow, .dsh-workspace__sessionRow):hover:not(.dsh-workspace__selected) {
   background: var(--cmr-row-hover);
 }
 /* ----- 5. title bar: one status capsule, quiet controls ------------------- */
@@ -315,50 +315,50 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-va
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-time { font-variant-numeric: tabular-nums; }
 
 /* Composer: the brightest glass on the page, accent ring on focus. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .uV2eYG_card {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__card {
   box-shadow: var(--cmx-inner), 0 10px 30px -14px hsl(var(--cm-hue) 40% 20% / .35);
   transition: box-shadow 180ms var(--cmx-ease);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .uV2eYG_card:focus-within {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__card:focus-within {
   box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), 0 0 0 4px var(--cmr-glow-soft), 0 12px 32px -14px hsl(var(--cm-hue) 40% 20% / .4);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .uV2eYG_primary:not(:disabled) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__primary:not(:disabled) {
   background: var(--cmr-accent-grad);
   box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .35), 0 4px 12px -3px var(--cmr-glow);
 }
 
 /* ----- 10. trajectory ----------------------------------------------------- */
 /* Toolbar: segmented glass toggles and a recessed search well. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU-ya_root .fV0t5q_root {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__body .dsh-ledger__root .dsh-trajectory-search__root {
   border-bottom: 0;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .fV0t5q_toggle {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__toggle {
   height: 24px;
   padding: 0 9px;
   border-radius: var(--cm-radius-badge);
   color: var(--eda-text-2);
   font-weight: 600;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .fV0t5q_toggle:hover { background: var(--cmr-row-hover); color: var(--cmx-title); }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .fV0t5q_toggle[aria-pressed="true"] {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__toggle:hover { background: var(--cmr-row-hover); color: var(--cmx-title); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__toggle[aria-pressed="true"] {
   color: var(--cm-accent);
   background: var(--cmx-sheen), var(--cmx-control-hover);
   box-shadow: var(--cmx-inner), 0 1px 3px hsl(var(--cm-hue) 30% 20% / .1);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .fV0t5q_search {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__search {
   height: 26px;
   border: 0;
   border-radius: var(--cm-radius-badge);
   background: var(--cmr-well);
   box-shadow: var(--cmr-well-edge);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .fV0t5q_search:focus-within {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__search:focus-within {
   background: var(--cmx-control-hover);
   box-shadow: inset 0 0 0 1px var(--cm-accent), 0 0 0 3px var(--cmr-glow-soft);
 }
 
 /* Overview plot: an instrument screen with glowing lanes. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .wSkVaW_body .qBU-ya_root ._1p9O6q_plot {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__body .dsh-ledger__root ._1p9O6q_plot {
   background:
     linear-gradient(90deg, var(--cmr-grid) 1px, transparent 1px) 44px 0 / 48px 100%,
     var(--cmr-well);
@@ -390,7 +390,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-s
 }
 
 /* Event ledger: 30px virtual rows are fixed; only tone and rules change. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table th {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table th {
   color: var(--eda-text-3);
   font-weight: 600;
   letter-spacing: var(--eda-track-caps);
@@ -398,52 +398,52 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table th 
   backdrop-filter: blur(10px);
   border-bottom-color: var(--cmx-edge-strong);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table td {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table td {
   border-bottom-color: var(--cmx-edge);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table tbody tr[data-turn-start="true"]:not(:first-child) td::before {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table tbody tr[data-turn-start="true"]:not(:first-child) td::before {
   height: 1px;
   background: linear-gradient(90deg, var(--cmr-glow-soft), var(--cmx-edge-strong) 30%, transparent);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table tbody tr:not([data-collapsed-summary]):not([data-virtual-spacer]):not([data-history-load]):not([data-selected="true"]):hover {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table tbody tr:not([data-collapsed-summary]):not([data-virtual-spacer]):not([data-history-load]):not([data-selected="true"]):hover {
   background: var(--cmr-row-hover);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_table tbody tr[data-selected="true"] {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table tbody tr[data-selected="true"] {
   background: linear-gradient(90deg, var(--cmr-row-active), color-mix(in srgb, var(--cmr-row-active) 35%, transparent));
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_selectionRail {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__selectionRail {
   background: var(--cm-accent);
   box-shadow: 0 0 8px var(--cmr-glow);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_kindTag {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__kindTag {
   border-radius: var(--eda-radius-sm);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
   letter-spacing: var(--eda-track-caps);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_turnLabel {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__turnLabel {
   font-family: var(--eda-font-sans);
   font-variant-numeric: tabular-nums;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_toolCallNameTypeface, .Y0dWHa_toolCallPayload, .Y0dWHa_inlineResultText) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__toolCallNameTypeface, .dsh-trajectory__toolCallPayload, .dsh-trajectory__inlineResultText) {
   font-family: var(--cmx-code);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_toolCallNameTypeface { color: var(--cm-trace-blue, var(--cm-accent)); font-weight: 600; }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_arrow { color: var(--eda-text-3); }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__toolCallNameTypeface { color: var(--cm-trace-blue, var(--cm-accent)); font-weight: 600; }
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__arrow { color: var(--eda-text-3); }
 
 /* Detail pane: a raised side sheet. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_details {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__details {
   border-left-color: var(--cmx-edge);
   background: var(--cm-solid);
   box-shadow: -10px 0 28px -20px hsl(var(--cm-hue) 40% 20% / .45);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.Y0dWHa_detailsHeader, .Y0dWHa_detailTabs) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__detailsHeader, .dsh-trajectory__detailTabs) {
   border-bottom-color: var(--cmx-edge);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_detailTabActive::after {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__detailTabActive::after {
   background: var(--cm-accent);
   box-shadow: 0 0 6px var(--cmr-glow);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .Y0dWHa_payload {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__payload {
   background: var(--cmr-well);
 }
 
@@ -469,10 +469,10 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-theme-sample
 }
 
 /* ----- 12. accessibility fallbacks --------------------------------------- */
-body[data-eda-appearance][data-eda-reduce-transparency] .Y0dWHa_table th { backdrop-filter: none !important; }
+body[data-eda-appearance][data-eda-reduce-transparency] .dsh-trajectory__table th { backdrop-filter: none !important; }
 @media (prefers-reduced-transparency: reduce) {
-  body[data-eda-appearance] .Y0dWHa_table th { backdrop-filter: none !important; }
+  body[data-eda-appearance] .dsh-trajectory__table th { backdrop-filter: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  body[data-eda-appearance] :is(.eda-card, .eda-kpi-grid, .eda-status-banner, .uV2eYG_card, .eda-trajectory-option, .eda-update-installer) { transition: none !important; }
+  body[data-eda-appearance] :is(.eda-card, .eda-kpi-grid, .eda-status-banner, .dsh-composer__card, .eda-trajectory-option, .eda-update-installer) { transition: none !important; }
 }

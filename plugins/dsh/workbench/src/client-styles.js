@@ -1,3 +1,4 @@
+import {bindHostSelectors} from './dsh-dom.mjs';
 import themeCss from './theme.css';
 import css from './client.css';
 import workbenchCss from './workbench.css';
@@ -19,7 +20,7 @@ import manualCss from './manual-library.css';
 import picoTutorialCss from './pico-tutorial.css';
 
 // The standalone preview uses the same cascade as the desktop plugin.
-export const clientStyles = [
+export const clientStyles = bindHostSelectors([
   themeCss,
   css,
   workbenchCss,
@@ -39,4 +40,4 @@ export const clientStyles = [
   tablesCss,
   manualCss,
   picoTutorialCss,
-].join('\n');
+].join('\n'));

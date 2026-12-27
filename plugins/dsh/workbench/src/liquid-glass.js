@@ -1,3 +1,4 @@
+import {dshDom} from './dsh-dom.mjs';
 import calibrationWordmark from '../../../../docs/brand/chipgo/chipgo-wordmark.svg';
 import {displacementSlices,encodeDisplacementPNG} from './liquid-optics.mjs';
 
@@ -23,9 +24,9 @@ const optics = {
   selection: {band:5, strength:2.5},
   calibration: {band:9, strength:5},
 };
-const targets={sidebar:'.pI_x6G_sidebarCol',header:'.eda-wb-header,.wSkVaW_root:not([data-phase=hero]) .wSkVaW_header',composer:'.uV2eYG_card',menu:'.eda-context-select-menu,[role="menu"]:not([data-eda-model-list]),[data-eda-model-menu]',dialog:'.eda-detail-dialog,.eda-task-dialog,dialog.eda-modal[open],[data-shortcut-modal="settings"],[role="presentation"]>[role="dialog"][aria-modal="true"]',primary:'.eda-workbench :is(.eda-btn-primary,.eda-btn-accent):not(:disabled)'};
+const targets={sidebar:dshDom.sidebarCol,header:`.eda-wb-header,${dshDom.conversationRoot}:not([data-phase=hero]) ${dshDom.conversationHeader}`,composer:dshDom.composerCard,menu:'.eda-context-select-menu,[role="menu"]:not([data-eda-model-list]),[data-eda-model-menu]',dialog:'.eda-detail-dialog,.eda-task-dialog,dialog.eda-modal[open],[data-shortcut-modal="settings"],[role="presentation"]>[role="dialog"][aria-modal="true"]',primary:'.eda-workbench :is(.eda-btn-primary,.eda-btn-accent):not(:disabled)'};
 const surfaceSelector=Object.values(targets).join(',');
-const movingFrame = '.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging])';
+const movingFrame = `${dshDom.frame}:is([data-eda-frame-resizing], [data-dragging])`;
 
 export function installLiquidGlass() {
   const records=new Map(),groups=new Map(),textures=new Map(),deferredMaps=new Set();

@@ -1,3 +1,4 @@
+import {dshDom} from './dsh-dom.mjs';
 import {createWaferRenderer} from './wafer-renderer.js';
 
 const TAU = Math.PI * 2;
@@ -163,7 +164,7 @@ function animateWafer(host,canvas,gpu,lost,startedAt) {
   function animate(now) {
     if (disposed) return;
     if (now-last >= (gpu ? 15 : 32)) {
-      const typing = document.activeElement?.closest('.uV2eYG_card');
+      const typing = document.activeElement?.closest(dshDom.composerCard);
       elapsed+=last ? (now-last)*(typing ? .18 : .72) : 0;last=now;draw(now);
     }
     frame=requestAnimationFrame(animate);

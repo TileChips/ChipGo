@@ -197,7 +197,7 @@
     border-radius: var(--eda-radius-sm);
     background: var(--eda-progress-highlight);
   }
-  .pI_x6G_frame:is([data-eda-frame-resizing], [data-eda-rightbar-mode="fullscreen"]) {
+  .dsh-layout__frame:is([data-eda-frame-resizing], [data-eda-rightbar-mode="fullscreen"]) {
     & [data-progress-breathing] :is(.eda-current-pulse, .eda-current-track)::after,
     & .eda-stage-progress-breath { animation-play-state: paused; }
   }
@@ -671,11 +671,11 @@ body[data-ds-dark-theme] .eda-execution-timeline {
 @media (prefers-reduced-motion: no-preference) {
   .eda-trajectory-stage-bands[data-animate-viewport="true"] { transition: left .18s ease-out; }
 }
-.Y0dWHa_detailTabs:has(#trajectory-detail-tool-list) { flex-wrap:wrap; height:auto; }
-.Y0dWHa_detailTabs:has(#trajectory-detail-tool-list) > button { min-height:32px; padding-inline:6px; }
+.dsh-trajectory__detailTabs:has(#trajectory-detail-tool-list) { flex-wrap:wrap; height:auto; }
+.dsh-trajectory__detailTabs:has(#trajectory-detail-tool-list) > button { min-height:32px; padding-inline:6px; }
 .eda-trajectory-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; padding:10px; min-width:0; font:var(--eda-type-13)/1.5 var(--eda-font-sans); color:var(--eda-text); }
-.eda-trajectory-tools .Y0dWHa_toolCatalogItem { overflow-wrap:anywhere; }
-.eda-trajectory-tools .Y0dWHa_toolCatalogTree { overflow-x:auto; }
+.eda-trajectory-tools .dsh-trajectory__toolCatalogItem { overflow-wrap:anywhere; }
+.eda-trajectory-tools .dsh-trajectory__toolCatalogTree { overflow-x:auto; }
 .eda-trajectory-tools-bar { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; justify-content:space-between; }
 .eda-trajectory-tools button:not([class]) { padding:2px 4px; color:var(--eda-accent-text); background:transparent; border:0; font:inherit; cursor:pointer; }
 .eda-trajectory-tools input { width:100%; min-width:0; box-sizing:border-box; }

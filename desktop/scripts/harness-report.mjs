@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import {inspectSelectors} from './harness-selectors.mjs';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
 import {installRoot, clientOverrides, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
@@ -30,6 +31,7 @@ export function report(root) {
     ...inventory(pkg, read(root, 'scripts/client-adapters.json'), clients),
     locked,
     runtimeLocked,
+    selectors: inspectSelectors(installRoot(root)),
     adapters: adapterStatus(root),
   };
 }
@@ -116,6 +118,7 @@ export function compareInstallations(root, candidate) {
   const result = {
     baseline: baseline.dsh,
     candidate: target,
+    selectors: inspectSelectors(installRoot(candidate)),
     changed,
     versions: compare(a.versions, b.versions),
     missing,
@@ -138,10 +141,10 @@ if (import.meta.main) {
   if (!args.length) {
     const result = report(root);
     console.log(JSON.stringify(result, null, 2));
-    if (result.adapters.missing.length || result.adapters.unknown.length) process.exitCode = 1;
+    if (result.selectors.missing.length || result.adapters.missing.length || result.adapters.unknown.length) process.exitCode = 1;
   } else if (args.length === 2 && args[0] === '--compare' && path.isAbsolute(args[1])) {
     const result = compareInstallations(root, args[1]);
     console.log(JSON.stringify(result, null, 2));
-    if (result.missing.length || result.validationError) process.exitCode = 1;
+    if (result.selectors.missing.length || result.missing.length || result.validationError) process.exitCode = 1;
   } else throw Error('Use npm run harness:report [-- --compare <absolute desktop path>]');
 }

@@ -1,3 +1,4 @@
+import {dshDom} from './dsh-dom.mjs';
 import React, {useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {createPortal} from 'react-dom';
 import {desktopBridge, loadBootstrap} from './bridge.js';
@@ -224,7 +225,7 @@ function popupPosition(target, popup, step) {
   ];
   if (step === 'template') positions.unshift(positions.pop());
   if (step === 'send') {
-    const composer = visible('.uV2eYG_card')?.getBoundingClientRect();
+    const composer = visible(dshDom.composerCard)?.getBoundingClientRect();
     if (composer && composer.top - popup.height - gap >= minY) {
       return {left:x, top:composer.top-popup.height-gap};
     }

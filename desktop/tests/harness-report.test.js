@@ -27,6 +27,8 @@ test('installed desktop report matches its pinned CLI and contains no machine pa
   assert.equal(result.files.length, Object.keys(require('../scripts/client-adapters.json')).length);
   assert.ok(result.overrides.includes('@deepseek-ai/dsh-client-ui-workspace'));
   assert.equal(JSON.stringify(result).includes(desktop), false);
+  assert.ok(result.selectors.checked > 0);
+  assert.deepEqual(result.selectors.missing, []);
 });
 
 test('report refuses a stale root lock before checking installed packages', async (t) => {
@@ -85,7 +87,9 @@ test('comparison classifies changes, missing files and untrusted baselines', asy
     unknown: [],
     missing: [],
   });
-  assert.deepEqual(compareInstallations(a.root, b.root), {
+  const {selectors, ...comparison} = compareInstallations(a.root, b.root);
+  assert.ok(selectors.missing.length > 0);
+  assert.deepEqual(comparison, {
     baseline: '1.0.0',
     candidate: '1.0.0',
     changed: [],
@@ -195,4 +199,16 @@ test('candidate verification runs read-only without approving or publishing chan
         assert.doesNotMatch(step.run, /harness:review|npm publish|git push|\$\{\{.*inputs/);
     }
   }
+});
+
+test('candidate inspection detects renamed host classes without running client code', async (t) => {
+  const {inspectSelectors} = await import('../scripts/harness-selectors.mjs');
+  const {root, write} = installFixture(t);
+  write('fixture.css', '.dsh-layout__frame .dsh-layout__handle, .dsh-layout__frame {}');
+  write('node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js',
+    'throw Error("never run"); /* pI_x6G_frame pI_x6G_handleNew */');
+  assert.deepEqual(inspectSelectors(root, root), {
+    checked: 2,
+    missing: ['dsh-client-ui-layout/pI_x6G_handle'],
+  });
 });

@@ -83,7 +83,7 @@ body[data-ds-dark-theme] .eda-reader-lang[data-language=RPT] { color:var(--eda-p
 .eda-file-tree-filter:focus-within { border-color:var(--eda-accent-text); }
 .eda-file-tree-filter > input { flex:1; min-width:0; height:24px; color:inherit; background:none; border:0; outline:none; font:inherit; }
 .eda-file-tree-filter > input::placeholder { color:var(--reader-muted); }
-body :is(.pI_x6G_frame,dialog) .eda-file-tree-filter > input:focus-visible { outline:none; }
+body :is(.dsh-layout__frame,dialog) .eda-file-tree-filter > input:focus-visible { outline:none; }
 .eda-file-tree-rows { flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; padding:0 4px 6px; }
 .eda-file-tree-rows > [role=treeitem] { display:flex; align-items:center; width:100%; gap:5px; min-height:26px; padding:1px 6px 1px calc(5px + 11px * var(--tree-depth)); border:0; border-radius:var(--reader-control-radius); corner-shape:superellipse(1.25); color:inherit; background:transparent; text-align:start; font:inherit; cursor:pointer; }
 .eda-file-tree-rows > [role=treeitem]:is(:hover,[aria-current=true]) { background:var(--reader-wash); }
@@ -202,7 +202,7 @@ body[data-ds-dark-theme] .eda-file-tree svg:is([data-file-type=timing],[data-fil
 .eda-modal[open]:has(> .eda-reader) { display:flex; flex-direction:column; height:min(720px,88vh); }
 .eda-modal[open]:has(> .eda-reader) > .eda-reader { flex:1 1 0; }
 .eda-modal:has(> .eda-reader) .eda-modal-head { flex:none; }
-body :is(.pI_x6G_frame, dialog) .eda-reader .eda-reader-scroll:focus-visible { outline:1px solid var(--reader-edge); outline-offset:-1px; }
+body :is(.dsh-layout__frame, dialog) .eda-reader .eda-reader-scroll:focus-visible { outline:1px solid var(--reader-edge); outline-offset:-1px; }
 .eda-reader-chat-reference { border:0; border-radius:var(--eda-radius-sm); background:var(--eda-accent-soft); color:var(--eda-accent-text); padding:0 4px; font:inherit; cursor:pointer; }
 .eda-reader-chat-reference:hover { text-decoration:underline; }
 .eda-reader .eda-report-line[data-diff="added"] { background:color-mix(in srgb,var(--eda-ok-text) 14%,var(--reader-paper)); }

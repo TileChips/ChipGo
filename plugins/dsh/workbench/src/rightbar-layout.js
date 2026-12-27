@@ -1,4 +1,5 @@
-const frameSelector = '.pI_x6G_frame';
+import {dshDom} from './dsh-dom.mjs';
+const frameSelector = dshDom.frame;
 const panelRoot = '[data-sidebar-right-panel]';
 const panelSelector = `${panelRoot}[data-sidebar-right-open]:not([hidden] *)`;
 
@@ -107,7 +108,7 @@ export function installRightbarLayout() {
     detach();
     const candidate = document.querySelector(frameSelector);
     column = candidate?.querySelector(':scope > [data-rightbar-col]');
-    center = candidate?.querySelector(':scope > .pI_x6G_centerCol');
+    center = candidate?.querySelector(`:scope > ${dshDom.centerCol}`);
     if (!column || !center) return;
     frame = candidate;
     frameWidth = frame.clientWidth;

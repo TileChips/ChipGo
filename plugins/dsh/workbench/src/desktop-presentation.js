@@ -1,3 +1,4 @@
+import {dshDom} from './dsh-dom.mjs';
 // Public application presentation operations. Business writes still use Host RPC.
 import {openFeedback} from './settings-feedback.jsx';
 import {desktopBridge} from './bridge.js';
@@ -111,7 +112,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     if(method==='sidebar-toggle'){
       ctx.layout.toggleSidebar();
       await settleView();
-      return {collapsed:!!document.querySelector('.hHd-Xa_collapsed')};
+      return {collapsed:!!document.querySelector(dshDom.sidebarCollapsed)};
     }
     if(method==='right-sidebar'){
       if(navigation.getSnapshot().view==='workbench'){
@@ -155,7 +156,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     }
     if(method==='appearance-state')return {...getAppearance(), colorScheme:ctx.theme.getTheme().active.colorScheme,material:liquidGlassState()};
     if(method==='material-preview' && args.surface==='wafer'){
-      const canvas=document.querySelector('.wSkVaW_root[data-phase="hero"] > .eda-hero-wafer');
+      const canvas=document.querySelector(`${dshDom.conversationRoot}[data-phase="hero"] > .eda-hero-wafer`);
       if(!canvas || !['hover','idle','dismiss'].includes(args.state))throw Error('Wafer preview unavailable');
       const detail={state:args.state,x:args.x??.5,y:args.y??.5,waves:0};
       canvas.dispatchEvent(new CustomEvent('eda-wafer-preview',{detail}));
@@ -228,7 +229,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       }
       const scroll=document.querySelector('[data-conversation-scroll]');
       if(!scroll)throw Error('Conversation is not visible');
-      const target=scroll.querySelector('.Y0dWHa_tablePane') || scroll;
+      const target=scroll.querySelector(dshDom.tablePane) || scroll;
       const max=Math.max(0,target.scrollHeight-target.clientHeight);
       target.scrollTo({top:args.position==='top'?0:args.position==='middle'?max/2:max,behavior:'instant'});
       await settleView();return {top:target.scrollTop,max};

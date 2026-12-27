@@ -1,11 +1,12 @@
+import {dshDom} from './dsh-dom.mjs';
 import {lz} from './i18n.js';
 
 const treeRow = '[role="treeitem"][data-row-key]';
-const groupSection = '.bhn1Oq_groupSection';
-const flatList = '.bhn1Oq_flatList';
+const groupSection = dshDom.groupSection;
+const flatList = dshDom.flatList;
 const sessionRow = '[data-row-key^="session:"][draggable="true"]';
-const resizeHandle = '.pI_x6G_frame > .pI_x6G_handle[data-side]';
-const scrollRegions = '[data-conversation-scroll], .Y0dWHa_tablePane';
+const resizeHandle = `${dshDom.frame} > ${dshDom.handle}[data-side]`;
+const scrollRegions = `[data-conversation-scroll], ${dshDom.tablePane}`;
 const observedControls = `${treeRow}, ${resizeHandle}, ${scrollRegions}, [data-eda-file-sidebar]`;
 const modal = 'dialog[open], [aria-modal="true"], [data-shortcut-modal], [role="menu"], [role="listbox"]';
 const visible = element => element?.getClientRects().length && !element.closest('[inert], [hidden], [aria-hidden="true"]') && getComputedStyle(element).visibility === 'visible';
@@ -21,10 +22,10 @@ function focus(element) {
 }
 
 function focusNextRegion(backwards) {
-  const sidebar = firstVisible(document, '.pI_x6G_sidebarCol');
-  const content = firstVisible(document, '.pI_x6G_centerCol');
+  const sidebar = firstVisible(document, dshDom.sidebarCol);
+  const content = firstVisible(document, dshDom.centerCol);
   const right = firstVisible(document, '[data-sidebar-right-open]');
-  const header = content && firstVisible(content, '.eda-wb-header, .wSkVaW_header');
+  const header = content && firstVisible(content, `.eda-wb-header, ${dshDom.conversationHeader}`);
   const regions = [
     [sidebar, '[role="treeitem"][tabindex="0"], button:not(:disabled)'],
     [header, selectedSurfaceTab],
@@ -157,7 +158,7 @@ function prepareControls(layout) {
   for (const handle of document.querySelectorAll(resizeHandle)) {
     const left = handle.dataset.side === 'sidebar';
     if (!(left ? layout.panels?.setSidebar : layout.panels?.setRightbar)) continue;
-    const pane = handle.parentElement.querySelector(left ? '.pI_x6G_sidebarCol' : '[data-rightbar-col]');
+    const pane = handle.parentElement.querySelector(left ? dshDom.sidebarCol : '[data-rightbar-col]');
     if (!pane) continue;
     handle.tabIndex = 0;
     handle.setAttribute('role', 'separator');
@@ -171,7 +172,7 @@ function prepareControls(layout) {
 
 export function focusSurface() {
   const tab = firstVisible(document, selectedSurfaceTab);
-  const composer = firstVisible(document, '.pI_x6G_centerCol [contenteditable="true"]');
+  const composer = firstVisible(document, `${dshDom.centerCol} [contenteditable="true"]`);
   focus(tab || composer || firstVisible(document, '[data-eda-workbench-scroll]'));
 }
 
@@ -187,7 +188,7 @@ export function installKeyboard(ctx, navigation) {
   };
   const observer = new MutationObserver(records => {
     const changed = records.some(({target, attributeName, addedNodes, removedNodes}) => {
-      if (attributeName === 'style') return target.matches('.pI_x6G_frame, .pI_x6G_handle');
+      if (attributeName === 'style') return target.matches(`${dshDom.frame}, ${dshDom.handle}`);
       if (attributeName) return target.matches(`${treeRow}, [data-sidebar-right-open]`);
       return target.parentElement?.closest('[role="tree"]') ||
         [...addedNodes, ...removedNodes].some(node => node instanceof Element && (node.matches(observedControls) || node.querySelector(observedControls)));
