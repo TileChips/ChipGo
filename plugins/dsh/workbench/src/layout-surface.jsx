@@ -189,6 +189,83 @@ function LayoutOverlay({inspection}) {
   </div>;
 }
 
+function useLayoutInspectionEffects({compact, interactive, inspection, viewport, viewKey, world, calibration, size, view}) {
+  const {zoom:zoomValue, x, y} = view;
+  useEffect(()=>{
+    if (compact || !interactive || !inspection.canDownload || inspection.downloading || inspection.detailError) return;
+    let timer;
+    const observer=new IntersectionObserver(([entry])=>{
+      clearTimeout(timer);
+      if (entry.isIntersecting) {
+        timer=setTimeout(()=>void inspection.loadCheckpoint().catch(()=>{}),300);
+      }
+    });
+    observer.observe(viewport.current);
+    return ()=>{clearTimeout(timer);observer.disconnect();};
+  },[viewKey,compact,interactive,inspection.canDownload,inspection.downloading,inspection.detailError]);
+  useEffect(()=>{
+    if (!interactive || !world || !calibration) return;
+    if (!showsLayoutDetails(zoomValue,calibration*world.units)) return inspection.loadVisible(null);
+    let cancel;
+    const id=setTimeout(()=>{cancel=inspection.loadVisible(visibleLayoutBounds(world.die,size,view));},100);
+    return ()=>{clearTimeout(id);cancel?.();};
+  },[interactive,world?.die,world?.units,size,zoomValue,x,y]);
+  useEffect(()=>{
+    if (!inspection.layersOpen && !inspection.overlayOpen) return;
+    const dismiss=event=>{
+      if (event.type==='keydown' ? event.key==='Escape' : !viewport.current?.parentNode?.querySelector('.eda-layout-panel-tools')?.contains(event.target)) {
+        if (inspection.layersOpen) inspection.setLayersOpen(false);
+        else inspection.setOverlayOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown',dismiss);
+    document.addEventListener('keydown',dismiss);
+    return ()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',dismiss);};
+  },[inspection.layersOpen,inspection.overlayOpen]);
+}
+
+function layoutPointerActions({drag, view, hoverFrame, setPoint, setDragging, lookup, calibration, world, size, hidden, locate}) {
+  function move(event) {
+    const rect=event.currentTarget.getBoundingClientRect();
+    const next={x:event.clientX-rect.left,y:event.clientY-rect.top};
+    if (drag.current) {
+      const last=drag.current;
+      if (!last.moved && Math.hypot(next.x-last.start.x,next.y-last.start.y)<3) return;
+      updateView(panLayout(view,next.x-last.x,next.y-last.y));
+      drag.current={...last,...next,moved:true};
+      return;
+    }
+    cancelAnimationFrame(hoverFrame.current);
+    hoverFrame.current=requestAnimationFrame(()=>setPoint(next));
+  }
+  function select(event) {
+    const last=drag.current;
+    drag.current=null;
+    setDragging(false);
+    if (!last || last.moved || event.button!==0 || !lookup || !calibration) return;
+    const rect=event.currentTarget.getBoundingClientRect();
+    const coords=layoutCoordinates(world.die,size,view,event.clientX-rect.left,event.clientY-rect.top);
+    const item=lookup(...coords,3/calibration,hidden);
+    if (item) locate(item,false);
+  }
+  return {move, select};
+}
+
+function rasterStyle({raster, metadata, world, calibration, size, thumbnail, view}) {
+  const {zoom:zoomValue, x, y} = view;
+  let imageStyle;
+  if (raster) {
+    const box=metadata?.image;
+    const units=world?.units;
+    const width=world ? (box[2]-box[0])*units*calibration
+      : Math.min(size.width,size.height*thumbnail.width/thumbnail.height)*zoomValue;
+    const dx=world ? ((box[2]+box[0])*units-world.die[2]-world.die[0])*calibration/2 : 0;
+    const dy=world ? (world.die[3]+world.die[1]-(box[3]+box[1])*units)*calibration/2 : 0;
+    imageStyle={width,transform:`translate(-50%, -50%) translate(${x+dx}px, ${y+dy}px)`};
+  }
+  return imageStyle;
+}
+
 export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog, onLocations, compact=false}) {
   const viewport=useRef(null), drag=useRef(null), applied=useRef(null), hoverFrame=useRef(0);
   const [size,setSize]=useState({width:0,height:0});
@@ -209,7 +286,7 @@ export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog
   const world=interactive || !raster ? model : hasCalibration ? model || decodedDie : null;
   const zoomLimit=maxLayoutZoom(raster ? null : world,size);
   const view=zoomLayout({zoom:requestedZoom,x:panX,y:panY},requestedZoom,undefined,zoomLimit);
-  const {zoom:zoomValue,x,y}=view;
+  const {zoom:zoomValue}=view;
   const zoom=(factor,anchor)=>{
     const current=currentView();
     const clamped=zoomLayout(current,current.zoom,undefined,zoomLimit);
@@ -255,76 +332,15 @@ export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog
     element.addEventListener('wheel',wheel,{passive:false});
     return ()=>element.removeEventListener('wheel',wheel);
   },[available,zoomLimit]);
-  useEffect(()=>{
-    if (compact || !interactive || !inspection.canDownload || inspection.downloading || inspection.detailError) return;
-    let timer;
-    const observer=new IntersectionObserver(([entry])=>{
-      clearTimeout(timer);
-      if (entry.isIntersecting) {
-        timer=setTimeout(()=>void inspection.loadCheckpoint().catch(()=>{}),300);
-      }
-    });
-    observer.observe(viewport.current);
-    return ()=>{clearTimeout(timer);observer.disconnect();};
-  },[viewKey,compact,interactive,inspection.canDownload,inspection.downloading,inspection.detailError]);
-  useEffect(()=>{
-    if (!interactive || !world || !calibration) return;
-    if (!showsLayoutDetails(zoomValue,calibration*world.units)) return inspection.loadVisible(null);
-    let cancel;
-    const id=setTimeout(()=>{cancel=inspection.loadVisible(visibleLayoutBounds(world.die,size,view));},100);
-    return ()=>{clearTimeout(id);cancel?.();};
-  },[interactive,world?.die,world?.units,size,zoomValue,x,y]);
-  useEffect(()=>{
-    if (!inspection.layersOpen && !inspection.overlayOpen) return;
-    const dismiss=event=>{
-      if (event.type==='keydown' ? event.key==='Escape' : !viewport.current?.parentNode?.querySelector('.eda-layout-panel-tools')?.contains(event.target)) {
-        if (inspection.layersOpen) inspection.setLayersOpen(false);
-        else inspection.setOverlayOpen(false);
-      }
-    };
-    document.addEventListener('pointerdown',dismiss);
-    document.addEventListener('keydown',dismiss);
-    return ()=>{document.removeEventListener('pointerdown',dismiss);document.removeEventListener('keydown',dismiss);};
-  },[inspection.layersOpen,inspection.overlayOpen]);
+  useLayoutInspectionEffects({compact, interactive, inspection, viewport, viewKey, world, calibration, size, view});
 
   const locate=(item,pan=true)=>{
     setError(null);
     void inspection.locate(item.kind,item.name,{explore:false,pan}).catch(error=>setError(error.message));
   };
-  function move(event) {
-    const rect=event.currentTarget.getBoundingClientRect();
-    const next={x:event.clientX-rect.left,y:event.clientY-rect.top};
-    if (drag.current) {
-      const last=drag.current;
-      if (!last.moved && Math.hypot(next.x-last.start.x,next.y-last.start.y)<3) return;
-      updateView(panLayout(view,next.x-last.x,next.y-last.y));
-      drag.current={...last,...next,moved:true};
-      return;
-    }
-    cancelAnimationFrame(hoverFrame.current);
-    hoverFrame.current=requestAnimationFrame(()=>setPoint(next));
-  }
-  function select(event) {
-    const last=drag.current;
-    drag.current=null;
-    setDragging(false);
-    if (!last || last.moved || event.button!==0 || !lookup || !calibration) return;
-    const rect=event.currentTarget.getBoundingClientRect();
-    const coords=layoutCoordinates(world.die,size,view,event.clientX-rect.left,event.clientY-rect.top);
-    const item=lookup(...coords,3/calibration,hidden);
-    if (item) locate(item,false);
-  }
+  const {move, select} = layoutPointerActions({drag, view, hoverFrame, setPoint, setDragging, lookup, calibration, world, size, hidden, locate});
 
-  let imageStyle;
-  if (raster) {
-    const box=metadata?.image;
-    const units=world?.units;
-    const width=world ? (box[2]-box[0])*units*calibration
-      : Math.min(size.width,size.height*thumbnail.width/thumbnail.height)*zoomValue;
-    const dx=world ? ((box[2]+box[0])*units-world.die[2]-world.die[0])*calibration/2 : 0;
-    const dy=world ? (world.die[3]+world.die[1]-(box[3]+box[1])*units)*calibration/2 : 0;
-    imageStyle={width,transform:`translate(-50%, -50%) translate(${x+dx}px, ${y+dy}px)`};
-  }
+  const imageStyle = rasterStyle({raster, metadata, world, calibration, size, thumbnail, view});
   const busy=interactive ? inspection.status==='loading' && !model : preview.running && !available || inspection.status==='loading' && !available;
   const phase=interactive || !preview.running ? inspection.phase : preview.phase;
   const failure=interactive ? inspection.error : preview.error || thumbnail?.error || (!available && inspection.error);

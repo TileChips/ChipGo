@@ -127,6 +127,70 @@ function fallback(report, options) {
   };
 }
 
+function useReaderHighlights({hits, query, flags, options, searchKey, meta, current, folds}) {
+  const matcher = useMemo(() => {
+    if (!hits || !query || flags.regex) return null;
+    try {
+      return makeFileMatcher(options);
+    } catch {
+      return null;
+    }
+  }, [searchKey, Boolean(hits)]);
+  const regexPositions = useMemo(
+    () =>
+      flags.regex ? new Map(hits?.marks.map((item) => [item.line, item.positions]) ?? []) : null,
+    [flags.regex, hits],
+  );
+  const symbols = meta?.symbols ?? [],
+    symbol = symbols.findLast(
+      (item) =>
+        item.kind !== 'instance' &&
+        item.line <= current &&
+        (folds.get(item.line) ?? item.end ?? item.line) >= current,
+    );
+  return {matcher, regexPositions, symbols, symbol};
+}
+
+function useBreadcrumbAlignment({active, crumb, file, symbol, breadcrumbRoot}) {
+  useLayoutEffect(() => {
+    if (!active || !crumb.current) return;
+    const element = crumb.current;
+    const align = () => {
+      const filename = element.querySelector('[aria-current=page]');
+      if (filename)
+        element.scrollLeft = Math.max(
+          0,
+          filename.offsetLeft + filename.offsetWidth - element.clientWidth,
+        );
+    };
+    align();
+    const resize = new ResizeObserver(align);
+    resize.observe(element);
+    return () => resize.disconnect();
+  }, [file, active, symbol, breadcrumbRoot]);
+}
+
+function selectionPosition({range, items, lineAt, start, virtual, scroll, overlay, menu}) {
+  const selection =
+    range &&
+    items.findLast(
+      (item) => lineAt(start + item.index) >= range[0] && lineAt(start + item.index) <= range[1],
+    );
+  const viewportOffset = virtual.scrollOffset ?? 0;
+  const height = scroll.current?.clientHeight ?? 0;
+  const selectionTop = Math.max(
+    4,
+    Math.min(height - 34, (selection?.end ?? 20) - viewportOffset + 4),
+  );
+  const showSelection =
+    selection &&
+    selection.end >= viewportOffset &&
+    selection.start < viewportOffset + height &&
+    !overlay &&
+    !menu;
+  return {selectionTop, showSelection};
+}
+
 export function ReportReader({
   report,
   actions,
@@ -527,59 +591,27 @@ export function ReportReader({
       reveal,
       act,
     });
-  const matcher = useMemo(() => {
-    if (!hits || !query || flags.regex) return null;
-    try {
-      return makeFileMatcher(options);
-    } catch {
-      return null;
-    }
-  }, [searchKey, Boolean(hits)]);
-  const regexPositions = useMemo(
-    () =>
-      flags.regex ? new Map(hits?.marks.map((item) => [item.line, item.positions]) ?? []) : null,
-    [flags.regex, hits],
-  );
-  const symbols = meta?.symbols ?? [],
-    symbol = symbols.findLast(
-      (item) =>
-        item.kind !== 'instance' &&
-        item.line <= current &&
-        (folds.get(item.line) ?? item.end ?? item.line) >= current,
-    );
-  useLayoutEffect(() => {
-    if (!active || !crumb.current) return;
-    const element = crumb.current;
-    const align = () => {
-      const filename = element.querySelector('[aria-current=page]');
-      if (filename)
-        element.scrollLeft = Math.max(
-          0,
-          filename.offsetLeft + filename.offsetWidth - element.clientWidth,
-        );
-    };
-    align();
-    const resize = new ResizeObserver(align);
-    resize.observe(element);
-    return () => resize.disconnect();
-  }, [file, active, symbol, breadcrumbRoot]);
-  const selection =
-    range &&
-    items.findLast(
-      (item) => lineAt(start + item.index) >= range[0] && lineAt(start + item.index) <= range[1],
-    );
-  const viewportOffset = virtual.scrollOffset ?? 0;
-  const height = scroll.current?.clientHeight ?? 0;
-  const selectionTop = Math.max(
-    4,
-    Math.min(height - 34, (selection?.end ?? 20) - viewportOffset + 4),
-  );
-  const showSelection =
-    selection &&
-    selection.end >= viewportOffset &&
-    selection.start < viewportOffset + height &&
-    !overlay &&
-    !menu;
+  const {matcher, regexPositions, symbols, symbol} = useReaderHighlights({
+    hits,
+    query,
+    flags,
+    options,
+    searchKey,
+    meta,
+    current,
+    folds,
+  });
+  useBreadcrumbAlignment({active, crumb, file, symbol, breadcrumbRoot});
+  const {selectionTop, showSelection} = selectionPosition({
+    range,
+    items,
+    lineAt,
+    start,
+    virtual,
+    scroll,
+    overlay,
+    menu,
+  });
   const snapshotToSidebar = () => onOpenSidebar(snapshot());
   const displayPath = report.displayPath ?? report.path;
   const crumbParts = /^(?:[a-z]:[/\\]|[/\\])/i.test(displayPath)

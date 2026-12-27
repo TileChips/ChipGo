@@ -89,6 +89,121 @@ function nativeWorkbenchFiles() {
 }
 
 /** Build the injected loader for the workbench page. */
+async function attachRunFiles(result, {chosen, files, sessionId, workspace, nativeFiles, remote}) {
+  // Poll only the projected file revision. The canvas loads a new PNG when it changes.
+  if (chosen?.layoutPath && files?.readBytes) {
+    result.layout = {
+      status:'ok', path:chosen.layoutPath, revision:chosen.layoutRevision, metadata:chosen.layoutMetadata,
+      load:async () => {
+        const payload = unwrap(await files.readBytes(sessionId, absolutePath(workspace, chosen.layoutPath), {}));
+        return payload instanceof Uint8Array ? payload : payload?.data;
+      },
+    };
+  }
+  // Evidence log tail (host projection) + on-demand report text for the report viewer.
+  const tail = chosen?.logTail;
+  if (tail && typeof tail.text === 'string' && tail.text.trim() !== '') {
+    result.logTail = {status: 'ok', path: typeof tail.path === 'string' ? tail.path : null, text: tail.text};
+  } else if (typeof chosen?.logTailPath === 'string' && chosen.logTailPath !== '') {
+    result.logTail = {status: 'path-only', path: chosen.logTailPath, text: ''};
+  }
+  // A renderer reload keeps the existing projection worker alive. Older workers
+  // may still point at an empty verifier wrapper during an active physical check.
+  const check = chosen?.verificationProgress;
+  const checkLog = PHYSICAL_CHECK_LOGS.get(check?.stage);
+  if (nativeFiles && chosen?.evidenceDir && chosen.live && chosen.currentStage === 'verify' &&
+      result.logTail.status !== 'ok' && (!result.logTail.path || /\/verifier\.log$/.test(result.logTail.path)) &&
+      Number.isSafeInteger(chosen.attempts) && chosen.attempts > 0 && checkLog &&
+      typeof check.receipt === 'string' && PHYSICAL_CHECK_RECEIPT.test(check.receipt)) {
+    const attempt = 'attempt-' + String(chosen.attempts).padStart(2, '0');
+    const relative = attempt + '/' + check.receipt.replace(/physical-checks\.json$/, checkLog);
+    try {
+      const target = absolutePath(workspace, `${chosen.evidenceDir}/${relative}`);
+      const preview = unwrap(await nativeFiles.read(sessionId, target, {preview:true}));
+      if (preview.text.trim()) {
+        result.logTail = preview.truncated ? {status:'open-only', path:relative, text:''} : {
+          status:'ok', path:relative, text:preview.text.trimEnd().split(/\r?\n/).slice(-60).join('\n').slice(-12000),
+        };
+      }
+    } catch { /* The check may not have opened its log yet. */ }
+  }
+  if (files && typeof files.read === 'function' && chosen?.evidenceDir) {
+    result.readReportFile = async (relPath, reportRun = chosen) => {
+      if (typeof relPath !== 'string' || !relPath || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relPath)) throw Error(lz('报告路径无效', 'Invalid report path'));
+      if (!reportRun?.evidenceDir || !runMatchesSession(reportRun,sessionId)) throw Error(lz('报告不属于当前会话','Report does not belong to the current conversation'));
+      const target = absolutePath(workspace, `${reportRun.evidenceDir}/${relPath}`);
+      if (/\.pdf$/i.test(relPath)) {
+        const scopeRoot=absolutePath(workspace,reportRun.evidenceDir);
+        const bytes=unwrap(await optionalBridge.readWorkbenchBytes(target,{scopeRoot}));
+        return {path:target,format:'pdf',encoded:bytes.data};
+      }
+      if (nativeFiles && reportRun.source !== 'external-project') {
+        const {text, truncated} = unwrap(await nativeFiles.read(sessionId, target, {preview:true}));
+        const readWindow=async reportWindow=>unwrap(await nativeFiles.read(sessionId,target,{reportWindow}));
+        return {path:target, text, truncated,readWindow};
+      }
+      const reader = isJsonReport(relPath) && reportRun.source === 'external-project' ? remote?.workspaceFiles : files;
+      if (typeof reader?.read !== 'function') throw Error(lz('文件读取服务未就绪', 'The file reader is not ready'));
+      const page = await readWholeText(reader, sessionId, target, undefined, 2);
+      return {path: target, text: page.text, truncated: page.truncated};
+    };
+  }
+  // Project-level spec file + design input inventory through the desktop bridge.
+  if (chosen?.evidenceDir) {
+    result.readArtifactFile = async (relPath,snapshot) => {
+      if (typeof relPath !== 'string' || !relPath || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relPath)) throw Error(lz('产物路径无效','Invalid artifact path'));
+      const delivery=snapshot&&chosen.agentCore?.deliveryValid&&chosen.agentCore.delivery;
+      if(snapshot&&(!delivery||delivery.snapshot!==snapshot||!/^dsh-[a-z0-9-]+$/i.test(delivery.tag)))throw Error('Invalid delivery');
+      if (!Object.values(delivery?delivery.artifacts:chosen.artifacts || {}).some(entry => entry?.path === relPath)) throw Error(lz('产物不属于当前运行','Artifact does not belong to the selected run'));
+      const target = absolutePath(workspace, `${delivery?'desktop/eda/.runtime/runs/'+delivery.tag:chosen.evidenceDir}/${relPath}`);
+      const result = await optionalBridge.readWorkbenchFile(target, {preview:true});
+      if (result?.ok !== true) throw Error(result?.message || lz('读取产物失败','Failed to read artifact'));
+      const readWindow=async reportWindow=>unwrap(await nativeFiles.read(sessionId,target,{reportWindow}));
+      return {...result.value, path:target,displayPath:relPath,runId:delivery?.runId??chosen.id,readWindow:nativeFiles?readWindow:undefined};
+    };
+  }
+}
+
+async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFiles}) {
+  if (sessionCwd) {
+    const scopedFiles=getWorkspaceFiles();
+    if(typeof scopedFiles?.list==='function'&&typeof scopedFiles?.read==='function'){
+      result.projectTreeRemote={
+        async list(directory){
+          if(!validTreePath(directory))throw Error(lz('项目目录无效','Invalid project folder'));
+          const page=unwrap(await scopedFiles.list(sessionId,directory||'.'));
+          return {entries:treeEntries(page.entries,directory),truncated:page.truncated};
+        },
+        read(relative){
+          if(!relative||!validTreePath(relative))throw Error(lz('项目文件路径无效','Invalid project file path'));
+          return readWholeText(scopedFiles,sessionId,relative,undefined,2);
+        },
+      };
+    }
+    if (typeof optionalBridge.listDesignInputs === 'function') {
+      try {
+        const listed = await optionalBridge.listDesignInputs(sessionCwd, sessionId);
+        result.designInputs = listed && listed.ok === true
+          ? {status: 'ok', cwd: sessionCwd, sessionId, entries: Array.isArray(listed.entries) ? listed.entries : []}
+          : {status: 'error', cwd: sessionCwd, error: listed?.message || listed?.error?.message || lz('读取项目文件失败', 'Failed to read project files')};
+      } catch (error) {
+        result.designInputs = {status: 'error', cwd: sessionCwd, error: errorMessage(error)};
+      }
+    }
+    if (typeof optionalBridge.readSpec === 'function') {
+      try {
+        const read = await optionalBridge.readSpec(sessionCwd);
+        if (read && read.ok === true) result.spec = {status: 'ok', path: read.path, spec: read.spec, bytes: read.bytes, sha256: read.sha256, mtime: read.mtime};
+        else if (read && read.code === 'not-found') result.spec = {status: 'missing', path: read.path || null};
+        else result.spec = {status: 'error', path: read?.path || null, error: read?.message || lz('读取规格文件失败', 'Failed to read spec file')};
+      } catch (error) {
+        result.spec = {status: 'error', path: null, error: errorMessage(error)};
+      }
+    }
+  }
+  result.sessionCwd = sessionCwd;
+}
+
 export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () => undefined) {
   const read = async (selection = {}) => {
     // Archive/deletion state can change through another surface or the local API.
@@ -200,115 +315,8 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
         result.memory = {status: 'ok', records: records.slice(-500), total: records.length, counts};
       } catch (error) { if (!missingArtifact(error)) result.memory = {status:'error', error:errorMessage(error)}; }
     }
-    // Poll only the projected file revision. The canvas loads a new PNG when it changes.
-    if (chosen?.layoutPath && files?.readBytes) {
-      result.layout = {
-        status:'ok', path:chosen.layoutPath, revision:chosen.layoutRevision, metadata:chosen.layoutMetadata,
-        load:async () => {
-          const payload = unwrap(await files.readBytes(sessionId, absolutePath(workspace, chosen.layoutPath), {}));
-          return payload instanceof Uint8Array ? payload : payload?.data;
-        },
-      };
-    }
-    // Evidence log tail (host projection) + on-demand report text for the report viewer.
-    const tail = chosen?.logTail;
-    if (tail && typeof tail.text === 'string' && tail.text.trim() !== '') {
-      result.logTail = {status: 'ok', path: typeof tail.path === 'string' ? tail.path : null, text: tail.text};
-    } else if (typeof chosen?.logTailPath === 'string' && chosen.logTailPath !== '') {
-      result.logTail = {status: 'path-only', path: chosen.logTailPath, text: ''};
-    }
-    // A renderer reload keeps the existing projection worker alive. Older workers
-    // may still point at an empty verifier wrapper during an active physical check.
-    const check = chosen?.verificationProgress;
-    const checkLog = PHYSICAL_CHECK_LOGS.get(check?.stage);
-    if (nativeFiles && chosen?.evidenceDir && chosen.live && chosen.currentStage === 'verify' &&
-        result.logTail.status !== 'ok' && (!result.logTail.path || /\/verifier\.log$/.test(result.logTail.path)) &&
-        Number.isSafeInteger(chosen.attempts) && chosen.attempts > 0 && checkLog &&
-        typeof check.receipt === 'string' && PHYSICAL_CHECK_RECEIPT.test(check.receipt)) {
-      const attempt = 'attempt-' + String(chosen.attempts).padStart(2, '0');
-      const relative = attempt + '/' + check.receipt.replace(/physical-checks\.json$/, checkLog);
-      try {
-        const target = absolutePath(workspace, `${chosen.evidenceDir}/${relative}`);
-        const preview = unwrap(await nativeFiles.read(sessionId, target, {preview:true}));
-        if (preview.text.trim()) {
-          result.logTail = preview.truncated ? {status:'open-only', path:relative, text:''} : {
-            status:'ok', path:relative, text:preview.text.trimEnd().split(/\r?\n/).slice(-60).join('\n').slice(-12000),
-          };
-        }
-      } catch { /* The check may not have opened its log yet. */ }
-    }
-    if (files && typeof files.read === 'function' && chosen?.evidenceDir) {
-      result.readReportFile = async (relPath, reportRun = chosen) => {
-        if (typeof relPath !== 'string' || !relPath || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relPath)) throw Error(lz('报告路径无效', 'Invalid report path'));
-        if (!reportRun?.evidenceDir || !runMatchesSession(reportRun,sessionId)) throw Error(lz('报告不属于当前会话','Report does not belong to the current conversation'));
-        const target = absolutePath(workspace, `${reportRun.evidenceDir}/${relPath}`);
-        if (/\.pdf$/i.test(relPath)) {
-          const scopeRoot=absolutePath(workspace,reportRun.evidenceDir);
-          const bytes=unwrap(await optionalBridge.readWorkbenchBytes(target,{scopeRoot}));
-          return {path:target,format:'pdf',encoded:bytes.data};
-        }
-        if (nativeFiles && reportRun.source !== 'external-project') {
-          const {text, truncated} = unwrap(await nativeFiles.read(sessionId, target, {preview:true}));
-          const readWindow=async reportWindow=>unwrap(await nativeFiles.read(sessionId,target,{reportWindow}));
-          return {path:target, text, truncated,readWindow};
-        }
-        const reader = isJsonReport(relPath) && reportRun.source === 'external-project' ? remote?.workspaceFiles : files;
-        if (typeof reader?.read !== 'function') throw Error(lz('文件读取服务未就绪', 'The file reader is not ready'));
-        const page = await readWholeText(reader, sessionId, target, undefined, 2);
-        return {path: target, text: page.text, truncated: page.truncated};
-      };
-    }
-    // Project-level spec file + design input inventory through the desktop bridge.
-    if (chosen?.evidenceDir) {
-      result.readArtifactFile = async (relPath,snapshot) => {
-        if (typeof relPath !== 'string' || !relPath || /^(?:[a-z]:|[\\/])|(?:^|[\\/])\.\.(?:[\\/]|$)/i.test(relPath)) throw Error(lz('产物路径无效','Invalid artifact path'));
-        const delivery=snapshot&&chosen.agentCore?.deliveryValid&&chosen.agentCore.delivery;
-        if(snapshot&&(!delivery||delivery.snapshot!==snapshot||!/^dsh-[a-z0-9-]+$/i.test(delivery.tag)))throw Error('Invalid delivery');
-        if (!Object.values(delivery?delivery.artifacts:chosen.artifacts || {}).some(entry => entry?.path === relPath)) throw Error(lz('产物不属于当前运行','Artifact does not belong to the selected run'));
-        const target = absolutePath(workspace, `${delivery?'desktop/eda/.runtime/runs/'+delivery.tag:chosen.evidenceDir}/${relPath}`);
-        const result = await optionalBridge.readWorkbenchFile(target, {preview:true});
-        if (result?.ok !== true) throw Error(result?.message || lz('读取产物失败','Failed to read artifact'));
-        const readWindow=async reportWindow=>unwrap(await nativeFiles.read(sessionId,target,{reportWindow}));
-        return {...result.value, path:target,displayPath:relPath,runId:delivery?.runId??chosen.id,readWindow:nativeFiles?readWindow:undefined};
-      };
-    }
-    if (sessionCwd) {
-      const scopedFiles=getWorkspaceFiles();
-      if(typeof scopedFiles?.list==='function'&&typeof scopedFiles?.read==='function'){
-        result.projectTreeRemote={
-          async list(directory){
-            if(!validTreePath(directory))throw Error(lz('项目目录无效','Invalid project folder'));
-            const page=unwrap(await scopedFiles.list(sessionId,directory||'.'));
-            return {entries:treeEntries(page.entries,directory),truncated:page.truncated};
-          },
-          read(relative){
-            if(!relative||!validTreePath(relative))throw Error(lz('项目文件路径无效','Invalid project file path'));
-            return readWholeText(scopedFiles,sessionId,relative,undefined,2);
-          },
-        };
-      }
-      if (typeof optionalBridge.listDesignInputs === 'function') {
-        try {
-          const listed = await optionalBridge.listDesignInputs(sessionCwd, sessionId);
-          result.designInputs = listed && listed.ok === true
-            ? {status: 'ok', cwd: sessionCwd, sessionId, entries: Array.isArray(listed.entries) ? listed.entries : []}
-            : {status: 'error', cwd: sessionCwd, error: listed?.message || listed?.error?.message || lz('读取项目文件失败', 'Failed to read project files')};
-        } catch (error) {
-          result.designInputs = {status: 'error', cwd: sessionCwd, error: errorMessage(error)};
-        }
-      }
-      if (typeof optionalBridge.readSpec === 'function') {
-        try {
-          const read = await optionalBridge.readSpec(sessionCwd);
-          if (read && read.ok === true) result.spec = {status: 'ok', path: read.path, spec: read.spec, bytes: read.bytes, sha256: read.sha256, mtime: read.mtime};
-          else if (read && read.code === 'not-found') result.spec = {status: 'missing', path: read.path || null};
-          else result.spec = {status: 'error', path: read?.path || null, error: read?.message || lz('读取规格文件失败', 'Failed to read spec file')};
-        } catch (error) {
-          result.spec = {status: 'error', path: null, error: errorMessage(error)};
-        }
-      }
-    }
-    result.sessionCwd = sessionCwd;
+    await attachRunFiles(result, {chosen, files, sessionId, workspace, nativeFiles, remote});
+    await attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFiles});
     return result;
   };
   const visible=()=>visibleSessionCatalog(ctx.sessions?.list?.getSnapshot(),ctx.workspaces?.list?.getSnapshot()?.archivedSessionIds || [],getDeletedSessionIds());
