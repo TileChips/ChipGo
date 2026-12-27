@@ -14,7 +14,7 @@ test('community ships the workbench without Desktop-owned UI or global host styl
     assert.equal(community.includes(marker), false, marker);
   }
   assert.ok(community.includes('data-chipgo-open-workbench'));
-  assert.equal(desktop.includes('data-chipgo-open-workbench'), false);
+  assert.ok(desktop.includes('data-chipgo-open-workbench'));
   assert.doesNotMatch(community, /\.pI_x6G_frame\s*[,{]|\.hHd-Xa_\w+\{|\.wSkVaW_\w+\{/);
   const manifest = community.split('\n').find((line) => line.startsWith('// sources:'));
   assert.doesNotMatch(

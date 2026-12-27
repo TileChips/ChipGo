@@ -270,6 +270,34 @@ export function installSurface(ctx) {
   );
 
   function registerPage(picoTutorial) {
+    if (!hasDesktopBridge()) {
+      // The stock profile hides the conversation header until a chat exists.
+      ctx.effect(
+        () =>
+          ctx.slots.inject('sidebar.footer.action', () =>
+            ctx.slots.register(
+              {
+                name: 'sidebar.footer.action',
+                id: 'chipgo-workbench',
+                order: 20,
+                locale: NS,
+              },
+              ({wide = true}) => (
+                <button
+                  type="button"
+                  data-chipgo-open-workbench
+                  title="ChipGO"
+                  onClick={() => openWorkbench()}
+                >
+                  {wide ? lz('ChipGO 工作台', 'ChipGO Workbench') : 'EDA'}
+                </button>
+              ),
+            ),
+          ),
+        'chipgo: open browser workbench',
+      );
+    }
+
     ctx.effect(
       () =>
         ctx.slots.inject('main', () =>

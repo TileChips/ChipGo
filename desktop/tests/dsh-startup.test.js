@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {DshHost} = require('../src/host.cjs');
 const {isHostUrl, assertDesktopSender} = require('../src/navigation.cjs');
-const {environmentCommand, previewCommand} = require('../../engine/runner/environment-command.cjs');
+const {environmentCommand, previewCommand, nativePython} = require('../../engine/runner/environment-command.cjs');
 
 test('only the current Host main frame receives workbench browser permissions', () => {
   const {canUseWorkbenchPermission}=require('../src/navigation.cjs');
@@ -111,7 +111,7 @@ test('preview confines attempts and maps real host paths into Docker', t => {
   assert.equal(command.args.at(-2),expected);
   for (const [interactive,script] of [[true,'layout_view.py'],[false,'render_preview_one.py']]) {
     const local=previewCommand(root,run,'attempt-01',null,'win32',{},interactive);
-    assert.deepEqual(local,{executable:'python3',args:[path.join(root,'desktop/eda',script),real,'attempt-01']});
+    assert.deepEqual(local,{executable:nativePython('win32'),args:[path.join(root,'desktop/eda',script),real,'attempt-01']});
   }
   fs.mkdirSync(path.join(root,'outside'));
   fs.symlinkSync(path.join(root,'outside'),path.join(run,'attempt-02'),process.platform==='win32'?'junction':'dir');

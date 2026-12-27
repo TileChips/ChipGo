@@ -271,7 +271,7 @@ export async function runOrfsSshDiagnostic({workspace,flow,platform=process.plat
     const source=engineDirectory(workspace);
     const inventory=path.join(dir,'engine-inventory.json');
     atomicJsonWrite(inventory,engineInventory.engineFiles(source));
-    return await exec(platform==='win32'?'python':'python3',
+    return await exec(transport.nativePython(platform),
       ['-X','utf8',path.join(source,'orfs_ssh_bridge.py'),'--'+action,profile,inventory,...args],{timeoutMs});
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 }
@@ -292,7 +292,7 @@ export async function sshResources(target,requiredMiB){
 export async function inspectCheckpoints(workspace,distro,profile,job,ordinal,stage){
   const native=['native','ssh'].includes(profile.runtime);
   const script=path.join(engineDirectory(workspace), 'script_flow.py');
-  const argv=native?[process.platform==='win32'?'python':'python3','-X','utf8',script,'--checkpoints',job,String(ordinal),stage]:
+  const argv=native?[transport.nativePython(),'-X','utf8',script,'--checkpoints',job,String(ordinal),stage]:
     ['python3',await linuxPath(script,distro),'--checkpoints',await linuxPath(job,distro),String(ordinal),stage];
   const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
   const result=await transport.withController(cmd, plan => runCommand(plan.executable,plan.args,{timeoutMs:900000}));
@@ -308,7 +308,7 @@ async function profilePreflight({workspace,sessionDir,distro,flow,exec,now}){
   try{
     const native=['native','ssh'].includes(flow.runtime);
     const script=path.join(engineDirectory(workspace), 'script_flow.py');
-    const argv=native?[process.platform==='win32'?'python':'python3','-X','utf8',script,'--preflight',profile]:
+    const argv=native?[transport.nativePython(),'-X','utf8',script,'--preflight',profile]:
       ['python3',await linuxPath(script,distro),'--preflight',await linuxPath(profile,distro)];
     const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
     const result=await transport.withController(cmd, plan => exec(plan.executable,plan.args,{timeoutMs:105000}));

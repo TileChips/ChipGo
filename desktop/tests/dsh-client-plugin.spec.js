@@ -64,6 +64,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     expect(errors).toEqual([]);
 
     // Load the same Host with Chromium's normal web APIs and no Electron preload.
+    await expect(page.locator('[data-chipgo-open-workbench]')).toHaveCount(0);
     const browserReady = app.waitForEvent('window');
     await app.evaluate(({BrowserWindow}, url) => {
       const browser = new BrowserWindow({show:false, width:1440, height:900,
@@ -72,6 +73,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     }, page.url());
     const browser = await browserReady;
     expect(await browser.evaluate(() => window.__EDA_DESKTOP__)).toBeUndefined();
+    await browser.locator('[data-chipgo-open-workbench]').first().click({timeout:30000});
     await expect(browser.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:30000});
     await browser.locator('[data-eda-tab=spec]').click();
     await expect(browser.locator('[data-eda-spec-action="choose-directory"], [data-eda-spec-action="choose-sources"]')).toHaveCount(0);
@@ -96,6 +98,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
       };
     });
     await browser.reload();
+    await browser.locator('[data-chipgo-open-workbench]').first().click({timeout:30000});
     await expect(browser.locator('[data-eda-workbench]')).toHaveAttribute('data-eda-workbench-status', 'ready', {timeout:30000});
     expect(await browser.evaluate(() => window.__nativeCalls)).toEqual([]);
     console.log('Sidebar evidence: '+data);

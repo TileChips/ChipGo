@@ -20,7 +20,10 @@ for name, digest in expected.items():
     with (root / name).open('rb') as f:
         if hashlib.file_digest(f, 'sha256').hexdigest() != digest:
             sys.exit('Container input hash mismatch: ' + name)`;
-  const command = environmentCommand(['python3','-c',script,directory,await linuxPath(manifest)],distro);
+  const python = process.env.CHIPGO_DOCKER_CONTROLLER ? 'python3' : environment.nativePython();
+  const command = environmentCommand([
+    python, '-I', '-c', script, environment.executionPath(directory), environment.executionPath(manifest),
+  ], distro);
   try {
     await environment.withController(command, plan => promisify(execFile)(plan.executable,plan.args,{
       env:toolEnvironment(), windowsHide:true, timeout:90000, maxBuffer:65536,
@@ -59,7 +62,7 @@ export async function stageDirectory(root,spec,previous=null){
       const manifest = path.join(base,path.basename(dir)+'.json');
       try {
         fs.writeFileSync(manifest,JSON.stringify(hashes));
-        await verifyTransfer(spec.provider.distro,linux,manifest);
+        await verifyTransfer(spec.provider.distro,dir,manifest);
       } finally {
         fs.rmSync(manifest,{force:true});
       }
