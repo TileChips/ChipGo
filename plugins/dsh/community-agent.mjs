@@ -23,10 +23,4 @@ try {
   binding.deregister();
 }
 
-export const {name, inject} = host;
-export async function apply(ctx) {
-  const {resolveWorkspace} = await import('./agent/src/state.mjs');
-  if (!resolveWorkspace())
-    throw Error('Set EDA_WORKSPACE to an absolute ChipGO engine workspace before starting DSH');
-  return host.apply(ctx);
-}
+export const {name, inject, apply} = host;

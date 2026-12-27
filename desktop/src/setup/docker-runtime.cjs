@@ -8,14 +8,13 @@ const path = require('node:path');
 const {promisify} = require('node:util');
 const run = promisify(require('node:child_process').execFile);
 const {ensureDocker} = require('./docker-desktop.cjs');
-const {dockerCommand,containerPath} = require('../../../engine/runner/docker-command.cjs');
+const {controller, dockerCommand, containerPath} = require('../../../engine/runner/api/runtime.cjs');
 const {stageEngine,prepareEngineWorkspace,markRuntimeReady,runtimeDirectory,rootlessRuntime,readReceipt} = require('./managed-runtime.cjs');
 const {stageToolchain} = require('./stage-toolchain.cjs');
 const {readStableSetupPublicKey,verifySetupToolchain} = require('./toolchain-manifest.cjs');
 const {toolchainManifestVersion} = require('../runtime/release-series.json');
 const manuals = require('../manual-library.cjs');
 const {runtimeImages,registry} = require('./registry.cjs');
-const controller = require('../../../engine/runner/controller.json');
 
 async function prepareLinux({userData,stage,payload,onStage}) {
   const {extractTools,checkUserService,installUbuntuDependencies,startUbuntuEngine} = require('./unix-first-launch.cjs');

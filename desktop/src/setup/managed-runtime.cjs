@@ -1,12 +1,15 @@
 const {EDA_RUNTIME_RELATIVE} = require('../../../engine/runner/runtime-paths.cjs');
 const {sessionIdentity} = require('../../../plugins/dsh/shared/session-id.cjs');
 const fs = require('node:fs');
-const {id: controllerId} = require('../../../engine/runner/controller.json');
+const {
+  controller: {id: controllerId},
+  requiredFiles: REQUIRED,
+  engineIdentity, packagedEngine, verifiedEngine, publishEngine, instanceWorkspace, runtimeRoot,
+} = require('../../../engine/runner/api/runtime.cjs');
 const path = require('node:path');
 const {createHash, randomBytes} = require('node:crypto');
 
 const {previousPrivateVersions} = require('../runtime/release-series.json');
-const REQUIRED = require('../../../engine/runner/engine-inventory.json');
 const LEGACY = ['engine.py','doctor.py','harness_bridge.py','verify.py','orfs-lock.json','lvs/klayout-lock.json'];
 const VERSION = /^\d+\.\d+\.\d+(?:-[a-z][a-z0-9.-]{0,63})?$/;
 const TARGETS = new Set(['win32-x64','darwin-x64','darwin-arm64','linux-x64']);
@@ -20,7 +23,6 @@ function hash(file) {
   return createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 }
 
-const {engineIdentity,packagedEngine,verifiedEngine,publishEngine,instanceWorkspace,runtimeRoot} = require('../../../engine/runner/engine-release.cjs');
 
 function stageEngine(resources, userData, engine) {
   // Retain the string overload for legacy installer tooling only.

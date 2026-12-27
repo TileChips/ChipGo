@@ -45,7 +45,7 @@ test('production DSH is isolated from workspace installation', () => {
 test('runner modules depend only on the engine, Node and public Core APIs', async () => {
   const {metafile} = await build({
     absWorkingDir: root,
-    entryPoints: readdirSync(resolve(root, 'engine/runner'))
+    entryPoints: readdirSync(resolve(root, 'engine/runner'), {recursive: true})
       .filter((name) => /\.[mc]js$/.test(name))
       .map((name) => 'engine/runner/' + name),
     bundle: true,
@@ -76,9 +76,19 @@ test('source engine and persisted workspace data have distinct locations', () =>
 });
 
 test('production adapters consume only public module entry points', async () => {
-  const runner = Object.values(read('engine/runner/package.json').exports ?? {}).map(
-    (p) => 'engine/runner/' + p.slice(2),
-  );
+  const runner = 'engine/runner';
+  const agent = 'plugins/dsh/agent';
+  const workbench = 'plugins/dsh/workbench';
+  const publicFiles = new Set();
+  const packages = new Map();
+  for (const dir of [runner, agent, workbench]) {
+    const manifest = read(dir + '/package.json');
+    packages.set(manifest.name, manifest.exports);
+    for (const entry of Object.values(manifest.exports)) {
+      assert.ok(existsSync(resolve(root, dir, entry)), dir + '/' + entry);
+      publicFiles.add(dir + '/' + entry.slice(2));
+    }
+  }
   const entryPoints = [
     'plugins/dsh/agent/src',
     'plugins/dsh/workbench/src',
@@ -91,7 +101,7 @@ test('production adapters consume only public module entry points', async () => 
   );
   const {metafile} = await build({
     absWorkingDir: root,
-    entryPoints,
+    entryPoints: [...entryPoints, 'plugins/dsh/community-agent.mjs', ...publicFiles],
     bundle: true,
     write: false,
     outdir: 'out',
@@ -105,12 +115,21 @@ test('production adapters consume only public module entry points', async () => 
   });
   for (const [file, info] of Object.entries(metafile.inputs)) {
     for (const {path} of info.imports) {
-      if (file.startsWith('desktop/src/'))
-        assert.doesNotMatch(path, /^plugins\/dsh\/(agent|workbench)\/src\//, file + ' -> ' + path);
-      if (file.startsWith('plugins/dsh/workbench/') || file.startsWith('plugins/dsh/shared/'))
-        assert.doesNotMatch(path, /^plugins\/dsh\/agent\//, file + ' -> ' + path);
-      if (file.startsWith('plugins/dsh/') && path.startsWith('engine/runner/'))
-        assert.ok(runner.includes(path), file + ' -> ' + path);
+      const edge = file + ' -> ' + path;
+      const desktop = file.startsWith('desktop/src/');
+      const plugin = file.startsWith('plugins/dsh/');
+      if (!desktop && !plugin) continue;
+      for (const [name, exports] of packages) {
+        if (path === name || path.startsWith(name + '/'))
+          assert.ok(Object.hasOwn(exports, '.' + path.slice(name.length)), edge);
+      }
+      if (path.startsWith(runner + '/')) assert.ok(publicFiles.has(path), edge);
+      if (file.startsWith(workbench + '/') || file.startsWith('plugins/dsh/shared/'))
+        assert.ok(!path.startsWith(agent + '/'), edge);
+      if (desktop || file === 'plugins/dsh/community-agent.mjs') {
+        if (path.startsWith(agent + '/') || path.startsWith(workbench + '/'))
+          assert.ok(publicFiles.has(path), edge);
+      }
     }
   }
 });

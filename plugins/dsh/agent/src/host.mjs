@@ -58,6 +58,8 @@ export async function apply(ctx) {
 export function applyHost(ctx,{community=false,probeResources,acceptancePreflight,drivingPinProbe,admissionWorkload,probeExecutionTarget}={}) {
   const workspace = resolveWorkspace();
   if (!workspace) {
+    if (community)
+      throw Error('Set EDA_WORKSPACE to an absolute ChipGO engine workspace before starting DSH');
     // The shell itself refuses to start without a checkout; keep activation
     // successful (no tools) instead of failing the whole profile load.
     return;

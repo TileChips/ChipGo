@@ -240,7 +240,7 @@ function workbenchWorkspace() {
 }
 
 function managedInstance(workspace) {
-  return !!workspace && workspace===require('../../engine/runner/engine-release.cjs').instanceWorkspace(fs.realpathSync(userData));
+  return !!workspace && workspace===require('../../engine/runner/api/runtime.cjs').instanceWorkspace(fs.realpathSync(userData));
 }
 
 function workbenchEvidenceRoots() {
@@ -1162,7 +1162,7 @@ app.whenReady().then(async () => {
       const runtime = await setupDocker({
         resources:app.isPackaged ? process.resourcesPath : null,
         userData, version:appVersion(), sourceWorkspace,
-        engine:app.isPackaged ? require('../../engine/runner/engine-release.cjs').packagedEngine(process.resourcesPath) : undefined,
+        engine:app.isPackaged ? require('../../engine/runner/api/runtime.cjs').packagedEngine(process.resourcesPath) : undefined,
         onStage:stage=>{
           if (stage !== 'docker-check') firstLaunch=true;
           log('Docker setup step='+stage);
