@@ -1,7 +1,44 @@
-// Product actions use the built-in HTTP API; Playwright only observes geometry.
+// Product actions use the built-in HTTP API. Playwright also exercises pointer hit testing.
 const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path');
 const desktop=path.resolve(__dirname,'..');
+const {stages}=require('../dsh-shell/startup-stages.cjs');
+
+async function checkBootWafer(page, locale) {
+  const overlay=page.locator('#eda-boot-overlay');
+  const wafer=overlay.locator(':scope > canvas.eda-boot-wafer');
+  await expect(wafer).toBeVisible();
+  await expect(wafer).toHaveAttribute('data-renderer',/^(webgl|canvas)$/);
+  await expect(wafer).toHaveCSS('pointer-events','none');
+  await expect(wafer).toHaveCSS('mask-image',/radial-gradient/);
+  await expect(overlay.getByRole('status')).toHaveText(locale==='zh'?stages.images.zh:stages.images.text);
+  await expect(overlay.getByRole('progressbar')).toHaveAttribute('aria-valuenow',String(stages.images.percent));
+  await expect(overlay.locator('#eda-boot-progress-label')).toHaveText(stages.images.percent+'%');
+  const bounds=await wafer.boundingBox();
+  expect(await overlay.boundingBox()).toEqual(bounds);
+  expect(await overlay.evaluate(root=>['wordmark','progress','stage','progress-label'].every(id=>{
+    const node=root.querySelector('#eda-boot-'+id);
+    const rect=node.getBoundingClientRect();
+    return rect.left>=0 && rect.right<=innerWidth && rect.top>=0 && rect.bottom<=innerHeight &&
+      node.contains(document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2));
+  }))).toBe(true);
+  const waves=async()=>Number(await wafer.getAttribute('data-waves')??0);
+  const x=bounds.x+bounds.width/2, y=bounds.y+bounds.height/2;
+  // Cross the visible wafer beside the title once its renderer is ready.
+  await expect.poll(async()=>{
+    await page.mouse.move(x-120,y);
+    await page.mouse.move(x+120,y);
+    return waves();
+  }).toBeGreaterThan(0);
+  if(locale==='zh'){
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await expect(wafer).toHaveAttribute('data-waves','0');
+    await page.mouse.move(x-120,y);
+    await expect(wafer).toBeVisible();
+    expect(await waves()).toBe(0);
+    await page.emulateMedia({reducedMotion:'no-preference'});
+  }
+}
 
 test('blank conversation stays centered inside the main pane',async()=>{
   test.setTimeout(240000);
@@ -48,6 +85,7 @@ test('blank conversation stays centered inside the main pane',async()=>{
       return {border:css.borderTopWidth,radius:css.borderTopLeftRadius,shadow:css.boxShadow};
     })).toEqual({border:'0px',radius:'0px',shadow:'none'});
     await api.native('navigate',{panel:'chat',sessionId:session.sessionId});
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const matrix=[];
     for(const locale of ['zh','en']){
       await api.native('set-locale',{locale});
@@ -75,16 +113,19 @@ test('blank conversation stays centered inside the main pane',async()=>{
         const shot=await api.native('capture');
         fs.writeFileSync(path.join(data,`brand-${locale}-${theme}-${colorScheme}.png`),Buffer.from(shot.data,'base64'));
         if (theme==='glacier') {
-          await api.native('loading-preview',{visible:true});
+          await api.native('loading-preview',{visible:true,stage:'images'});
           const loading=page.locator('#eda-boot-wordmark');
           await expect(loading).toBeVisible();
           const name=loading.getByRole('img', {name:'ChipGO'});
           await expect(name).toBeVisible();
           await expect(loading.locator('img')).toHaveCount(1);
           await expect.poll(()=>name.evaluate(image=>image.naturalWidth)).toBe(519);
+          await checkBootWafer(page,locale);
           const loadingShot=await api.native('capture');
           fs.writeFileSync(path.join(data,`startup-brand-${locale}-${colorScheme}.png`),Buffer.from(loadingShot.data,'base64'));
           await api.native('loading-preview',{visible:false});
+          await expect(page.locator('#eda-boot-overlay, canvas.eda-boot-wafer')).toHaveCount(0);
+          await expect(page.locator('html')).not.toHaveAttribute('data-eda-boot');
         }
       }
       await api.native('set-appearance',{theme:'glacier',colorScheme:'light'});

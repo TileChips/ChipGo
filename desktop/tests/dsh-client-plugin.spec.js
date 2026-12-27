@@ -12,7 +12,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
   const bundle = fs.readFileSync(path.join(desktop, 'dsh-shell/eda-client/lib/client.js'), 'utf8');
   expect(bundle).toContain('window.__ModuleLoader__.load({');
   expect(bundle).toContain('id: "@agentic-eda/dsh-client-ui-eda"');
-  const data = fs.mkdtempSync(path.join(desktop, '.runtime/dsh-client-plugin-'));
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dsh-client-plugin-'));
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'dsh-shell/main.cjs')], cwd: desktop, env});
@@ -24,6 +24,7 @@ test('EDA plugin builds and shares its brand between sidebar, hero and workbench
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0, {timeout: 15000});
     const {native}=await require('./helpers/native-api.cjs')(data);
     await native('dismiss-dialog');
+    await native('set-locale',{locale:'zh'});
     await expect(page.locator('.eda-hero-brand .eda-brand-name')).toHaveAccessibleName('ChipGO');
     await expect(page.locator('.eda-hero-brand .eda-brand-name')).toHaveAttribute('alt','ChipGO');
     expect(await page.locator('.eda-hero-brand .eda-brand-name').getAttribute('src')).toBe(await page.locator('.eda-brand-name').first().getAttribute('src'));

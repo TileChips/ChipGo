@@ -1,3 +1,4 @@
+import os
 import sys
 import tempfile
 import unittest
@@ -7,10 +8,31 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from common import ORFS_PLATFORMS, save, sha
 from environment_support import docker_unavailable_reason
-from verification_admission import eqy, formal_outcome, formal_times, regression_fits, reuse, seal, valid_seal
+from verification_admission import eqy, formal_outcome, formal_times, proof_mounts, regression_fits, reuse, seal, valid_seal
 
 
 class AdmissionTests(unittest.TestCase):
+    def test_proof_mounts_follow_the_engine_user_and_clean_up_on_failure(self):
+        with (tempfile.TemporaryDirectory() as directory, patch.dict(os.environ, CHIPGO_DOCKER_USER=''),
+              patch('sys.platform', 'linux'), patch('os.getuid', return_value=1001, create=True),
+              patch('os.getgid', return_value=1002, create=True),
+              patch('subprocess.check_output', return_value=b'[]') as info):
+            out = Path(directory)
+            with self.assertRaises(TimeoutError), proof_mounts(out) as args:
+                self.assertEqual(args[:4], ['--user', '1001:1002', '-e', 'HOME=/tmp'])
+                self.assertEqual(args[-1], f'{next(out.iterdir())}:/scratch:rw')
+                raise TimeoutError
+            self.assertEqual(list(out.iterdir()), [])
+            info.return_value = b'["name=rootless"]'
+            with proof_mounts(out) as args:
+                self.assertEqual(args[0], '--mount')
+            info.reset_mock()
+            os.environ['CHIPGO_DOCKER_USER'] = '1001:1002'
+            with proof_mounts(out) as args:
+                self.assertEqual(args[0], '-v')
+                info.assert_not_called()
+            self.assertEqual(list(out.iterdir()), [])
+
     @unittest.skipIf(docker_unavailable_reason(), docker_unavailable_reason())
     def test_eqy_uses_selected_cell_library_and_rejects_modified_data(self):
         for pdk, cell, clock_pin in (

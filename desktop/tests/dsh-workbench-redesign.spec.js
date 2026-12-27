@@ -16,7 +16,7 @@ test('design workbench tabs, native project selection and official draft handoff
     await require('./helpers/surfaces.cjs').openWorkbench(page,data);
     const workbench=page.locator('[data-eda-workbench]');
     await expect(workbench).toHaveAttribute('data-eda-workbench-status','ready',{timeout:120000});
-    await require('./helpers/dismiss-onboarding.cjs')(page, data);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data, {locale:'zh'});
     await expect(page.locator('[data-eda-mode-card]')).toHaveCount(0);
     await page.screenshot({path:path.join(data,'overview.png')});
     await page.locator('[data-eda-tab=overview]').focus();await page.keyboard.press('ArrowRight');

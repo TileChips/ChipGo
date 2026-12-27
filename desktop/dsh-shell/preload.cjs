@@ -24,6 +24,31 @@ if(location.protocol==='http:' && location.hostname==='127.0.0.1'){
 }
 
 if ((location.protocol === 'http:' && location.hostname === '127.0.0.1') || location.pathname.endsWith('/startup.html')) {
+  const {mountWafer} = require('./eda-client/src/wafer-motion.js');
+  let release;
+  document.addEventListener('chipgo-boot-wafer', event => {
+    const overlay = event.target;
+    if (overlay !== document.getElementById('eda-boot-overlay')) return;
+    // The launch clock bridges the two boot documents. Later previews start
+    // from the initial orientation, independent of the app's uptime.
+    const startedAt = Number.isFinite(event.detail) ? event.detail : undefined;
+    release?.();
+    const observer = new MutationObserver(() => {
+      if (!overlay.isConnected) release();
+    });
+    observer.observe(overlay.parentNode, {childList:true});
+    let stop;
+    const frame = requestAnimationFrame(() => {
+      stop = mountWafer(overlay, 'eda-boot-wafer', startedAt);
+    });
+    release = () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      stop?.();
+      release = null;
+    };
+  });
+  window.addEventListener('pagehide', () => release?.(), {once:true});
   // Mutation observers run before rendering, including on reload and Host restart.
   const mount = () => {
     if (!document.documentElement) return false;

@@ -1,9 +1,14 @@
 """Bounded verification and content-addressed evidence within a design run."""
 import hashlib
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 
 from common import HERE, IMAGE, ORFS_PROFILE, command, read, save, sha
@@ -189,6 +194,26 @@ def previous_timeout(work, key, *, final=False):
     return None
 
 
+@contextmanager
+def proof_mounts(out):
+    # The controller wrapper already passes the host UID to Docker. Direct
+    # Linux runs also need it, except on a rootless daemon which maps UID 0.
+    managed = bool(os.environ.get('CHIPGO_DOCKER_USER'))
+    direct = not managed and sys.platform == 'linux' and os.getuid() != 0
+    if direct:
+        security = json.loads(subprocess.check_output(
+            ['docker', 'info', '--format', '{{json .SecurityOptions}}'], timeout=15))
+        direct = 'name=rootless' not in (security or [])
+    if not (direct or managed):
+        yield ['--mount', 'type=volume,destination=/scratch,volume-nocopy']
+        return
+    # An empty Docker volume belongs to root. Give each non-root proof a
+    # private, disk-backed directory, also removed on timeouts and failures.
+    user = ['--user', f'{os.getuid()}:{os.getgid()}', '-e', 'HOME=/tmp'] if direct else []
+    with tempfile.TemporaryDirectory(dir=out, prefix='.eqy-') as scratch:
+        yield [*user, '-v', f'{scratch}:/scratch:rw']
+
+
 def eqy(work, out, candidate, reference, seconds, *, group_output_buses=False, largest_partitions_first=False, cells=None):
     out.mkdir(parents=True)
     log = out / 'execution.log'
@@ -197,7 +222,7 @@ def eqy(work, out, candidate, reference, seconds, *, group_output_buses=False, l
     name = 'chipgo-eqy-' + uuid.uuid4().hex
     argv = ['docker','run','--name',name,'--network','none','--read-only','--cap-drop=ALL',
             '--security-opt','no-new-privileges','--pids-limit','512',*docker_resources(policy),
-            '--tmpfs','/tmp:rw,nosuid,size=256m','--mount','type=volume,destination=/scratch,volume-nocopy',
+            '--tmpfs','/tmp:rw,nosuid,size=256m',
             '-e','TMPDIR=/scratch','-e',f'CHIPGO_ORFS_PROFILE={ORFS_PROFILE}','-w','/out',
             '-v',f'{job_dir}:/job:ro','-v',f'{out}:/out:rw','-v',f'{HERE}:/repo/desktop/eda:ro',
             '--entrypoint','python3',IMAGE,'/repo/desktop/eda/formal_equivalence.py',
@@ -228,7 +253,9 @@ def eqy(work, out, candidate, reference, seconds, *, group_output_buses=False, l
             return lease.observe(counters,subphase=phase,**fields)
         progress.publish(**fields)
 
-    execution = command(argv, log, timeout=seconds, monitor=monitor)
+    with proof_mounts(out) as mounts:
+        argv[2:2] = mounts
+        execution = command(argv, log, timeout=seconds, monitor=monitor)
     status = read(out/'proof-result.json') if (out/'proof-result.json').is_file() else {}
     code = execution['returncode']
     witnesses = [p for pattern in ('**/trace*.vcd','**/trace.aiw') for p in (out/'proof/strategies').glob(pattern)]

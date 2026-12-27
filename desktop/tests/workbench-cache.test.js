@@ -25,7 +25,7 @@ test('deletion during a read cannot repopulate a removed conversation',async()=>
 });
 test('remembering the current project during a workbench read preserves it, switching projects invalidates it',async()=>{
   const {createWorkbenchCache,workbenchSelectionKey}=await import(modulePath);
-  const row={id:'a',cwd:'C:\\Users\\Test User\\design'};
+  const row={id:'a',cwd:require('node:path').resolve('test projects','design')};
   const selection={sessionId:row.id};
   let project='',pending=deferred();
   const load=createWorkbenchCache({...options(()=>pending.promise),keyOf:s=>workbenchSelectionKey(row,s.runId,project,'zh')});

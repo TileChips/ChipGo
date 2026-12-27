@@ -35,7 +35,7 @@ jobs:
       - if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth openbox fonts-noto-cjk dbus-x11 gnome-keyring libsecret-tools
+          sudo apt-get install -y xvfb xauth openbox fonts-noto-cjk dbus-x11 gnome-keyring libsecret-tools pkexec polkitd
       - run: npx --yes npm@11.17.0 ci
       - run: node node_modules/electron/install.js
       - run: |
