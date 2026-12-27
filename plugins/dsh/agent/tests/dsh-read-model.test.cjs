@@ -966,12 +966,19 @@ test('the history bound applies before loading reports and after deduplication',
     const dir = path.join(runtime, 'dsh', sessionId, 'runs', runId);
     fs.mkdirSync(dir, {recursive: true});
     const createdAt = new Date(Date.UTC(2026, 0, day)).toISOString();
-    fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({runId, sessionId, tag, createdAt}));
+    fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({
+      runId, sessionId, tag, createdAt, begin: {taskCost: {directory: '/task/cost/v' + day}},
+    }));
     fs.mkdirSync(path.join(runtime, 'runs', tag, 'attempt-01'), {recursive: true});
   }
+  const exists = t.mock.method(fs, 'existsSync');
   const reads = t.mock.method(fs, 'readdirSync');
   const files = t.mock.method(fs, 'readFileSync');
   const state = buildClientState({workspace, maxRuns: 2});
+  const ledgers = exists.mock.calls.map(call => call.arguments[0])
+    .filter(file => typeof file === 'string' && path.basename(path.dirname(file)) === 'cost');
+  assert.deepEqual(ledgers, [path.join(runtime, 'dsh/b/task/cost/v4'), path.join(runtime, 'dsh/a/task/cost/v3')]);
+  assert.equal(files.mock.calls.filter(call => call.arguments[0] === path.join(runtime, 'desktop-index.json')).length, 1);
   const heartbeats = files.mock.calls.map(call => call.arguments[0])
     .filter(file => typeof file === 'string' && path.basename(file) === 'heartbeat.json');
   assert.deepEqual(heartbeats, [

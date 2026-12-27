@@ -34,9 +34,13 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 
 跨模块改动从公开入口开始。Desktop 通过 [Agent 接口](../../plugins/dsh/agent/desktop.cjs) 和 [Workbench 接口](../../plugins/dsh/workbench/desktop.mjs) 调用插件。所有原生 IPC 通道共用[来源与试运行校验](../../desktop/src/ipc/registry.cjs)。[桌面入口](../../plugins/dsh/workbench/src/client.jsx)和[社区入口](../../plugins/dsh/workbench/src/community.jsx)共用会话导航与结果展示。桌面专属设置、更新和应用外观由桌面入口加载。
 
+构建和检查脚本通过 [Agent 工具入口](../../plugins/dsh/agent/tooling.mjs)、[离线回放](../../plugins/dsh/agent/replay.mjs)和 [Workbench 工具入口](../../plugins/dsh/workbench/tooling.mjs)访问插件。旧版 Studio 有独立的[响应恢复入口](../../plugins/dsh/agent/compat.mjs)。这些开发接口不在运行时包的导出表中。
+
+[Core 策略](../../core/src/policy/requirements.mjs)判断时钟约束、验收标准和物理输入是否符合已确认的任务。[Runner](../../engine/runner/task.mjs)读取输入，校验成功后再保存冻结记录。
+
 新增工具时，在 [Agent 工具目录](../../plugins/dsh/agent/src/tools/)选择对应流程，在[工具策略表](../../engine/runner/tool-policies.mjs)声明权限和可见性。Agent 只引用 [Runner 公开导出](../../engine/runner/package.json)指向的文件，源码、独立 Supervisor 和打包后的文件布局一致。会话 ID 的比较统一使用[共享函数](../../plugins/dsh/shared/session-id.cjs)，原始标识和磁盘目录保持原样。
 
-[Agent 服务](../../plugins/dsh/agent/src/services/)处理资源准入、任务提案、修订与恢复。[验收读取](../../plugins/dsh/agent/src/results/)直接读取指定尝试的判定。工作台的[命令](../../plugins/dsh/workbench/src/commands/)和[报告阅读器](../../plugins/dsh/workbench/src/reader/)负责交互。
+[Agent 服务](../../plugins/dsh/agent/src/services/)处理资源准入、任务提案、修订与恢复。[验收读取](../../plugins/dsh/agent/src/results/)直接读取指定尝试的判定。工作台的[页面](../../plugins/dsh/workbench/src/panels/pages.jsx)、[命令](../../plugins/dsh/workbench/src/commands/)和[报告阅读器](../../plugins/dsh/workbench/src/reader/)负责交互。
 
 Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](../../engine/runner/api/results.mjs)分开。内部命名用 `results` 表示实测结果，`verdict` 表示验收判定，`reports` 表示分析报告，`artifacts` 表示生成文件，`logs` 表示命令日志。既有工具 `eda_evidence`、API 路径、存储字段与运行目录内的历史文件名保持兼容。旧的 `@chipgo/runner/evidence` 导出仅供已有调用方使用。
 

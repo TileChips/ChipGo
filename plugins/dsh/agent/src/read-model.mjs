@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createWorkbenchProjection} from './workbench-projection.cjs';
 import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot, PLUGIN_VERSION} from './state.mjs';
-import {durableRuns, durableStatus, hasVerifierVerdict} from './durable-runs.mjs';
+import {durableRuns, durableStatus, hasVerifierVerdict, taskUsage} from './durable-runs.mjs';
 import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from '../../shared/result-state.mjs';
 import {externalBindings, externalProjectRow} from './external.mjs';
 import {adapterMeasurements, adapterStepDirs, applyStageMetrics} from './adapter-projection.mjs';
@@ -492,20 +492,7 @@ function readMetricsFromAttempt(jobDir, attemptDir, profile) {
   };
 }
 
-function newestAttempt(dir) {
-  try {
-    const attempts = fs.readdirSync(dir, {withFileTypes: true})
-      .filter(entry => entry.isDirectory() && /^attempt-\d+$/.test(entry.name))
-      .map(entry => entry.name)
-      .sort((a,b) => Number(a.slice(8))-Number(b.slice(8)));
-    return attempts.at(-1) || null;
-  } catch {
-    return null;
-  }
-}
-
-function titleFor(workspace, tag) {
-  const index = readJson(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/desktop-index.json`), null);
+function titleFor(index, tag) {
   const title = index && typeof index === 'object' ? index[tag]?.title : null;
   return typeof title === 'string' && title.trim() ? title : tag;
 }
@@ -617,11 +604,17 @@ function attemptRow(jobDir, attempt, includeOptimization) {
   };
 }
 
+const attemptLimit = (optimize) => optimize ? 1000 : MAX_ATTEMPT_ROWS;
+
+function attemptRows(jobDir, attempts, optimize) {
+  return attempts.map(attempt => attemptRow(jobDir, attempt, optimize));
+}
+
 /** Attempt rows for one run tag, newest first; shared with the eda_qor tool. */
 export function attemptRowsForTag(workspace, tag, includeOptimization = false) {
   if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(tag || ''))) return [];
   const jobDir = path.join(engineRunsRoot(workspace), tag);
-  return attemptDirsNewestFirst(jobDir,includeOptimization ? 1000 : MAX_ATTEMPT_ROWS).map(attempt => attemptRow(jobDir, attempt, includeOptimization));
+  return attemptRows(jobDir, attemptDirsNewestFirst(jobDir, attemptLimit(includeOptimization)), includeOptimization);
 }
 
 /** Last durable supervisor actions, bounded and string-truncated for the UI. */
@@ -931,13 +924,14 @@ function attachLogTails(workspace, rows, selected) {
 }
 
 /** One classic evidence run as a bounded projection row. */
-function classicRunRow(workspace, tag, source = 'classic', includeOptimization = false) {
+function classicRunRow(workspace, titles, tag, source = 'classic', includeOptimization = false) {
   const dir = path.join(engineRunsRoot(workspace), tag);
   const manifest = readJson(path.join(dir, 'manifest.json'), null);
   if (!manifest) return null;
   const rawSummary = readJson(path.join(dir, 'summary.json'), null);
   const status = readJson(path.join(dir, 'desktop-status.json'), null);
-  const attempt = newestAttempt(dir);
+  const attempts = attemptDirsNewestFirst(dir, attemptLimit(includeOptimization));
+  const attempt = attempts[0]?.name ?? null;
   const verdict = attempt ? readJson(path.join(dir, attempt, 'verdict.json'), null) : null;
   const summary = acceptanceSummary(rawSummary, verdict);
   const progress = readJson(path.join(dir, 'status.json'), null);
@@ -965,7 +959,7 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
   return {
     id: tag,
     source,
-    title: titleFor(workspace, tag),
+    title: titleFor(titles, tag),
     state,
     stale: ['running', 'paused', 'pausing', 'cancelling'].includes(state) && Date.now() - updatedAtMs > STALE_AFTER_MS,
     benchmark: manifest.benchmark || null,
@@ -994,7 +988,7 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
     stageDirectories: stageDirectories(dir,attempt,null,null,tag),
     // Additive projection fields (schemaVersion 1). A classic evidence run has no
     // durable supervisor record, so action/time fields stay explicitly null.
-    attemptRows: attemptRowsForTag(workspace, tag, includeOptimization),
+    attemptRows: attemptRows(dir, attempts, includeOptimization),
     actions: [],
     startedAt: null,
     completedAt: null,
@@ -1006,9 +1000,9 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
   };
 }
 
-function durableResults({run, state, tag, includeDetails}, engineDir, attempt, progressOnly) {
+function durableResults({run, state, tag, includeDetails}, engineDir, attempt, progressOnly, hasJob) {
   const engineState = state?.engineState || {};
-  const manifest=readJson(path.join(engineDir,'manifest.json'), {});
+  const manifest=hasJob ? readJson(path.join(engineDir,'manifest.json'), {}) : {};
   const profile=run.begin?.flowProfile ?? manifest?.flowProfile;
   const scripted=Boolean(profile?.adapters);
   const {metrics, violations,physicalDetails, power:adapterPower} = attempt && !progressOnly ? readMetricsFromAttempt(engineDir, attempt, profile) : {metrics: {}, violations: null,physicalDetails:{}};
@@ -1020,7 +1014,7 @@ function durableResults({run, state, tag, includeDetails}, engineDir, attempt, p
   // The detached supervisor drives the classic engine, so the real acceptance
   // evidence for a durable run lives in the classic runs/<tag> directory. Read it
   // read-only here so GDS/layout/verdict facts are real, never inferred.
-  const rawSummary = progressOnly ? null : readJson(path.join(engineDir, 'summary.json'), null);
+  const rawSummary = progressOnly || !hasJob ? null : readJson(path.join(engineDir, 'summary.json'), null);
   const recordedVerdict = attempt ? readJson(path.join(engineDir, attempt, 'verdict.json'), null) : null;
   const recordedPower = scripted ? adapterPower : attempt && !progressOnly ? readJson(path.join(engineDir, attempt, 'power-estimate.json'), null) : null;
   const verdict = recordedVerdict || engineState.current_verdict || state?.verdict || null;
@@ -1158,11 +1152,16 @@ function durableProgress({run, state}, engineDir, attempt, {profile, verdict}, {
   }};
 }
 
-function projectDurableRun(workspace, record, updatedAt, progressOnly, optimizationSessionId) {
-  const {dir, runId, run, state, tag, includeDetails, session, sessionDir, sessionName, usage} = record;
+function projectDurableRun(workspace, titles, record, updatedAt, progressOnly, optimizationSessionId) {
+  const {dir, runId, run, state, tag, includeDetails, session, sessionDir, sessionName} = record;
+  const usage = progressOnly ? null : taskUsage(record);
   const engineDir = path.join(engineRunsRoot(workspace), tag);
-  const attempt = newestAttempt(engineDir);
-  const results = durableResults(record, engineDir, attempt, progressOnly);
+  const hasJob = fs.existsSync(engineDir);
+  const optimize = Boolean(optimizationSessionId &&
+    sessionIdentity(optimizationSessionId) === sessionIdentity(session?.sessionId || run.sessionId));
+  const attempts = hasJob ? attemptDirsNewestFirst(engineDir, attemptLimit(optimize)) : [];
+  const attempt = attempts[0]?.name ?? null;
+  const results = durableResults(record, engineDir, attempt, progressOnly, hasJob);
   const status = durableStatus(record, results.verdict);
   const {runStatus, live, heartbeatAt} = status;
   const progress = durableProgress(record, engineDir, attempt, results, status, progressOnly);
@@ -1175,7 +1174,7 @@ function projectDurableRun(workspace, record, updatedAt, progressOnly, optimizat
       ? {agentCore:readJson(path.join(sessionDir,'task','design-state','v'+run.taskVersion,'monitor.json'))}:{}),
     sessionId: run.sessionId || session?.sessionId || null,
     tag,
-    title: titleFor(workspace, tag),
+    title: titleFor(titles, tag),
     provenance: {harnessVersion: run.begin?.harness?.version || null, pluginSha256: run.begin?.harness?.plugin_sha256 || null, recoveryReason: run.begin?.harness?.recovery_reason || null, rerunOf: run.begin?.harness?.rerun_of || null, timeoutSeconds: run.begin?.timeout || null, resourceAdmission: run.begin?.harness?.resource_admission || null},
     state: runStatus==='idle' && state?.batchWait ? 'waiting' : runStatus,
     batchWait: state?.batchWait ?? null,
@@ -1194,7 +1193,7 @@ function projectDurableRun(workspace, record, updatedAt, progressOnly, optimizat
     sessionStateDir: `${EDA_RUNTIME_RELATIVE}/dsh/${sessionName}`,
     // Additive projection fields (schemaVersion 1): attempt trend table,
     // durable supervisor action log, run lifetime and report/log evidence.
-    attemptRows: progressOnly ? [] : attemptRowsForTag(workspace, tag, Boolean(optimizationSessionId && sessionIdentity(optimizationSessionId) === sessionIdentity(session?.sessionId || run.sessionId))),
+    attemptRows: progressOnly || tag.length > 60 ? [] : attemptRows(engineDir, attempts, optimize),
     actions: progressOnly ? [] : durableActions(state),
     startedAt: typeof state?.startedAt === 'string' ? state.startedAt : (run.createdAt || null),
     completedAt: typeof state?.completedAt === 'string' ? state.completedAt : null,
@@ -1261,6 +1260,7 @@ function listSessions(workspace) {
  */
 export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now = Date.now(), maxRuns = MAX_RUNS, sessionId, cwd, detailRunId, progressOnly = false} = {}) {
   const sessions = listSessions(workspace);
+  const titles = readJson(path.join(workspace, EDA_RUNTIME_RELATIVE, 'desktop-index.json'));
   // Desktop reads need this project's evidence, not every test or unrelated
   // design in the checkout. Select the scope before parsing reports/STA paths.
   // Every request still reads fresh evidence; the global Host projection keeps
@@ -1279,7 +1279,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   for (const binding of progressOnly ? [] : externalBindings(workspace, scopedSessions)) {
     if (binding.engineTag) {
       if (tags.has(binding.engineTag)) continue;
-      const row = classicRunRow(workspace, binding.engineTag, 'external-engine', Boolean(sessionId && identity(sessionId) === identity(binding.session.id)));
+      const row = classicRunRow(workspace, titles, binding.engineTag, 'external-engine', Boolean(sessionId && identity(sessionId) === identity(binding.session.id)));
       const task = readJson(path.join(workspace, `${EDA_RUNTIME_RELATIVE}/dsh`, binding.session.key, 'task/task.json'), {});
       const expected = task.definition?.sdcPolicy === 'adaptive' ? task.requirements?.period
         : task.requirements?.definition?.period ?? task.definition?.period;
@@ -1313,7 +1313,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
     }
     candidates.sort((a, b) => b.rank - a.rank);
     for (const candidate of candidates.slice(0, maxRuns)) {
-      const row = classicRunRow(workspace, candidate.tag, 'classic');
+      const row = classicRunRow(workspace, titles, candidate.tag, 'classic');
       if (row) runs.push(row);
     }
   }
@@ -1331,7 +1331,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   const bounded = runs.slice(0, maxRuns).map(candidate => {
     const record = records.get(candidate);
     if (!record) return candidate;
-    const {row, projectTimeline} = projectDurableRun(workspace, record, candidate.updatedAt, progressOnly, sessionId);
+    const {row, projectTimeline} = projectDurableRun(workspace, titles, record, candidate.updatedAt, progressOnly, sessionId);
     timelines.set(row, projectTimeline);
     return row;
   });
@@ -1360,7 +1360,7 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
     if (progressOnly) break;
     if (detailRunId!==undefined && row!==detailed) continue;
     if (!/^[A-Za-z0-9_-]{1,60}$/.test(row.tag || '')) continue;
-    const attempt = newestAttempt(path.join(classicRoot, row.tag));
+    const attempt = attemptDirsNewestFirst(path.join(classicRoot, row.tag), 1)[0]?.name ?? null;
     row.engineering = engineeringReports(path.join(classicRoot,row.tag), attempt, row.reportFiles || []);
     if (row.engineering.power) row.power = {...row.power, ...row.engineering.power};
   }

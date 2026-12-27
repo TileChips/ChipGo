@@ -12,6 +12,7 @@ desktop/                        Electron shell, setup, packaging and native brid
 plugins/dsh/
   workbench/                    Desktop and Community clients, panels and layout viewer
     src/data/                   Session and result loading
+    src/panels/                 Workbench pages and reusable panels
     src/commands/               File, layout and section actions
     src/reader/                 Report navigation, search and controls
   agent/                        Session binding, Host API and recovery
@@ -40,6 +41,19 @@ tests/                          Repository boundary checks
 Core has no DSH, Electron or runner dependency. The runner imports public Core exports and engine files. [Architecture tests](tests/architecture.test.mjs) enforce this direction. [Plugin tests](tests/dsh-plugins.test.mjs) reject imports from Desktop in both plugins. The [Desktop adapter](desktop/src/agent-host.cjs) installs the versioned [Host API](plugins/dsh/agent/src/host-services.cjs) before DSH loads the Agent. The browser receives native capabilities through the preload bridge.
 
 Desktop is the supported distribution. The [Community packages](plugins/dsh/README.md) reuse the same Agent and Workbench in a user-managed DSH profile. They share the running CLI's services and leave profile settings, native session deletion, local API startup and application updates to the user. Compatibility with third-party plugins and custom configuration is best effort.
+
+## Choose a plugin entry point
+
+| Caller | Agent | Workbench |
+| --- | --- | --- |
+| Desktop runtime | [Desktop services](plugins/dsh/agent/desktop.cjs) and [Host](plugins/dsh/agent/host.mjs) | [Desktop](plugins/dsh/workbench/desktop.mjs) and [preload](plugins/dsh/workbench/preload.mjs) |
+| Build and verification scripts | [Presets and preflight](plugins/dsh/agent/tooling.mjs) | [Build](plugins/dsh/workbench/build.mjs) and [compatibility checks](plugins/dsh/workbench/tooling.mjs) |
+| Offline session analysis | [Decision and route replay](plugins/dsh/agent/replay.mjs) | — |
+| Legacy Studio | [Response recovery](plugins/dsh/agent/compat.mjs) | — |
+
+Only the first row belongs to the Desktop runtime. The source utilities stay outside package exports. Run `npm run test:structure` after changing the boundaries.
+
+[Core policy](core/src/policy/requirements.mjs) checks revisions, clock constraints and physical input locks. The [Runner](engine/runner/task.mjs) reads the inputs and saves the frozen requirements after validation succeeds.
 
 ## Run data
 

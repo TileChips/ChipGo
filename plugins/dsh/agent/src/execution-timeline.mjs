@@ -190,6 +190,26 @@ function boundTimeline(rows, {state, runId, now, requestCount}) {
   };
 }
 
+function eventReceipt(engineDir, {attempt, stage, kind, result, observed, action, start, finish, running}) {
+  const folder = attempt ? 'attempt-' + String(attempt).padStart(2, '0') : '';
+  const stageReceipt = folder && stage && kind === 'stage' ? folder + '/' + stage + '-execution.json' : null;
+  const refs = Array.isArray(result?.evidence) ? result.evidence : Array.isArray(observed?.evidence) ? observed.evidence : [];
+  const relative = [observed?.receipt, result?.probe?.evidence?.path, stageReceipt,
+    ...(action === 'verify' && folder ? [folder + '/verdict.json'] : []),
+    ...refs.slice(0, 8).map(ref => typeof ref === 'string' ? ref : ref?.path)]
+    .map(ref => resolveReportPath(engineDir, ref)).find(Boolean) ?? null;
+  const receipt = stageReceipt && relative === stageReceipt ? json(path.join(engineDir, relative)) : null;
+  const stageStart = time(receipt?.started_at_ms);
+  // Coordinator actions include bridge overhead. Prefer the tool's own
+  // timing where a matching, measured stage receipt exists.
+  const fromReceipt = stageStart !== null && stageStart >= start - 1000 &&
+    (finish === null || stageStart <= finish);
+  const eventStart = fromReceipt ? stageStart : start;
+  const eventEnd = fromReceipt && !running && Number.isFinite(receipt.seconds) && receipt.seconds >= 0
+    ? eventStart + receipt.seconds * 1000 : finish;
+  return {relative, receipt, eventStart, eventEnd};
+}
+
 export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, state, live, currentStage, stageStartedAt, now = Date.now()}) {
   const events = (runDir ? recentEvents(path.join(runDir, 'evaluation-events.jsonl')) : []).filter(row =>
     row?.runId === runId && ['executor-action','executor-decision'].includes(row.kind) && ACTIONS.has(row.action) && time(row.startedAt));
@@ -238,22 +258,9 @@ export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, 
           : sample ? 'succeeded' : running ? 'running' : 'unknown';
       const kind = review ? 'decision' : action === 'route_probe' ? 'probe' : action === 'restart' || action === 'repair' ? 'repair'
         : stage && ['stage','verify','functional'].includes(action) ? 'stage' : 'operation';
-      const folder = attempt ? 'attempt-' + String(attempt).padStart(2, '0') : '';
-      const stageReceipt = folder && stage && kind === 'stage' ? folder + '/' + stage + '-execution.json' : null;
-      const refs = Array.isArray(result?.evidence) ? result.evidence : Array.isArray(observed?.evidence) ? observed.evidence : [];
-      const relative = [observed?.receipt, result?.probe?.evidence?.path, stageReceipt,
-        ...(action === 'verify' && folder ? [folder + '/verdict.json'] : []),
-        ...refs.slice(0, 8).map(ref => typeof ref === 'string' ? ref : ref?.path)]
-        .map(ref => resolveReportPath(engineDir, ref)).find(Boolean) ?? null;
-      const receipt = stageReceipt && relative === stageReceipt ? json(path.join(engineDir, relative)) : null;
-      const stageStart = time(receipt?.started_at_ms);
-      // Coordinator actions include bridge overhead. Prefer the tool's own
-      // timing where a matching, measured stage receipt exists.
-      const fromReceipt = stageStart !== null && stageStart >= start - 1000 &&
-        (finish === null || stageStart <= finish);
-      const eventStart = fromReceipt ? stageStart : start;
-      const eventEnd = fromReceipt && !running && Number.isFinite(receipt.seconds) && receipt.seconds >= 0
-        ? eventStart + receipt.seconds * 1000 : finish;
+      const {relative, receipt, eventStart, eventEnd} = eventReceipt(engineDir, {
+        attempt, stage, kind, result, observed, action, start, finish, running,
+      });
       if (kind === 'stage' && attempt) covered.add(attempt + '/' + stage);
       const link = links.get(request.id);
       const verdict = action === 'verify' ? observed?.result_status : null;

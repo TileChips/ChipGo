@@ -6,11 +6,14 @@ import {authoritativePassed} from '../../shared/result-state.mjs';
 import {dshRuntimeRoot, readJson} from './state.mjs';
 import {pidAlive, HEARTBEAT_STALE_MS} from './runs.mjs';
 
-function taskUsage(sessionDir, run, agentMetricsByVersion, progressOnly) {
+// Only projected rows should open the cost ledger. The cache lives for one
+// projection and belongs to one session, including its archived runs.
+export function taskUsage({sessionDir, run, agentMetricsByVersion}) {
   const version = Number(
     String(run.begin?.taskCost?.directory ?? '').match(/[/\\]v([1-9]\d*)$/)?.[1],
   );
-  if (!progressOnly && Number.isSafeInteger(version) && !agentMetricsByVersion.has(version)) {
+  if (!Number.isSafeInteger(version)) return null;
+  if (!agentMetricsByVersion.has(version)) {
     let usage = null;
     try {
       const {tokenUsage, modelCalls} = costBudget(path.join(sessionDir, 'task'), {version});
@@ -68,7 +71,6 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
         const includeDetails = !progressOnly && (detailRunId == null || runId === detailRunId);
         const tag = run.tag || state?.tag || runId;
         if (!/^[A-Za-z0-9_-]{1,100}$/.test(tag)) continue;
-        const usage = taskUsage(sessionDir, run, agentMetricsByVersion, progressOnly);
         yield {
           dir,
           runId,
@@ -79,7 +81,7 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
           session,
           sessionDir,
           sessionName: sessionEntry.name,
-          usage,
+          agentMetricsByVersion,
         };
       }
   }

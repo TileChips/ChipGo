@@ -266,6 +266,39 @@ function rasterStyle({raster, metadata, world, calibration, size, thumbnail, vie
   return imageStyle;
 }
 
+function LayoutStatus({interactive, inspection, preview, available, onLog}) {
+  const {model} = inspection;
+  const {thumbnail} = preview;
+  const busy=interactive ? inspection.status==='loading' && !model : preview.running && !available || inspection.status==='loading' && !available;
+  const phase=interactive || !preview.running ? inspection.phase : preview.phase;
+  const failure=interactive ? inspection.error : preview.error || thumbnail?.error || (!available && inspection.error);
+  const log=interactive || (!preview.error && inspection.error) ? 'layout-view.log' : 'layout-preview.log';
+  if (available && !busy && !(failure && interactive)) return null;
+  return (
+    <div className="eda-layout-central" role={failure?'alert':'status'}>
+      {busy && <div className="eda-layout-loading-track" aria-hidden="true"/>}
+      <strong>{busy?phaseText(phase):failure?lz('无法加载版图','Layout unavailable'):lz('等待布局检查点','Waiting for placement checkpoint')}</strong>
+      {!busy && failure && <span title={failure}>{lz('可重试或查看工具日志。','Retry or open the tool log.')}</span>}
+      {!busy && failure && inspection.dir && <button type="button" onClick={()=>onLog(log)}>{lz('查看日志','View log')}</button>}
+      {!busy && (interactive ? failure && inspection.available : preview.stale && !preview.running) &&
+        <button type="button" onClick={()=>{void (interactive ? inspection.open() : preview.render()).catch(()=>{});}}>
+          {interactive?lz('重试','Retry'):lz('生成版图预览','Render preview')}
+        </button>}
+    </div>
+  );
+}
+
+function HeatmapLegend({heatmap, model}) {
+  return (
+    <div className="eda-layout-heat-key" data-heatmap={heatmap}>
+      <span>{heatmap==='density'?lz('布局密度','Placement density'):lz('布线拥塞','Routing congestion')}</span>
+      <span>{heatmap==='congestion'&&model.overflowMax?'0':'0%'}</span><i style={{backgroundImage:'linear-gradient(90deg,'+heatRamps[heatmap].join(',')+')'}}/>
+      <span>{heatmap==='congestion'&&model.overflowMax?model.overflowMax:heatmap==='density'?'100%':'100%+'}</span>
+      {heatmap==='congestion' && <span>{lz('热点不代表 DRC 违例','Hotspots do not indicate DRC violations')}</span>}
+    </div>
+  );
+}
+
 export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog, onLocations, compact=false}) {
   const viewport=useRef(null), drag=useRef(null), applied=useRef(null), hoverFrame=useRef(0);
   const [size,setSize]=useState({width:0,height:0});
@@ -341,10 +374,6 @@ export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog
   const {move, select} = layoutPointerActions({drag, view, hoverFrame, setPoint, setDragging, lookup, calibration, world, size, hidden, locate});
 
   const imageStyle = rasterStyle({raster, metadata, world, calibration, size, thumbnail, view});
-  const busy=interactive ? inspection.status==='loading' && !model : preview.running && !available || inspection.status==='loading' && !available;
-  const phase=interactive || !preview.running ? inspection.phase : preview.phase;
-  const failure=interactive ? inspection.error : preview.error || thumbnail?.error || (!available && inspection.error);
-  const log=interactive || (!preview.error && inspection.error) ? 'layout-view.log' : 'layout-preview.log';
   return <div className="eda-layout-viewer" data-eda-layout-viewer data-layout-mode={mode}>
     <div ref={viewport} className={`eda-layout-viewport${dragging?' is-dragging':''}`} data-eda-layout-viewport role="region"
       aria-label={lz('版图视图','Layout view')} tabIndex={available?0:undefined} aria-keyshortcuts="ArrowLeft ArrowRight ArrowUp ArrowDown + - 0"
@@ -372,16 +401,7 @@ export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog
       {inspection.layersOpen && <LayoutLayers inspection={inspection}/>}
       {inspection.overlayOpen && <LayoutOverlay inspection={inspection}/>}
     </div>}
-    {(!available || busy || failure && interactive) && <div className="eda-layout-central" role={failure?'alert':'status'}>
-      {busy && <div className="eda-layout-loading-track" aria-hidden="true"/>}
-      <strong>{busy?phaseText(phase):failure?lz('无法加载版图','Layout unavailable'):lz('等待布局检查点','Waiting for placement checkpoint')}</strong>
-      {!busy && failure && <span title={failure}>{lz('可重试或查看工具日志。','Retry or open the tool log.')}</span>}
-      {!busy && failure && inspection.dir && <button type="button" onClick={()=>onLog(log)}>{lz('查看日志','View log')}</button>}
-      {!busy && (interactive ? failure && inspection.available : preview.stale && !preview.running) &&
-        <button type="button" onClick={()=>{void (interactive ? inspection.open() : preview.render()).catch(()=>{});}}>
-          {interactive?lz('重试','Retry'):lz('生成版图预览','Render preview')}
-        </button>}
-    </div>}
+    <LayoutStatus {...{interactive, inspection, preview, available, onLog}} />
     {available && <>
       {world && ticks>0 && <div className="eda-layout-coordinate">
         <span className="eda-layout-ruler"><i style={{width:ticks*calibration*world.units}}/>{ticks<1 ? `${fmt(ticks*1000,3)} nm` : `${fmt(ticks,4)} ${metricUnit('um')}`}</span>
@@ -397,12 +417,7 @@ export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog
     {!dragging && hit && point && !inspection.layersOpen && !inspection.overlayOpen && <span className="eda-layout-hover" style={{
       left:Math.max(4,Math.min(point.x+12,size.width-160)),top:Math.max(4,Math.min(point.y+12,size.height-42)),
     }}>{hit.kind==='net'?'net:':'inst:'} {hit.name}</span>}
-    {available && heatmap!=='none' && world?.[heatmap] && <div className="eda-layout-heat-key" data-heatmap={heatmap}>
-      <span>{heatmap==='density'?lz('布局密度','Placement density'):lz('布线拥塞','Routing congestion')}</span>
-      <span>{heatmap==='congestion'&&model.overflowMax?'0':'0%'}</span><i style={{backgroundImage:'linear-gradient(90deg,'+heatRamps[heatmap].join(',')+')'}}/>
-      <span>{heatmap==='congestion'&&model.overflowMax?model.overflowMax:heatmap==='density'?'100%':'100%+'}</span>
-      {heatmap==='congestion' && <span>{lz('热点不代表 DRC 违例','Hotspots do not indicate DRC violations')}</span>}
-    </div>}
+    {available && heatmap!=='none' && world?.[heatmap] && <HeatmapLegend heatmap={heatmap} model={model}/>}
     {(error || inspection.detailError || (interactive && (inspection.source?.sampled || model?.truncated || model?.placementTruncated))) && <div className="eda-layout-message" role="status">
       {inspection.downloading ? lz('正在加载完整检查点几何…','Loading full checkpoint geometry…')
         : error || inspection.detailError || (inspection.source?.sampled ? lz('正在显示轻量快照。','Showing the lightweight snapshot.')

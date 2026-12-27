@@ -95,6 +95,33 @@ function preparePhysicalInputs({physical, session, task, admitted}) {
   return evaluationSdc;
 }
 
+function resourceBlock(args, report) {
+  if (report.admission.ready !== true && args.resource_override !== true) {
+    return {
+      started: false,
+      admission: report,
+      blocked: true,
+      failure_category: 'resource_admission',
+      next_actions: [
+        'eda_resources',
+        'eda_begin(resource_override=true, resource_override_reason=...)',
+      ],
+      instruction:
+        'Insufficient resources. Wait for requiredMiB or obtain an explicit resource_override_reason from the operator before proceeding with reduced resources.',
+    };
+  }
+  if (
+    args.resource_override === true &&
+    (typeof args.resource_override_reason !== 'string' ||
+      args.resource_override_reason.trim().length < 8)
+  ) {
+    throw Error(
+      'resource_override requires an auditable resource_override_reason of at least 8 characters',
+    );
+  }
+  return null;
+}
+
 export function createRunAdmission({
   store,
   pluginSha,
@@ -276,29 +303,8 @@ export function createRunAdmission({
       probeResources,
     });
     const admissionState = admission.admission;
-    if (admissionState.ready !== true && args.resource_override !== true) {
-      return {
-        started: false,
-        admission,
-        blocked: true,
-        failure_category: 'resource_admission',
-        next_actions: [
-          'eda_resources',
-          'eda_begin(resource_override=true, resource_override_reason=...)',
-        ],
-        instruction:
-          'Insufficient resources. Wait for requiredMiB or obtain an explicit resource_override_reason from the operator before proceeding with reduced resources.',
-      };
-    }
-    if (
-      args.resource_override === true &&
-      (typeof args.resource_override_reason !== 'string' ||
-        args.resource_override_reason.trim().length < 8)
-    ) {
-      throw Error(
-        'resource_override requires an auditable resource_override_reason of at least 8 characters',
-      );
-    }
+    const resourceFailure = resourceBlock(args, admission);
+    if (resourceFailure) return resourceFailure;
     const prefs = readJson(path.join(session.dir, 'execution-settings.json'), {});
     limits.timeout = args.timeout ?? prefs.timeout ?? prior?.timeout ?? limits.timeout;
     if (!Number.isInteger(limits.timeout) || limits.timeout < 30 || limits.timeout > 86400)
