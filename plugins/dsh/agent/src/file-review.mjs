@@ -71,7 +71,11 @@ export function reviewProjectFile(session,{file,absolutePath,operation='inspect'
     const project=session.projectOrThrow(),relative=normalize(file);
     const target=confined(project.root,relative);
     const source=typeof task.sourceFolder==='string'?path.resolve(task.sourceFolder,relative):null;
-    if(typeof absolutePath!=='string'||!path.isAbsolute(absolutePath)||![target,source].includes(path.resolve(absolutePath))||
+    // A macOS workspace may have been opened through /var before its root was canonicalized.
+    const requested=typeof absolutePath==='string' && path.isAbsolute(absolutePath) ? path.resolve(absolutePath) : null;
+    const workAlias=requested===path.resolve(task.workFolder,relative) &&
+      fs.realpathSync(task.workFolder)===project.root;
+    if(!requested||(!workAlias&&requested!==target&&requested!==source)||
         !fs.existsSync(target)||!fs.statSync(target).isFile()||fs.statSync(target).size>MAX_SNAPSHOT)return unavailable();
     const change=lastChange(session,project,relative);
     if(!change||change.created||change.deleted||!/^[a-f0-9-]{36}$/i.test(change.id??''))return unavailable();

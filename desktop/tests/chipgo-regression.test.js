@@ -262,7 +262,7 @@ test('interactive zoom reaches the same physical scale across die sizes and data
 test('launcher options reach the frozen task policy and can require approval for reruns',async()=>{
   const {missionPayload}=await import('../../plugins/dsh/workbench/src/mission-request.mjs');
   const {applyLauncherOptions}=await import('../../core/src/policy/execution-policy.mjs');
-  const {confirmPhysicalRerun}=await import('../../plugins/dsh/agent/src/tool-registration.mjs');
+  const {confirmPhysicalRerun}=await import('../../plugins/dsh/agent/src/adapters/questions.mjs');
   const {prompt}=missionPayload('rtl',{cwd:'D:/design',spec:{pdk:'nangate45',periodNs:'5',maxArea:'500',utilization:'58',maxAttempts:'3',maxMinutes:'20',acceptance:'functional-and-physical',confirmRerun:true}});
   const definition={execution:{physical_locks:{CORE_MARGIN:4}}};
   assert.equal(applyLauncherOptions(definition,prompt),'nangate45');

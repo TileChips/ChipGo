@@ -17,7 +17,7 @@ import {readSessionArtifact} from '../session-artifacts.mjs';
 import {taskAttemptSummary} from '../attempt-ledger.mjs';
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {evaluateTask} from '../task-evaluation.mjs';
-import {askUser, questionText} from '../tool-registration.mjs';
+import {askUser, questionText} from '../adapters/questions.mjs';
 import {readRunReport, readProjectReport, readCommandLog, ownedTags, taskOf} from './support.mjs';
 import {prepareProposal, confirmProposal} from '../services/task-proposal.mjs';
 import {reviseTask} from '../services/task-revision.mjs';

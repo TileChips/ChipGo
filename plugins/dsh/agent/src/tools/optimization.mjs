@@ -16,7 +16,7 @@ import {attemptBudget} from '@chipgo/core/policy/execution-policy';
 import {repairHypothesis} from '../repair-candidates.mjs';
 import {previewOptimization, readOptimizationRequest} from '../optimization-plan.mjs';
 import {costConfig} from '@chipgo/core/policy/cost-budget';
-import {confirmPhysicalRerun} from '../tool-registration.mjs';
+import {confirmPhysicalRerun} from '../adapters/questions.mjs';
 
 import {ownedTags, bindTag, requireLiveRun} from './support.mjs';
 

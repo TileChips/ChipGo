@@ -49,6 +49,14 @@ test('review applies only a selected hunk to a work copy and detects later chang
   const inspect=review();
   assert.equal(inspect.changeId,record.id);
   assert.equal(inspect.hunks.length,2);
+  assert.equal(reviewProjectFile(session,{file,absolutePath:path.join(folder,file)}).status,'unavailable');
+  if(process.platform!=='win32'){
+    const alias=path.join(folder,'alias');
+    fs.symlinkSync(work,alias,'dir');
+    const linked={...session,task:()=>({...session.task(),workFolder:alias})};
+    assert.equal(reviewProjectFile(linked,{file,absolutePath:path.join(alias,file)}).changeId,record.id);
+    assert.equal(reviewProjectFile(session,{file,absolutePath:path.join(alias,file)}).status,'unavailable');
+  }
   assert.equal(reviewProjectFile(session,{file,absolutePath:sourceFile,operation:'reject',changeId:record.id,hunkId:1}).decision,'reject');
   assert.equal(reviewProjectFile(session,{file,absolutePath:target,operation:'accept',changeId:record.id,hunkId:2}).decision,'accept');
   assert.deepEqual(review().hunks.map(hunk=>hunk.decision),['reject','accept']);

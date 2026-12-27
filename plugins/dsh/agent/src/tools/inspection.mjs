@@ -18,7 +18,7 @@ import {toolAvailability} from '../confirmation.mjs';
 import {reportText, TEXT_REPORT} from '../report-text.mjs';
 import {artifactReference} from '../session-artifacts.mjs';
 import {diagnosticSources} from '../report-query.mjs';
-import {select} from '../tool-registration.mjs';
+import {select} from '../select.mjs';
 import {authoritativePassed} from '../../../shared/result-state.mjs';
 
 import {readRunReport, ownedTags, flowState, sessionFlow} from './support.mjs';

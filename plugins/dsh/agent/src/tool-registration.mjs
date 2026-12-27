@@ -1,12 +1,10 @@
 import {toolPolicies} from '../../../../engine/runner/tool-policies.mjs';
 import {analysisRead, isAnalyst} from './collaboration.mjs';
 import fs from 'node:fs';
-import {parse} from 'yaml';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import {defineTool} from '@deepseek-ai/dsh-tools';
 import {authorize, requiresWriteAccess} from '../../../../engine/runner/access.mjs';
-import {flowStages} from '../../../../engine/runner/api/execution.mjs';
 import {planModeActive, readJson, atomicJsonWrite} from './state.mjs';
 import {currentRun, readRun} from './runs.mjs';
 import {scheduleClientStateRefresh} from './read-model.mjs';
@@ -16,7 +14,7 @@ import {artifactReference} from './session-artifacts.mjs';
 import {stageFindings} from './report-query.mjs';
 import {progressVersion} from './run-progress.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
-import {costBudget, costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
+import {costDirectory, recordCost} from '@chipgo/core/policy/cost-budget';
 import {consumesWork, costSpanInHost, toolBudgetBlock, toolCostPhase} from './task-cost.mjs';
 import {toolResult} from './tool-results.mjs';
 import {executionOutcome} from './execution-outcome.mjs';
@@ -27,16 +25,13 @@ import {
   readOperations,
   reviewedStageKey,
 } from './tool-operations.mjs';
-import {appendEvaluationEvent, failureClass, questionOrigin} from './evaluation-events.mjs';
+import {failureClass} from './evaluation-events.mjs';
+import {select} from './select.mjs';
+import {askUser, questionText} from './adapters/questions.mjs';
+import {executionSummary} from './services/execution-summary.mjs';
 
 const tracksOperation = (name, args) =>
   requiresWriteAccess(name, args) || ['eda_cancel', 'eda_recover'].includes(name);
-export const select = (value, keys) =>
-  value
-    ? Object.fromEntries(
-        keys.filter((key) => Object.hasOwn(value, key)).map((key) => [key, value[key]]),
-      )
-    : null;
 function operationReply(result, id) {
   if (Buffer.byteLength(JSON.stringify(result)) <= 24000) return result;
   return {
@@ -147,53 +142,6 @@ function recordedFailure(name, args, result, error) {
 
 // API questions use English. Read the live profile for desktop questions so
 // changing the interface language does not require restarting the Host.
-export function questionText() {
-  let zh = false;
-  if (!apiOperationContext.getStore() && process.env.DSH_HOME) {
-    try {
-      const file = path.join(process.env.DSH_HOME, 'profiles', 'eda-studio', 'cordis.patch.yml');
-      const preference = parse(fs.readFileSync(file, 'utf8')).findLast(
-        (row) => row?.id === 'locale' && row.config?.preference,
-      )?.config.preference;
-      zh =
-        preference === 'zh' ||
-        (preference !== 'en' && Intl.DateTimeFormat().resolvedOptions().locale.startsWith('zh'));
-    } catch {
-      /* Use English until the profile is ready. */
-    }
-  }
-  return (english, chinese) => (zh ? chinese : english);
-}
-
-export async function askUser(ctx, exec, request, session) {
-  const api = apiOperationContext.getStore();
-  const service = ctx.userQuestions;
-  if (!api && (!service || typeof service.ask !== 'function')) {
-    throw Error(
-      'Host user-question service unavailable. Configure ctx.userQuestions and retry. This is a host configuration issue.',
-    );
-  }
-  const answer = api
-    ? await api.ask({...request, signal: exec.signal})
-    : await service.ask({
-        ...request,
-        agent: request.agent ?? exec.agent,
-        signal: request.signal ?? exec.signal,
-      });
-  if (answer?.answers?.length && session) {
-    const task = session.task();
-    appendEvaluationEvent(session.traceDir, {
-      kind: 'question-answer',
-      callId: exec.callId ?? null,
-      taskId: task?.id ?? null,
-      taskVersion: task?.version ?? null,
-      questions: answer.answers.map((row) => row.id),
-      ...questionOrigin(answer, Boolean(api)),
-    });
-  }
-  return answer;
-}
-
 async function authorizeTool(ctx, store, name, args, exec) {
   if (!requiresWriteAccess(name, args)) return;
   const level = store.access;
@@ -208,120 +156,6 @@ async function authorizeTool(ctx, store, name, args, exec) {
     return authorize('confirm', name, args, ask, exec, undefined, questionText());
   }
   return authorize(level, name, args, ask, exec, undefined, questionText());
-}
-
-export function executionSummary(session, active, args, defaultTimeout) {
-  const task = session.task();
-  const state = active?.state?.engineState;
-  const begin = active?.run?.begin;
-  const selection = state?.model_decision?.decision;
-  const stage =
-    args.name ??
-    (selection?.action === 'stage'
-      ? selection.stage
-      : selection?.action === 'verify'
-        ? 'verify'
-        : null) ??
-    (active?.state?.status === 'running' ? state?.phase : null) ??
-    flowStages[state?.physical_stage_index ?? 0] ??
-    'verify';
-  const profile = begin?.flowProfile;
-  const names = stage === 'verify' ? [profile?.verifier] : (profile?.stages?.[stage] ?? []);
-  const specs = []
-    .concat(names)
-    .map((name) => profile?.adapters?.[name])
-    .filter(Boolean);
-  const cost = costBudget(session.taskDir, task);
-  const remaining = ['signoff', 'verify'].includes(stage) ? cost.remaining : cost.workRemaining;
-  const stageSeconds = args.timeout ?? begin?.timeout ?? defaultTimeout;
-  const caps = {stage_timeout: stageSeconds};
-  if (remaining.wallSeconds != null) caps.project_wall = remaining.wallSeconds;
-  if (remaining.edaCoreHours != null)
-    caps.core_hours =
-      (remaining.edaCoreHours * 3600) / Math.max(1, ...specs.map((s) => s.cores ?? 1));
-  const [limitingConstraint, effectiveSeconds] = Object.entries(caps).sort(
-    (a, b) => a[1] - b[1],
-  )[0];
-  const drive = active?.paths?.dir
-    ? readJson(path.join(active.paths.dir, 'reviewed-drive.json'))
-    : null;
-  const pending = ['running', 'starting', 'cancelling'].includes(active?.state?.status);
-  const revision = active
-    ? crypto
-        .createHash('sha256')
-        .update(
-          JSON.stringify([
-            progressVersion(active.runId, state),
-            active.state?.status,
-            active.state?.actionId,
-            state?.model_decision?.review_request_id,
-            state?.model_decision?.model_step,
-            state?.model_decision?.used,
-          ]),
-        )
-        .digest('hex')
-        .slice(0, 16)
-    : null;
-  const directory = Number.isInteger(state?.attempt)
-    ? 'attempt-' + String(state.attempt).padStart(2, '0') + '/'
-    : null;
-  const latest =
-    state?.stage_failure?.report ??
-    (directory
-      ? state.current_verdict
-        ? directory + 'verdict.json'
-        : state.checkpoint?.stage
-          ? directory + state.checkpoint.stage + '-execution.json'
-          : directory + 'input-lock.json'
-      : null);
-  return {
-    stateVersion: revision,
-    stage,
-    activeOperationId: pending ? (drive?.operationId ?? null) : null,
-    activeActionId: active?.state?.actionId ?? null,
-    blocker: state?.stage_failure?.category ?? null,
-    evidence: latest ? artifactReference(latest, active.run.tag) : null,
-    nextActions: pending ? ['eda_operation', 'eda_status'] : (state?.next_actions ?? []),
-    budget: {
-      stageSeconds,
-      minimumSeconds: Math.max(0, ...specs.map((s) => s.minimumSeconds ?? 0)),
-      projectDeadlineMs:
-        cost.limits.wallSeconds != null ? cost.startedAt + cost.limits.wallSeconds * 1000 : null,
-      remainingWallSeconds: remaining.wallSeconds ?? null,
-      remainingCoreHours: remaining.edaCoreHours ?? null,
-      effectiveSeconds,
-      limitingConstraint,
-    },
-  };
-}
-
-export async function confirmPhysicalRerun(ctx, exec, session, task, detail) {
-  if (
-    task?.requirementsStatus !== 'confirmed' ||
-    task.definition?.execution?.confirm_physical_reruns !== true
-  )
-    return;
-  const text = questionText();
-  const approve = text('Confirm rerun', '确认重跑');
-  const answer = await askUser(
-    ctx,
-    exec,
-    {
-      questions: [
-        {
-          id: 'physical_rerun',
-          header: text('Rerun', '重跑'),
-          question: text('Start this physical rerun?', '是否重新执行物理实现？'),
-          ...(detail ? {detail: JSON.stringify(detail, null, 2)} : {}),
-          options: [{label: approve}, {label: text('Cancel', '取消')}],
-        },
-      ],
-    },
-    session,
-  );
-  const choice = answer?.answers?.find((item) => item.id === 'physical_rerun');
-  if (!choice?.selected?.includes(approve) || choice.custom)
-    throw Error('PHYSICAL_RERUN_NOT_CONFIRMED');
 }
 
 const reviewedDispatch = Symbol('reviewed stage submission');

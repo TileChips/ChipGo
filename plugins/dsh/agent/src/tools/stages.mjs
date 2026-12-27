@@ -21,7 +21,7 @@ import {repairCandidates} from '../repair-candidates.mjs';
 import {costCommandArgs} from '../task-cost.mjs';
 import {claimProbe, planProbe, probeReceipts, probeSummary} from '../route-probes.mjs';
 import {operationContext, readOperations} from '../tool-operations.mjs';
-import {select} from '../tool-registration.mjs';
+import {select} from '../select.mjs';
 
 import {ownedTags, flowState, taskOf, sessionFlow, requireLiveRun} from './support.mjs';
 

@@ -17,7 +17,8 @@ import {orfsCheckpointOrder, checkpointReviewPhase} from '../../../../../engine/
 import {taskAttemptSummary} from '../attempt-ledger.mjs';
 import {costConfig} from '@chipgo/core/policy/cost-budget';
 import {costCommandArgs} from '../task-cost.mjs';
-import {confirmPhysicalRerun, executionSummary} from '../tool-registration.mjs';
+import {confirmPhysicalRerun} from '../adapters/questions.mjs';
+import {executionSummary} from '../services/execution-summary.mjs';
 import {authoritativePassed} from '../../../shared/result-state.mjs';
 
 import {readRunReport, ownedTags, bindTag, flowState, requireLiveRun} from './support.mjs';

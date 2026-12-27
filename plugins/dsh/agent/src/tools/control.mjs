@@ -17,7 +17,8 @@ import {
 import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {deliveryOnly} from '../task-cost.mjs';
 import {probeReceipts, probeSummary} from '../route-probes.mjs';
-import {askUser, questionText, select} from '../tool-registration.mjs';
+import {askUser, questionText} from '../adapters/questions.mjs';
+import {select} from '../select.mjs';
 
 import {ownedTags, flowState, requireLiveRun} from './support.mjs';
 

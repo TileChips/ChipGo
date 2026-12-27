@@ -18,7 +18,7 @@ import {costBudget, costDirectory, recordCost} from '@chipgo/core/policy/cost-bu
 import {deliveryOnly} from '../task-cost.mjs';
 import {operationContext, readOperations} from '../tool-operations.mjs';
 import {evaluateTask} from '../task-evaluation.mjs';
-import {select} from '../tool-registration.mjs';
+import {select} from '../select.mjs';
 
 export function registerReports({store, register}) {
   // ── Host/evidence inspection (read-only) ─────────────────────────────────

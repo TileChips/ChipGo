@@ -3,13 +3,16 @@ import {inTrial} from './host-services.cjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import {createHash, randomBytes, timingSafeEqual} from 'node:crypto';
+import {randomBytes} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {atomicJsonWrite, readJson} from './state.mjs';
 import windowsAcl from './windows-api-acl.cjs';
+import {sha, sameSecret, bodyOf, key, apiError} from './api/request.mjs';
+export {apiError};
+import {sessionRoutes} from './api/session-routes.mjs';
+import {operationRoutes} from './api/operation-routes.mjs';
 
 const terminal = new Set(['succeeded', 'failed', 'cancelled', 'interrupted']);
-const sha = (value) => createHash('sha256').update(value).digest('hex');
 const canonical = (value) =>
   JSON.stringify(value, (_key, item) =>
     item && typeof item === 'object' && !Array.isArray(item)
@@ -20,14 +23,6 @@ const canonical = (value) =>
         )
       : item,
   );
-export function apiError(status, code, message) {
-  return Object.assign(Error(message), {status, code});
-}
-function sameSecret(actual, expected) {
-  const a = Buffer.from(actual || ''),
-    b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 function credential(file) {
   if (!fs.existsSync(file))
     fs.writeFileSync(file, randomBytes(32).toString('hex'), {mode: 0o600, flag: 'wx'});
@@ -48,11 +43,20 @@ function pidIsAlive(pid) {
 }
 function windowsProcessReplaced(pid, ownerRecordedAt) {
   if (process.platform !== 'win32' || !process.env.SystemRoot) return false;
-  const powershell = path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+  const powershell = path.join(
+    process.env.SystemRoot,
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  );
   try {
     const command = `[Console]::Write(([DateTimeOffset](Get-Process -Id ${pid} -ErrorAction Stop).StartTime).ToUnixTimeMilliseconds())`;
-    const reported = execFileSync(powershell,['-NoProfile','-NonInteractive','-Command',command],
-      {encoding:'utf8',windowsHide:true,timeout:4000,stdio:['ignore','pipe','pipe']}).trim();
+    const reported = execFileSync(
+      powershell,
+      ['-NoProfile', '-NonInteractive', '-Command', command],
+      {encoding: 'utf8', windowsHide: true, timeout: 4000, stdio: ['ignore', 'pipe', 'pipe']},
+    ).trim();
     const startedAt = Number(reported);
     // A process created after the lock write cannot be its original owner.
     return Number.isSafeInteger(startedAt) && startedAt > Math.ceil(ownerRecordedAt);
@@ -65,34 +69,16 @@ function removeStaleDiscovery(directory) {
   const file = path.join(directory, 'connection.json');
   try {
     const connection = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (pidIsAlive(connection?.pid) &&
-        !windowsProcessReplaced(connection.pid,fs.statSync(file).mtimeMs)) return false;
+    if (
+      pidIsAlive(connection?.pid) &&
+      !windowsProcessReplaced(connection.pid, fs.statSync(file).mtimeMs)
+    )
+      return false;
   } catch {
     // A partial discovery file cannot be used by a client and is safe to replace.
   }
   fs.rmSync(file, {force: true});
   return true;
-}
-async function bodyOf(req, maxBytes = 256 * 1024) {
-  if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || ''))
-    throw apiError(415, 'JSON_REQUIRED', 'Use application/json');
-  let bytes = 0,
-    chunks = [];
-  for await (const chunk of req) {
-    bytes += chunk.length;
-    if (bytes > maxBytes)
-      throw apiError(413, 'BODY_TOO_LARGE', `Request exceeds ${maxBytes} bytes`);
-    chunks.push(chunk);
-  }
-  let value;
-  try {
-    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-  } catch {
-    throw apiError(400, 'INVALID_JSON', 'Invalid JSON object');
-  }
-  if (!value || typeof value !== 'object' || Array.isArray(value))
-    throw apiError(400, 'INVALID_JSON', 'Expected a JSON object');
-  return value;
 }
 function answerFor(questions, answer) {
   if (!Array.isArray(answer?.answers) || answer.answers.length !== questions.length)
@@ -135,26 +121,35 @@ export async function startAgentApi({
   if (windows) aclChanged = windowsAcl.protectWindowsApiDirectory(directory);
   else {
     const dir = fs.lstatSync(directory);
-    if (!dir.isDirectory() || dir.uid !== process.getuid()) throw Error('Unsafe API credential directory');
-    for (let parent=path.dirname(fs.realpathSync(directory));;parent=path.dirname(parent)) {
-      const stat=fs.statSync(parent);
-      if (![0,dir.uid].includes(stat.uid) || ((stat.mode & 0o022) && !(stat.mode & 0o1000))) {
+    if (!dir.isDirectory() || dir.uid !== process.getuid())
+      throw Error('Unsafe API credential directory');
+    for (let parent = path.dirname(fs.realpathSync(directory)); ; parent = path.dirname(parent)) {
+      const stat = fs.statSync(parent);
+      if (![0, dir.uid].includes(stat.uid) || (stat.mode & 0o022 && !(stat.mode & 0o1000))) {
         const mode = (stat.mode & 0o7777).toString(8).padStart(4, '0');
         throw Error(
           `Unsafe parent of local API credential directory: ${parent} (mode ${mode}, uid ${stat.uid}). ` +
-          'Use a profile path protected by the current user or root.',
+            'Use a profile path protected by the current user or root.',
         );
       }
-      if (parent===path.dirname(parent)) break;
+      if (parent === path.dirname(parent)) break;
     }
     aclChanged = !!(dir.mode & 0o077);
-    if (aclChanged) { fs.chmodSync(directory,0o700); fs.rmSync(credentialPolicy,{force:true}); }
+    if (aclChanged) {
+      fs.chmodSync(directory, 0o700);
+      fs.rmSync(credentialPolicy, {force: true});
+    }
     for (const name of windowsAcl.credentials) {
-      const file = path.join(directory,name);
-      const stat = fs.lstatSync(file,{throwIfNoEntry:false});
+      const file = path.join(directory, name);
+      const stat = fs.lstatSync(file, {throwIfNoEntry: false});
       if (!stat) continue;
-      if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== dir.uid) throw Error('Unsafe API credential file');
-      if (stat.mode & 0o077) { fs.rmSync(credentialPolicy,{force:true}); fs.chmodSync(file,0o600); aclChanged = true; }
+      if (!stat.isFile() || stat.nlink !== 1 || stat.uid !== dir.uid)
+        throw Error('Unsafe API credential file');
+      if (stat.mode & 0o077) {
+        fs.rmSync(credentialPolicy, {force: true});
+        fs.chmodSync(file, 0o600);
+        aclChanged = true;
+      }
     }
   }
   // A host crash can leave the last port and PID behind even though no API is
@@ -168,23 +163,23 @@ export async function startAgentApi({
     if (error.code !== 'EEXIST') throw error;
     const owner = fs.statSync(lock);
     const pid = Number(fs.readFileSync(lock, 'utf8'));
-    if (pidIsAlive(pid) && !windowsProcessReplaced(pid,owner.mtimeMs))
+    if (pidIsAlive(pid) && !windowsProcessReplaced(pid, owner.mtimeMs))
       throw Error('Agent API already owned by a live host');
     const active = fs.statSync(lock);
-    if (active.ino!==owner.ino || active.mtimeMs!==owner.mtimeMs)
+    if (active.ino !== owner.ino || active.mtimeMs !== owner.mtimeMs)
       throw Error('Agent API ownership changed while checking a stale lock');
     fs.unlinkSync(lock);
     fs.writeFileSync(lock, String(process.pid), {flag: 'wx', mode: 0o600});
   }
   const rotateCredentials = aclChanged || !fs.existsSync(credentialPolicy);
   if (rotateCredentials) {
-    fs.rmSync(credentialPolicy, {force:true});
-    for (const name of windowsAcl.credentials) fs.rmSync(path.join(directory, name), {force:true});
+    fs.rmSync(credentialPolicy, {force: true});
+    for (const name of windowsAcl.credentials) fs.rmSync(path.join(directory, name), {force: true});
   }
   const token = credential(path.join(directory, 'token'));
   const approvalToken = credential(path.join(directory, 'approval-token'));
   const operatorToken = credential(path.join(directory, 'operator-token'));
-  if (rotateCredentials) fs.writeFileSync(credentialPolicy, '1\n', {flag:'wx', mode:0o600});
+  if (rotateCredentials) fs.writeFileSync(credentialPolicy, '1\n', {flag: 'wx', mode: 0o600});
   const opsDir = path.join(directory, 'operations');
   fs.mkdirSync(opsDir, {recursive: true, mode: 0o700});
   const records = new Map(),
@@ -208,16 +203,6 @@ export async function startAgentApi({
       save(op);
     }
     records.set(op.id, op);
-  }
-  function key(req) {
-    const value = req.headers['idempotency-key'];
-    if (typeof value !== 'string' || !/^[\x21-\x7e]{1,128}$/.test(value))
-      throw apiError(
-        400,
-        'IDEMPOTENCY_KEY_REQUIRED',
-        'Supply a unique Idempotency-Key; reuse it only for retries of the same request',
-      );
-    return value;
   }
   function startOperation(sessionId, name, args, requestKey, humanRequest) {
     if (!adapter.tools().some((tool) => tool.name === name))
@@ -367,14 +352,20 @@ export async function startAgentApi({
       )
         throw apiError(400, 'INVALID_PAGE', 'Use offset >= 0 and limit 1..200');
       const route = parts.slice(1).join('/');
-      if (inTrial() && !(
-        (req.method==='GET' && ['health','sessions','tools'].includes(route)) ||
-        (req.method==='POST' && route==='ui/environment-check' && !url.search)
-      )) throw apiError(503,'COMPONENT_TRIAL','Desktop update checks are in progress');
-      if(req.method==='POST'&&route==='maintenance/session-evidence'){
-        if(!sameSecret(req.headers['x-eda-operator-token'],operatorToken))throw apiError(403,'OPERATOR_REQUIRED','Separate operator credential required');
-        if(!adapter.purgeEvidence)throw apiError(503,'MAINTENANCE_UNAVAILABLE','Evidence maintenance unavailable');
-        return send(200,await adapter.purgeEvidence(await bodyOf(req)));
+      if (
+        inTrial() &&
+        !(
+          (req.method === 'GET' && ['health', 'sessions', 'tools'].includes(route)) ||
+          (req.method === 'POST' && route === 'ui/environment-check' && !url.search)
+        )
+      )
+        throw apiError(503, 'COMPONENT_TRIAL', 'Desktop update checks are in progress');
+      if (req.method === 'POST' && route === 'maintenance/session-evidence') {
+        if (!sameSecret(req.headers['x-eda-operator-token'], operatorToken))
+          throw apiError(403, 'OPERATOR_REQUIRED', 'Separate operator credential required');
+        if (!adapter.purgeEvidence)
+          throw apiError(503, 'MAINTENANCE_UNAVAILABLE', 'Evidence maintenance unavailable');
+        return send(200, await adapter.purgeEvidence(await bodyOf(req)));
       }
       if (route.startsWith('ui/')) {
         if (!adapter.ui) throw apiError(503, 'UI_UNAVAILABLE', 'UI bridge unavailable');
@@ -431,140 +422,45 @@ export async function startAgentApi({
           },
         });
       if (req.method === 'GET' && route === 'health')
-        return send(200, {apiVersion: 1, hostPid: process.pid, activeOperations: active.size, ...(inTrial()?{componentTrial:true,approvalGuard:adapter.trialApprovalDenied?.()===true}:{})});
+        return send(200, {
+          apiVersion: 1,
+          hostPid: process.pid,
+          activeOperations: active.size,
+          ...(inTrial()
+            ? {componentTrial: true, approvalGuard: adapter.trialApprovalDenied?.() === true}
+            : {}),
+        });
       if (req.method === 'GET' && route === 'tools') return send(200, {tools: adapter.tools()});
       if (req.method === 'GET' && route === 'projects')
         return send(200, {projects: await adapter.projects()});
-      if (req.method === 'GET' && route === 'sessions')
-        return send(200, await adapter.sessions({offset, limit}));
-      if (req.method === 'POST' && route === 'sessions') {
-        const requestKey = key(req),
-          body = await bodyOf(req);
-        // EDA evidence is workspace-wide, while profiles have separate session
-        // stores. Salt identities per API credential so two profiles reusing
-        // a client key cannot inherit each other's confirmed task vault.
-        const digest = sha(token + '\0' + requestKey).slice(0, 32);
-        const sessionId =
-          'session-' +
-          [
-            digest.slice(0, 8),
-            digest.slice(8, 12),
-            digest.slice(12, 16),
-            digest.slice(16, 20),
-            digest.slice(20),
-          ].join('-');
-        return send(
-          201,
-          await adapter.createSession({
-            id: sessionId,
-            cwd: body.cwd,
-          }),
-        );
-      }
-      if (parts[1] === 'sessions' && /^[A-Za-z0-9_-]{1,120}$/.test(parts[2] || '')) {
-        const sessionId = parts[2];
-        if (req.method === 'GET' && parts.length === 3)
-          return send(200, await adapter.session(sessionId));
-        if (req.method === 'GET' && parts[3] === 'events' && parts.length === 4)
-          return send(200, await adapter.events(sessionId, {offset, limit}));
-        if(req.method==='POST'&&parts[3]==='file-review'&&parts.length===4){
-          if(!sameSecret(req.headers['x-eda-operator-token'],operatorToken))
-            throw apiError(403,'OPERATOR_REQUIRED','Project file review requires an operator credential');
-          return send(200,await adapter.fileReview(sessionId,await bodyOf(req)));
-        }
-        if (req.method === 'POST' && parts[3] === 'tools' && parts.length === 4) {
-          const requestKey = key(req),
-            body = await bodyOf(req);
-          if (
-            typeof body.name !== 'string' ||
-            !body.arguments ||
-            typeof body.arguments !== 'object' ||
-            Array.isArray(body.arguments)
-          )
-            throw apiError(400, 'INVALID_CALL', 'Expected name and arguments object');
-          if (body.name==='eda_apply_optimization' && body.arguments.direct===true &&
-              !sameSecret(req.headers['x-eda-operator-token'],operatorToken))
-            throw apiError(403,'OPERATOR_REQUIRED','Direct optimization requires an operator credential');
-          if (body.humanRequest !== undefined) {
-            if (
-              !sameSecret(req.headers['x-eda-approval-token'], approvalToken) ||
-              body.humanConfirmed !== true
-            )
-              throw apiError(
-                403,
-                'HUMAN_APPROVAL_REQUIRED',
-                'Requirement changes require an actual human request and operator credential',
-              );
-            if (
-              typeof body.humanRequest !== 'string' ||
-              !body.humanRequest.trim() ||
-              body.humanRequest.length > 12000
-            )
-              throw apiError(
-                400,
-                'INVALID_HUMAN_REQUEST',
-                'Supply the actual current human requirement-change request',
-              );
-          }
-          await adapter.session(sessionId);
-          return send(
-            202,
-            startOperation(sessionId, body.name, body.arguments, requestKey, body.humanRequest),
-          );
-        }
-      }
-      if (req.method === 'GET' && route === 'operations') {
-        const rows = [...records.values()]
-          .filter(
-            (op) =>
-              !url.searchParams.has('sessionId') ||
-              op.sessionId === url.searchParams.get('sessionId'),
-          )
-          .reverse();
-        return send(200, {
-          operations: rows
-            .slice(offset, offset + limit)
-            .map(({result, arguments: args, answers, ...summary}) => summary),
-          total: rows.length,
+      if (parts[1] === 'sessions')
+        return await sessionRoutes({
+          req,
+          route,
+          send,
+          adapter,
+          offset,
+          limit,
+          token,
+          parts,
+          operatorToken,
+          approvalToken,
+          startOperation,
         });
-      }
-      if (parts[1] === 'operations' && /^[a-f0-9]{64}$/.test(parts[2] || '')) {
-        const op = records.get(parts[2]);
-        if (!op) throw apiError(404, 'NOT_FOUND', 'Unknown operation');
-        if (req.method === 'GET' && parts.length === 3) {
-          const harness=adapter.operationStatus?.(op.sessionId,'api-'+op.id);
-          return send(200,harness?{...op,harness}:op);
-        }
-        if (req.method === 'POST' && parts[3] === 'cancel' && parts.length === 4) {
-          await bodyOf(req);
-          active.get(op.id)?.controller.abort(Error('Cancelled by external API caller'));
-          return send(202, {
-            id: op.id,
-            status: op.status,
-            cancellationRequested: active.has(op.id),
-            note: 'Cancellation is cooperative; inspect final state. Detached EDA runs require eda_cancel.',
-          });
-        }
-        if (req.method === 'POST' && parts[3] === 'answer' && parts.length === 4) {
-          if (!sameSecret(req.headers['x-eda-approval-token'], approvalToken))
-            throw apiError(
-              403,
-              'HUMAN_APPROVAL_REQUIRED',
-              'Separate operator approval credential required; do not auto-answer',
-            );
-          const body = await bodyOf(req);
-          if (body.humanConfirmed !== true)
-            throw apiError(
-              400,
-              'HUMAN_APPROVAL_REQUIRED',
-              'Relay an actual human answer with humanConfirmed: true',
-            );
-          const live = active.get(op.id);
-          if (!live?.reply) throw apiError(409, 'STALE_QUESTION', 'No pending question');
-          live.reply(body.answer, body.questionId);
-          return send(200, {id: op.id, status: op.status});
-        }
-      }
+      if (parts[1] === 'operations')
+        return await operationRoutes({
+          req,
+          route,
+          records,
+          url,
+          send,
+          offset,
+          limit,
+          parts,
+          adapter,
+          active,
+          approvalToken,
+        });
       throw apiError(404, 'NOT_FOUND', 'Unknown endpoint');
     } catch (error) {
       if (!res.headersSent)

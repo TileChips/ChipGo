@@ -13,7 +13,7 @@ import {previewOptimization} from './optimization-plan.mjs';
 import {planModeActive, readJson} from './state.mjs';
 import {adapterMemory, sshResources} from './preflight.mjs';
 import {operationContext} from './tool-operations.mjs';
-import {confirmPhysicalRerun} from './tool-registration.mjs';
+import {confirmPhysicalRerun} from './adapters/questions.mjs';
 import {validate} from './design-results.mjs';
 
 export function runPort(session) {
