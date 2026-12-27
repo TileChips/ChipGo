@@ -34,8 +34,8 @@ jobs:
           "TMP=$tempPath" >> $env:GITHUB_ENV
       - if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y xvfb xauth openbox fonts-noto-cjk dbus-x11 gnome-keyring libsecret-tools pkexec polkitd
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y --no-install-recommends xvfb xauth openbox fonts-noto-cjk dbus-x11 gnome-keyring libsecret-tools pkexec polkitd
       - run: npx --yes npm@11.17.0 ci
       - run: node node_modules/electron/install.js
       - run: |

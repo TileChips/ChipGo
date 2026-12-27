@@ -2539,7 +2539,11 @@ test('Native API operates trajectory, project file reader and settings',async()=
       await trajectory('page','search',{query:'SYNTHETIC'});
       await expect.poll(async()=> (await trajectory('page','state')).matches).toBeGreaterThan(0);
       await trajectory('page','mode',{mode:'sequence'});
-      const {turns}=await trajectory('page','state');
+      // Focusing the start of a range can page in older rows and renumber every
+      // record. Finish loading the fixture before capturing numeric indexes.
+      await expect.poll(async()=> (await trajectory('page','older')).loaded,{timeout:15000}).toBe(false);
+      const {turns,hasOlderHistory}=await trajectory('page','state');
+      expect(hasOlderHistory).toBe(false);
       const turn=turns.find(item=>!item.collapsed).turn;
       await trajectory('page','turn',{turn,collapsed:true});
       expect((await trajectory('page','state')).turns).toContainEqual({turn,collapsed:true});
@@ -2550,8 +2554,10 @@ test('Native API operates trajectory, project file reader and settings',async()=
       expect((await trajectory('timeline','state')).viewport.end).toBeLessThan(bounds.end);
       await trajectory('timeline','range',{range:{start:bounds.start,end:bounds.end}});
       expect((await trajectory('timeline','state')).range).toEqual(bounds);
-      await trajectory('inspector','select',{index:records.find(row=>row.kind==='tool').index});
+      const tool=records.find(row=>row.kind==='tool');
+      await trajectory('inspector','select',{index:tool.index});
       const inspector=await trajectory('inspector','state');
+      expect(inspector.index).toBe(tool.index);
       expect(inspector.tabs).toContain('timing');
       await trajectory('inspector','tab',{tab:'timing'});
       expect((await trajectory('inspector','state')).tab).toBe('timing');

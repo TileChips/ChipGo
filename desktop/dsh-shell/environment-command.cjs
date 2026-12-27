@@ -24,7 +24,9 @@ function previewCommand(workspace, evidenceDir, attempt, distro, platform = proc
   const work = fs.realpathSync(path.join(run, attempt));
   const inside = (parent, child) => {const relative = path.relative(parent, child); return relative && relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative);};
   if (!inside(root, run) || !inside(run, work)) throw Error('Preview path escapes the run directory');
-  const convert = value => require('./docker-command.cjs').containerPath(value,platform);
+  // Native Python must receive host paths, even on Docker Desktop platforms.
+  const convert = value => env.CHIPGO_DOCKER_CONTROLLER
+    ? require('./docker-command.cjs').containerPath(value,platform) : value;
   const script = interactive ? 'layout_view.py' : 'render_preview_one.py';
   const manifest=path.join(run,'manifest.json');
   const flow=fs.existsSync(manifest)?JSON.parse(fs.readFileSync(manifest,'utf8')).flowProfile:null;

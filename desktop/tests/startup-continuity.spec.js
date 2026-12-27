@@ -7,7 +7,7 @@ const desktop = path.resolve(__dirname, '..');
 
 test('launch keeps progress and unboxed brand geometry across the splash/Host handoff', async () => {
   test.setTimeout(180000);
-  const data = fs.mkdtempSync(path.join(desktop, '.runtime/startup-continuity-'));
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-startup-continuity-'));
   const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args:[path.join(desktop,'dsh-shell/main.cjs')], cwd:desktop, env});
@@ -30,6 +30,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
               breathing:getComputedStyle(meter, '::before').animationName,
               reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,
               width:rect.width, height:rect.height, x:rect.x, y:rect.y,
+              wafer:document.querySelector('#eda-boot-overlay > canvas.eda-boot-wafer')?.dataset.renderer,
               hasHint:!!document.getElementById('eda-boot-hint'),
               background:getComputedStyle(card).backgroundColor,
               border:getComputedStyle(card).borderTopWidth,
@@ -50,6 +51,9 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
     const host = samples.filter(s=>s.url==='http:');
     expect(splash.length).toBeGreaterThan(0);
     expect(host.length).toBeGreaterThan(0);
+    for (const stage of [splash, host]) {
+      expect(stage.some(sample => ['webgl', 'canvas'].includes(sample.wafer))).toBe(true);
+    }
     expect(samples.at(-1).progress).toBe(100);
     const localized = (sample, zh, en) => sample.language.startsWith('en') ? en : zh;
     expect(samples.at(-1).stage).toBe(localized(samples.at(-1),'已就绪','Ready'));
@@ -69,6 +73,8 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
       expect(item.height,'stable card height').toBeCloseTo(splash.at(-1).height,0);
       if(item.progress===100) expect(item.ready).toBe(true);
     }
+    await expect.poll(() => fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),
+      {timeout:30000}).toBe(true);
     const api = await connect(data);
     expect((await api.native('workbench-health')).ok).toBe(true);
     await api.native('dismiss-dialog');
