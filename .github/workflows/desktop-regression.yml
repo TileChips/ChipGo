@@ -38,7 +38,8 @@ jobs:
           sudo apt-get install -y xvfb xauth openbox fonts-noto-cjk dbus-x11 gnome-keyring libsecret-tools
       - run: npx --yes npm@11.17.0 ci
       - run: node node_modules/electron/install.js
-      - run: python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: |
+          python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
       - run: npm run build:eda-client
       - name: Windows desktop
         if: runner.os == 'Windows'
