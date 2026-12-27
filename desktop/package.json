@@ -14,6 +14,7 @@
     "core:check": "node ../core/scripts/check-package.mjs",
     "harness:check": "node scripts/harness-version.mjs",
     "harness:report": "node scripts/harness-report.mjs",
+    "harness:qualify": "node scripts/harness-qualification.mjs",
     "harness:probe": "node scripts/probe-clean-harness.mjs",
     "harness:pin": "node scripts/harness-version.mjs --pin",
     "harness:review": "node scripts/build-eda-client.mjs --refresh-adapters",

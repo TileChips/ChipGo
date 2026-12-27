@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {reviewPlan} from './harness-qualification.mjs';
 import path from 'node:path';
 import {inspectSelectors} from './harness-selectors.mjs';
 import {createHash} from 'node:crypto';
@@ -144,6 +145,7 @@ if (import.meta.main) {
     if (result.selectors.missing.length || result.adapters.missing.length || result.adapters.unknown.length) process.exitCode = 1;
   } else if (args.length === 2 && args[0] === '--compare' && path.isAbsolute(args[1])) {
     const result = compareInstallations(root, args[1]);
+    result.review = reviewPlan(result);
     console.log(JSON.stringify(result, null, 2));
     if (result.selectors.missing.length || result.missing.length || result.validationError) process.exitCode = 1;
   } else throw Error('Use npm run harness:report [-- --compare <absolute desktop path>]');

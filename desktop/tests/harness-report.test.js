@@ -216,3 +216,33 @@ test('candidate inspection detects renamed host classes without running client c
     missing: ['dsh-client-ui-layout/pI_x6G_handle'],
   });
 });
+
+test('candidate review only recommends UI coverage and reports missing inputs', async () => {
+  const {reviewPlan} = await import('../scripts/harness-qualification.mjs');
+  const plan = reviewPlan({changed: ['theme'], versions: ['chat'], missing: [],
+    selectors: {missing: ['sidebar/row'], added: ['settings-models/model']}});
+  assert.deepEqual(plan, {
+    blocked: true, stock: 'not-run', desktop: 'not-run',
+    priorityUI: ['dsh-client-plugin', 'dsh-conversation-layout', 'sidebar-collapse', 'appearance', 'model-setup'],
+  });
+});
+
+test('stock exceptions cannot bypass managed tests or qualify a different pin', async () => {
+  const {qualify} = await import('../scripts/harness-qualification.mjs');
+  const stock = {dsh: '0.4.0-alpha.1', cleanTree: true, promptIsolation: false, guard: true, workspaceStop: true};
+  const calls = [];
+  const run = (args, capture) => {
+    calls.push(args);
+    if (capture) return {status: 1, stdout: JSON.stringify(stock)};
+  };
+  const result = qualify(false, run);
+  assert.equal(result.stock, 'requires-prompt-adapter');
+  assert.equal(result.managed, 'passed');
+  assert.equal(result.ui, 'not-run');
+  assert.ok(calls.at(-1).includes('tests/harness-compat.test.js'));
+  stock.dsh = '0.5.0';
+  assert.equal(qualify(true, run).managed, 'not-run');
+  stock.guard = false;
+  assert.equal(qualify(false, run).stock, 'failed');
+  assert.equal(qualify(true, () => { throw Error('invalid lock'); }).stock, 'not-run');
+});

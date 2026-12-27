@@ -28,6 +28,14 @@ npx playwright test tests/dsh-client-plugin.spec.js tests/dsh-conversation-layou
 
 在已审阅的副本中运行 `npm run --silent harness:probe`。该命令在临时 Home 中分别检查实际工具守卫、模型请求隔离和工作区停止重试。`cleanTree` 仅反映清单中监测的上游适配文件，不能替代整包核验。必须是原始安装且三项能力全部通过，命令才返回 0。`0.4.0-alpha.1` 的原始安装中 `promptIsolation` 失败，保留提示组装适配。构建后用 `node --test tests/harness-compat.test.js` 验证受管运行时的实际行为。未知文件必须先审阅，禁止据此跳过权限检查。
 
+## 分层回归
+
+1. 比对阶段的 `review.blocked` 标记缺失输入或锁冲突，`review.priorityUI` 根据变更列出优先查看的场景。此阶段只读文件，行为与界面均标记为 `not-run`。
+2. 人工审阅后，在隔离副本的 `desktop/` 运行 `npm run --silent harness:qualify`。静态检查通过后才在临时 Home 探测原版能力，构建独立运行时，并复测受管版本的提示隔离、工具确认和停止行为。只有已核对的 `0.4.0-alpha.1` 原版提示隔离缺口允许带着 `requires-prompt-adapter` 继续。受管测试失败仍会阻断。
+3. 桌面端交付前加 `-- --ui` 运行全部六组界面用例。各组使用独立测试数据。若前一层失败，未执行层保持 `not-run`。标准输出为 JSON，详细日志输出到标准错误。
+
+Community 另用仓库根目录的 `npm run test:community` 检查干净的 Web 配置。第三方插件与自定义配置可能改变行为，桌面版回归结果不适用于这些组合。
+
 ## 组件构建
 
 以下命令均在 `desktop/` 中执行。开发依赖由仓库根目录的 `package-lock.json` 统一锁定。`runtime/dsh/` 使用独立的生产锁文件，工作区安装不会改写它。源码启动仍使用 `npm start`。首次组装会在临时目录执行独立的 `npm ci --ignore-scripts --omit=dev`，需要网络或已填充的 npm 缓存。开发副本需为两套依赖留出空间。
