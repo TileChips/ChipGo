@@ -5,8 +5,6 @@ import {SurfacePicker} from './surface-picker.jsx';
 import {CurrentProgress, useExecutionClock} from './execution-conversation.jsx';
 import {ExecutionSwimlane} from './execution-swimlane.jsx';
 import {executionEventTitle} from './execution-format.mjs';
-import {getDeletedSessionIds} from './eda-session.js';
-import {sameSessionId} from '../../shared/session-id.cjs';
 import {EdaBrandName, EdaVersionLabel} from './brand.jsx';
 import {absolutePath} from './runs.js';
 import {resultSummary, runLabel, taskPrompt} from './design-model.mjs';
@@ -35,12 +33,13 @@ import {workbenchTabs} from './workbench-navigation.mjs';
 import {missionPayload} from './mission-request.mjs';
 import {getViewOptions, setViewOptions} from './view-options.js';
 import {IconAlert, IconFlow, IconFile, IconOverview, IconPackage, IconSettings, IconShield, IconSpec, IconTrend} from './icons.jsx';
-import {runMatchesSession} from './data/loader.mjs';
 import {Card} from './panels/card.jsx';
 import {AcceptanceRail, FlowConsole, StageRail, ViolationCenter} from './panels/flow.jsx';
 import {DeliveryPanel} from './panels/delivery.jsx';
 import {ReportModal} from './panels/report.jsx';
 import {SpecStudio} from './panels/specification.jsx';
+import {useFileTabs, useWorkbenchReport} from './reader/use-workbench-report.js';
+import {useWorkbenchRuns} from './data/use-workbench-runs.js';
 import {workbenchDocuments} from './reader/documents.js';
 import {workbenchNavigation} from './commands/navigation.js';
 import {panelCommand} from './commands/panels.js';
@@ -145,26 +144,7 @@ function alignProgressBreathing(event) {
 }
 
 /** Page body: EDA-specific layout over the official runtime data and native bridge. */
-function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navigation, executionFeed, scopeId, picoTutorial}) {
-  const tx = useCallback((key, fallback = key) => {
-    try {
-      const value = typeof t === 'function' ? t(key) : '';
-      return typeof value === 'string' && value !== '' && value !== key ? value : fallback;
-    } catch {
-      return fallback;
-    }
-  }, [t]);
-  const [data, setData] = useState(() => {
-    const cached=loadData.peek?.({sessionId:scopeId});
-    return cached ? {status:'ready',...cached} : {status:'loading'};
-  });
-  const initialRuns = useRef(data.runs);
-  const enabledPanels = useSyncExternalStore(subscribeAppearance, getEnabledPanels);
-  const execution = useSyncExternalStore(executionFeed.subscribe, executionFeed.getSnapshot);
-  const [tick, setTick] = useState(0);
-  const [note, setNote] = useState(null);
-  const [runOverride, setRunOverride] = useState(null);
-  const [tab, setTab] = useState('overview');
+function useWorkbenchTabs(tab, setTab) {
   const pageScroll = useRef(null);
   const tabScroll = useRef({});
   useLayoutEffect(() => {
@@ -194,6 +174,26 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     window.addEventListener('blur', release);
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('keyup', onKey); window.removeEventListener('blur', release); };
   }, []);
+  return {pageScroll, tabScroll, scrolled, setScrolled, altHeld};
+}
+
+function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navigation, executionFeed, scopeId, picoTutorial}) {
+  const tx = useCallback((key, fallback = key) => {
+    try {
+      const value = typeof t === 'function' ? t(key) : '';
+      return typeof value === 'string' && value !== '' && value !== key ? value : fallback;
+    } catch {
+      return fallback;
+    }
+  }, [t]);
+  const {
+    data, setData, runs, sessions, sessionRuns, run, effectiveSessionId, headerRun,
+    runOverride, setRunOverride, loadedSelection, refresh,
+  } = useWorkbenchRuns({loadData, scopeId, executionFeed});
+  const enabledPanels = useSyncExternalStore(subscribeAppearance, getEnabledPanels);
+  const [note, setNote] = useState(null);
+  const [tab, setTab] = useState('overview');
+  const {pageScroll, tabScroll, scrolled, setScrolled, altHeld} = useWorkbenchTabs(tab, setTab);
   const [issueFocus,setIssueFocus] = useState(null);
   const [stopPending,setStopPending] = useState(false);
   const [comparisonBaseline,setComparisonBaseline]=useState('');
@@ -202,78 +202,18 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
   const sshArtifactActions = useRef(null);
   const manualActions = useRef(null);
   const specActions = useRef(null);
-  const loadedSelection = useRef(null);
   useEffect(()=>{setStopPending(false);setIssueFocus(null);},[data.sessionId,data.selectedRunId]);
   const [launcher, setLauncher] = useState(null);
   const taskSections = useRef(null);
-  const [fileSidebarOpen, setFileSidebarOpen] = useState(false);
-  const [fileTabs,setFileTabs] = useState({files:[],active:null});
-  const sidebarFile = fileTabs.files.find(file=>fileTabKey(file)===fileTabs.active) ?? null;
-  const sidebarActions = useRef(null);
-  const [fileFullscreen, setFileFullscreen] = useState(false);
-  const showSidebarFile = useCallback(file => {
-    const active=fileTabKey(file);
-    setFileTabs(current=>{
-      const existing=current.files.find(item=>fileTabKey(item)===active);
-      const files=existing ? current.files.map(item=>item===existing&&(file.view||file.text!==existing.text) ? file : item)
-        : [...current.files,file];
-      return {active, files};
-    });
-    setFileSidebarOpen(true);
-    return {opened:true,path:file.path};
-  }, []);
-  const selectFileTab=active=>setFileTabs(current=>({...current,active}));
-  const closeFileTab=key=>setFileTabs(current=>{
-    const index=current.files.findIndex(file=>fileTabKey(file)===key);
-    const files=current.files.filter(file=>fileTabKey(file)!==key);
-    return {files,active:current.active===key ? (files.length ? fileTabKey(files[Math.min(index,files.length-1)]) : null) : current.active};
-  });
-  const closeSidebarFile = () => {
-    const restoreFocus = document.activeElement?.closest('[data-eda-file-sidebar]');
-    setFileSidebarOpen(false);setFileFullscreen(false);
-    if (restoreFocus) requestAnimationFrame(() => document.querySelector('.eda-wb-header [data-eda-sidebar-toggle]')?.focus());
-  };
-  const [report, setReport] = useState(null);
-  const reportActions = useRef(null);
-  const reportRequest=useRef(0);
-  useEffect(()=>{reportRequest.current++;setReport(null);closeWorkbenchDetail();closeWorkbenchSelect();},[data.sessionId,data.selectedRunId,tab]);
-  const refresh = useCallback(() => setTick(value => value + 1), []);
-  useEffect(() => loadData.subscribe?.(refresh), [loadData, refresh]);
-  useEffect(() => {
-    const selectionKey = JSON.stringify([runOverride]);
-    if (loadedSelection.current===selectionKey) {loadedSelection.current=null;return;}
-    let alive = true;
-    setData(current => (current.status === 'loading' ? current : {...current, status: 'refreshing'}));
-    loadData({sessionId:scopeId,runId:runOverride || undefined})
-      .then(value => {
-        if (alive) setData({status: 'ready', ...value});
-      })
-      .catch(error => {
-        if (!alive) return;
-        if (error?.code==='WORKBENCH_SELECTION_CHANGED') {refresh();return;}
-        setData(current => ({...current, status: 'error', error: errorMessage(error)}));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [loadData, scopeId, tick, runOverride, refresh]);
-  useEffect(() => {
-    if (data.status !== 'ready' && data.status !== 'error') return;
-    const active = data.runs?.rows?.some(row => !row.stale && (row.live || ['running', 'starting'].includes(row.state)));
-    // Schedule from the last finished read to avoid interrupting slow scans.
-    const delay = active ? 1000 : data.runs?.rows?.length ? 3000 : 10000;
-    let timer;
-    const poll = () => {
-      if (document.visibilityState === 'visible') refresh();
-      else timer = setTimeout(poll, delay);
-    };
-    timer = setTimeout(poll, delay);
-    return () => clearTimeout(timer);
-  }, [refresh, data.status, data.runs]);
+  const {
+    fileSidebarOpen, setFileSidebarOpen, fileTabs, sidebarFile, sidebarActions,
+    fileFullscreen, setFileFullscreen, showSidebarFile, selectFileTab, closeFileTab,
+    closeSidebarFile,
+  } = useFileTabs();
+  const {report, setReport, reportActions, reportRequest, openReport} = useWorkbenchReport(data, tab, showSidebarFile);
 
   const bootstrap = data.bootstrap || {};
   const workspace = data.workspace || bootstrap.workspace || '';
-  const runs = data.runs || {status: 'loading'};
   const task = data.task || {status: 'unsupported'};
   const state = data.state || {status: 'empty'};
   const memory = data.memory || {status: 'empty', records: [], total: 0};
@@ -281,13 +221,6 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
   const designInputs = data.designInputs || {status: 'unsupported'};
   const spec = data.spec || {status: 'unsupported'};
   const logTail = data.logTail || {status: 'empty', path: null, text: ''};
-  const deleted = getDeletedSessionIds();
-  const sessions = Array.isArray(data.sessions) ? data.sessions.filter(row => !deleted.some(id => sameSessionId(row.id, id))) : [];
-  const allRuns = runs.status === 'ok' ? (runs.rows || []) : [];
-  const effectiveSessionId = data.sessionId || null;
-  const sessionRuns = effectiveSessionId ? allRuns.filter(row => runMatchesSession(row, effectiveSessionId)) : [];
-  const defaultRun = sessionRuns[0] || null;
-  const run = (data.selectedRunId && sessionRuns.find(row => row.id === data.selectedRunId)) || defaultRun;
   useEffect(() => picoTutorial?.observeRun(effectiveSessionId, run), [effectiveSessionId, picoTutorial, run]);
   const layoutInspection = useLayoutInspection(run, workspace, !!run && (tab==='overview' || tab==='issues'));
   const openLayoutWindow = useRef(null);
@@ -306,15 +239,6 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     setNote(null);
     void showLayout(kind,value).catch(error=>setNote({kind:'error',text:errorMessage(error)}));
   } : null;
-  const currentRunId = runs.sessions?.find(row => sameSessionId(row.id, effectiveSessionId))?.currentRunId;
-  const conversationRun = sessionRuns.find(row => row.id === currentRunId) || defaultRun;
-  const cachedRuns = data.runs === initialRuns.current;
-  const handoffRun = sameSessionId(execution.sessionId, scopeId) ? execution.run : null;
-  const headerRun = !runOverride && (cachedRuns || !data.runs) ? handoffRun ?? run : run;
-  useEffect(() => {
-    if (effectiveSessionId && data.status === 'ready' && runs.status === 'ok')
-      executionFeed.syncWorkbench(effectiveSessionId, conversationRun, cachedRuns);
-  }, [executionFeed, effectiveSessionId, data.status, runs.status, conversationRun, cachedRuns]);
   const progress = pipelineProgress(run);
   const completion = run ? overviewProgress(run) : null;
   const liveProgress = run?.live === true && !run.stale;
@@ -364,27 +288,6 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     setReport(null);
     await navigation.select('chat',effectiveSessionId);
   } : undefined;
-  const openReport = useCallback(async (relPath, title, reportRun, field, anchor) => {
-    const request=++reportRequest.current;
-    setReport({status: 'loading', title: title || baseName(relPath), path: relPath});
-    try {
-      if (typeof data.readReportFile !== 'function') throw Error(lz('文件读取服务未就绪', 'The file reader is not ready'));
-      const loaded = await data.readReportFile(relPath,reportRun);
-      if(request!==reportRequest.current)return;
-      if(loaded.format==='pdf'){
-        setReport(null);
-        return showSidebarFile({...loaded,path:relPath,absolutePath:loaded.path,runId:reportRun?.id??data.selectedRunId});
-      }
-      setReport({status:'ok', title:title||baseName(relPath),path:loaded.path,displayPath:relPath,runId:reportRun?.id??data.selectedRunId,text:loaded.text??'',
-        kind:/\.(?:svh?|vh?|sdc|tcl)$/i.test(relPath)?'code':'report',
-        truncated:loaded.truncated===true,field,anchor,readWindow:loaded.readWindow});
-      return {path:loaded.path,text:loaded.text,truncated:loaded.truncated};
-    } catch (error) {
-      if(request!==reportRequest.current)return;
-      setReport({status: 'error', title: title || baseName(relPath), path: relPath, error: errorMessage(error)});
-      return {error:errorMessage(error)};
-    }
-  }, [data.readReportFile,showSidebarFile]);
   const prepare = async payload => {
     if (typeof prepareTask !== 'function') throw Error(lz('任务服务未就绪', 'The task service is not ready'));
     return prepareTask(payload);
