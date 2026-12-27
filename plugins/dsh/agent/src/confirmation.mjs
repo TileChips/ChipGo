@@ -1,3 +1,4 @@
+import {toolPolicies} from '../../../../engine/runner/tool-policies.mjs';
 import {getHost, inTrial} from './host-services.cjs';
 import {isAnalyst,analystAccess,analystDenial,analystGuidance,leadEnabled,leadGuidance,delegation} from './collaboration.mjs';
 // Task confirmation is independent of filesystem permissions and tool approvals.
@@ -13,19 +14,8 @@ import {costBudget} from '@chipgo/core/policy/cost-budget';
 import {consumesWork,deliveryOnly} from './task-cost.mjs';
 import {captureModeState,modeToolDenial} from './agent-mode-policy.mjs';
 
-const preparation = new Set([
-  'ask_user_question', 'todo_write', 'tool_search', 'skill',
-  // run_code is deliberately NOT allowed: the bundled PTC provider exposes
-  // direct Node APIs under full-access mode, not only guarded SDK sub-calls.
-  'eda_flow_profiles', 'eda_host', 'eda_hello', 'eda_workspace_info', 'eda_workspace_tree',
-  'project_prepare', 'project_list', 'project_read', 'project_search', 'eda_doc_search', 'eda_doc_read',
-  'eda_preflight', 'eda_environment', 'eda_resources',
-  'task_source', 'task_propose', 'task_memory', 'task_attempts', 'task_evaluation', 'task_budget', 'task_note', 'task_revise', 'eda_configure', 'eda_operation', 'eda_evidence',
-  'eda_register_external', 'eda_runs', 'eda_run_report', 'eda_status',
-  'eda_present', 'eda_state', 'eda_inspect', 'eda_read', 'eda_compare',
-  'eda_repair_policy', 'eda_repair_candidates', 'eda_optimization_request',
-  'eda_cancel', 'eda_recover',
-]);
+
+const hostPreparation = new Set(['ask_user_question','todo_write','tool_search','skill']);
 
 // These executors operate in the source checkout or expose unrestricted host
 // APIs. Confirming a design is not permission to bypass the audited work copy.
@@ -62,7 +52,7 @@ export function confirmationReason(store, exec, state = {}) {
     if(!(exec.name==='eda_restart' && capability.parameterRepair || exec.name==='eda_route_probe' && capability.routeProbe))
       return 'Unsupported by this adapter profile';
   }
-  if (preparation.has(exec.name) && !(exec.name==='eda_recover' && exec.arguments?.resume===true)) return;
+  if ((hostPreparation.has(exec.name) || toolPolicies[exec.name]?.preparation) && !(exec.name==='eda_recover' && exec.arguments?.resume===true)) return;
   if (!exec.agent) return 'TASK_CONFIRMATION_REQUIRED: A conversation is required to run this task.';
   if (state.confirmed ?? confirmedTask(store.forExec(exec).task())) {
     if (delegation.has(exec.name)) return (state.team ?? leadEnabled(store,exec.agent))

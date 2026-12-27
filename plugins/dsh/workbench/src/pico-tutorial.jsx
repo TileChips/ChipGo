@@ -2,7 +2,7 @@ import React, {useLayoutEffect, useRef, useState, useSyncExternalStore} from 're
 import {createPortal} from 'react-dom';
 import {desktopBridge, loadBootstrap} from './bridge.js';
 import {lz} from './i18n.js';
-import {sameSessionId} from './session-id.mjs';
+import {sameSessionId} from '../../shared/session-id.cjs';
 import {promptTemplateAction} from './prompt-templates.jsx';
 import {runBadgeState} from './format.mjs';
 import {IconChip} from './icons.jsx';

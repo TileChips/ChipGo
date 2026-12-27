@@ -1,3 +1,4 @@
+const {sessionIdentity} = require('../../plugins/dsh/shared/session-id.cjs');
 // Electron entry for the official DeepSeek Harness Web UI and ChipGO plugins.
 
 const {app, BrowserWindow, dialog, ipcMain, session, shell, nativeTheme, desktopCapturer, screen} = require('electron');
@@ -495,7 +496,7 @@ async function localWorkbenchSummary(sessionId, cwd = '', detailRunId, progressO
   if (!workspace) return {ok: false, code: 'workspace-unbound', message: uiText('未绑定 EDA 工作区', 'No EDA workspace bound')};
   try {
     const model = await workbenchProjection.read(workspace, {sessionId, cwd, detailRunId, progressOnly: progressOnly === true});
-    const identity = value => String(value || '').replace(/^session-/i, '').toLowerCase();
+    const identity = sessionIdentity;
     const requestedIdentity = identity(sessionId);
     // The workbench is project-scoped. A project can be opened from any
     // conversation, so collect every run whose session points at the same
@@ -551,7 +552,7 @@ async function localWorkbenchSummary(sessionId, cwd = '', detailRunId, progressO
 async function ownedOptimizationAttempt({sessionId,cwd,runId,attempt}) {
   const result = await localWorkbenchSummary(sessionId,cwd,runId);
   if (!result.ok) throw Error(result.message);
-  const identity = value => String(value || '').replace(/^session-/i,'').toLowerCase();
+  const identity = sessionIdentity;
   const run = result.summary.rows.find(row => row.id === runId && identity(row.sessionId) === identity(sessionId));
   if (!run || !run.attemptRows?.some(row => row.n === attempt) || !run.evidenceDir) {
     throw Error(uiText('这次尝试不属于当前会话，或没有证据目录','This attempt does not belong to the conversation or has no evidence directory'));
@@ -1479,7 +1480,7 @@ app.whenReady().then(async () => {
     const summary=await localWorkbenchSummary(incoming.sessionId,incoming.cwd);
     if(!summary.ok)return summary;
     const rows=summary.summary?.rows||[];
-    const normalize=value=>String(value||'').replace(/^session-/,'').toLowerCase();
+    const normalize = sessionIdentity;
     const find=id=>rows.find(row=>row.id===id && normalize(row.sessionId)===normalize(incoming.sessionId));
     const baseline=find(incoming.baselineRunId),candidate=find(incoming.candidateRunId);
     if(!baseline || !candidate)throw Error('Both runs must belong to the selected session');
@@ -1520,7 +1521,7 @@ app.whenReady().then(async () => {
       if (!/^[a-f0-9]{64}$/.test(incoming.operationId||'')) throw Error('Invalid operation ID');
       const response=await fetchLocalApi(selected,`/v1/operations/${incoming.operationId}`,{headers,signal:AbortSignal.timeout(12000)});
       const operation=await response.json();
-      const normalize=id=>String(id||'').replace(/^session-/i,'').toLowerCase();
+      const normalize = sessionIdentity;
       if (!response.ok || normalize(operation.sessionId)!==normalize(incoming.sessionId) || operation.tool!=='eda_apply_optimization')
         throw Error(uiText('找不到此会话的重跑操作','Restart operation was not found in this conversation'));
       const result=operation.result?.value;
@@ -1656,7 +1657,7 @@ app.whenReady().then(async () => {
   });
   handle('eda-desktop:stop-workbench-run', async (_event, incoming = {}) => {
     const summary=await localWorkbenchSummary(incoming.sessionId,incoming.cwd);
-    const identity=value=>String(value || '').replace(/^session-/i,'').toLowerCase();
+    const identity = sessionIdentity;
     const row=summary.summary?.rows?.find(row=>row.id===incoming.runId && identity(row.sessionId)===identity(incoming.sessionId));
     if (!row || row.source!=='dsh-durable' || !/^run-[A-Za-z0-9-]{1,80}$/.test(row.id)) throw Error(uiText('运行不属于所选会话或不支持直接停止','Run is not owned by this session or does not support direct stop'));
     const dir=workbenchTarget({path:path.join(summary.workspace,row.sessionStateDir,'runs',row.id)},{allowDirectory:true}).target;

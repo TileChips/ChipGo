@@ -22,7 +22,7 @@ import {getDeletedSessionIds, getSessionProject, subscribeActiveSession} from '.
 import {visibleSessionCatalog, workbenchSessionChoices} from './session-choices.mjs';
 import {createWorkbenchCache} from './workbench-cache.mjs';
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../shared/verification-log.mjs';
-import {sameSessionId} from './session-id.mjs';
+import {sameSessionId} from '../../shared/session-id.cjs';
 import {EdaBrandName, EdaVersionLabel} from './brand.jsx';
 import {
   baseName,

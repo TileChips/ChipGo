@@ -1,3 +1,4 @@
+import {sessionIdentity} from '../../shared/session-id.cjs';
 import {confirmationReason} from './confirmation.mjs';
 import {isAnalyst} from './collaboration.mjs';
 import {executeTool, toolSchemas} from './harness-runtime.mjs';
@@ -31,10 +32,10 @@ export function createApiAdapter({ctx, store, toolsInventory}) {
   });
   const deleted = (id) => {
     if (!/^(?:session-)?[A-Za-z0-9][A-Za-z0-9._-]{7,119}$/.test(String(id || '')) || !process.env.DSH_HOME) return false;
-    const identity = String(id).replace(/^session-/i, '').toLowerCase();
+    const identity = sessionIdentity(id);
     try {
       return fs.readdirSync(path.join(process.env.DSH_HOME, 'eda-agent-api/deleted-sessions')).some(name =>
-        name.replace(/\.json$/i, '').replace(/^session-/i, '').toLowerCase() === identity,
+        sessionIdentity(name.replace(/\.json$/i, '')) === identity,
       );
     } catch {
       return false;

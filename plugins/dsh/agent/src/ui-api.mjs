@@ -1,3 +1,4 @@
+import {sessionIdentity} from '../../shared/session-id.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash, randomUUID} from 'node:crypto';
@@ -86,11 +87,11 @@ export function createUiApi({ctx, directory}) {
   const isDeleted = (value) => {
     if (typeof value !== 'string' || !/^(?:session-)?[a-f0-9-]{36}$/i.test(value)) return false;
     const tombstones = path.join(directory, 'deleted-sessions');
-    const identity = value.replace(/^session-/i, '').toLowerCase();
+    const identity = sessionIdentity(value);
     try {
       return fs.readdirSync(tombstones).some(name =>
         /^session-[a-f0-9-]{36}\.json$/i.test(name) || /^[a-f0-9-]{36}\.json$/i.test(name)
-          ? name.replace(/\.json$/i, '').replace(/^session-/i, '').toLowerCase() === identity
+          ? sessionIdentity(name.replace(/\.json$/i, '')) === identity
           : false,
       );
     } catch {

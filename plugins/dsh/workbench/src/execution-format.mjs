@@ -1,10 +1,12 @@
+import {toolPolicies} from '../../../../engine/runner/tool-policies.mjs';
 import {fmt, fmtNs, finite, STAGES} from './format.mjs';
 import {lz} from './i18n.js';
 import {timelineMetrics} from '../../shared/execution-metrics.mjs';
 import {flowStage} from './flow-stages.mjs';
 
-export const EDA_TOOL_NAMES = ['eda_begin','eda_advance','eda_stage','eda_review','eda_route_probe',
-  'eda_restart','eda_verify','eda_power','eda_autopilot','eda_recover','eda_stop'];
+
+// Keep the old stop event readable in archived conversations.
+export const EDA_TOOL_NAMES = [...Object.keys(toolPolicies).filter(name => toolPolicies[name].progress), 'eda_stop'];
 
 const EXTRA_STAGES = {
   input:['设计输入','Design inputs'],
@@ -22,6 +24,7 @@ const TOOL_TITLES = {
   eda_route_probe:['运行布线探针','Run route probe'], eda_restart:['重启尝试','Restart attempt'],
   eda_verify:['执行独立验收','Run independent acceptance'], eda_power:['分析功耗','Analyze power'],
   eda_autopilot:['运行流水线','Run design flow'], eda_recover:['恢复运行','Recover run'],
+  eda_cancel:['取消运行','Cancel run'],
   eda_stop:['停止运行','Stop run'],
 };
 

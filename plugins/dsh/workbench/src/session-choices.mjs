@@ -1,9 +1,9 @@
-import {sameSessionId} from './session-id.mjs';
+import {sessionIdentity,sameSessionId} from '../../shared/session-id.cjs';
 
 // Evidence directories outlive conversations. Only the official current-profile
 // catalog may make a conversation selectable; evidence is metadata, not identity.
 export function visibleSessionCatalog(catalog, archivedSessionIds = [], deletedSessionIds = []) {
-  const key = value => String(value || '').replace(/^session-/, '').toLowerCase();
+  const key = sessionIdentity;
   const archived = new Set(archivedSessionIds.map(key));
   const deleted = new Set(deletedSessionIds.map(key));
   return Object.values(catalog?.byId || {}).filter((row) => {
@@ -16,10 +16,10 @@ export function visibleSessionCatalog(catalog, archivedSessionIds = [], deletedS
 export function workbenchSessionChoices(projected, catalog, archivedSessionIds = [], selectedId, deletedSessionIds = []) {
   const visibleRows = visibleSessionCatalog(catalog, archivedSessionIds, deletedSessionIds);
   const visible = new Map(visibleRows.map((row) => [row.id, row]));
-  const visibleByIdentity = new Map(visibleRows.map((row) => [String(row.id).replace(/^session-/, '').toLowerCase(), row]));
+  const visibleByIdentity = new Map(visibleRows.map((row) => [sessionIdentity(row.id), row]));
   const choices = new Map();
   for (const row of projected || []) {
-    const current = visible.get(row.id) || visibleByIdentity.get(String(row.id || '').replace(/^session-/, '').toLowerCase());
+    const current = visible.get(row.id) || visibleByIdentity.get(sessionIdentity(row.id));
     if (!current) continue;
     choices.set(current.id, {
       ...row,

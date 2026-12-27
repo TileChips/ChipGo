@@ -11,6 +11,7 @@
     "./tasks": "./api/tasks.mjs",
     "./execution": "./api/execution.mjs",
     "./evidence": "./api/evidence.mjs",
+    "./tool-policies": "./tool-policies.mjs",
     "./access": "./access.mjs",
     "./engine-directory": "./engine-directory.cjs",
     "./engine-inventory": "./engine-inventory.cjs",

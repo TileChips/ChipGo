@@ -1,3 +1,4 @@
+import {sessionIdentity} from '../../shared/session-id.cjs';
 import {orfsReports} from './orfs-reports.mjs';
 // Versioned client read-model projection for the EDA client plugin.
 //
@@ -1061,7 +1062,7 @@ function classicRunRow(workspace, tag, source = 'classic', includeOptimization =
   };
 }
 
-const sessionIdentity = value => String(value || '').replace(/^session-/i, '').toLowerCase();
+
 
 function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly = false, optimizationSessionId = null) {
   const rows = [];
@@ -1071,7 +1072,7 @@ function durableRunRows(workspace, sessionIds = null, detailRunId, progressOnly 
     if (!sessionEntry.isDirectory()) continue;
     const sessionDir = path.join(runtime, sessionEntry.name);
     const session = readJson(path.join(sessionDir, 'session.json'), null);
-    if (sessionIds && !sessionIds.has(String(session?.sessionId || sessionEntry.name).replace(/^session-/i, '').toLowerCase())) continue;
+    if (sessionIds && !sessionIds.has(sessionIdentity(session?.sessionId || sessionEntry.name))) continue;
     const runsDir = path.join(sessionDir, 'runs');
     if (!fs.existsSync(runsDir)) continue;
     const agentMetricsByVersion = new Map();

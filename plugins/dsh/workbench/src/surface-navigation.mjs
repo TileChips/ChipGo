@@ -1,6 +1,6 @@
 import {getActiveSession, getDeletedSessionIds, setActiveSession, subscribeActiveSession} from './eda-session.js';
 import {visibleSessionCatalog} from './session-choices.mjs';
-import {sameSessionId} from './session-id.mjs';
+import {sameSessionId} from '../../shared/session-id.cjs';
 
 export const WORKBENCH_ID = 'eda-workbench';
 const navigationTimeoutMs = 12000;

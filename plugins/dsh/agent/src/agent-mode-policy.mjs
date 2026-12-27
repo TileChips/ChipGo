@@ -1,3 +1,4 @@
+import {toolPolicies} from '../../../../engine/runner/tool-policies.mjs';
 import modeConfig from './agent-modes.cjs';
 import {currentRun} from './runs.mjs';
 
@@ -21,27 +22,16 @@ export function installPresetCompatibility(registry) {
   return () => { Object.assign(registry, {resolve, acquireScope, remoteExportList}); };
 }
 
-const physicalCommands = new Set([
-  'eda_begin', 'eda_advance', 'eda_stage', 'eda_autopilot', 'eda_plan', 'eda_review',
-  'eda_restart', 'eda_apply_optimization','experiment_fork', 'eda_route_probe', 'eda_verify', 'eda_reverify',
-  'eda_acceptance_preflight', 'eda_config_check', 'eda_sdc_prepare', 'eda_export_lef', 'eda_power',
-  'eda_functional', 'eda_register_external', 'eda_cancel',
-]);
-const baselineInputs = new Set([
-  'eda_begin', 'eda_register_external', 'eda_configure', 'eda_sdc_prepare', 'eda_reference_prepare',
-  'eda_reference_register', 'task_revise', 'task_correct_admission', 'project_prepare', 'project_write',
-  'project_edit', 'project_run',
-]);
 
 export function modeToolDenial(mode, name, args, hasBaseline) {
   if (mode === 'chipgo-backend' && name === 'eda_functional' && !args?.mapped_run)
     return 'Backend implementation prepares the workload before synthesis and simulates the final gate netlist after routing.';
   if (mode === 'chipgo-frontend' &&
-      (physicalCommands.has(name) || name === 'eda_recover' && args?.resume === true)) {
+      (toolPolicies[name]?.physical === true || name === 'eda_recover' && args?.resume === true)) {
     return 'CHIPGO_MODE_FRONTEND: Use scoped project and functional verification tools in Front-end Design. Use Back-end Implementation for the physical flow.';
   }
   if (mode === 'chipgo-closure' &&
-      (name === 'eda_restart' && args?.design !== undefined || baselineInputs.has(name) && hasBaseline())) {
+      (name === 'eda_restart' && args?.design !== undefined || toolPolicies[name]?.baseline === true && hasBaseline())) {
     return 'CHIPGO_MODE_FROZEN_BASELINE: Optimization & Closure preserves the admitted baseline and constraints. Use implementation changes and a compatible checkpoint.';
   }
 }

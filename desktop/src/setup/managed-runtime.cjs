@@ -1,3 +1,4 @@
+const {sessionIdentity} = require('../../../plugins/dsh/shared/session-id.cjs');
 const fs = require('node:fs');
 const {id: controllerId} = require('../../../engine/runner/controller.json');
 const path = require('node:path');
@@ -224,7 +225,7 @@ function legacySessionDiagnostic(workspace,sessionId,key) {
       fs.existsSync(path.join(runtimeRoot(workspace),'dsh',key,'session.json'))) return null;
   const releases = path.join(userData,'eda-environment','releases');
   if (!fs.lstatSync(releases,{throwIfNoEntry:false})?.isDirectory()) return null;
-  const identity = value => String(value || '').replace(/^session-/i,'').toLowerCase();
+  const identity = sessionIdentity;
   const keys = new Set([key,identity(key),'session-'+identity(key)]);
   for (const release of fs.readdirSync(releases,{withFileTypes:true})) {
     if (!release.isDirectory() || !VERSION.test(release.name)) continue;

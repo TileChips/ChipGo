@@ -1,3 +1,4 @@
+const {sessionIdentity} = require('../../plugins/dsh/shared/session-id.cjs');
 // Read-only adapter for completed external RTL2GDSII reports.
 // It only accepts an explicit BENCHMARK_RESULT.json with a passed verdict and
 // searches a bounded experiments sibling of the selected project. No files are
@@ -48,7 +49,7 @@ function passed(result) {
 function findReport(cwd, sessionId) {
   let root;
   try { root = fs.realpathSync(cwd); } catch { return null; }
-  const identity = value => String(value || '').replace(/^session-/i, '').toLowerCase();
+  const identity = sessionIdentity;
   const readReport = reportRoot => {
     try {
       const candidate = fs.realpathSync(path.join(reportRoot, 'reports', 'BENCHMARK_RESULT.json'));

@@ -1,6 +1,7 @@
+import {sessionIdentity} from '../../shared/session-id.cjs';
 import {attemptList,finite} from './format.mjs';
 import {analysisComparison,powerComparable,POWER_ANALYSIS_KEYS} from './analysis-basis.mjs';
-const identity=value=>String(value||'').replace(/^session-/,'').toLowerCase();
+const identity = sessionIdentity;
 export function compareRuns(baseline,candidate,{baselineAttempt,candidateAttempt}={}){
   const select=(row,n)=>n===undefined ? attemptList(row).at(-1) ?? (row?.metrics ? {
     n:null,analysis:null,area:row.metrics.area,setup:row.metrics.setup,hold:row.metrics.hold,powerW:row.power?.totalW,

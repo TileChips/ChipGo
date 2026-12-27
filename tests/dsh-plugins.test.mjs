@@ -4,6 +4,14 @@ import {join, resolve} from 'node:path';
 import {test} from 'node:test';
 import {build} from 'esbuild';
 
+test('all products use one canonical conversation identity', async () => {
+  const {sessionIdentity, sameSessionId} = await import('../plugins/dsh/shared/session-id.cjs');
+  assert.equal(sessionIdentity(' SESSION-AbCd1234 '), 'abcd1234');
+  assert.equal(sessionIdentity(1234), '');
+  assert.equal(sameSessionId('', ''), false);
+  assert.equal(sameSessionId('session-AbCd1234', 'abcd1234'), true);
+});
+
 const root = resolve(import.meta.dirname, '..');
 const read = (file) => JSON.parse(readFileSync(join(root, file), 'utf8'));
 

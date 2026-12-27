@@ -1,6 +1,6 @@
 import React, {useEffect, useMemo, useState, useSyncExternalStore} from 'react';
 import {readWorkbenchSummary} from './bridge.js';
-import {sameSessionId} from './session-id.mjs';
+import {sameSessionId} from '../../shared/session-id.cjs';
 import {normalizeRunState, overviewProgress, pipelineProgress, stageStates} from './format.mjs';
 import {lz} from './i18n.js';
 import {IconActivity, IconChevronDown, IconFlow} from './icons.jsx';

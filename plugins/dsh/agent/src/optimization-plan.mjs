@@ -1,3 +1,4 @@
+import {sessionIdentity} from '../../shared/session-id.cjs';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import {evidenceOrfsPdk,PDK_PLATFORMS} from '../../../../engine/runner/platforms.mjs';
 import fs from 'node:fs';
@@ -13,7 +14,7 @@ import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs
 
 const hash = value => createHash('sha256').update(canonical(value)).digest('hex');
 const folder = n => `attempt-${String(n).padStart(2,'0')}`;
-const key = value => String(value ?? '').replace(/^session-/i,'').toLowerCase();
+const key = sessionIdentity;
 const record = (root, file) => {
   try { return readJson(confined(root,file)); } catch { return null; }
 };

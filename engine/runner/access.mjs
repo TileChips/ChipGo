@@ -1,42 +1,4 @@
-const writes = new Set([
-  'project_prepare',
-  'task_propose',
-  'task_revise',
-  'task_correct_admission',
-  'task_note',
-  'project_write',
-  'project_edit',
-  'project_run',
-  'eda_environment',
-  'eda_begin',
-  'eda_acceptance_preflight',
-  'eda_sdc_prepare',
-  'eda_repair_policy',
-  'eda_config_check',
-  'eda_reference_prepare',
-  'eda_reference_register',
-  'eda_advance',
-  'eda_autopilot',
-  'eda_report',
-  'eda_export_lef',
-  'eda_configure',
-  'eda_register_external',
-  'eda_plan',
-  'eda_functional',
-  'eda_stage',
-  'eda_review',
-  'eda_restart',
-  'eda_apply_optimization',
-  'experiment_fork',
-  'hypothesis_propose',
-  'baseline_promote',
-  'baseline_rollback',
-  'experiment_finish',
-  'eda_route_probe',
-  'eda_verify',
-  'eda_reverify',
-  'eda_power',
-]);
+import {toolPolicies} from './tool-policies.mjs';
 // `workspace` is the legacy unrestricted EDA-tool preset; preserve its behavior.
 export const levels = [
   'read-only',
@@ -51,9 +13,8 @@ export function accessLevel(value = 'workspace') {
   return value;
 }
 export function requiresWriteAccess(name, args) {
-  if (name === 'eda_recover') return args?.resume === true;
-  if (name === 'eda_repair_policy') return Boolean(args?.changes);
-  return writes.has(name);
+  const rule = toolPolicies[name]?.write;
+  return typeof rule === 'function' ? rule(args) : rule === true;
 }
 export async function authorize(level, name, args, ask, exec, review, text = (english) => english) {
   accessLevel(level);

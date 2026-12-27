@@ -1,3 +1,4 @@
+import {toolPolicies} from '../../../../engine/runner/tool-policies.mjs';
 import {analysisRead, isAnalyst} from './collaboration.mjs';
 import fs from 'node:fs';
 import {parse} from 'yaml';
@@ -28,21 +29,6 @@ import {
 } from './tool-operations.mjs';
 import {appendEvaluationEvent, failureClass, questionOrigin} from './evaluation-events.mjs';
 
-const updatesAttemptLedger = new Set([
-  'eda_begin',
-  'eda_restart',
-  'eda_apply_optimization',
-  'experiment_fork',
-  'eda_advance',
-  'eda_autopilot',
-  'eda_stage',
-  'eda_review',
-  'eda_functional',
-  'eda_verify',
-  'eda_reverify',
-  'eda_cancel',
-  'eda_status',
-]);
 const tracksOperation = (name, args) =>
   requiresWriteAccess(name, args) || ['eda_cancel', 'eda_recover'].includes(name);
 export const select = (value, keys) =>
@@ -385,6 +371,7 @@ async function submitReviewedStage(advanceTool, session, exec, runId, reviewOper
 export function createToolRegistration({ctx, store, toolsInventory, log}) {
   let advanceTool;
   return (spec, run) => {
+    if (!Object.hasOwn(toolPolicies, spec.name)) throw Error('Missing tool policy: ' + spec.name);
     (store.scopedTools ??= new Set()).add(spec.name);
     const definition = defineTool({
       name: spec.name,
@@ -423,12 +410,7 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
             task ?? session.task(),
           );
         const phase = toolCostPhase(task, spec.name, args);
-        const admitsAttempt = [
-          'eda_begin',
-          'eda_restart',
-          'eda_apply_optimization',
-          'experiment_fork',
-        ].includes(spec.name);
+        const admitsAttempt = toolPolicies[spec.name]?.admitsAttempt;
         let authorized = false;
         let admissionLease = false;
         let operation, outcome;
@@ -814,7 +796,7 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
               log('[cost] tool receipt write failed: ' + error.message);
             }
           }
-          if (authorized && task && updatesAttemptLedger.has(spec.name)) {
+          if (authorized && task && toolPolicies[spec.name]?.ledger) {
             try {
               refreshAttemptLedger(session);
             } catch (error) {

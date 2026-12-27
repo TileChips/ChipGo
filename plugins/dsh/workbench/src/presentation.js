@@ -13,7 +13,7 @@ import {rightbarMode} from './rightbar-layout.js';
 import {selectToolCatalog} from './trajectory-tool-list.jsx';
 import {readTurnChange} from './turn-files.jsx';
 import {tutorialHint} from './pico-tutorial.jsx';
-import {sameSessionId} from './session-id.mjs';
+import {sameSessionId} from '../../shared/session-id.cjs';
 let controller=null;
 let updateController=null;
 export function registerUpdateController(value){updateController=value;return ()=>{if(updateController===value)updateController=null;};}

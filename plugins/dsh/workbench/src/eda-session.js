@@ -1,3 +1,4 @@
+import {sessionIdentity} from '../../shared/session-id.cjs';
 // Cross-surface EDA session selection.
 //
 // The official client has session-scoped slots (composer dock, right tab, header)
@@ -41,7 +42,7 @@ export function getActiveSession() {
 /** Mark a session deleted in the current renderer before the Host catalog catches up. */
 export function markDeletedSession(sessionId) {
   if (typeof sessionId !== 'string' || sessionId === '') return;
-  const key = sessionId.replace(/^session-/, '').toLowerCase();
+  const key = sessionIdentity(sessionId);
   if (deletedSessionIds.has(key)) return;
   deletedSessionIds.add(key);
   try { localStorage.setItem(DELETED_SESSIONS_STORAGE_KEY, JSON.stringify([...deletedSessionIds])); } catch {}

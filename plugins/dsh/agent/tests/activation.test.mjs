@@ -42,6 +42,9 @@ test('community activation leaves existing DSH tools, skills and prompts alone',
     assert.deepEqual(hooks, []);
     const info = await tools.get('eda_host').execute({}, {});
     assert.equal(info.toolCount, tools.size);
+    const {toolPolicies} = await import('../../../../engine/runner/tool-policies.mjs');
+    const expected = Object.keys(toolPolicies).filter((name) => !toolPolicies[name].desktopOnly);
+    assert.deepEqual([...tools.keys()].sort(), expected.sort());
     assert.ok(tools.has('eda_begin'));
     await assert.rejects(
       tools
