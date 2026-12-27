@@ -5,7 +5,7 @@ import {readJson} from './state.mjs';
 import {currentRun,engineRunDir,readRun} from './runs.mjs';
 import {reportText,TEXT_EVIDENCE} from './report-text.mjs';
 import {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
-export {evidenceReference} from '../../../../engine/runner/api/evidence.mjs';
+export {evidenceReference};
 
 export function evidenceRoots(session) {
   const roots=[{root:session.dir,scope:'session'}];

@@ -1,15 +1,17 @@
 import definition from '../../../../engine/chipgo_engine/flow-stages.json' with {type: 'json'};
 import path from 'node:path';
 import fs from 'node:fs';
-import {adapterCheckpoints, optimizationPatch} from '../../../../engine/runner/api/evidence.mjs';
-import {orfsCheckpointOrder, checkpointPlan} from '../../../../engine/runner/api/evidence.mjs';
-import {digest, confined} from '../../../../engine/runner/api/projects.mjs';
 import {
+  adapterCheckpoints,
+  optimizationPatch,
+  orfsCheckpointOrder,
+  checkpointPlan,
   powerIdentity,
   exploratoryPower,
   singleImplementationEvidence,
   compareImplementationEvidence,
 } from '../../../../engine/runner/api/evidence.mjs';
+import {digest, confined} from '../../../../engine/runner/api/projects.mjs';
 import {refreshAttemptLedger} from './attempt-ledger.mjs';
 import {readJson} from './state.mjs';
 import {evidenceRoots} from './session-evidence.mjs';

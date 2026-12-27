@@ -7,19 +7,29 @@
 //   <workspace>/desktop/eda/.runtime/dsh/<session-key>/
 // while read-only project browsing starts from the Session's working directory.
 // Two Sessions in the same checkout therefore never share a mutable work copy.
-import {atomicJsonWrite, readJson, appendLog} from '../../../../engine/runner/api/projects.mjs';
+import {
+  atomicJsonWrite,
+  readJson,
+  appendLog,
+  assertOutsideSource,
+  protectedSourceRoots,
+  ProjectTools,
+  confined,
+  digest,
+  blocked,
+} from '../../../../engine/runner/api/projects.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import {assertOutsideSource, protectedSourceRoots} from '../../../../engine/runner/api/projects.mjs';
 import {accessLevel, authorize} from '../../../../engine/runner/access.mjs';
-import {ProjectTools, confined, digest, blocked} from '../../../../engine/runner/api/projects.mjs';
-import {taskState, ensureTask, createVersion} from '../../../../engine/runner/api/tasks.mjs';
-import {needsPowerPreflight} from '../../../../engine/runner/api/tasks.mjs';
+import {
+  taskState,
+  ensureTask,
+  createVersion,
+  needsPowerPreflight,
+} from '../../../../engine/runner/api/tasks.mjs';
 import {DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/execution-policy';
-import {ProgressTracker} from '../../../../engine/runner/api/execution.mjs';
-import {environment} from '../../../../engine/runner/api/execution.mjs';
-import {runtimeRoot} from '../../../../engine/runner/api/execution.mjs';
+import {ProgressTracker, environment, runtimeRoot} from '../../../../engine/runner/api/execution.mjs';
 import {getHost} from './host-services.cjs';
 import {workspaceBinding} from '../../../../engine/runner/workspace-binding.cjs';
 import {apiOperationContext} from './api-context.mjs';

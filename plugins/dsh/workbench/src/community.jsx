@@ -1,6 +1,7 @@
 import {clientStyles} from './community-styles.js';
 
 import {
+  name, inject, diagnostics,
   NS,
   installLocale,
   installSurface,
@@ -8,7 +9,7 @@ import {
   injectStyles,
   publishDiagnostics as publish,
 } from './client-surface.jsx';
-export {name, inject, diagnostics} from './client-surface.jsx';
+export {name, inject, diagnostics};
 
 injectStyles(clientStyles);
 

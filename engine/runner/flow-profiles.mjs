@@ -4,8 +4,8 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import definition from '../chipgo_engine/flow-stages.json' with {type: 'json'};
 import {DEFAULT_ORFS_PROFILE} from './platforms.mjs';
-import {builtinIds, builtinProfile, isBuiltinOrfs} from './orfs-profiles.mjs';
-export {isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk} from './orfs-profiles.mjs';
+import {builtinIds, builtinProfile, isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk} from './orfs-profiles.mjs';
+export {isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk};
 import {readExecutionTarget,withExecutionTarget} from './execution-target.mjs';
 
 export const flowStages = Object.freeze(definition.stages);

@@ -118,7 +118,7 @@ export function compareInstallations(root, candidate) {
   const result = {
     baseline: baseline.dsh,
     candidate: target,
-    selectors: inspectSelectors(installRoot(candidate)),
+    selectors: inspectSelectors(installRoot(candidate), {baseline: installRoot(root)}),
     changed,
     versions: compare(a.versions, b.versions),
     missing,

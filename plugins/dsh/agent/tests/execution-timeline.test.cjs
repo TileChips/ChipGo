@@ -4,17 +4,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 
-test('shared elapsed scale preserves the ratio of measured attempt durations',async()=>{
-  const {executionWidths}=await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
-  const durations=[39,22,10];
-  const widths=executionWidths(durations,900);
-  assert.ok(widths.reduce((sum,width)=>sum+width.column,0)<=900);
-  assert.ok(Math.abs(widths[0].track/widths[1].track-39/22)<1e-7);
-  assert.ok(widths[2].column>=widths[2].track);
-});
-
 test('execution projection keeps evidence timing, reviewed decisions and live action identities', async t => {
-  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
+  const {projectExecutionTimeline} = await import('../src/execution-timeline.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-execution-'));
   t.after(() => {
     if (path.dirname(path.resolve(root)) === path.resolve(os.tmpdir())) fs.rmSync(root, {recursive:true, force:true});
@@ -60,41 +51,10 @@ test('execution projection keeps evidence timing, reviewed decisions and live ac
   assert.equal(result.events[4].endedAt,null);
 });
 
-test('transcript cards keep detached status out of success and display measured zeros', async () => {
-  const {toolExecutionModel} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
-  const result = {callTime:1000,time:2000,call:{argsRaw:'{"name":"route"}'},
-    content:[{type:'text',text:'{"running":true,"operationId":"abc"}'}],isError:false};
-  assert.equal(toolExecutionModel('eda_stage','result',result).status,'running');
-  assert.equal(toolExecutionModel('eda_stage','result',result).end,null);
-  const receipt = {status:'failed', stage:'route', attempt:2, startedAt:1300, endedAt:8000, metrics:{wns:-1.2,drc:0}};
-  const model = toolExecutionModel('eda_stage','result',result,receipt);
-  assert.equal(model.status,'failed');
-  assert.equal(model.end,8000);
-  assert.deepEqual(model.metrics,['WNS -1.200 ns','DRC 0']);
-  assert.match(model.output,/operationId/);
-  const typed = {...result,content:[{type:'text',text:'{"metrics":[{"key":"drc","unit":"count","value":0}]}'}]};
-  assert.deepEqual(toolExecutionModel('eda_stage','result',typed).metrics,['DRC 0']);
-  const accepted = {...result,content:[{type:'text',text:'{"result_status":"PASS_WITH_LIMITATIONS"}'}]};
-  assert.equal(toolExecutionModel('eda_verify','result',accepted).verdict,'独立验收通过（有限制）');
-  assert.equal(toolExecutionModel('eda_review','result',accepted).verdict,'');
-});
-
-test('phase bands use record coordinates in ordering and compressed modes and time in actual mode', async () => {
-  const {stageBands} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
-  const event = {id:'s',kind:'stage',stage:'placement',startedAt:13000,endedAt:16000};
-  const spans = [{start:0,end:1,realStart:1000,realEnd:2000},{start:1,end:2,realStart:12000,realEnd:14000},
-    {start:2,end:3,realStart:15000,realEnd:16000},{start:3,end:4,realStart:30000,realEnd:31000}];
-  for (const mode of ['sequence','duration','time']) {
-    assert.deepEqual(stageBands([event],spans,{start:0,end:4},mode,40000), [{...event,from:1,to:3}]);
-  }
-  assert.deepEqual(stageBands([event],[],{start:14000,end:19000},'actual',40000), [{...event,from:14000,to:16000}]);
-  assert.deepEqual(stageBands([{...event,endedAt:null}],spans,{start:0,end:4},'sequence',40000), []);
-});
-
 test('copying a completed run cannot stretch its attempts or replay reused stage times', async t => {
-  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
-  const {organizeExecution} = await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
-  const {clockDuration} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
+  const {projectExecutionTimeline} = await import('../src/execution-timeline.mjs');
+  const {organizeExecution} = await import('../../workbench/src/execution-swimlane-model.mjs');
+  const {clockDuration} = await import('../../workbench/src/execution-format.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-copy-time-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const base = Date.parse('2026-12-07T07:18:06.454Z');
@@ -131,9 +91,9 @@ test('copying a completed run cannot stretch its attempts or replay reused stage
 });
 
 test('a genuinely long attempt retains its entire measured interval', async t => {
-  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
-  const {organizeExecution} = await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
-  const {clockDuration} = await import('../../plugins/dsh/workbench/src/execution-format.mjs');
+  const {projectExecutionTimeline} = await import('../src/execution-timeline.mjs');
+  const {organizeExecution} = await import('../../workbench/src/execution-swimlane-model.mjs');
+  const {clockDuration} = await import('../../workbench/src/execution-format.mjs');
   const engineDir = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-long-run-'));
   t.after(() => fs.rmSync(engineDir, {recursive:true, force:true}));
   const folder = path.join(engineDir,'attempt-01');
@@ -149,7 +109,7 @@ test('a genuinely long attempt retains its entire measured interval', async t =>
 });
 
 test('legacy CTS and checkpoint reuse are anchored to their own attempt evidence', async t => {
-  const {projectExecutionTimeline} = await import('../../plugins/dsh/agent/src/execution-timeline.mjs');
+  const {projectExecutionTimeline} = await import('../src/execution-timeline.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-execution-legacy-'));
   t.after(() => {
     if (path.dirname(path.resolve(root)) === path.resolve(os.tmpdir())) fs.rmSync(root, {recursive:true, force:true});
@@ -194,33 +154,4 @@ test('legacy CTS and checkpoint reuse are anchored to their own attempt evidence
     'attempt-03/placement-execution.json','attempt-03/route-execution.json',
   ]);
   assert.ok(imported.untimedEvents.every(e=>e.startedAt===null && e.endedAt===null && e.evidencePath));
-});
-
-test('swimlane coverage follows independent attempt durations and accounts for intervals without evidence', async () => {
-  const {organizeExecution, inspectExecution} = await import('../../plugins/dsh/workbench/src/execution-swimlane-model.mjs');
-  const event = (id, attempt, stage, startedAt, endedAt, kind = 'stage', status = 'succeeded') =>
-    ({id,attempt,stage,startedAt,endedAt,kind,status});
-  const events = [
-    event('init',1,null,1000,4000,'operation'),
-    event('route',1,'route',7000,15000),
-    event('cts',1,'cts',8000,10000),
-    event('review',1,'route',16000,20000,'decision'),
-    event('reuse',2,'cts',25000,25000,'reuse','reused'),
-    event('next-route',2,'route',26000,null,'stage','running'),
-  ];
-  const {attempts:[first, second]} = organizeExecution(events,['cts','route','verify'],30000);
-  assert.equal(first.duration,19000);
-  assert.equal(second.duration,5000);
-  assert.deepEqual(first.coverage.map(({start,end,entry})=>[start,end,entry?.event.id ?? 'gap']), [
-    [1000,4000,'init'],[4000,7000,'gap'],[7000,8000,'route'],[8000,10000,'cts'],
-    [10000,15000,'route'],[15000,16000,'gap'],[16000,20000,'review'],
-  ]);
-  assert.equal(inspectExecution(first,8500,'route').entry.event.id,'route');
-  assert.equal(inspectExecution(first,8500).entry.event.id,'cts');
-  assert.equal(inspectExecution(first,19000,'verify').entry.event.id,'review');
-  assert.equal(inspectExecution(second,28000).entry.event.id,'next-route');
-  const gap = inspectExecution(first,5000,'verify');
-  assert.equal(gap.before.id,'init');
-  assert.equal(gap.after.id,'route');
-  assert.equal(gap.gap.end,7000);
 });

@@ -1,18 +1,18 @@
-import React from 'react';
 import * as optionalBridge from '../bridge.js';
-import {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {Button, Modal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {DetailButton} from '../details.jsx';
 import {DesignInputCode} from '../design-input-code.jsx';
 import {DEFAULT_PDK, PDK_PLATFORMS, platformId} from '../../../../../engine/runner/platforms.mjs';
 import {tr, lz} from '../i18n.js';
 import {designInputKindLabel, finite, metricUnit, fmtBytes, requirementSummary} from '../format.mjs';
-import {baseName, desktopBridge, errorMessage, joinPath, pickDirectory, pickFiles, resolveSpecSources, revealPath, writeSpec} from '../bridge.js';
 import {WorkbenchSelect} from '../workbench-select.jsx';
 import {previewWindow} from '../report-reader.jsx';
 import {IconFile, IconFolder, IconPackage, IconRefresh, IconSave, IconSpec} from '../icons.jsx';
 
 import {Card,Note} from '../panels/card.jsx';
+
+const {baseName, desktopBridge, errorMessage, joinPath, pickDirectory, pickFiles, resolveSpecSources, revealPath, writeSpec} = optionalBridge;
 
 /** Design input files discovered by the native bridge. */
 function InputFilePreview({entry, cwd, sessionId}) {

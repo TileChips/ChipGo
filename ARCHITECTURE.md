@@ -19,7 +19,7 @@ plugins/dsh/
 core/                           Design state, optimization and execution policy
 engine/
   runner/                       Node supervisor, tool transport and run snapshots
-    api/                        Named project, task, execution and evidence exports
+    api/                        Public entry points for projects, tasks, evidence, execution and runtime
   chipgo_engine/                Python flows, technology data and verification
 toolchain/                      Pinned tool distributions and provisioning
 tests/                          Repository boundary checks
@@ -42,6 +42,21 @@ Desktop is the supported distribution. The [Community packages](plugins/dsh/READ
 - Register a new tool in [its workflow](plugins/dsh/agent/src/tools/) and declare its access and visibility in the [policy catalog](engine/runner/tool-policies.mjs). The registration wrapper enforces confirmation even when Community uses stock DSH policies.
 - The [Runner public exports](engine/runner/package.json) point at the same files in source and packaged builds. Plugins use those relative paths so the detached process needs no extra module resolver. [Execution files](engine/runner/execution-files.json) list the transitive JavaScript sources pinned for new runs. Update the list when the supervisor import graph changes. Older records keep their original snapshot checks.
 - The [Desktop client](plugins/dsh/workbench/src/client.jsx) and [Community client](plugins/dsh/workbench/src/community.jsx) mount a [shared surface](plugins/dsh/workbench/src/client-surface.jsx). Keep native actions, application updates and shell styling in the Desktop entry.
+
+## Runtime paths and contracts
+
+| Path | Owner and purpose |
+| --- | --- |
+| `desktop/src/runtime/` | Shell code that manages installed components |
+| `desktop/runtime/dsh/` | Versioned production CLI manifest and npm lock |
+| `desktop/.runtime/` | Local build output and staged tools |
+| `<workspace>/desktop/eda/.runtime/` | Per-workspace sessions, runs and verification evidence |
+
+Desktop setup uses the [Runner runtime API](engine/runner/api/runtime.cjs) for release identity, inventory and Docker commands. Native execution selects a Python 3.11+ interpreter on the host. Container execution uses its own interpreter and path mapping.
+
+The [stage list](engine/chipgo_engine/flow-stages.json) governs the physical flow, timeline and operation schemas. The [bridge](engine/chipgo_engine/harness_bridge.py) checks authorization and state before dispatching actions. [Physical flow](engine/chipgo_engine/physical_flow.py) selects the backend and reads its metrics. The [script entry](engine/chipgo_engine/script_flow.py) selects a [local adapter](engine/chipgo_engine/script_adapter.py) or its [SSH subclass](engine/chipgo_engine/ssh_flow.py). Keep the engine inventory and the registered and SSH worker manifests in sync when moving Python files.
+
+The Agent [discovers durable runs](plugins/dsh/agent/src/durable-runs.mjs) and [projects their evidence](plugins/dsh/agent/src/read-model.mjs). The Workbench [reader](plugins/dsh/workbench/src/report-reader.jsx) delegates virtual rows and revision-scoped caching to [its viewport hook](plugins/dsh/workbench/src/use-report-viewport.js). [DSH DOM bindings](plugins/dsh/workbench/src/dsh-dom.mjs) isolate private client class names. The browser entry remains available without a compatible native bridge, with native actions disabled.
 
 ## What changes together
 

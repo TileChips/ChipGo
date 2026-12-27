@@ -6,7 +6,7 @@ import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {toolEnvironment,linuxPath,stageDirectory,syncDirectory,environmentCommand,withController} from './transport.mjs';
-export {linuxPath} from './transport.mjs';
+export {linuxPath};
 import {capture,recordCommandChanges} from './command-changes.mjs';
 import {exclusion, digestFile as digest} from './inputs.mjs';
 import {readFileWithin} from './file-bytes.cjs';

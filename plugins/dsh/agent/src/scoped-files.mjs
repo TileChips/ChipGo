@@ -4,8 +4,7 @@ import path from 'node:path';
 import {createScope} from '@deepseek-ai/dsh-scope';
 import {defineTool} from '@deepseek-ai/dsh-tools';
 import {presentEvidence,PRESENT_FILES_DESCRIPTION} from './session-evidence.mjs';
-import {confined} from '../../../../engine/runner/api/projects.mjs';
-import {assertOutsideSource} from '../../../../engine/runner/api/projects.mjs';
+import {confined, assertOutsideSource} from '../../../../engine/runner/api/projects.mjs';
 
 const hidden=['present','read','glob','grep','working_directory','job_output','job_list','job_kill','write','edit','apply_patch','bash','pwsh','powershell','shell','exec','run_code'];
 const filePathArguments = {read: 'file_path', glob: 'path', grep: 'path'};

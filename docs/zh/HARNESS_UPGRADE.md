@@ -18,6 +18,14 @@ node scripts/harness-version.mjs --check-install "$CANDIDATE"
 
 `changed` 包含上游文件、客户端注入声明及 CLI、Cordis 关键元数据的差异。`versions` 列出变化的包，`missing` 列出缺少的必需输入。依赖冲突会出现在 `validationError` 中并使命令失败，仍保留可用的文件差异。报告只读取数据。即使差异为空，仍需运行行为测试。
 
+`harness:check` 和工作台构建前的版本检查会拒绝缺失绑定的安装。报告中的 `selectors.checked` 统计工作台引用的 DSH 私有类名。`selectors.missing` 按客户端包列出未找到的类名，有缺失时命令返回非零。比较模式还用 `selectors.added` 提示新增的疑似 CSS 模块类名。检查只读取候选包的文本，无法证明元素的层级、样式或交互兼容。
+
+优先使用 DSH 提供的插槽和稳定属性。需要引用私有类名时，在 [DOM 适配表](../../plugins/dsh/workbench/src/dsh-dom.mjs)维护客户端和前缀，JS 使用 `dshDom`，CSS 使用 `.dsh-layout__frame` 这样的别名。升级后在仓库根目录执行 `npm run build`、`npm run test:workbench`，再从 `desktop/` 运行以下用例，覆盖无桥接入口、会话首页、侧栏和设置。
+
+```sh
+npx playwright test tests/dsh-client-plugin.spec.js tests/dsh-conversation-layout.spec.js tests/sidebar-collapse.spec.js tests/appearance.spec.js --workers=1
+```
+
 在已审阅的副本中运行 `npm run --silent harness:probe`。该命令在临时 Home 中分别检查实际工具守卫、模型请求隔离和工作区停止重试。`cleanTree` 仅反映清单中监测的上游适配文件，不能替代整包核验。必须是原始安装且三项能力全部通过，命令才返回 0。`0.4.0-alpha.1` 的原始安装中 `promptIsolation` 失败，保留提示组装适配。构建后用 `node --test tests/harness-compat.test.js` 验证受管运行时的实际行为。未知文件必须先审阅，禁止据此跳过权限检查。
 
 ## 组件构建

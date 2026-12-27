@@ -1,7 +1,20 @@
 import {EDA_RUNTIME_RELATIVE} from '../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../engine/runner/engine-directory.cjs';
 import harnessPackage from '@deepseek-ai/dsh/package.json' with {type:'json'};
-import {validateDefinition,confirmedRevision} from '../../engine/runner/task.mjs';
+import {
+  validateDefinition,
+  confirmedRevision,
+  enforceRequirements,
+  remember,
+  memory,
+  taskState,
+  publicTask,
+  canonical,
+  engineeringContext,
+  confirmRequirements,
+  ensureTask,
+  reviseRequirements,
+} from '../../engine/runner/task.mjs';
 import {proposalExecution,attemptBudget,recordPolicy,validateExecution} from '@chipgo/core/policy/execution-policy';
 import {installProtocolRecovery} from '../../plugins/dsh/agent/src/protocol-recovery.mjs';
 import {commandEvidence} from '../../engine/runner/evidence.mjs';
@@ -31,7 +44,6 @@ import {prepareSdc} from '../../engine/runner/sdc.mjs';
 import {constraintRecovery} from '../../engine/runner/constraint-recovery.mjs';
 import {prepareReference, registerReference} from '../../engine/runner/reference-workflow.mjs';
 import {replacementBudget,continuation} from '../../engine/runner/recovery.mjs';
-import {enforceRequirements,remember,memory,taskState,publicTask,canonical,engineeringContext,confirmRequirements,ensureTask,reviseRequirements} from '../../engine/runner/task.mjs';
 import {implementationPlan,orfsParameters,recoveryConfigFromRun,taskParameterLocks} from '../../engine/runner/implementation-changes.mjs';
 
 import {installQuestionAnswerer} from './questions.mjs';

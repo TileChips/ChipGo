@@ -114,7 +114,12 @@ test('production adapters consume only public module entry points', async () => 
     logLevel: 'silent',
   });
   for (const [file, info] of Object.entries(metafile.inputs)) {
-    for (const {path} of info.imports) {
+    const directImports = new Set();
+    for (const {path, kind, external} of info.imports) {
+      if (!external && kind === 'import-statement') {
+        assert.ok(!directImports.has(path), 'Duplicate static import: ' + file + ' -> ' + path);
+        directImports.add(path);
+      }
       const edge = file + ' -> ' + path;
       const desktop = file.startsWith('desktop/src/');
       const plugin = file.startsWith('plugins/dsh/');

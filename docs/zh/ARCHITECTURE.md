@@ -44,6 +44,24 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 
 `desktop/eda/engine.py` 保留原工作区入口，`desktop/eda/.runtime/` 继续保存任务记录、缓存和证据。源码在 `engine/chipgo_engine/`，安装包继续使用经过校验的独立引擎目录。新增任务还会记录 Supervisor 实际使用的 Runner 和 Core 代码摘要。依赖变化时同步更新[执行文件清单](../../engine/runner/execution-files.json)，结构测试会比对实际依赖图。旧记录按原有字段核对执行快照和组件摘要。若执行代码不匹配，仍可查阅历史证据，恢复执行需要匹配的版本。
 
+### 运行时目录
+
+| 路径 | 用途 |
+| --- | --- |
+| `desktop/src/runtime/` | 桌面端管理运行时组件的源码 |
+| `desktop/runtime/dsh/` | 随仓库维护的 DSH 生产依赖和锁文件 |
+| `desktop/.runtime/` | 本机暂存的运行时、工具和构建产物 |
+| `<工作区>/desktop/eda/.runtime/` | 各工作区独立的会话、运行记录与验收证据 |
+
+Desktop 通过 [Runner 运行时入口](../../engine/runner/api/runtime.cjs)读取发行信息、引擎清单和 Docker 配置。原生任务从主机 PATH 选择 Python 3.11 或更高版本，容器任务使用容器内的解释器和路径。源码测试版和安装版使用各自的配置及工作区。
+
+### 从执行请求到界面
+
+1. [执行桥](../../engine/chipgo_engine/harness_bridge.py)检查权限和执行状态，再分派具体动作。[物理流程](../../engine/chipgo_engine/physical_flow.py)选择后端并读取指标。[阶段定义](../../engine/chipgo_engine/flow-stages.json)供引擎、时间轴、优化和导航共用。导航单独保留验证入口，旧记录沿用原有阶段顺序。
+2. [脚本入口](../../engine/chipgo_engine/script_flow.py)选择[本地适配器](../../engine/chipgo_engine/script_adapter.py)或继承它的 [SSH 适配器](../../engine/chipgo_engine/ssh_flow.py)。移动 Python 文件时，核对引擎清单、注册流程的源码清单与远程工作包。引擎的循环依赖检查包括函数内导入。
+3. Agent 扫描[持久运行目录与心跳](../../plugins/dsh/agent/src/durable-runs.mjs)，再[整理验收证据和进度](../../plugins/dsh/agent/src/read-model.mjs)。工作台[阅读器](../../plugins/dsh/workbench/src/report-reader.jsx)负责操作与选择，[视口](../../plugins/dsh/workbench/src/use-report-viewport.js)按文件版本管理分块缓存，[行索引](../../plugins/dsh/workbench/src/reader-model.mjs)处理折叠与搜索。
+4. Desktop 和 Community 复用[工作台页面](../../plugins/dsh/workbench/src/client-surface.jsx)。缺少兼容的原生桥时，用户可从浏览器侧栏打开工作台，原生操作保持关闭。推荐使用独立桌面版。自行安装到 DSH 的插件按尽力支持，第三方插件和自定义配置可能影响行为。
+
 ## 应用与执行边界
 
 Electron 启动使用独立 Node 运行时的本机 DeepSeek Harness Host。Host 向会话提供规划、技能、问答及轨迹，EDA 插件按会话隔离项目文件和工具操作。工具调用经准入后交由持久执行器处理。恢复时读取同一份运行记录，继续核对冻结输入、阶段收据与检查点。

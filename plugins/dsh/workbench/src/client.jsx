@@ -22,6 +22,7 @@ import {createPicoTutorial, PicoTutorial} from './pico-tutorial.jsx';
 import {installKeyboard} from './keyboard.js';
 
 import {
+  name, inject, diagnostics,
   NS,
   installLocale,
   installSurface,
@@ -29,7 +30,7 @@ import {
   injectStyles,
   publishDiagnostics as publish,
 } from './client-surface.jsx';
-export {name, inject, diagnostics} from './client-surface.jsx';
+export {name, inject, diagnostics};
 
 injectStyles(clientStyles);
 export function publishDiagnostics(extra) {

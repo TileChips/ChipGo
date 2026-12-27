@@ -5,10 +5,11 @@ import {visibleSessionCatalog, workbenchSessionChoices} from '../session-choices
 import {createWorkbenchCache, workbenchSelectionKey} from '../workbench-cache.mjs';
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../../shared/verification-log.mjs';
 import {sameSessionId} from '../../../shared/session-id.cjs';
-import {errorMessage, hasDesktopBridge, loadBootstrap} from '../bridge.js';
 import {absolutePath, readRunSummary, readWholeJson, unwrap} from '../runs.js';
 import {isJsonEvidence} from '../format.mjs';
 import {lz} from '../i18n.js';
+
+const {errorMessage, hasDesktopBridge, loadBootstrap} = optionalBridge;
 
 /** Read a whole small text file through the line-window Remote. */
 async function readWholeText(files, sessionId, filePath, signal, maxPages = 10) {

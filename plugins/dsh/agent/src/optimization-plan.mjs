@@ -4,10 +4,17 @@ import {evidenceOrfsPdk,PDK_PLATFORMS} from '../../../../engine/runner/platforms
 import fs from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
-import {orfsCheckpointOrder, orfsParameters, taskParameterLocks} from '../../../../engine/runner/api/evidence.mjs';
+import {
+  orfsCheckpointOrder,
+  orfsParameters,
+  taskParameterLocks,
+  adapterCheckpoints,
+  adapterRules,
+  optimizationPatch,
+  parameterValue,
+  singleImplementationEvidence,
+} from '../../../../engine/runner/api/evidence.mjs';
 import {canonical} from '../../../../engine/runner/api/tasks.mjs';
-import {adapterCheckpoints, adapterRules, optimizationPatch, parameterValue} from '../../../../engine/runner/api/evidence.mjs';
-import {singleImplementationEvidence} from '../../../../engine/runner/api/evidence.mjs';
 import {confirmedFlow,flowStages as checkpointOrder,isBuiltinOrfs} from '../../../../engine/runner/api/execution.mjs';
 import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
 import {atomicJsonWrite, dshRuntimeRoot, readJson, sessionKey} from './state.mjs';

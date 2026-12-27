@@ -1,7 +1,17 @@
 import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 import inventory from '../../../../engine/runner/engine-inventory.cjs';
-import {runtimeRoot,selectEngine,runComponents,supervisorScript,verifyExecution,pinDocker,supervisorEnv} from '../../../../engine/runner/api/execution.mjs';
+import {
+  runtimeRoot,
+  selectEngine,
+  runComponents,
+  supervisorScript,
+  verifyExecution,
+  pinDocker,
+  supervisorEnv,
+  toolEnvironment,
+  linuxPath,
+} from '../../../../engine/runner/api/execution.mjs';
 import {isRenewable} from '@chipgo/core/policy/verification-policy';
 // Durable EDA run manager (host side).
 //
@@ -39,7 +49,6 @@ import {atomicJsonWrite, readJson, appendLog, PLUGIN_VERSION} from './state.mjs'
 import {digest} from '../../../../engine/runner/api/projects.mjs';
 import {linkOperation,operationContext} from './tool-operations.mjs';
 import {actionOrigin,cancelCategory,modelStepOrigin} from './evaluation-events.mjs';
-import {toolEnvironment, linuxPath} from '../../../../engine/runner/api/execution.mjs';
 import {DEFAULT_STAGE_TIMEOUT_SECONDS} from '@chipgo/core/policy/execution-policy';
 
 export const RUN_SCHEMA = 1;

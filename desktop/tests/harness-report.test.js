@@ -207,7 +207,11 @@ test('candidate inspection detects renamed host classes without running client c
   write('fixture.css', '.dsh-layout__frame .dsh-layout__handle, .dsh-layout__frame {}');
   write('node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js',
     'throw Error("never run"); /* pI_x6G_frame pI_x6G_handleNew */');
-  assert.deepEqual(inspectSelectors(root, root), {
+  const before = installFixture(t);
+  before.write('node_modules/@deepseek-ai/dsh-client-ui-layout/lib/client.js',
+    '/* pI_x6G_frame pI_x6G_handle */');
+  assert.deepEqual(inspectSelectors(root, {directory: root, baseline: before.root}), {
+    added: ['dsh-client-ui-layout/pI_x6G_handleNew'],
     checked: 2,
     missing: ['dsh-client-ui-layout/pI_x6G_handle'],
   });

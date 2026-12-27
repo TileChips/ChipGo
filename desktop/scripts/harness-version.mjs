@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import semver from 'semver';
+import {inspectSelectors} from './harness-selectors.mjs';
 import {installRoot, clientOverrides, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const args = process.argv.slice(2);
@@ -69,7 +70,10 @@ if (pin) {
     if (local && JSON.stringify(local.dsh.client) !== JSON.stringify(installed.dsh.client))
       throw Error('Check the upstream client manifest: ' + name);
   }
+  const selectors = inspectSelectors(installRoot(desktop));
+  if (selectors.missing.length)
+    throw Error('Missing Workbench bindings. Run harness:report to inspect DSH clients. ' + selectors.missing.join(', '));
   console.log(
-    `Harness ${version}: ${production} runtime, ${count} development packages, ${packages.size} direct dependencies and desktop overrides checked`,
+    `Harness ${version}: ${production} runtime, ${count} development packages, ${packages.size} direct dependencies, desktop overrides and ${selectors.checked} Workbench bindings checked`,
   );
 }

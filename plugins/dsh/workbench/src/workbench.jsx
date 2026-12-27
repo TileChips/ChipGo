@@ -1,6 +1,5 @@
-import React from 'react';
 import * as optionalBridge from './bridge.js';
-import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore} from 'react';
 import {createTwoFilesPatch} from 'diff';
 import {hasOpenOverlay} from './keyboard.js';
 import {SurfacePicker} from './surface-picker.jsx';
@@ -10,7 +9,6 @@ import {executionEventTitle} from './execution-format.mjs';
 import {getDeletedSessionIds} from './eda-session.js';
 import {sameSessionId} from '../../shared/session-id.cjs';
 import {EdaBrandName, EdaVersionLabel} from './brand.jsx';
-import {baseName, errorMessage, joinPath, openPath} from './bridge.js';
 import {collectTreePages, readProjectTreeFile} from './project-file-source.mjs';
 import {absolutePath, unwrap} from './runs.js';
 import {resultSummary, runLabel, taskPrompt} from './design-model.mjs';
@@ -45,6 +43,8 @@ import {AcceptanceRail, FlowConsole, StageRail, ViolationCenter} from './panels/
 import {DeliveryPanel} from './panels/delivery.jsx';
 import {ReportModal} from './panels/report.jsx';
 import {SpecStudio} from './panels/specification.jsx';
+
+const {baseName, errorMessage, joinPath, openPath} = optionalBridge;
 
 const TAB_ICONS = {
   overview: IconOverview, flow: IconFlow, issues: IconAlert,
