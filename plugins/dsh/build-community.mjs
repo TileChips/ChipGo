@@ -3,11 +3,10 @@ import path from 'node:path';
 import {tmpdir} from 'node:os';
 import {execFileSync} from 'node:child_process';
 import agent from './agent/package.json' with {type: 'json'};
-import client from './workbench/package.json' with {type: 'json'};
 import core from '../../core/package.json' with {type: 'json'};
 import project from '../../package.json' with {type: 'json'};
 import {platformFiles} from '../../engine/runner/platform-files.mjs';
-import {compile} from './workbench/build.mjs';
+import {clientManifest, compile} from './workbench/build.mjs';
 import compatibility from './compatibility.json' with {type: 'json'};
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -132,10 +131,7 @@ export async function buildCommunity(output = path.join(root, 'dist/community'))
     fs.writeFileSync(path.join(web, 'lib/client.js'), await compile({community: true}));
     return [
       packAgent(path.join(stage, 'agent'), output),
-      pack(web, output, {
-        ...client,
-        exports: {'.': client.exports['.'], './client': client.exports['./client']},
-      }),
+      pack(web, output, clientManifest()),
     ];
   } finally {
     fs.rmSync(stage, {force: true, recursive: true});

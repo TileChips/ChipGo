@@ -41,8 +41,12 @@ class FakeNode {
     this.parentNode = null;
     this.style = {};
     this.attributes = {};
+    this.events = [];
     this.textContent = '';
     this.offsetHeight = 0;
+  }
+  dispatchEvent(event) {
+    this.events.push({type:event.type, bubbles:event.bubbles, detail:event.detail});
   }
   setAttribute(name, value) {
     this.attributes[name] = String(value);
@@ -125,7 +129,7 @@ function runScript(source, document) {
       return {matches: false};
     },
   };
-  const result = vm.runInContext(source, vm.createContext({document, window}), {filename: 'startup-overlay.generated.js'});
+  const result = vm.runInContext(source, vm.createContext({document, window, CustomEvent}), {filename: 'startup-overlay.generated.js'});
   return {result, timers};
 }
 
@@ -253,6 +257,21 @@ test('boot overlay injection is idempotent and covers the official page', () => 
   assert.equal(findAll(document.documentElement, node => node.id === 'eda-boot-overlay').length, 1);
 });
 
+test('the splash and Host request one interactive wafer on the same launch clock', () => {
+  const startedAt = Date.now();
+  for (const document of [new FakeDocument(), new FakeDocument('en')]) {
+    const script = overlay.bootOverlayScript({startedAt});
+    runScript(script, document);
+    runScript(script, document);
+    assert.deepEqual(document.getElementById('eda-boot-overlay').events, [
+      {type:'chipgo-boot-wafer', bubbles:true, detail:startedAt},
+    ]);
+  }
+  const preview = new FakeDocument();
+  runScript(overlay.bootOverlayScript(), preview);
+  assert.equal(preview.getElementById('eda-boot-overlay').events[0].detail, null);
+});
+
 test('boot overlay copy follows html[lang] and can refresh after activation', () => {
   const english = new FakeDocument('en');
   runScript(overlay.bootOverlayScript(), english);
@@ -345,6 +364,7 @@ test('splash and overlay share one chip mark geometry', () => {
 test('startup keeps the saved canvas palette and uses blue to violet progress in dark mode', () => {
   const document = new FakeDocument('en');
   runScript(overlay.bootOverlayScript({appearanceTheme:'jade', dark:true, reduceTransparency:true}), document);
+  assert.deepEqual(document.getElementById('eda-boot-overlay').events, []);
   assert.match(document.getElementById('eda-boot-overlay').style.cssText, /hsl\(165 28% 9%\)/);
   assert.match(document.getElementById('eda-boot-progress-bar').style.cssText, /linear-gradient\(90deg,hsl\(210 83% 69%\),hsl\(257 76% 72%\)\)/);
   assert.match(document.getElementById('eda-boot-card').style.cssText, /backdrop-filter:none/);

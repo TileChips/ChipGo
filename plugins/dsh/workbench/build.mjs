@@ -28,6 +28,15 @@ const srcDir = path.join(packageDir, 'src');
 const manifest = JSON.parse(fs.readFileSync(packageFile, 'utf8'));
 const packageName = manifest.name;
 
+// The native and preload entries belong to the Electron shell. Both DSH
+// distributions contain only the two web entry points.
+export function clientManifest() {
+  return {
+    ...manifest,
+    exports: {'.': manifest.exports['.'], './client': manifest.exports['./client']},
+  };
+}
+
 // Frozen baseline of `@deepseek-ai/dsh-web-frontend`'s PLATFORM_MODULES table: the only
 // module specifiers a dynamic client bundle may require without an explicit
 // package.json `dsh.client.external` declaration. Everything else must be bundled.

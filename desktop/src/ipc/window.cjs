@@ -2,6 +2,7 @@
 const path = require('node:path');
 const profile = require('../profile.cjs');
 const {isHostUrl} = require('../navigation.cjs');
+const {setWindowState} = require('../window-state.cjs');
 
 function registerWindow({
   handle,
@@ -103,22 +104,17 @@ function registerWindow({
     }
     if (args.focus === true && (!state.win || state.win.isDestroyed()) && state.host?.url)
       await createWindow(state.host.url);
-    const window = currentWindow(),
-      [width, height] = window.getContentSize();
-    if (args.width !== undefined || args.height !== undefined || args.state === 'normal') {
-      window.setFullScreen(false);
-      if (window.isMinimized()) window.restore();
-      if (window.isMaximized()) window.unmaximize();
-    }
-    if (args.width !== undefined || args.height !== undefined) {
+    const window = currentWindow();
+    const resize = args.width !== undefined || args.height !== undefined;
+    if (resize || args.state === 'normal') await setWindowState(window, 'normal');
+    if (resize) {
+      const [width, height] = window.getContentSize();
       if (secondaryTest) window.setOpacity(0);
       window.setContentSize(Math.round(args.width ?? width), Math.round(args.height ?? height));
       if (secondaryTest) showWindow(window, false);
     }
     if (args.zoomFactor !== undefined) window.webContents.setZoomFactor(args.zoomFactor);
-    if (args.state === 'maximized') window.maximize();
-    if (args.state === 'minimized') window.minimize();
-    if (args.state === 'fullscreen') window.setFullScreen(true);
+    if (args.state && args.state !== 'normal') await setWindowState(window, args.state);
     if (args.focus === true) {
       if (window.isMinimized()) window.restore();
       if (!secondaryTest) window.setSkipTaskbar(false);

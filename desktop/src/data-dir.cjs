@@ -121,7 +121,7 @@ function isInside(parent, child) {
 // ---------------------------------------------------------------------------
 
 /**
- * Write `value` as pretty UTF-8 JSON without a BOM.
+ * Write `value` as pretty UTF-8 JSON without a BOM and return the exact text written.
  *
  * The document is first written to a sibling `.tmp` file and then renamed over the
  * target, so a crash/AV lock leaves either the old or the new document, never a
@@ -131,16 +131,17 @@ function writeJsonAtomic(file, value, options) {
   const target = path.resolve(file);
   const json = JSON.stringify(value, null, 2);
   if (json === undefined) throw new TypeError('data-dir: value is not JSON-serialisable');
+  const text = json + '\n';
   fs.mkdirSync(path.dirname(target), {recursive: true});
   const temp = `${target}.${process.pid}.${Date.now().toString(36)}${Math.random().toString(16).slice(2, 8)}.tmp`;
   try {
     // 'utf8' never emits a BOM; only a literal U+FEFF prefix would, and there is none.
-    fs.writeFileSync(temp, json + '\n', {encoding: 'utf8', ...options});
+    fs.writeFileSync(temp, text, {encoding: 'utf8', ...options});
     let lastError = null;
     for (let attempt = 0; attempt < 5; attempt++) {
       try {
         fs.renameSync(temp, target);
-        return;
+        return text;
       } catch (error) {
         lastError = error;
         if (!RETRYABLE_CODES.has(error.code)) break;

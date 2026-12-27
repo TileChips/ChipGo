@@ -11,12 +11,16 @@ test('shared update API and UI preserve signed metadata and show install failure
   const app=await electron.launch({...(process.env.EDA_TEST_EXE?{executablePath:process.env.EDA_TEST_EXE,args:[]}:{args:[path.join(desktop,'src/main.cjs')]}),cwd:desktop,env,timeout:120000});
   try{
     const page=await app.firstWindow(),errors=[];page.on('pageerror',e=>errors.push(e.message));
-    await app.evaluate(({ipcMain})=>{
-      const mac=process.platform==='darwin',name=mac?`ChipGO-99.0.0-macOS-${process.arch}.zip`:'ChipGO-99.0.0.exe';
-      const asset={name,url:'https://github.com/TileChips/ChipGO/releases/download/v99.0.0/'+name,kind:mac?'zip':'exe',platform:mac?'macos':'windows',arch:process.arch,size:100,sha256:'a'.repeat(64),integrity:{SYNTHETIC_UPDATE_FIXTURE:true}};
-      ipcMain.removeHandler('eda-desktop:check-update');ipcMain.handle('eda-desktop:check-update',()=>({ok:true,release:{tag:'v99.0.0',version:'99.0.0',url:'https://github.com/TileChips/ChipGO/releases/tag/v99.0.0',notes:'SYNTHETIC_UPDATE_FIXTURE',assets:{windows:mac?[]:[asset],macos:mac?[asset]:[],hasInstallers:true}}}));
+    const {setupInstallerName,NATIVE_SETUP_SCHEMA}=await import('../../plugins/dsh/shared/setup-release-contract.mjs');
+    const platform={darwin:'macos',win32:'windows',linux:'linux'}[process.platform];
+    const name=setupInstallerName('99.0.0',platform+'-'+process.arch,'online',NATIVE_SETUP_SCHEMA);
+    await app.evaluate(({ipcMain},{name,platform})=>{
+      const asset={name,url:'https://github.com/TileChips/ChipGO/releases/download/v99.0.0/'+name,kind:name.split('.').at(-1),platform,arch:process.arch,size:100,sha256:'a'.repeat(64),integrity:{SYNTHETIC_UPDATE_FIXTURE:true}};
+      const assets={windows:[],macos:[],linux:[],hasInstallers:true};
+      assets[platform].push(asset);
+      ipcMain.removeHandler('eda-desktop:check-update');ipcMain.handle('eda-desktop:check-update',()=>({ok:true,release:{tag:'v99.0.0',version:'99.0.0',url:'https://github.com/TileChips/ChipGO/releases/tag/v99.0.0',notes:'SYNTHETIC_UPDATE_FIXTURE',assets}}));
       ipcMain.removeHandler('eda-desktop:install-update');ipcMain.handle('eda-desktop:install-update',(_event,asset)=>{globalThis.__updateFixture=asset;return {ok:false,message:'SYNTHETIC_INSTALL_NOT_EXECUTED'};});
-    });
+    },{name,platform});
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     const {native}=await require('./helpers/native-api.cjs')(data);
     await require('./helpers/surfaces.cjs').home(page);
@@ -31,7 +35,7 @@ test('shared update API and UI preserve signed metadata and show install failure
       await expect(native('update-action',{action:'install'})).rejects.toThrow('SYNTHETIC_INSTALL_NOT_EXECUTED');
       await expect(page.locator('[data-eda-update-error]')).toHaveText('SYNTHETIC_INSTALL_NOT_EXECUTED');
       const asset=await app.evaluate(()=>globalThis.__updateFixture);
-      expect(asset).toMatchObject({version:'99.0.0',sha256:'a'.repeat(64),size:100,integrity:{SYNTHETIC_UPDATE_FIXTURE:true}});
+      expect(asset).toMatchObject({name,version:'99.0.0',sha256:'a'.repeat(64),size:100,integrity:{SYNTHETIC_UPDATE_FIXTURE:true}});
       const overflow=await page.locator('[data-eda-update-dialog]').evaluate(node=>{const b=node.closest('[role=dialog]').getBoundingClientRect();return b.left<0 || b.right>innerWidth+1 || b.top<0 || b.bottom>innerHeight+1;});expect(overflow).toBe(false);
       expect(await page.locator('[data-eda-update-dialog]').evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);
       expect(await page.locator('.eda-update-hint').first().evaluate(node=>node.scrollWidth<=node.clientWidth+1)).toBe(true);

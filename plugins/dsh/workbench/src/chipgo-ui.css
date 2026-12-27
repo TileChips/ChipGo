@@ -78,8 +78,8 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-wb-works
   background: var(--cmx-sheen), var(--cmx-island);
   box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
-/* Use the same lens fill on the large content Island. Its decorative layer
-   keeps the scrollport and its nested menus out of the backdrop filter. */
+/* Reading surfaces sit directly over the smooth theme gradients. Keep the
+   lens tint and rim without resampling the entire scrollport on each paint. */
 body[data-eda-appearance]:is([data-cm-liquid-mode="optical"], [data-cm-liquid-mode="fallback"]):not([data-eda-reduce-transparency]) :is(.eda-wb-workspace, .wSkVaW_root:where(:not([data-phase="hero"])) .wSkVaW_body) {
   background: transparent;
   box-shadow: var(--cm-lens-shadow);
@@ -94,11 +94,9 @@ body[data-eda-appearance]:is([data-cm-liquid-mode="optical"], [data-cm-liquid-mo
   }
   &::before {
     background: var(--cm-lens-fill);
-    backdrop-filter: var(--cm-lens-ambient);
     box-shadow: var(--cm-lens-rim);
   }
   &::after { z-index: 3; }
-  &:where(.pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) *)::before { backdrop-filter: none; }
 }
 
 /* Sidebar: navigation rows share the control language of the workbench. */

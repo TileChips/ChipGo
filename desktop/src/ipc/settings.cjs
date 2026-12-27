@@ -36,7 +36,7 @@ function registerSettings({
   });
   handle('eda-desktop:save-settings', (_event, incoming = {}) => {
     const current = profile.loadPrefs(userData);
-    const result = profile.saveSettings(userData, current, incoming);
+    const result = profile.saveSettings(userData, current, incoming, uiText);
     const {workspace, binding} = runtimeSelection(result.prefs);
     const settings = {
       ...profile.publicSettings(result.prefs, workspace),
@@ -44,13 +44,13 @@ function registerSettings({
       defaultConversationDirectory,
       workspaceBinding: binding,
     };
-    if (Object.keys(result.errors).length === 0) {
-      if (incoming.appearanceColorScheme !== undefined) updateCaptionColors();
-      log(
-        `settings saved provider=${settings.providerMode} model=${settings.model} workspace=${workspace || '<none>'}`,
-      );
-    }
-    return {ok: Object.keys(result.errors).length === 0, errors: result.errors, settings};
+    const error = Object.values(result.errors)[0];
+    if (error) return {ok: false, error, errors: result.errors, settings};
+    if (incoming.appearanceColorScheme !== undefined) updateCaptionColors();
+    log(
+      `settings saved provider=${settings.providerMode} model=${settings.model} workspace=${workspace || '<none>'}`,
+    );
+    return {ok: true, errors: result.errors, settings};
   });
   // Detect the EDA runtime checkout from the recent project list so Settings can offer a
   // one-click binding instead of requiring the user to browse the filesystem.

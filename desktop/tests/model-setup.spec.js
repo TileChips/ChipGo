@@ -1,22 +1,25 @@
 // Drive the source instance through its built-in API and observe the real renderer.
-const {test, expect, _electron: electron} = require('@playwright/test');
+const {test, expect} = require('@playwright/test');
+const launchWithCredentials = require('./helpers/credential-launch.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const connect = require('./helpers/native-api.cjs');
 const desktop = path.resolve(__dirname, '..');
 
 test('First-run model setup opens the native Models settings section', async () => {
-  test.setTimeout(150000);
-  const data = fs.mkdtempSync(path.join(desktop, '.runtime/model-setup-'));
+  // The scenario starts two real Hosts, each with its own 120s startup budget,
+  // plus discovery, renderer loading and the bilingual settings checks.
+  test.setTimeout(420000);
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-model-setup-'));
   fs.writeFileSync(path.join(data, 'settings.json'), JSON.stringify({useProjectKey:false}));
   const env = {...process.env, EDA_STUDIO_TEST_DATA:data, EDA_WORKSPACE:path.dirname(desktop)};
   delete env.ELECTRON_RUN_AS_NODE;
-  const app = await electron.launch({args:[path.join(desktop, 'src/main.cjs')], cwd:desktop, env});
+  const app = await launchWithCredentials({args:[path.join(desktop, 'src/main.cjs')], cwd:desktop, env});
   let api;
   try {
     const page = await app.firstWindow();
     const connection = path.join(data, 'dsh-home', 'eda-agent-api', 'connection.json');
-    await expect.poll(()=>fs.existsSync(connection), {timeout:90000}).toBe(true);
+    await expect.poll(()=>fs.existsSync(connection), {timeout:150000}).toBe(true);
     api = await connect(data);
     const setup = page.locator('[role=dialog][data-shortcut-modal=settings]');
     const official = page.getByRole('dialog').filter({hasText:/预览版说明|Preview notice|preview stage|登录 DeepSeek|Sign in to DeepSeek|Add an API key to get started|添加一个 API Key 开始使用/i});
@@ -109,13 +112,27 @@ test('First-run model setup opens the native Models settings section', async () 
     expect(fs.readFileSync(path.join(data,'settings.json'),'utf8')).not.toContain(key);
     const oldHost=(await api.request('/v1/health')).hostPid;
     const restart=await api.request('/v1/ui/desktop',{method:'restart-host',arguments:{}});
+    let job;
     await expect.poll(async()=>{
       try {
-        const job=await api.request(restart.poll);
+        job=await api.request(restart.poll);
         return job.status;
-      } catch { return 'reconnecting'; }
-    },{timeout:90000}).toBe('succeeded');
-    expect((await api.request('/v1/health')).hostPid).not.toBe(oldHost);
+      } catch (error) {
+        // The old socket and discovery file disappear during replacement.
+        if (['ENOENT','ECONNRESET','ECONNREFUSED','EPIPE'].includes(error.code) ||
+            error.message==='Invalid or missing local API discovery record') return 'reconnecting';
+        throw error;
+      }
+    },{timeout:180000}).toMatch(/^(succeeded|failed|interrupted)$/);
+    expect(job.status,job.error?.message).toBe('succeeded');
+    const current=(await api.request('/v1/health')).hostPid;
+    expect(current).not.toBe(oldHost);
+    expect(job.result.hostPid).toBe(current);
+    expect(job.result.url).toBe(new URL(job.result.url).origin);
+    const {encryptedKey}=JSON.parse(fs.readFileSync(path.join(data,'settings.json'),'utf8'));
+    expect(await app.evaluate(({safeStorage},{encryptedKey,key})=>
+      safeStorage.decryptString(Buffer.from(encryptedKey,'base64'))===key,
+    {encryptedKey,key})).toBe(true);
     const catalog=await api.request('/v1/ui/call',{endpoint:'models/catalog',args:{}});
     expect(catalog.value.groups.find(group=>group.id==='eda-gateway')?.models).toEqual(expect.arrayContaining([expect.objectContaining({id:'test-model'})]));
     await require('./helpers/surfaces.cjs').home(page);

@@ -23,6 +23,25 @@ test('deletion during a read cannot repopulate a removed conversation',async()=>
   const warm=load.prefetch({sessionId:'a'});await Promise.resolve();visible=false;pending.resolve({sessionId:'a'});assert.equal(await warm,null);
   visible=true;assert.equal(load.peek({sessionId:'a'}),null);
 });
+test('remembering the current project during a workbench read preserves it, switching projects invalidates it',async()=>{
+  const {createWorkbenchCache,workbenchSelectionKey}=await import(modulePath);
+  const row={id:'a',cwd:require('node:path').resolve('test projects','design')};
+  const selection={sessionId:row.id};
+  let project='',pending=deferred();
+  const load=createWorkbenchCache({...options(()=>pending.promise),keyOf:s=>workbenchSelectionKey(row,s.runId,project,'zh')});
+  const opening=load(selection);await Promise.resolve();
+  project=row.cwd;
+  pending.resolve(selection);
+  assert.equal(await opening,selection);
+  assert.equal(load.peek(selection),selection);
+  pending=deferred();
+  const reading=load(selection);await Promise.resolve();
+  project+='-other';
+  pending.resolve(selection);
+  await assert.rejects(reading,{code:'WORKBENCH_SELECTION_CHANGED'});
+  assert.equal(load.peek(selection),null);
+  assert.notEqual(workbenchSelectionKey(row,null,project,'zh'),workbenchSelectionKey({...row,cwd:project},null,project,'zh'));
+});
 test('archive and project changes invalidate already completed snapshots',async()=>{
   const {createWorkbenchCache}=await import(modulePath);let path='/old',visible=true;
   const load=createWorkbenchCache({...options(async s=>s),keyOf:s=>visible?s.sessionId+path:null});

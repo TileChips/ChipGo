@@ -1,13 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {isDeepStrictEqual} from 'node:util';
+import {clientManifest} from '../../plugins/dsh/workbench/build.mjs';
 
 const workbench = path.resolve(import.meta.dirname, '../../plugins/dsh/workbench');
 const output = path.resolve(import.meta.dirname, '../.runtime/chipgo-workbench');
 
 function assets() {
   const files = new Map();
-  for (const file of ['package.json', 'lib/index.js', 'lib/client.js', 'lib/layout-window.js', 'layout-window.css', 'layout-window.html'])
+  files.set('package.json', Buffer.from(JSON.stringify(clientManifest(), null, 2) + '\n'));
+  for (const file of ['lib/index.js', 'lib/client.js', 'lib/layout-window.js', 'layout-window.css', 'layout-window.html'])
     files.set(file, fs.readFileSync(path.join(workbench, file)));
   if (!files.get('layout-window.html').includes('./lib/layout-window.js')) throw Error('Review layout viewer entry');
   return files;

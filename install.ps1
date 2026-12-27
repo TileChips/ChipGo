@@ -12,11 +12,11 @@ $helper = Join-Path $directory.FullName 'download-stable.mjs'
 $package = $null
 try {
     Write-Host 'Preparing the ChipGO installer...'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/eb3708ef7b9ce4db050e063deb7be77751958af6/desktop/scripts/download-stable.mjs' -OutFile $helper
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne '5985f095e9ffd67003f62c13c32173f76041dbb05a324825d4c359057b48978f') { throw 'Installer helper checksum mismatch.' }
+    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' -OutFile $helper
+    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne 'ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2') { throw 'Installer helper checksum mismatch.' }
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($node) {
-        & $node.Source -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'
+        & $node.Source -e 'process.exit(parseInt(process.versions.node, 10) < 22 ? 1 : 0)'
         if ($LASTEXITCODE -ne 0) { $node = $null }
     }
     if ($node) {
@@ -31,9 +31,24 @@ try {
         Expand-Archive -LiteralPath $archive -DestinationPath $directory.FullName
         $nodePath = Join-Path $directory.FullName 'node-v22.23.2-win-x64\node.exe'
     }
-    $name = & $nodePath $helper windows-x64 $directory.FullName
-    if ($LASTEXITCODE -ne 0 -or $name -cnotmatch '^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-windows-x64-online\.exe$') {
-        throw 'Could not verify and download the Windows installer.'
+    # Node writes UTF-8 to pipes. Windows PowerShell otherwise decodes the
+    # redirected progress bar with the console's legacy OEM code page.
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        # Only a redirected helper tags progress. In a terminal Node draws the
+        # progress bar directly. Errors still use stderr and stop installation.
+        $prefix = '[progress] '
+        $name = & $nodePath $helper windows-x64 $directory.FullName --powershell | ForEach-Object {
+            if ($_.StartsWith($prefix, [StringComparison]::Ordinal)) { Write-Host ($_.Substring($prefix.Length)) }
+            else { $_ }
+        }
+        if ($LASTEXITCODE -ne 0) { throw 'Could not verify and download the Windows installer.' }
+        if ($name -isnot [string] -or $name -cnotmatch '^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-windows-x64-online\.exe$') {
+            throw 'Unexpected Windows installer filename.'
+        }
+    } finally {
+        [Console]::OutputEncoding = $previousEncoding
     }
     $package = Join-Path $directory.FullName $name
     Write-Host "Verified $name (signed manifest and SHA-256)."
@@ -44,7 +59,8 @@ try {
         Write-Progress -Activity 'Installing ChipGO' -Completed
     }
     if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
-    & $nodePath $helper --installed
+    & $nodePath $helper --installed --powershell
+    if ($LASTEXITCODE -ne 0) { throw 'Cannot display install confirmation.' }
     Write-Host 'ChipGO will check Docker and prepare its tool images. Complete any Docker Desktop prompts.'
 } finally {
     Remove-Item -LiteralPath $directory.FullName -Recurse -Force

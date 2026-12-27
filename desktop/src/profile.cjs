@@ -7,6 +7,7 @@ const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {accentThemes, themes, defaultTheme, densities, defaultDensity} = require('../../plugins/dsh/shared/appearance.cjs');
 const {managedRuntime} = require('./setup/managed-runtime.cjs');
+const {writeJsonAtomic: replaceJson} = require('./data-dir.cjs');
 let safeStorage = null;
 try { safeStorage = require('electron').safeStorage; } catch { /* pure-node unit tests import this module */ }
 
@@ -225,10 +226,9 @@ function providerKey(prefs, workspace) {
 }
 
 function writeJsonAtomic(file, value) {
-  fs.mkdirSync(path.dirname(file), {recursive: true});
-  const temp = file + '.' + process.pid + '.' + Math.random().toString(16).slice(2) + '.tmp';
-  fs.writeFileSync(temp, JSON.stringify(value, null, 2), {flag:'wx', mode:0o600});
-  fs.renameSync(temp, file);
+  // Use the same bounded sharing-violation retries as the data pointer. Windows
+  // can temporarily lock a profile file while the previous Host is exiting.
+  return replaceJson(file, value, {flag:'wx', mode:0o600});
 }
 
 /**
@@ -544,8 +544,8 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
     rows.push({id, disabled: true}, {insert: [{id:overrideId, name:entry}]});
   }
   rows.push(...providerPatchRows(prefs));
-  writeJsonAtomic(patch, rows);
-  if (fs.readFileSync(patch, 'utf8') !== JSON.stringify(rows, null, 2)) rejectPlugin(patch);
+  const expectedPatch = writeJsonAtomic(patch, rows);
+  if (fs.readFileSync(patch, 'utf8') !== expectedPatch) rejectPlugin(patch);
   return {dshHome, profileDir, patch, nodeModules, customProvider: isCustomProvider(prefs)};
 }
 
@@ -728,7 +728,7 @@ function validateSettingsInput(incoming) {
  * safeStorage and never returned; saving a new key switches off project-key mode.
  * @returns {{errors: Record<string, string>, prefs: object}}
  */
-function saveSettings(userData, currentPrefs, incoming) {
+function saveSettings(userData, currentPrefs, incoming, uiText = zh => zh) {
   const current = {...DEFAULT_SETTINGS, ...(currentPrefs || {})};
   const {value, errors} = validateSettingsInput(incoming);
   const next = {...current};
@@ -747,12 +747,26 @@ function saveSettings(userData, currentPrefs, incoming) {
   if (accentThemes.includes(value.appearanceTheme)) next.appearanceGlassAccent = value.appearanceTheme;
   else if (value.appearanceTheme === 'classic' && accentThemes.includes(current.appearanceTheme)) next.appearanceGlassAccent = current.appearanceTheme;
   if (value.clearStoredKey) delete next.encryptedKey;
-  if (value.apiKey) {
-    if (!safeStorage?.isEncryptionAvailable() ||
-        (process.platform === 'linux' && ['basic_text','unknown'].includes(safeStorage.getSelectedStorageBackend()))) {
-      errors.apiKey = '系统安全存储不可用，无法保存 Key';
+  if (value.apiKey && !Object.keys(errors).length) {
+    // A keyring can lock between discovery and encryption. Never publish a
+    // provider switch until the system can read back its encrypted credential.
+    let encrypted;
+    try {
+      if (safeStorage?.isEncryptionAvailable() &&
+          (process.platform !== 'linux' || !['basic_text','unknown'].includes(safeStorage.getSelectedStorageBackend()))) {
+        const candidate = safeStorage.encryptString(value.apiKey);
+        if (candidate.length && safeStorage.decryptString(candidate) === value.apiKey) {
+          encrypted = candidate.toString('base64');
+        }
+      }
+    } catch { /* Do not return keyring diagnostics that may include credentials. */ }
+    if (!encrypted) {
+      errors.apiKey = uiText(
+        '系统安全存储不可用。请解锁系统密钥环或钥匙串后重试，原设置已保留。',
+        'Secure storage is unavailable. Unlock your system keyring or keychain and retry. Your settings are unchanged.',
+      );
     } else {
-      next.encryptedKey = safeStorage.encryptString(value.apiKey).toString('base64');
+      next.encryptedKey = encrypted;
       next.useProjectKey = false;
     }
   }

@@ -21,7 +21,7 @@ test('beta workbench: real evidence boundary, scoped spec handoff and bilingual 
     const page = await app.firstWindow(); const errors=[];
     page.on('pageerror', error => errors.push(error.message));
     await require('./helpers/surfaces.cjs').openWorkbench(page,data);
-    await require('./helpers/dismiss-onboarding.cjs')(page, data);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data, {locale:'zh'});
     await expect(page.locator('.eda-workbench-status-version')).toContainText(require('../package.json').version);
     await expect(page.locator('[data-eda-kpi]')).toHaveCount(0);
     const read = await page.evaluate(p => window.__EDA_DESKTOP__.readWorkbenchFile({path:p,offset:1,limit:10}), report);

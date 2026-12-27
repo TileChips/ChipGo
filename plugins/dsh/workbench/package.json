@@ -11,7 +11,8 @@
   "exports": {
     ".": "./lib/index.js",
     "./client": "./lib/client.js",
-    "./desktop": "./desktop.mjs"
+    "./desktop": "./desktop.mjs",
+    "./preload": "./preload.mjs"
   },
   "dsh": {
     "client": {

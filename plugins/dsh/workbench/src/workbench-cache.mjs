@@ -1,3 +1,10 @@
+// The catalog and the local project binding can arrive in either order on a
+// new conversation. Key the two paths as consumed by the Host and the view,
+// so remembering the same directory cannot invalidate an in-flight read.
+export function workbenchSelectionKey(row, runId, project, locale) {
+  return JSON.stringify([row.id, runId || null, row.cwd || project || '', project || row.cwd || '', locale]);
+}
+
 /** Bounded presentation snapshots; every explicit refresh still reads the Host. */
 export function createWorkbenchCache({read, keyOf, valid, now=Date.now, maxAge=30000, capacity=3, selectionChanged=()=>Error('Workbench selection changed during loading')}) {
   const snapshots=new Map(), inflight=new Map();

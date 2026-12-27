@@ -657,6 +657,7 @@ let officialLoadingCssKey = null;
 const {stages:startupStages, toolchainFilePercent} = require('../../plugins/dsh/shared/startup-stages.cjs');
 let bootProgress = 0;
 let bootStage = 'launch';
+let bootStartedAt = Date.now();
 
 async function startupProgress(stage, percent = startupStages[stage].percent) {
   if (percent < bootProgress || (stage === bootStage && percent === bootProgress)) return;
@@ -852,6 +853,7 @@ async function createWindow(url) {
     if (bootProgress === 100) {
       bootProgress = 0;
       bootStage = 'launch';
+      bootStartedAt = Date.now();
     }
   });
   win.on('closed', () => {win = null;});
@@ -870,7 +872,7 @@ async function createWindow(url) {
 function bootAppearance() {
   const prefs = profile.loadPrefs(userData);
   return {appearanceTheme:prefs.appearanceTheme, reduceTransparency:prefs.reduceTransparency,
-    progress:bootProgress, stage:bootStage,
+    progress:bootProgress, stage:bootStage, startedAt:bootProgress<100 ? bootStartedAt : undefined,
     dark:prefs.appearanceColorScheme === 'dark' || (prefs.appearanceColorScheme !== 'light' && nativeTheme.shouldUseDarkColors)};
 }
 // Read-only startup snapshot: accessible only to our own main-frame preload.
@@ -1136,7 +1138,9 @@ app.whenReady().then(async () => {
   });
   handle('eda-desktop:restart-host', async () => {
     if (!host) throw Error(uiText('工作台服务未运行', 'The workbench service is not running'));
-    return {ok:true,url:await restartHost()};
+    // Only the window needs the one-time sign-in URL. Native results are persisted.
+    const url = await restartHost();
+    return {ok: true, url: new URL(url).origin, hostPid: host?.proc?.pid};
   });
   try {
     if (app.isPackaged) {

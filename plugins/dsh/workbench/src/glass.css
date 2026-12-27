@@ -1,5 +1,8 @@
 /* ChipGO glass materials. Geometry, typography and data semantics remain owned
    by the existing layout styles. No animated backdrops or per-row blur layers. */
+body[data-eda-appearance="classic"] {
+  --cm-action-fill: color-mix(in srgb, var(--eda-accent) 88%, black);
+}
 body[data-eda-appearance="glacier"], [data-eda-accent="glacier"] {
   --cm-hue: 209; --cm-companion-hue: 247; --cm-tint: #b5d7ef; --cm-companion: #cad7ec; --cm-action-fill: #145cac;
 }

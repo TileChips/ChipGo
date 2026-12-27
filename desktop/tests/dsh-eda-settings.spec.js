@@ -7,7 +7,7 @@ const root = path.resolve(desktop, '..');
 
 test('general settings share native control styling and open separate configuration dialogs', async () => {
   test.setTimeout(240000);
-  const data = fs.mkdtempSync(path.join(desktop, '.runtime/dsh-settings-'));
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-settings-'));
   const conversationDir = path.join(data, 'conversation-files');
   fs.mkdirSync(conversationDir);
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
@@ -25,7 +25,7 @@ test('general settings share native control styling and open separate configurat
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
     await require('./helpers/surfaces.cjs').home(page);
-    await require('./helpers/dismiss-onboarding.cjs')(page, data);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data, {locale:'zh'});
     // Exercise the renderer's staged storage workflow without relocating the live
     // test Host. The migration itself is covered by data-dir.test.js.
     const storageTarget = path.join(data, 'relocated-data');

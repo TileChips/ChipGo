@@ -2,7 +2,7 @@ import fileTreeRules from '../../../shared/file-tree-rules.cjs';
 import * as optionalBridge from '../bridge.js';
 import {getDeletedSessionIds, getSessionProject, subscribeActiveSession} from '../eda-session.js';
 import {visibleSessionCatalog, workbenchSessionChoices} from '../session-choices.mjs';
-import {createWorkbenchCache} from '../workbench-cache.mjs';
+import {createWorkbenchCache, workbenchSelectionKey} from '../workbench-cache.mjs';
 import {PHYSICAL_CHECK_RECEIPT, PHYSICAL_CHECK_LOGS} from '../../../shared/verification-log.mjs';
 import {sameSessionId} from '../../../shared/session-id.cjs';
 import {errorMessage, hasDesktopBridge, loadBootstrap} from '../bridge.js';
@@ -318,7 +318,7 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
   };
   const keyOf=(selection={})=>{
     const row=scope(selection);
-    return row ? JSON.stringify([row.id,selection.runId||null,getSessionProject(row.id),row.cwd||'',ctx.locale.getLocale().active]) : null;
+    return row ? workbenchSelectionKey(row,selection.runId,getSessionProject(row.id),ctx.locale.getLocale().active) : null;
   };
   const cache=createWorkbenchCache({read,keyOf,selectionChanged:()=>Error(lz('对话或项目已变化，请重试。','The conversation or project changed. Please retry.')),valid:(value,selection)=>{
     const row=scope(selection);

@@ -109,39 +109,33 @@ export function installLiquidGlass() {
     for(const name of ['--cm-refraction','--cm-optical-radius','--cm-light-x','--cm-light-y','--cm-press-scale'])record.node.style.removeProperty(name);
     if(hovered===record)hovered=null;
   };
-  const updateGroup=({nav,selected,left,top,width,height,previous,radius})=>{
+  const updateGroup=({nav,selected,box,previous,radius})=>{
     let group=groups.get(nav);
     if(!group){
       const lens=document.createElement('span');lens.className='cm-selection-lens';lens.setAttribute('aria-hidden','true');nav.append(lens);
       nav.dataset.cmSelectionGroup='';group={lens,selected:null};groups.set(nav,group);attach(lens,'selection');
-      resizeObserver.observe(nav);
     }
-    const changedTab=group.selected!==selected;
-    if(changedTab){
-      if(group.selected)resizeObserver.unobserve(group.selected);
-      resizeObserver.observe(selected);
+    const {width,height}=box;
+    if(group.selected!==selected){
+      group.animation?.cancel();
+      group.animation=null;
+      if(group.selected)delete group.selected.dataset.cmSelectionAnchor;
+      group.selected=selected;
+      selected.dataset.cmSelectionAnchor='';
+      if(previous?.width && previous.height && width && height && !motion.matches){
+        group.animation=group.lens.animate([
+          {transform:`translate(${previous.left-box.left}px,${previous.top-box.top}px) scale(${previous.width/width},${previous.height/height})`},
+          {transform:'none'},
+        ],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
+      }
     }
-    const key=[left,top,width,height].join(':');
-    group.selected=selected;
-    if(group.key===key)return;
-    // Querying all animations after a DOM write forces a style recalculation.
-    group.animation?.cancel();
-    group.animation=null;
-    group.lens.style.width=width+'px';group.lens.style.height=height+'px';
-    group.lens.style.transform=`translate(${left}px,${top}px)`;
-    if(changedTab&&previous&&!motion.matches)group.animation=group.lens.animate([
-      {transform:`translate(${previous.left}px,${previous.top}px) scale(${previous.width/width},${previous.height/height})`},
-      {transform:`translate(${left}px,${top}px) scale(1,1)`},
-    ],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
-    group.key=key;
     const record=records.get(group.lens);
-    record.dirty=true;
+    if(record.size?.width!==Math.round(width)||record.size?.height!==Math.round(height)||record.size?.radius!==radius)record.dirty=true;
     record.size={width:Math.round(width),height:Math.round(height),radius};
   };
   const removeGroup=(nav,group)=>{
     group.animation?.cancel();
-    resizeObserver.unobserve(nav);
-    if(group.selected)resizeObserver.unobserve(group.selected);
+    if(group.selected)delete group.selected.dataset.cmSelectionAnchor;
     const record=records.get(group.lens);if(record)detach(record);
     group.lens.remove();delete nav.dataset.cmSelectionGroup;groups.delete(nav);
   };
@@ -173,11 +167,9 @@ export function installLiquidGlass() {
       const selected=nav.querySelector('[role="tab"][aria-selected="true"]');
       if(!selected?.getClientRects().length)continue;
       navs.add(nav);
-      const group=groups.get(nav), parent=nav.getBoundingClientRect(), box=selected.getBoundingClientRect();
-      const origin={left:parent.left+nav.clientLeft-nav.scrollLeft,top:parent.top+nav.clientTop-nav.scrollTop};
+      const group=groups.get(nav),box=selected.getBoundingClientRect();
       const previous=group?.selected!==selected ? group?.lens.getBoundingClientRect() : null;
-      groupGeometry.push({nav,selected,radius:parseFloat(getComputedStyle(selected).borderTopLeftRadius),left:box.left-origin.left,top:box.top-origin.top,width:box.width,height:box.height,
-        previous:previous?{left:previous.left-origin.left,top:previous.top-origin.top,width:previous.width,height:previous.height}:null});
+      groupGeometry.push({nav,selected,box,previous,radius:parseFloat(getComputedStyle(selected).borderTopLeftRadius)});
     }
     if(document.body.dataset.cmLiquidMode!==mode)document.body.dataset.cmLiquidMode=mode;
 
@@ -271,7 +263,7 @@ export function installLiquidGlass() {
     document.removeEventListener('scroll',schedule,true);
     for(const name of ['pointermove','pointerdown','pointerup'])document.removeEventListener(name,onPointer);
     document.removeEventListener('pointerleave',clearPointer);window.removeEventListener('blur',clearPointer);
-    removeFixture();for(const record of [...records.values()])detach(record);for(const [nav,group] of groups){group.lens.remove();delete nav.dataset.cmSelectionGroup;}
+    removeFixture();for(const record of [...records.values()])detach(record);for(const [nav,group] of groups)removeGroup(nav,group);
     svg.remove();delete document.body.dataset.cmLiquidMode;document.body.removeAttribute('data-cm-overlay-open');activeController=null;
   };
 }

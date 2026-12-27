@@ -24,6 +24,7 @@ test('fresh profiles include example and keep the default conversation directory
     const native=async(method,args={})=>{const result=await api.native(method,args);return result.value??result;};
     expect((await native('workbench-health')).ok).toBe(true);
     await native('model-setup',{action:'dismiss'});
+    await native('set-locale',{locale:'zh'});
     const registry=workspaceRegistryFile(path.join(data,'dsh-home'));
     const pico=path.join(data,'workspaces',require('../examples/starter.json').project);
     await expect.poll(()=>readWorkspaceRegistry(registry).map(row=>row.project)).toEqual([fs.realpathSync(pico)]);

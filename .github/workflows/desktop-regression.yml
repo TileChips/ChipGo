@@ -1,0 +1,65 @@
+name: Desktop UI regression
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04, windows-latest]
+        shard: [1, 2, 3, 4, 5, 6]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop
+    env:
+      PYTHONUTF8: '1'
+      SHARD: ${{ matrix.shard }}/6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - if: runner.os == 'Windows'
+        run: |
+          $tempPath = node -p "require('node:fs').realpathSync.native(require('node:os').tmpdir())"
+          "TEMP=$tempPath" >> $env:GITHUB_ENV
+          "TMP=$tempPath" >> $env:GITHUB_ENV
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y --no-install-recommends xvfb xauth openbox fonts-noto-cjk dbus-x11 gnome-keyring libsecret-tools pkexec polkitd
+      - run: npx --yes npm@11.17.0 --prefix .. ci
+      - run: node ../node_modules/electron/install.js
+      - run: |
+          python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: npm run build:eda-client
+      - name: Windows desktop
+        if: runner.os == 'Windows'
+        run: npx playwright test --fully-parallel --workers=1 --shard=$env:SHARD
+      - name: Ubuntu desktop with a private login keyring
+        if: runner.os == 'Linux'
+        run: |
+          export XDG_CURRENT_DESKTOP=GNOME
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          xvfb-run -a -s '-screen 0 1920x1080x24' dbus-run-session -- bash -euo pipefail -c '
+            openbox --sm-disable &
+            export HOME=$(mktemp -d)
+            openssl rand -base64 32 | gnome-keyring-daemon --unlock --components=secrets
+            echo available | secret-tool store --label=probe chipgo test
+            test "$(secret-tool lookup chipgo test)" = available
+            node ../node_modules/@playwright/test/cli.js test --fully-parallel --workers=1 --shard="$SHARD"
+          '
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: failure-${{ matrix.os }}-${{ matrix.shard }}
+          retention-days: 2
+          path: desktop/.runtime/test-results/**/error-context.md

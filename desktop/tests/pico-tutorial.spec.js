@@ -1,4 +1,5 @@
-const {expect, test, _electron:electron} = require('@playwright/test');
+const {expect, test} = require('@playwright/test');
+const launchWithCredentials = require('./helpers/credential-launch.cjs');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -9,7 +10,7 @@ const desktop = path.resolve(__dirname, '..');
 async function launch(data, enableTour = true) {
   const env = {...process.env, EDA_WORKSPACE:path.dirname(desktop), EDA_STUDIO_TEST_DATA:data, EDA_STUDIO_PICO_TUTORIAL:enableTour?'1':'0'};
   for (const key of ['ELECTRON_RUN_AS_NODE','HTTP_PROXY','HTTPS_PROXY','NODE_USE_ENV_PROXY']) delete env[key];
-  return electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
+  return launchWithCredentials({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
 }
 
 function operators(api) {

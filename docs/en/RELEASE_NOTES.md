@@ -2,6 +2,10 @@
 
 ### What’s new
 
+- **Startup.** The interactive particle wafer now follows the pointer during startup and on the chat home screen. It respects reduced motion preferences.
+- **Windows and themes.** ChipGO waits for the Ubuntu window manager to restore a maximized window before resizing it. The glass highlight follows the active workbench tab when the language or zoom level changes.
+- **Settings and credentials.** ChipGO checks secure storage before saving model settings. If a key cannot be saved securely, the previous settings stay in place and ChipGO explains how to recover. Windows retries brief file locks when saving preferences.
+- **Installation.** PowerShell displays download progress using UTF-8. Ubuntu checks the user service manager before configuring rootless Docker and offers guidance if authorization is unavailable.
 - **Chat home.** ChipGO opens the composer when no chat is active. Messages, replies and the input adapt to the window width. The workbench remains available separately.
 - **Prompt templates.** Built-in prompts are shorter in English and Chinese. Manage personal templates in Settings and review the draft before sending.
 - **Execution and previews.** Local ORFS stages can reuse a container within a single attempt. Idle containers are removed automatically. Routing progress reads new log entries and layout previews load on demand.

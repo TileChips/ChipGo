@@ -187,6 +187,13 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
   card.appendChild(meter);
   card.appendChild(caption);
   root.appendChild(element('style', '', '', `
+    #eda-boot-overlay > .eda-boot-wafer {
+      position:absolute; inset:0; width:100%; height:100%; z-index:-1;
+      pointer-events:none; color:hsl(${hue} 51% ${dark ? 66 : 50}%);
+      border-top-color:hsl(${companionHue} 45% ${dark ? 72 : 64}%);
+      mask-image:radial-gradient(ellipse min(280px,40vw) 170px at center,
+        rgb(0 0 0 / .14) 35%,rgb(0 0 0 / .32) 66%,black 100%);
+    }
     @media (prefers-reduced-motion: no-preference) {
       #eda-boot-progress:not([aria-valuenow="100"])::before {
         content: ""; position: absolute; inset: 0; background: ${progressFill};
@@ -201,6 +208,11 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
   document.documentElement.setAttribute('data-eda-boot', '1');
   document.documentElement.style.overflow = 'hidden';
   if (document.body !== null) document.body.style.overflow = 'hidden';
+  // The isolated preload owns rendering on both documents and on previews.
+  // Keep the static progress UI independent of graphics support.
+  if (!appearance.reduceTransparency) {
+    root.dispatchEvent(new CustomEvent('chipgo-boot-wafer',{bubbles:true, detail:appearance.startedAt}));
+  }
   return true;
 }
 

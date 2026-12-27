@@ -109,6 +109,10 @@ test('preview confines attempts and maps real host paths into Docker', t => {
     : real;
   assert.equal(command.args.at(-4),'python3');
   assert.equal(command.args.at(-2),expected);
+  for (const [interactive,script] of [[true,'layout_view.py'],[false,'render_preview_one.py']]) {
+    const local=previewCommand(root,run,'attempt-01',null,'win32',{},interactive);
+    assert.deepEqual(local,{executable:'python3',args:[path.join(root,'desktop/eda',script),real,'attempt-01']});
+  }
   fs.mkdirSync(path.join(root,'outside'));
   fs.symlinkSync(path.join(root,'outside'),path.join(run,'attempt-02'),process.platform==='win32'?'junction':'dir');
   assert.throws(()=>previewCommand(root,run,'attempt-02',null,process.platform,env),/escapes/);

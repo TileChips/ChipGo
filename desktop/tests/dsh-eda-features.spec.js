@@ -12,7 +12,7 @@ const root = path.resolve(desktop, '..');
 
 test('EDA shell exposes the official agent feature surfaces', async () => {
   test.setTimeout(240000);
-  const data = fs.mkdtempSync(path.join(root, 'desktop/.runtime/dsh-features-ui-'));
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dsh-features-ui-'));
   const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
   delete env.ELECTRON_RUN_AS_NODE;
   const app = await electron.launch({args: [path.join(desktop, 'src/main.cjs')], env, cwd: desktop, timeout: 180000});
@@ -20,10 +20,10 @@ test('EDA shell exposes the official agent feature surfaces', async () => {
     const page = await app.firstWindow({timeout: 180000});
     const pageErrors = [];
     page.on('pageerror', error => pageErrors.push(error.message));
+    await require('./helpers/surfaces.cjs').home(page);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data, {locale:'zh'});
     const input = page.locator('[aria-label^="描述你想要构建的内容"]');
     await expect(input).toBeVisible({timeout: 120000});
-
-    await require('./helpers/dismiss-onboarding.cjs')(page, data);
     // 1. Official sidebar pages stay installed: Plugins page and scheduled tasks.
     await expect(page.getByRole('button', {name: '插件', exact: true})).toBeVisible({timeout: 60000});
     await expect(page.getByRole('button', {name: '自动化任务', exact: true})).toBeVisible({timeout: 60000});

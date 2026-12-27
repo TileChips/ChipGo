@@ -77,7 +77,7 @@ body[data-cm-liquid-mode] [data-cm-liquid] {
   --cm-lens-ambient:blur(2px) saturate(1.03);
 }
 [data-cm-liquid="primary"] { --cm-lens-shadow:var(--cm-wb-control-shadow); }
-body[data-cm-overlay-open] :is([data-cm-liquid="sidebar"],[data-cm-liquid="header"],[data-cm-liquid="composer"],[data-cm-liquid="selection"],.eda-wb-workspace,.wSkVaW_body)::before {
+body[data-cm-overlay-open] :is([data-cm-liquid="sidebar"],[data-cm-liquid="header"],[data-cm-liquid="composer"],[data-cm-liquid="selection"])::before {
   backdrop-filter:none !important;
 }
 .cm-liquid-reading-backing {--cm-reading-inset:8px;position:absolute;inset:var(--cm-reading-inset);z-index:-1;pointer-events:none;border-radius:max(calc(var(--eda-radius-sm) / 2), calc(var(--cm-optical-radius) - var(--cm-reading-inset)));corner-shape:inherit;background:var(--cm-solid);filter:blur(3px);}
@@ -88,8 +88,15 @@ body[data-cm-liquid-mode="fallback"] [data-cm-liquid]:not([data-cm-liquid="prima
 .pI_x6G_frame:is([data-eda-frame-resizing], [data-dragging]) [data-cm-liquid]::before {
   backdrop-filter: none !important;
 }
-[data-cm-selection-group] {position:relative;isolation:isolate;}
-.cm-selection-lens {position:absolute;left:0;top:0;pointer-events:none;z-index:-1;border-radius:var(--cm-radius-control);corner-shape:superellipse(1.25);transform-origin:0 0;}
+/* Match the selected tab during reflow, including frames where the optical
+   map scan is suspended for a sidebar transition. */
+[data-cm-selection-group] {position:relative;isolation:isolate;anchor-scope:--cm-selected-tab;}
+[data-cm-selection-anchor] {anchor-name:--cm-selected-tab;}
+.cm-selection-lens {
+  position:absolute;position-anchor:--cm-selected-tab;
+  left:anchor(left);top:anchor(top);width:anchor-size(width);height:anchor-size(height);
+  pointer-events:none;z-index:-1;border-radius:var(--cm-radius-control);corner-shape:superellipse(1.25);transform-origin:0 0;
+}
 body[data-eda-appearance][data-cm-liquid-mode] .eda-workbench [data-cm-selection-group] .eda-wb-tab[aria-selected="true"] {background:transparent;box-shadow:none;border-color:transparent;}
 [data-cm-liquid="selection"]::before {background:color-mix(in srgb,var(--cm-accent) 9%,var(--cmx-control-hover));}
 .cm-optical-calibration {position:fixed;z-index:2147483600;left:50%;top:50%;transform:translate(-50%,-50%);width:480px;height:320px;background:var(--eda-palette-calibration-surface);box-shadow:0 12px 40px var(--eda-palette-shadow-translucent);isolation:isolate;}
