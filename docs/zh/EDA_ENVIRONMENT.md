@@ -1,6 +1,6 @@
 # EDA 环境
 
-ChipGO v0.1.0 的三个桌面平台共用按摘要锁定的 ORFS 实现与仿真镜像。默认流程使用 Nangate45 typical 和 FreePDK45 规则，包含 Yosys、OpenROAD、OpenSTA、KLayout，以及功能与功耗验证所需的 Icarus Verilog 和 Verilator。[流程与工艺](FLOW_ADAPTERS.md)
+三个桌面平台共用一个按摘要锁定的 Linux 镜像。默认流程使用 Nangate45 typical 和 FreePDK45 规则。[流程与工艺](FLOW_ADAPTERS.md)
 
 [按项目选择 ORFS 工具链](TOOLCHAIN_PROFILES.md)
 
@@ -8,13 +8,18 @@ ChipGO v0.1.0 的三个桌面平台共用按摘要锁定的 ORFS 实现与仿真
 
 安装桌面应用后联网启动，按照界面提示完成对应平台的托管环境配置。在 **工作台 → 配置 → 运行环境自检** 检查工具镜像及验证组件，再在设置中配置模型服务和凭据。三个平台都可使用内置的 PicoRV32 示例或打开自己的项目。内置示例位于各平台应用配置目录的 `workspaces/PicoRV32`。[安装步骤](../../README.zh.md#安装) · [安装包与校验值](VALIDATION-0.1.0.md)
 
-ChipGO 通过本机 Docker 运行 Linux amd64 容器。macOS 和 Windows 使用 Docker Desktop 自带的 Linux 后端，不再单独创建 Lima 实例或导入 ChipGO 专用 WSL 发行版。Docker Desktop 仍需要系统虚拟化支持，首次使用须由用户确认许可和系统权限。仅受信的控制容器可访问 Docker 套接字。请使用可信的应用和镜像，并确保 Docker 可共享应用数据目录及项目目录。
+### 本机执行方式
 
-### 本机容器的生命周期
+安装版使用内置的 Python 3.12 运行引擎，源码版使用本机 Python 3.11+。Docker 在 Linux 容器中运行 Yosys、OpenROAD、OpenSTA、KLayout、Verilator 和 Icarus Verilog。容器不挂载 Docker 套接字。请确保 Docker 可访问应用数据目录和项目目录。
 
-镜像下载到本机后，ChipGO 按需启动容器。同一引擎的短时检查可共用一个控制器。单个本机 ORFS 任务在连续实现阶段通常使用一个控制器和一个工具容器。工具容器仅在同一次尝试内复用，任务结束、失败或空闲超时后自动回收。
+[Dockerfile](../../toolchain/Dockerfile) 直接使用上游 ORFS 的工具和工艺库，只额外编译两套仿真器。一次实现尝试可以复用同一工具容器。仿真、独立验收和不同项目按需启动隔离容器，共用同一镜像。
 
-不同项目、重试、用户命令和独立验证保留各自的执行边界。仿真、签核和版图导出可能另外启动短时容器。Docker 无法复用容器时，ChipGO 可为后续阶段单独启动容器。打开版图时按需加载预览，选择交互模式或定位对象时再加载所需几何数据。
+桌面安装版首次启动会提供「从 Docker Hub 拉取」和「本地构建」。拉取使用 [chipgo/chipgo-toolchain](https://hub.docker.com/r/chipgo/chipgo-toolchain) 的固定摘要，本地构建只传入内置 Dockerfile。首次构建仍需下载上游依赖。检查通过后会记住选择。在「通用设置 → 运行环境」可预约下次启动时重新拉取或构建。失败时可重试、改选来源，或退出后重新打开应用复用上次通过验证的镜像。也可以退出应用，再用 `--choose-image` 启动。macOS 可用 `open -a ChipGO --args --choose-image`。已有运行清单优先，自动化可通过 `CHIPGO_EDA_IMAGE_SOURCE=pull` 或 `build` 指定来源。
+
+「快速检查」只读取 Docker 的平台、资源容量和镜像标识，不启动容器。「完整自检」调用工作台的环境检查。并行任务上限和预留内存作用于本机 EDA 任务，实际可用资源仍受 Docker 限制。保存后等当前任务结束再重启。清理界面缓存仅影响当前配置的浏览器缓存，保留镜像、工程和会话。
+
+在源码根目录用 `npm run runtime -- pull` 或 `npm run runtime -- build` 切换镜像。三套工艺自检通过后，脚本写入 `desktop/.runtime/eda-runtime.json`。选定镜像缺失或校验失败时停止启动。SSH 目标独立配置。[构建与离线导入](../../toolchain/README.md)
+
 
 <a name="windows-local-eda"></a>
 
@@ -38,25 +43,21 @@ ChipGO 通过本机 Docker 运行 Linux amd64 容器。macOS 和 Windows 使用 
 ### macOS Apple Silicon
 
 - **安装**。校验并打开 DMG，将应用拖入「应用程序」后打开。应用包使用 ad hoc 签名，如 macOS 要求批准，按系统提示处理。[Apple 的打开应用说明](https://support.apple.com/zh-cn/102445)
-- **首次启动**。应用会检测、安装或启动 Docker Desktop，再拉取并校验固定版本的工具镜像。首次使用请按系统提示授权。
+- **首次启动**。应用会检测、安装或启动 Docker Desktop，再准备并校验工具镜像。首次使用请按系统提示授权。
 - **执行与项目**。选择 Docker Desktop 可共享的本地目录，例如 `~/ChipGO-Projects`。
 
 ## 源码与自管工具链
 
-源码开发使用 Node.js 24.24.0 与 Python 3.11+。在 `desktop/` 运行 `npm run toolchain:check` 即可自动配置并验证本机 Docker。若使用独立 Linux 环境，可从仓库根目录手动检查镜像。
+源码开发使用 Node.js 24.24.0 和 Python 3.11+。在仓库根目录执行以下命令，准备本机 Docker 并检查三套工艺。
 
 在 Windows 11 x64 上构建两个安装包时，请先安装 Git、Node.js 24.24.0、Python 和 Docker Desktop，切换到 Linux 容器。在仓库根目录用 PowerShell 运行 `./desktop/scripts/build-windows-ubuntu.ps1`。脚本只使用当前 HEAD，分别在 Windows 和隔离的 Ubuntu 26.04 容器内构建，输出到新的 `desktop/.runtime/release-*/installers/`，不会上传。
 
 ```bash
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
-python3 engine/chipgo_engine/doctor.py --managed-setup
+npm run setup
+npm run doctor
 ```
 
-仿真镜像包含支持 HDL 延时与 C++ 驱动的 Verilator 5.040，以及 Icarus Verilog 和 vvp 13.0。请按摘要拉取已发布的镜像。使用 `toolchain/simulation.Dockerfile` 自行构建可能产生不同的摘要。
-
-自管环境需要固定的 KLayout 构建才能执行独立 LVS。若组件安装在运行器的默认位置之外，将 `CHIPGO_KLAYOUT_ROOT` 指向已校验组件。使用 `eda_preflight` 检查实际执行环境。[KLayout 构建](../../toolchain/klayout/README.md) · [本地 API](AGENT_API.md) · [SSH 后端](SSH_BACKEND.md)
+[本地 API](AGENT_API.md) · [SSH 后端](SSH_BACKEND.md)
 
 ## 验收与交付
 

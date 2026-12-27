@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 import {parseArgs} from 'node:util';
 import {manifest as integrity, manuals} from '../tooling/setup.mjs';
 
@@ -17,36 +17,19 @@ async function checkedCatalog(file, lockFile) {
   manuals.decodeBundle(raw);
   const {toolchain} = JSON.parse(raw);
   const lock = JSON.parse(await fs.readFile(lockFile,'utf8'));
-  if (toolchain?.image_id !== lock.image_id || toolchain?.simulation_image_id !== lock.simulation_image_id)
-    throw Error('Refresh the offline manual reference for the locked toolchain images');
+  if (toolchain?.image_id !== lock.image_id)
+    throw Error('Refresh the offline manual reference for the locked toolchain image');
   return raw;
 }
 
-// A previous manifest can still have a valid signature and the same version.
-// Its signed catalog digest binds the installer to a specific pair of images.
+// The installer signs the manual alongside the engine. The bootstrap manifest
+// authenticates packages used to start Docker on hosts that need them.
 export async function verifyInstallerToolchain(manifest, options, lockFile = engineLock) {
-  const {components} = integrity.verifySetupToolchain(manifest,{...options,requireManuals:true});
-  const entry = components.find(manuals.isManual);
-  const raw = await checkedCatalog(catalog,lockFile);
-  // Verify the exact bytes signed for the original catalog, including spelling.
-  const signed = entry.name === integrity.legacyManualAsset
-    ? Buffer.from(raw.toString('utf8').replaceAll('ChipGO','ChipMind').replaceAll('0.30.12-chipgo.1','0.30.12-chipmind.1'))
-    : raw;
-  if (entry.size !== signed.length || entry.sha256 !== createHash('sha256').update(signed).digest('hex'))
-    throw Error('Signed installer manifest does not match the toolchain catalog');
-  return {entry, bytes: signed};
+  integrity.verifySetupToolchain(manifest,options);
+  return checkedCatalog(catalog,lockFile);
 }
 
 export async function packToolchain({appVersion, target, files, output, privateKey, publicKey, volumeSize = VOLUME_SIZE}) {
-  // Full setup payloads always include the offline library in the signed volumes.
-  if (integrity.SETUP_COMPONENTS[target]?.every(name=>files.some(file=>path.basename(file)===name))) {
-    let library=files.find(file=>path.basename(file)===manuals.asset);
-    if (!library) {
-      library=fileURLToPath(catalog);
-      files=[...files,library];
-    }
-    await checkedCatalog(library,engineLock);
-  }
   if (!integrity.TARGETS.includes(target) || !Number.isSafeInteger(volumeSize) ||
     volumeSize < 1 || volumeSize > integrity.MAX_ASSET_BYTES || files.length < 1 || files.length > 32) {
     throw new Error('Invalid toolchain pack options');
@@ -77,7 +60,7 @@ export async function packToolchain({appVersion, target, files, output, privateK
       const whole = createHash('sha256');
       const parts = [];
       for (let start = 0, number = 1; start < size; start += volumeSize, number++) {
-        const prefix = appVersion.includes('-') && name === 'orfs-images.tar' ? name : `${target}-${name}`;
+        const prefix = `${target}-${name}`;
         const volumeName = `${prefix}.part${String(number).padStart(3, '0')}`;
         const destination = path.join(output, volumeName);
         const partSize = Math.min(volumeSize, size - start);

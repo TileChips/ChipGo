@@ -1,11 +1,11 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const {executionPath, nativePython} = require('../../runner/environment-command.cjs');
+const {nativePython} = require('../../runner/environment-command.cjs');
 
 test('only Docker paths use the Windows drive mount, including spaces', () => {
   const file = require('node:path').win32.join('D:', 'ChipGO example', 'input.json');
-  assert.equal(executionPath(file, 'win32', {}), file);
-  assert.equal(executionPath(file, 'win32', {CHIPGO_DOCKER_CONTROLLER:'image'}),
+  const {containerPath}=require('../../runner/docker-command.cjs');
+  assert.equal(containerPath(file, 'win32'),
     '/run/desktop/mnt/host/d/ChipGO example/input.json');
 });
 

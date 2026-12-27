@@ -10,7 +10,6 @@ desktop/                        Electron shell, setup, packaging and native brid
     ipc/                        Sender checks and native channel handlers
   tooling/                      Node-only APIs for local control, setup and packaging
   scripts/                      Command-line tools and build hooks
-  compat/                       Legacy Studio entry and skill library
   runtime/dsh/                  Independent production CLI manifest and lock
 plugins/dsh/
   workbench/                    Desktop and Community clients, panels and layout viewer
@@ -52,7 +51,6 @@ Desktop is the supported distribution. The [Community packages](plugins/dsh/READ
 | Desktop runtime | [Desktop services](plugins/dsh/agent/desktop.cjs) and [Host](plugins/dsh/agent/host.mjs) | [Desktop](plugins/dsh/workbench/desktop.mjs) and [preload](plugins/dsh/workbench/preload.mjs) |
 | Build and verification scripts | [Presets and preflight](plugins/dsh/agent/tooling.mjs) | [Build](plugins/dsh/workbench/build.mjs) and [compatibility checks](plugins/dsh/workbench/tooling.mjs) |
 | Offline session analysis | [Decision and route replay](plugins/dsh/agent/replay.mjs) | — |
-| Legacy Studio | [Response recovery](plugins/dsh/agent/compat.mjs) | — |
 
 Only the first row belongs to the Desktop runtime. The source utilities stay outside package exports. Run `npm run test:structure` after changing the boundaries.
 
@@ -60,7 +58,7 @@ Only the first row belongs to the Desktop runtime. The source utilities stay out
 
 ## Run data
 
-[Planning](engine/runner/api/planning.mjs) prepares changes and checkpoints. [Results](engine/runner/api/results.mjs) reads completed runs. Use `results` for measured values, `verdict` for acceptance, `reports` for readable analysis, `artifacts` for generated files and `logs` for command output. Keep the `eda_evidence` tool, serialized fields, existing file names in run directories and the legacy `@chipgo/runner/evidence` alias stable for existing clients.
+[Planning](engine/runner/api/planning.mjs) prepares changes and checkpoints. [Results](engine/runner/api/results.mjs) reads completed runs. Use `results` for measured values, `verdict` for acceptance, `reports` for readable analysis, `artifacts` for generated files and `logs` for command output. The `eda_evidence` tool reads the stored reports and command logs.
 
 Run `npm run perf:workbench -- --check` from the root to compile both clients and profile synthetic histories of 10, 100 and 1,000 runs. [The benchmark](tests/profile-workbench.mjs) reports the median of three warm reads and enforces size limits for bundles and responses. Timing is diagnostic. The Host sorts and deduplicates metadata before loading reports for the visible rows. Polling one run looks up its ID in the active and archived directories.
 
@@ -84,7 +82,7 @@ For a local complexity check, run `npm run check:complexity -- <system-raw-facts
 | `desktop/.runtime/` | Local build output and staged tools |
 | `<workspace>/desktop/eda/.runtime/` | Per-workspace sessions, runs and verification reports |
 
-Desktop setup uses the [Runner runtime API](engine/runner/api/runtime.cjs) for release identity, inventory and Docker commands. Native execution selects a Python 3.11+ interpreter on the host. Container execution uses its own interpreter and path mapping.
+Desktop setup uses the [Runner runtime API](engine/runner/api/runtime.cjs) for release identity, inventory and Docker commands. Desktop uses a [bundled CPython runtime](desktop/src/runtime/python-lock.json) on the host. Source execution uses Python 3.11+ from PATH. Container execution uses its own interpreter and path mapping.
 
 The [stage list](engine/chipgo_engine/flow-stages.json) governs the physical flow, timeline and operation schemas. The [bridge](engine/chipgo_engine/harness_bridge.py) checks authorization and state before dispatching actions. [Physical flow](engine/chipgo_engine/physical_flow.py) selects the backend and reads its metrics. The [script entry](engine/chipgo_engine/script_flow.py) selects a [local adapter](engine/chipgo_engine/script_adapter.py) or its [SSH subclass](engine/chipgo_engine/ssh_flow.py). Keep the engine inventory and the registered and SSH worker manifests in sync when moving Python files.
 
@@ -102,10 +100,10 @@ The Agent [discovers durable runs](plugins/dsh/agent/src/durable-runs.mjs) and [
 | Scheduling or tool execution | [Engine](engine/) | `npm run test:runner`, `npm run test:engine` and `npm run test:integration` |
 | Cross-package changes | [Workspace manifest](package.json) | `npm run check` |
 
-Install dependencies at the root with `npm ci`. Prepare the PDF parser as described in the [source quick start](README.md#run-the-desktop-application-from-source). `npm run dev` delegates to `desktop/`, where `npm start` still works. The root lock controls development. The CLI production lock and the Core isolation lock remain separate. Packaged Core uses the same npm exports as local workspaces.
+Run `npm run setup` at the root to install dependencies, prepare the parser, build the client and verify the EDA image. See the [source quick start](README.md#run-the-desktop-application-from-source). `npm run dev` delegates to `desktop/`, where `npm start` still works. The root lock controls development. The CLI production lock and the Core isolation lock remain separate. Packaged Core uses the same npm exports as local workspaces.
 
 ## Compatibility
 
 - `desktop/eda/engine.py` keeps existing workspace discovery working. The Python implementation lives under `engine/chipgo_engine/`. State, caches and evidence remain in `desktop/eda/.runtime/`. Recovery still requires a matching execution snapshot.
-- `desktop/harness/repositories.json` is read by the checksum-pinned installer helper. `desktop/compat/` holds earlier desktop interfaces used by regression tests.
+- `desktop/harness/repositories.json` is read by the checksum-pinned installer helper.
 - Desktop builds the workbench and managed DSH separately, then verifies and signs a component set. Release upgrades and rollbacks apply to the complete installation. A global DSH installation is optional.

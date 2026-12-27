@@ -28,24 +28,20 @@ class EvidenceTests(unittest.TestCase):
 
     def test_classic_store_uses_local_ids_but_keeps_the_lock_for_evidence(self):
         import json
-        import os
         import common
         from orfs_flow import check_image
         from doctor import probe_simulators
         aliases = common.read(common.HERE/'docker-identities.json')
-        physical, sim = PINS['image_id'], PINS['simulation_image_id']
-        ids = {key: aliases[key]['config'] for key in (physical, sim)}
-        with patch.dict(os.environ, CHIPGO_DOCKER_IMAGE_IDS=json.dumps(ids)):
-            self.assertEqual(common.local_image_id(physical), ids[physical])
-            with patch.object(common, 'LOCAL_IMAGE', ids[physical]), patch.object(common, 'LOCAL_SIMULATION_IMAGE', ids[sim]):
-                for ref, pin in [(IMAGE, physical), (sim, sim), (PINS['simulation_image'], sim)]:
-                    argv = prepare_docker_command(['docker','run','--entrypoint','bash',ref,'-c','true'])
-                    self.assertIn(ids[pin], argv)
-                    self.assertIn('--pull=never', argv)
-            with patch('doctor.subprocess.run', side_effect=RuntimeError('probe')) as probe:
+        physical = PINS['image_id']
+        ids = {physical: aliases[physical]['config']}
+        with tempfile.TemporaryDirectory() as tmp:
+            deployment = Path(tmp)/'ids.json'
+            deployment.write_text(json.dumps(ids))
+            self.assertEqual(common.local_image_id(physical, deployment), ids[physical])
+            with patch('doctor.LOCAL_IMAGE', ids[physical]), patch('doctor.subprocess.run', side_effect=RuntimeError('probe')) as probe:
                 with self.assertRaisesRegex(RuntimeError, 'probe'):
-                    probe_simulators(sim)
-                self.assertIn(ids[sim], probe.call_args.args[0])
+                    probe_simulators()
+                self.assertIn(ids[physical], probe.call_args.args[0])
             with patch('orfs_flow.LOCAL_IMAGE', ids[physical]), patch('orfs_flow.subprocess.run') as inspect:
                 inspect.return_value.returncode = 0
                 inspect.return_value.stdout = ids[physical]+' linux/arm64'
@@ -53,9 +49,9 @@ class EvidenceTests(unittest.TestCase):
                     check_image()
                 self.assertIn(ids[physical], inspect.call_args.args[0])
             self.assertEqual(PINS['image_id'], physical)
-        with patch.dict(os.environ, CHIPGO_DOCKER_IMAGE_IDS=json.dumps({physical: ids[sim]})):
+            deployment.write_text(json.dumps({physical:'sha256:'+'f'*64}))
             with self.assertRaises(ValueError):
-                common.local_image_id(physical)
+                common.local_image_id(physical, deployment)
 
     def test_managed_simulators_require_timing_and_matching_icarus_runtime(self):
         from doctor import probe_simulators
@@ -66,21 +62,20 @@ class EvidenceTests(unittest.TestCase):
             result = subprocess.CompletedProcess([], 0, output, '')
             with self.subTest(versions=output), patch('doctor.subprocess.run', return_value=result) as run:
                 if (verilator, compiler, runtime) == ('5.040','13.0','13.0'):
-                    self.assertEqual(probe_simulators(PINS['simulation_image_id']),
+                    self.assertEqual(probe_simulators(),
                                      dict(verilator=verilator, iverilog=compiler, vvp=runtime))
                 else:
                     with self.assertRaises(RuntimeError):
-                        probe_simulators(PINS['simulation_image_id'])
+                        probe_simulators()
                 self.assertIn('--timing', run.call_args.args[0][-1])
 
-    def test_verilator_cache_follows_the_simulator_not_the_physical_image(self):
+    def test_verilator_cache_is_bound_to_the_locked_runtime_image(self):
         from build_cache import identity
-        with tempfile.TemporaryDirectory() as td, patch('build_cache.subprocess.check_output') as inspect:
-            inspect.side_effect = lambda argv, **kwargs: argv[3]
+        with tempfile.TemporaryDirectory() as td:
             args = (Path(td), {'DESIGN_NAME':'top'}, [], {'cpp_sources':[]})
             key, record = identity(*args)
-            self.assertEqual(record['image'], PINS['simulation_image_id'])
-            with patch.dict(PINS, simulation_image_id='sha256:'+'f'*64):
+            self.assertEqual(record['image'], PINS['image_id'])
+            with patch.dict(PINS, image_id='sha256:'+'f'*64):
                 self.assertNotEqual(identity(*args)[0], key)
 
     def test_final_statistics_accept_both_yosys_column_orders(self):
@@ -124,12 +119,12 @@ class EvidenceTests(unittest.TestCase):
         existing=prepare_docker_command([*original[:2],'--platform',PINS['architecture'],*original[2:]])
         self.assertIn('--platform',existing)
         self.assertNotIn('--platform='+PINS['architecture'],existing)
-        for ref in (PINS['simulation_image'], PINS['simulation_image_id']):
+        for ref in (PINS['image'], PINS['image_id']):
             simulator=prepare_docker_command([*original[:4],ref,'-c','true'])
             self.assertIn('--platform='+PINS['architecture'],simulator)
             self.assertIn('--pull=never',simulator)
-            self.assertEqual(simulator[simulator.index('--entrypoint')+2],PINS['simulation_image_id'])
-            self.assertNotIn(PINS['simulation_image'],simulator)
+            self.assertIn(LOCAL_IMAGE,simulator)
+            self.assertNotIn(PINS['image'],simulator)
         custom=['docker','run','--entrypoint','sh','another/image','-c','echo '+IMAGE]
         self.assertEqual(prepare_docker_command(custom),custom)
     @patch.dict('os.environ', {}, clear=True)

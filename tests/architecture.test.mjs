@@ -131,7 +131,6 @@ test('production adapters consume only public module entry points', async () => 
     workbench + '/tooling.mjs',
     workbench + '/build.mjs',
   ]);
-  const legacy = agent + '/compat.mjs';
   const entryPoints = [
     'core/src',
     'engine/runner',
@@ -139,7 +138,6 @@ test('production adapters consume only public module entry points', async () => 
     'plugins/dsh/workbench/src',
     'plugins/dsh/shared',
     'desktop/src',
-    'desktop/compat',
     'desktop/scripts',
     'desktop/tooling',
   ].flatMap((dir) =>
@@ -149,7 +147,7 @@ test('production adapters consume only public module entry points', async () => 
   );
   const {metafile} = await build({
     absWorkingDir: root,
-    entryPoints: [...entryPoints, 'plugins/dsh/community-agent.mjs', ...tooling, legacy, ...publicFiles],
+    entryPoints: [...entryPoints, 'plugins/dsh/community-agent.mjs', ...tooling, ...publicFiles],
     bundle: true,
     write: false,
     outdir: 'out',
@@ -177,13 +175,9 @@ test('production adapters consume only public module entry points', async () => 
       if (path.startsWith('desktop/tooling/'))
         assert.ok(file.startsWith('desktop/scripts/'), edge);
       if (file.startsWith('desktop/src/') && path !== 'desktop/scripts/client-adapters.json')
-        assert.doesNotMatch(path, /^desktop\/(?:scripts|compat)\//, edge);
+        assert.doesNotMatch(path, /^desktop\/scripts\//, edge);
       if (tooling.has(path)) {
         assert.ok(file.startsWith('desktop/scripts/') || tooling.has(file), edge);
-        continue;
-      }
-      if (path === legacy) {
-        assert.ok(file.startsWith('desktop/compat/'), edge);
         continue;
       }
       if (!desktop && !plugin) continue;
@@ -200,8 +194,6 @@ test('production adapters consume only public module entry points', async () => 
         if (/^(services\/|results\/|tools\/admission\.mjs$)/.test(local))
           assert.notEqual(path, agent + '/src/read-model.mjs', edge);
       }
-      assert.notEqual(path, runner + '/api/legacy-results.mjs', edge);
-      assert.notEqual(path, '@chipgo/runner/evidence', edge);
       for (const [name, exports] of packages) {
         if (path === name || path.startsWith(name + '/'))
           assert.ok(Object.hasOwn(exports, '.' + path.slice(name.length)), edge);
@@ -215,7 +207,7 @@ test('production adapters consume only public module entry points', async () => 
       }
     }
   }
-  for (const entry of [...tooling, legacy]) {
+  for (const entry of tooling) {
     assert.ok(!publicFiles.has(entry), 'Development entry exported at runtime: ' + entry);
     assert.ok(Object.values(metafile.inputs).some((file) => file.imports.some((dep) => dep.path === entry)),
       'Unused development entry: ' + entry);

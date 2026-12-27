@@ -19,7 +19,10 @@ const pkg = JSON.parse(fs.readFileSync(path.join(desktop,'package.json')));
 const tag = 'v'+pkg.version;
 const prerelease = pkg.version.includes('-');
 const privateCollaborators = values['private-collaborators'];
-const repo = privateCollaborators ? repositories.privateDevelopment : repositories.publicRelease;
+const privateRepo = process.env.CHIPGO_PRIVATE_REPOSITORY || repositories.privateDevelopment;
+if (!/^[\w.-]+\/[\w.-]+$/.test(privateRepo || '') || privateRepo.toLowerCase() === repositories.publicRelease.toLowerCase())
+  throw Error('Set CHIPGO_PRIVATE_REPOSITORY to the reviewed private repository');
+const repo = privateCollaborators ? privateRepo : repositories.publicRelease;
 function requireRepositoryVisibility() {
   const visibility = JSON.parse(exec('gh',['repo','view',repo,'--json','visibility'])).visibility;
   if (visibility !== (privateCollaborators ? 'PRIVATE' : 'PUBLIC')) throw Error('Release target has unexpected visibility');
@@ -35,15 +38,15 @@ const sourceCommit = exec('git',['rev-parse','HEAD']);
 const sourceTree = checkedTree(root,sourceCommit);
 if (sourceCommit !== exec('git',['rev-parse',`${tag}^{commit}`])) throw Error('Version tag must point to the current source commit');
 if (!privateCollaborators) {
-  const visibility = JSON.parse(exec('gh',['repo','view',repositories.privateDevelopment,'--json','visibility'])).visibility;
+  const visibility = JSON.parse(exec('gh',['repo','view',privateRepo,'--json','visibility'])).visibility;
   if (visibility !== 'PRIVATE') throw Error('Review source repository must be private');
-  const review = JSON.parse(exec('gh',['pr','view',values['reviewed-pr'],'--repo',repositories.privateDevelopment,
+  const review = JSON.parse(exec('gh',['pr','view',values['reviewed-pr'],'--repo',privateRepo,
     '--json','state,reviewDecision,mergeCommit']));
   const mergeCommit = review.mergeCommit?.oid;
   if (review.state !== 'MERGED' || review.reviewDecision !== 'APPROVED' || !/^[a-f0-9]{40}$/.test(mergeCommit || '')) {
     throw Error('The private pull request must be approved and merged');
   }
-  const reviewedTree = exec('gh',['api',`repos/${repositories.privateDevelopment}/git/commits/${mergeCommit}`,'--jq','.tree.sha']);
+  const reviewedTree = exec('gh',['api',`repos/${privateRepo}/git/commits/${mergeCommit}`,'--jq','.tree.sha']);
   if (reviewedTree !== sourceTree) {
     throw Error('The public source snapshot differs from the approved private tree');
   }

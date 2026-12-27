@@ -13,20 +13,13 @@ function object(value) {
 }
 function validate(lock) {
   check(object(lock) && Buffer.byteLength(JSON.stringify(lock))<=16384,'lock');
-  check(digest.test(lock.image_id) && digest.test(lock.simulation_image_id) &&
-    /^[a-z0-9][a-z0-9.:/_-]*@sha256:[a-f0-9]{64}$/i.test(lock.image) &&
-    /^[a-z0-9][a-z0-9.:/_-]*:[a-z0-9_.-]+$/i.test(lock.simulation_image),'image identity');
+  check(digest.test(lock.image_id) && /^[a-z0-9][a-z0-9.:/_-]*@sha256:[a-f0-9]{64}$/i.test(lock.image),'image identity');
   check(validPath(lock.root) && /^linux\/(amd64|arm64)$/.test(lock.architecture),'root or architecture');
-  const keys=['image','image_id','simulation_image','simulation_image_id','root','architecture',
-    'tools','targets','reports','metricKeys','scripts','checkpoints','platformHashes','requires','distribution','lvsBundleSha256'];
+  const keys=['image','image_id','root','architecture','tools','targets','reports','metricKeys',
+    'scripts','checkpoints','platformHashes','requires','build'];
   for(const key of Object.keys(lock)) check(keys.includes(key),key);
-  if(Object.hasOwn(lock,'lvsBundleSha256')) check(/^[a-f0-9]{64}$/.test(lock.lvsBundleSha256),'LVS bundle digest');
-  if(lock.distribution!==undefined){
-    const dist=lock.distribution;
-    check(object(dist) && /^[a-z0-9][a-z0-9.:/_-]+$/i.test(dist.repository??''),'distribution repository');
-    for(const key of ['imageDigest','simulationDigest'])
-      if(Object.hasOwn(dist,key)) check(digest.test(dist[key]),key);
-  }
+  if(lock.build!==undefined) check(object(lock.build) &&
+    /^[a-z0-9][a-z0-9.:/_-]*@sha256:[a-f0-9]{64}$/i.test(lock.build.baseImage),'ORFS base image');
   for(const key of ['tools','targets','reports','metricKeys','scripts','checkpoints','platformHashes','requires'])
     if(Object.hasOwn(lock,key))check(object(lock[key]),key);
   for(const [key,value] of Object.entries(lock.tools??{}))

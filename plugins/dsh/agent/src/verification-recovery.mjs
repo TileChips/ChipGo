@@ -20,7 +20,7 @@ export function unchangedVerificationStop(jobs, admitted, identity, workspace, f
   const lock = flow?.toolchain?.lock;
   if (lock) {
     pins = {...lock};
-    delete pins.distribution;
+    delete pins.build;
   }
   for(const job of jobs){
     const manifest=readJson(path.join(job,'manifest.json'));
@@ -53,7 +53,6 @@ export function unchangedVerificationStop(jobs, admitted, identity, workspace, f
         // flow (including technology) and every runtime field independently.
         if(canonical(flow)!==canonical(manifest.flowProfile) ||
            manifest.pins?.platform!==flow.technology.pdk ||
-           manifest.tool_identity.simulation_image_id!==pins.simulation_image_id ||
            Object.entries(pins).some(([key,value])=>canonical(value)!==canonical(manifest.pins?.[key])))continue;
       } else if(canonical(pins)!==canonical(manifest.pins))continue;
       return {tag:path.basename(job),attempt:name,receipt};

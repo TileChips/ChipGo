@@ -7,13 +7,13 @@
     "@chipgo/core": "1.0.0"
   },
   "exports": {
+    "./backends": "./backends.cjs",
     "./runtime": "./api/runtime.cjs",
     "./projects": "./api/projects.mjs",
     "./tasks": "./api/tasks.mjs",
     "./execution": "./api/execution.mjs",
     "./planning": "./api/planning.mjs",
     "./results": "./api/results.mjs",
-    "./evidence": "./api/legacy-results.mjs",
     "./tool-policies": "./tool-policies.mjs",
     "./access": "./access.mjs",
     "./engine-directory": "./engine-directory.cjs",

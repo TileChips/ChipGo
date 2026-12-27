@@ -23,7 +23,7 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 | 想修改的功能 | 入口 | 职责 |
 | --- | --- | --- |
 | 窗口、设置、凭据与更新 | [desktop/src/main.cjs](../../desktop/src/main.cjs) | Electron 启动受管 DSH，向工作台提供原生桥 |
-| 打包、安装与本地控制 | [组件](../../desktop/tooling/components.mjs) · [安装](../../desktop/tooling/setup.mjs) · [本地 API](../../desktop/tooling/local.mjs) | 仅供源码脚本使用。旧版 Studio 及技能库归入 `desktop/compat/` |
+| 打包、安装与本地控制 | [组件](../../desktop/tooling/components.mjs) · [安装](../../desktop/tooling/setup.mjs) · [本地 API](../../desktop/tooling/local.mjs) | 仅供源码脚本使用 |
 | Desktop 宿主能力 | [Host API](../../plugins/dsh/agent/src/host-services.cjs) · [桌面适配器](../../desktop/src/agent-host.cjs) | 在 DSH 加载插件前注入本地 API、会话删除、离线手册与试运行保护 |
 | 插件共享代码 | [plugins/dsh/shared](../../plugins/dsh/shared/) | 项目规格、文件读取、会话标识与界面数据 |
 | 工作台、面板与版图窗口 | [plugins/dsh/workbench](../../plugins/dsh/workbench/) | React 界面、DSH 客户端插件和版图查看器 |
@@ -35,7 +35,7 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 
 跨模块改动从公开入口开始。Desktop 通过 [Agent 接口](../../plugins/dsh/agent/desktop.cjs) 和 [Workbench 接口](../../plugins/dsh/workbench/desktop.mjs) 调用插件。所有原生 IPC 通道共用[来源与试运行校验](../../desktop/src/ipc/registry.cjs)。[桌面入口](../../plugins/dsh/workbench/src/client.jsx)和[社区入口](../../plugins/dsh/workbench/src/community.jsx)共用会话导航与结果展示。桌面专属设置、更新和应用外观由桌面入口加载。
 
-构建和检查脚本通过 [Agent 工具入口](../../plugins/dsh/agent/tooling.mjs)、[离线回放](../../plugins/dsh/agent/replay.mjs)和 [Workbench 工具入口](../../plugins/dsh/workbench/tooling.mjs)访问插件。旧版 Studio 有独立的[响应恢复入口](../../plugins/dsh/agent/compat.mjs)。这些开发接口不在运行时包的导出表中。
+构建和检查脚本通过 [Agent 工具入口](../../plugins/dsh/agent/tooling.mjs)、[离线回放](../../plugins/dsh/agent/replay.mjs)和 [Workbench 工具入口](../../plugins/dsh/workbench/tooling.mjs)访问插件。这些开发接口不在运行时包的导出表中。
 
 [Core 策略](../../core/src/policy/requirements.mjs)判断时钟约束、验收标准和物理输入是否符合已确认的任务。[Runner](../../engine/runner/task.mjs)读取输入，校验成功后再保存冻结记录。
 
@@ -43,9 +43,9 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 
 [Agent 服务](../../plugins/dsh/agent/src/services/)处理资源准入、任务提案、修订与恢复。[验收读取](../../plugins/dsh/agent/src/results/)直接读取指定尝试的判定。工作台的[页面](../../plugins/dsh/workbench/src/panels/pages.jsx)、[命令](../../plugins/dsh/workbench/src/commands/)和[报告阅读器](../../plugins/dsh/workbench/src/reader/)负责交互。
 
-Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](../../engine/runner/api/results.mjs)分开。内部命名用 `results` 表示实测结果，`verdict` 表示验收判定，`reports` 表示分析报告，`artifacts` 表示生成文件，`logs` 表示命令日志。既有工具 `eda_evidence`、API 路径、存储字段与运行目录内的历史文件名保持兼容。旧的 `@chipgo/runner/evidence` 导出仅供已有调用方使用。
+Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](../../engine/runner/api/results.mjs)分开。内部命名用 `results` 表示实测结果，`verdict` 表示验收判定，`reports` 表示分析报告，`artifacts` 表示生成文件，`logs` 表示命令日志。既有工具 `eda_evidence`、API 路径、存储字段与运行目录内的历史文件名保持兼容。
 
-在仓库根目录执行 `npm ci`。按[源码启动说明](../../README.zh.md#从源码启动桌面应用)准备解析组件后，执行 `npm run dev`。`npm run test:structure` 检查模块边界，`npm run test:core` 独立打包并验证 Core，`npm run check` 运行源码检查。
+按[源码启动说明](../../README.zh.md#从源码启动桌面应用)在仓库根目录依次执行 `npm run setup`、`npm run doctor` 和 `npm run dev`。`npm run test:structure` 检查模块边界，`npm run test:core` 独立打包并验证 Core，`npm run check` 运行源码检查。
 
 按改动范围运行 `npm run test:runner`、`npm run test:agent`、`npm run test:workbench` 或 `npm run test:desktop`。Python 引擎使用 `npm run test:engine`，工具链集成使用 `npm run test:integration`，独立社区包使用 `npm run test:community`。默认 `npm test` 仍覆盖各模块的可移植测试。
 
@@ -66,7 +66,7 @@ Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](
 | `desktop/.runtime/` | 本机暂存的运行时、工具和构建产物 |
 | `<工作区>/desktop/eda/.runtime/` | 各工作区独立的会话、运行记录与验收记录 |
 
-Desktop 通过 [Runner 运行时入口](../../engine/runner/api/runtime.cjs)读取发行信息、引擎清单和 Docker 配置。原生任务从主机 PATH 选择 Python 3.11 或更高版本，容器任务使用容器内的解释器和路径。源码测试版和安装版使用各自的配置及工作区。
+Desktop 通过 [Runner 运行时入口](../../engine/runner/api/runtime.cjs)读取发行信息和引擎清单。受信的引擎脚本在宿主机上运行。安装版内置 CPython，源码版从 PATH 解析 Python 3.11+。实现、仿真和 DRC/LVS 共用一个 [EDA 镜像](../../toolchain/Dockerfile)，按任务隔离容器，不挂载 Docker 套接字。源码测试版和安装版使用各自的配置及工作区。
 
 ### 从执行请求到界面
 

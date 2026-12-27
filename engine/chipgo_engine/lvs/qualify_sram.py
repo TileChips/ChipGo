@@ -1,4 +1,4 @@
-"""Run the locked FreePDK45 extraction and LVS comparison on one flat SRAM."""
+"""Run the locked FreePDK45 extraction and LVS comparison on one flat SRAM inside the EDA image."""
 
 import argparse
 from pathlib import Path
@@ -9,7 +9,7 @@ import sys
 LVS = Path(__file__).resolve().parent
 sys.path.insert(0, str(LVS.parent))
 from common import TECHNOLOGY, read, save, sha
-from klayout_runtime import command
+from toolchain import KLAYOUT
 from lvs_check import check_deck
 
 
@@ -23,8 +23,8 @@ def main():
     args = parser.parse_args()
     if not re.fullmatch(r'[A-Za-z_][A-Za-z_0-9]*', args.top):
         parser.error('Unsupported macro name')
-    if TECHNOLOGY['lvs']['runtime'] != 'bundle' or not all(p.is_file() for p in (args.gds, args.cdl)):
-        parser.error('The pinned FreePDK45 bundle and both input files are required')
+    if not TECHNOLOGY['capabilities']['sramComparison'] or not all(p.is_file() for p in (args.gds, args.cdl)):
+        parser.error('The pinned FreePDK45 deck and both input files are required')
 
     output = args.output.resolve()
     source_gds, source_cdl = args.gds.resolve(), args.cdl.resolve()
@@ -37,7 +37,7 @@ def main():
 
     output.mkdir()
     source_digests = (sha(source_gds), sha(source_cdl))
-    klayout = command()
+    klayout = [KLAYOUT, '-b']
     if args.normalize:
         gds, cdl = output / f'{args.top}.gds', output / f'{args.top}.cdl'
         normalize = {'top': args.top, 'source_gds': source_gds, 'source_cdl': source_cdl,

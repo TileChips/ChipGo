@@ -69,13 +69,13 @@ test('unchanged budget stop is recognized before start and ignores changed verif
       'cts_repair_budget.tcl','port_antenna_repair.tcl','synth_netlist_compat.tcl'])
       manifest.controller[file]=digest(put('desktop/eda/'+file,'fixture'));
     const flow=manifest.flowProfile={technology:{pdk:'nangate45'},toolchain:{id:'lab',lock:{
-      image:'other',image_id:'sha256:other',simulation_image_id:'sha256:sim',distribution:{repository:'lab'}}}};
-    manifest.tool_identity={image_id:'sha256:other',simulation_image_id:'sha256:sim'};
+      image:'other',image_id:'sha256:other',build:{repository:'lab'}}}};
+    manifest.tool_identity={image_id:'sha256:other'};
     manifest.pins={image:'other',platform:'nangate45',...manifest.tool_identity};
     const frozen=()=>unchangedVerificationStop([job],{dir:path.dirname(input),config},identity,workspace,flow);
     fs.writeFileSync(manifestFile,JSON.stringify(manifest));
     assert.deepEqual(frozen(),{tag:'dsh-prior',attempt:'attempt-01',receipt});
-    manifest.pins.simulation_image_id='changed';
+    manifest.pins.image_id='changed';
     fs.writeFileSync(manifestFile,JSON.stringify(manifest));
     assert.equal(frozen(),null);
     fs.writeFileSync(manifestFile,previous);

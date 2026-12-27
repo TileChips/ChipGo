@@ -6,15 +6,18 @@ test('built-in ORFS profiles share the execution contract and retain their confi
   const {prepareDesign}=await import('../../engine/runner/design.mjs');
   const {PDK_PLATFORMS}=await import('../../engine/runner/platforms.mjs');
   const {renderSdc}=await import('../../engine/runner/sdc.mjs');
-  const expected={nangate45:'dcd1a8e6ee947dc9cae7689b49d71584d3e0a72dfb0a45e9cb105b6c38065227',
-    sky130hd:'bfb730311f682bcefd10256bf8b8ceccd4d323a6d40ba33566df0937d5b66edd'};
+  const expected={
+    nangate45:'6495c2b7ba6e13624ac423cdbcc0408bf08b4c14d9edb749ac009d82e97cf438',
+    sky130hd:'4865d144bc0bcd49e6fd3ba25df0d4f65c0a557700ed83be73b7127ff1502410',
+    gf180:'abc669857278ba458ac329db2082c46fd58fbfc30754df961a90847cd17b74a2',
+  };
   const reference=resolveFlow();
   const project=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-pdk-contract-'));
   fs.writeFileSync(path.join(project,'top.v'),'module top(input clk); endmodule\n');
   try {
     for(const [pdk,technology] of Object.entries(PDK_PLATFORMS)){
       const id=orfsProfileForPdk(pdk), profile=resolveFlow(id);
-      if(expected[pdk])assert.equal(profile.digest,expected[pdk]);
+      assert.equal(profile.digest,expected[pdk]);
       assert.deepEqual(profile.interfaces,reference.interfaces);
       assert.deepEqual(profile.stages,reference.stages);
       assert.deepEqual(profile.technology.corners,['typical']);
@@ -296,15 +299,14 @@ test('ChipGO selects current metadata and still admits frozen benchmark inputs',
   assert.equal(canonicalPreset('chipmind-custom'),'chipmind-custom');
 });
 
-test('built-in manual display uses ChipGO without rewriting the signed catalog',()=>{
+test('built-in manual matches the bundled image',()=>{
   const library=require('../src/manual-library.cjs');
   const bytes=fs.readFileSync(path.join(__dirname,'../../toolchain',library.asset));
   const docs=library.decodeBundle(bytes);
   const copy=JSON.stringify(docs);
   assert.match(copy,/ChipGO/);
   assert.doesNotMatch(copy,/ChipMind/);
-  const manifest=require('../../toolchain/manifests/toolchain-windows-x64.json');
   assert.equal(library.asset,'chipgo-manuals.json');
   assert.doesNotMatch(bytes.toString(),/chipmind/i);
-  assert.ok(manifest.components.some(library.isManual));
+  assert.deepEqual(JSON.parse(bytes).toolchain,{image_id:require('../../engine/chipgo_engine/orfs-lock.json').image_id});
 });

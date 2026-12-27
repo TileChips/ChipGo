@@ -59,13 +59,14 @@ playwright-report/
 test-results/
 # Reproducible client outputs
 plugins/dsh/workbench/lib/client.js
-desktop/src/agent-preset-client/lib/client.js
-desktop/src/workspace-client/lib/
-desktop/src/model-selection-client/lib/
 plugins/dsh/workbench/lib/layout-window.js
-desktop/src/trajectory-client/lib/client.js
-desktop/src/terminal-client/lib/
+/desktop/src/*-client/lib/
 desktop/src/preload.bundle.cjs
+# Local indexes and analysis output
+/.codegraph/
+/.archify/
+/.superpowers/
+.ruff_cache/
 # Local editor/OS state
 .vscode/
 .idea/
@@ -126,10 +127,5 @@ desktop/eda/evidence/
 !/docs/brand/chipgo/
 !/docs/images/
 /docs/images/*
-!/docs/images/chipgo-home-*.png
 !/docs/images/chipgo-highlights-*.gif
 !/docs/images/chipgo-pico-*.png
-
-# Local build leftovers from pre-workspace checkouts
-/desktop/dsh-shell/*-client/lib/
-/desktop/dsh-shell/preload.bundle.cjs

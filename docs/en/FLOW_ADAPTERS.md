@@ -44,7 +44,7 @@ Use `eda_flow_profiles({})` to list available flows. Pass `flowProfile:"script-d
 | `script` | Resolve the script relative to the registry. The Host snapshots and hashes it. Standalone argv entries `{script}` and `{python}` resolve to the frozen script and the worker's Python. |
 | `profiles` | Bind a technology, ordered stage adapter lists, an independent verifier, and an execution environment. All stages use the same target. |
 
-The registry format is shared across the three desktop targets. Built-in flows use the same pinned Linux images on the local Docker engine. A custom `native` adapter executes on the Host and needs that system's Python and tools. Use `ssh` with `sshTarget` for a registered remote environment. [Environment setup](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
+The registry format is shared across the three desktop targets. Built-in flows use the same pinned Linux image on the local Docker engine. A custom `native` adapter executes on the Host and needs that system's Python and tools. Use `ssh` with `sshTarget` for a registered remote environment. [Environment setup](EDA_ENVIRONMENT.md) · [SSH backend](SSH_BACKEND.md)
 
 `script-alternate` demonstrates a single-stage substitution. `extracted_sta:["extract","sta"]` chains SPEF extraction and STA. Register explicit conversions for incompatible artifacts and use vendor- and compatibility-specific format IDs for proprietary databases.
 
@@ -58,7 +58,7 @@ History and optimization views read measurements and reports from stage receipts
 
 ### Reviewing measurements and requesting repairs
 
-`engine/chipgo_engine/flow-providers.json` lists reserved profile names and the files required in registered snapshots. Include new controller dependencies in `engine/runner/engine-inventory.json` as well. Built-in flows still verify their pinned images, technology and scripts. Registered profiles cannot shadow built-in names.
+`engine/chipgo_engine/flow-providers.json` lists reserved profile names and the files required in registered snapshots. Include new engine dependencies in `engine/runner/engine-inventory.json` as well. Built-in flows verify the selected image, technology and scripts. Registered profiles cannot shadow built-in names.
 
 - Review checks the input lock, tool identity, checkpoint, completed stage receipt and report hashes. Setup and hold come from the same timing stage. Missing observations remain unknown. Registered power measurements do not require a built-in power command.
 - `eda_repair_candidates` compares traceable observations by stage and corner set. `eda_repair_policy` exposes the registered parameters and applicable ECOs. Parameter changes allow reuse only before the first affected stage. Evidence review, authorization, locks, budgets and independent re-verification still apply.

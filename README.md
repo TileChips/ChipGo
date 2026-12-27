@@ -61,7 +61,9 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 Run the command for your platform to install the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Use the same command for future updates. The first launch requires an internet connection to set up the EDA toolchain. Developers can also [run from source](#run-the-desktop-application-from-source).
 
-**Local EDA runtime** · On macOS, Windows and Ubuntu, ChipGO runs the built-in EDA tools in local Docker containers. During initial setup, it detects Docker and downloads three `linux/amd64` images for workflow control, ORFS physical implementation and simulation. ChipGO verifies each image against its pinned digest and reuses it on subsequent launches. Both classic and containerd image stores work without manual pulls, tags or storage changes. [View the tool images](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
+**Local EDA runtime** · macOS, Windows and Ubuntu use one `linux/amd64` image for ORFS, process libraries, upstream KLayout and simulation. Desktop builds from this branch bundle Python. On first launch, pull the pinned image from [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) or build locally with the bundled [Dockerfile](toolchain/Dockerfile). Desktop reuses the verified image. [Offline imports and image management](toolchain/README.md)
+
+**Desktop builds from this branch** · Choose Pull from Docker Hub on first launch for the shortest setup. Configure the model provider and API key in Settings. Under General → Execution environment, inspect the image, check Docker, run full diagnostics or schedule a pull or rebuild for the next launch. The download links below point to the published stable version.
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
@@ -137,9 +139,9 @@ Run the tools on a server while you follow progress, read reports, and retrieve 
 
 #### Set up Ubuntu Server 26.04 LTS x86_64
 
-Run this command on the server as a non-root user with sudo access. It installs dependencies through APT, pulls the toolchain from Docker Hub, and adds your account to the Docker group. **This group grants administrator privileges on the host.**
+Run this command on the server as a non-root user with sudo access. It installs dependencies through APT, pulls the toolchain by digest, and adds your account to the Docker group. **This group grants administrator privileges on the host.**
 
-Run the command from the ChipGO repository root on the server. The deployment script prepares both the ORFS and simulation images.
+Run this command at the repository root on the server.
 
 ```bash
 sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
@@ -268,13 +270,22 @@ Built-in flows support Nangate45, SKY130HD, and GF180MCU-C. [Flow profiles](docs
 
 ### 💻 Run the desktop application from source
 
-Install Git, Node.js 24.24.0 and Python 3.11 or later. Run these commands from the repository root. Source and packaged builds use the same Docker toolchain. To [check the local environment](docs/en/EDA_ENVIRONMENT.md) separately, run `npm run toolchain:check` in `desktop/`.
+Install Git, Node.js 24.24.0 and Python 3.11+ with pip. Start Docker in Linux container mode. Run these commands at the repository root.
 
 ```bash
-npx --yes npm@11.17.0 ci
-python -m pip download --require-hashes --no-deps --only-binary=:all: -r desktop/parser-requirements.txt --dest desktop/.runtime/parser-deps
+npm run setup
+npm run doctor
 npm run dev
 ```
+
+`npm run setup` installs locked dependencies, builds the client, creates `desktop/.env.source` if absent and checks three PDKs. It reuses your selection or fetches the pinned Docker Hub image on first use.
+
+| Image source | Initial setup | Switch without reinstalling dependencies |
+| --- | --- | --- |
+| Docker Hub | `npm run setup -- --pull-image` | `npm run runtime -- pull` |
+| Local Dockerfile | `npm run setup -- --build-image` | `npm run runtime -- build` |
+
+Restart Desktop after switching. Preview cleanup with `npm run clean -- --dry-run`. [Development and checks](docs/en/DEVELOPMENT_TOOLS.md)
 
 The [brand assets](docs/brand/chipgo/) include the mark, wordmark and light and dark lockups. After editing the SVG masters, run `python docs/brand/chipgo/build.py` at the repository root, then `npm run build:icons` in `desktop/`.
 

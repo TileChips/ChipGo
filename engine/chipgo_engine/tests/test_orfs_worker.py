@@ -57,6 +57,23 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(self.launch.call_count,2)
         self.assertIsNone(self.worker.process)
 
+    def test_only_small_upward_memory_jitter_keeps_the_previous_tighter_caps(self):
+        self.run_stage()
+        with patch('orfs_worker.subprocess.run') as update:
+            result = self.run_stage(memory=2056)
+            update.assert_not_called()
+            self.assertIn('2048m', result['container_options'])
+            self.run_stage(memory=2065)
+            self.run_stage(memory=2064, final=True)
+            self.assertEqual(update.call_count, 2)
+
+    def test_dead_cli_does_not_prevent_reaping_the_worker(self):
+        self.run_stage()
+        self.process.stdin.close.side_effect = BrokenPipeError
+        self.worker.close()
+        self.process.wait.assert_called_once()
+        self.process.stdout.close.assert_called_once()
+
     def test_timer_never_interrupts_active_execution_and_reaps_idle_container(self):
         self.worker.idle_seconds = .05
         done = threading.Event()
@@ -81,7 +98,7 @@ class WorkerTests(unittest.TestCase):
 
     def test_cli_warning_before_ready_does_not_force_a_fallback(self):
         def launch(argv, **kwargs):
-            # Docker attaches to the Linux controller's byte stream even on Windows.
+            # Docker attaches to the Linux container's byte stream even on Windows.
             warning = r'import sys; sys.stdout.reconfigure(newline="\n"); print("WARNING: swap limit unavailable", file=sys.stderr); '
             return self.popen([sys.executable, '-u', '-c', warning + argv[-1]], **kwargs)
         self.launch.side_effect = launch
@@ -101,7 +118,7 @@ class WorkerTests(unittest.TestCase):
                 self.assertIsNone(self.worker.process)
 
     def test_worker_is_local_and_per_engine(self):
-        with patch.dict(os.environ, CHIPGO_DOCKER_IMAGE_IDS='{}', CHIPGO_SSH_PARALLEL='0'):
+        with patch.dict(os.environ, CHIPGO_EDA_IMAGE='sha256:'+'a'*64, CHIPGO_SSH_PARALLEL='0'):
             first, second = SimpleNamespace(), SimpleNamespace()
             self.assertIs(orfs_worker.local_worker(first),orfs_worker.local_worker(first))
             self.assertIsNot(orfs_worker.local_worker(first),orfs_worker.local_worker(second))

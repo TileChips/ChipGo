@@ -91,6 +91,8 @@ export async function revealPath(target) {
   return await invoke('revealPath', target);
 }
 
+export const runtimeStatus = () => invoke('runtimeStatus');
+export const clearCache = () => invoke('clearCache');
 export async function workbenchHealth() { return await invokeResult('workbenchHealth'); }
 export async function environmentCheck(action,sessionId) {
   const result=await invokeResult('environmentCheck',{action,...(sessionId?{sessionId}:{})});

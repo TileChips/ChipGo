@@ -4,7 +4,7 @@ This policy covers the Windows, Ubuntu, and macOS desktop releases of ChipGO v0.
 
 ## Report a vulnerability privately
 
-Use GitHub private vulnerability reporting. If the form is unavailable, contact the maintainer through the email listed on their GitHub profile. Include the affected version and platform, a short description of the impact, and a sanitized reproduction. Keep vulnerability details, keys, and private designs out of public issues. [Private report](https://github.com/TileChips/ChipGO/security/advisories/new) · [Maintainer](https://github.com/EricYXZ)
+Use GitHub private vulnerability reporting. Include the affected version and platform, a short description of the impact, and a sanitized reproduction. Keep vulnerability details, keys, and private designs out of public issues. [Private report](https://github.com/TileChips/ChipGO/security/advisories/new)
 
 ## Local access and project data
 

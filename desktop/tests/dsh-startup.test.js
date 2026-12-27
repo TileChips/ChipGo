@@ -29,14 +29,16 @@ test('workspace aliases preserve confined reads, frozen includes and session rea
   fs.writeFileSync(path.join(root,'a.log'), 'ok');
   fs.writeFileSync(path.join(root,'tb.v'), '`include "check.vh"\n');
   fs.writeFileSync(path.join(root,'check.vh'), 'initial $fatal;\n');
-  const core = require('../compat/core');
-  assert.equal(core.readFile(alias,'a.log').text, 'ok');
-  assert.throws(() => core.readFile(alias,'../outside.log'));
+  const {ProjectTools, confined} = await import('../../engine/runner/project.mjs');
+  const project = new ProjectTools({projectFolder: alias});
+  t.after(() => project.dispose());
+  assert.equal(project.read({path:'a.log'}).text, 'ok');
+  assert.throws(() => project.read({path:'../outside.log'}));
   const outside = path.join(dir, 'outside');
   fs.mkdirSync(outside);
   fs.symlinkSync(outside, path.join(root, 'escape'), process.platform === 'win32' ? 'junction' : 'dir');
-  assert.throws(() => core.within(alias,'escape/new/nested.log',false), /[Ss]ymlink/);
-  assert.equal(core.within(alias,'new/nested.log',false), path.join(fs.realpathSync(root),'new/nested.log'));
+  assert.throws(() => confined(alias,'escape/new/nested.log',true), /symlink/);
+  assert.equal(confined(alias,'new/nested.log',true), path.join(fs.realpathSync(root),'new/nested.log'));
   const {verificationDependencies} = await import('../../engine/runner/verification-dependencies.mjs');
   assert.deepEqual(Object.keys(verificationDependencies(alias,'tb.v',{})), ['check.vh']);
   const {SessionStore} = await import('../../plugins/dsh/agent/src/state.mjs');
@@ -99,16 +101,13 @@ test('preview confines attempts and maps real host paths into Docker', t => {
   t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const run=path.join(root,'desktop/eda/.runtime/runs/test');
   fs.mkdirSync(path.join(run,'attempt-01'),{recursive:true});
-  const env={CHIPGO_DOCKER_CLI:path.join(root,'docker'),CHIPGO_DOCKER_CONTROLLER:'sha256:'+'a'.repeat(64)};
+  for (const name of ['render_preview_one.py','layout_view.py']) fs.writeFileSync(path.join(root,'desktop/eda',name),'');
+  const env={CHIPGO_ENGINE_PYTHON:'python',CHIPGO_EDA_PLATFORM:'linux/amd64',CHIPGO_EDA_IMAGE:'sha256:'+'a'.repeat(64)};
   const command=previewCommand(root,run,'attempt-01',null,process.platform,env);
   assert.throws(()=>previewCommand(root,run,'attempt-01',null,process.platform,env,true,undefined,path.join(root,'new')), /LEGACY_SESSION_READ_ONLY/);
-  assert.equal(command.executable,env.CHIPGO_DOCKER_CLI);
+  assert.equal(command.executable,env.CHIPGO_ENGINE_PYTHON);
   const real=fs.realpathSync(run);
-  const expected=process.platform==='win32'
-    ? '/run/desktop/mnt/host/'+real[0].toLowerCase()+real.slice(2).split(path.sep).join('/')
-    : real;
-  assert.equal(command.args.at(-4),'python3');
-  assert.equal(command.args.at(-2),expected);
+  assert.equal(command.args.at(-2),real);
   for (const [interactive,script] of [[true,'layout_view.py'],[false,'render_preview_one.py']]) {
     const local=previewCommand(root,run,'attempt-01',null,'win32',{},interactive);
     assert.deepEqual(local,{executable:nativePython('win32'),args:[path.join(root,'desktop/eda',script),real,'attempt-01']});
@@ -313,4 +312,58 @@ test('managed web bundle checks every declared patch inside its own package', t 
   pkg.dsh.bundle.patch.push('../dsh-base/cordis.patch.yml');
   fs.writeFileSync(file,JSON.stringify(pkg));
   assert.throws(() => checkRuntimePackages(root), /OUTSIDE_ROOT/);
+});
+
+test('secondary display keeps automated windows noninteractive through hotplug and resize', () => {
+  const {EventEmitter} = require('node:events');
+  const {showSecondary} = require('../src/test-display.cjs');
+  const makeDisplay = (id, x, width) => {
+    const bounds = {x, y: 0, width, height: 900};
+    return {id, bounds, workArea: bounds};
+  };
+  const primary = makeDisplay(1, 0, 1600);
+  let displays = [primary, makeDisplay(2, -1400, 1400)];
+  const screen = Object.assign(new EventEmitter(), {
+    getPrimaryDisplay: () => primary,
+    getAllDisplays: () => displays,
+  });
+  const bounds = {width: 1000, height: 700};
+  const win = Object.assign(new EventEmitter(), {
+    getSize: () => [bounds.width, bounds.height],
+    getBounds: () => bounds,
+    setPosition: (x, y) => Object.assign(bounds, {x, y}),
+    setOpacity: (opacity) => {
+      win.opacity = opacity;
+    },
+    setFocusable: (value) => {
+      win.focusable = value;
+    },
+    setIgnoreMouseEvents: (value) => {
+      win.ignoreMouse = value;
+    },
+    isVisible: () => win.visible,
+    showInactive: () => {
+      win.visible = true;
+    },
+  });
+  showSecondary(win, screen);
+  assert.equal(win.focusable, false);
+  assert.equal(win.ignoreMouse, true);
+  assert.equal(win.visible, true);
+  assert.equal(win.opacity, 1);
+  assert.equal(bounds.x, -1200);
+  bounds.width = 1920;
+  win.emit('resize');
+  assert.equal(bounds.x + bounds.width, 0);
+  displays = [primary];
+  screen.emit('display-removed');
+  assert.equal(win.opacity, 0);
+  displays.push(makeDisplay(3, 1600, 1400));
+  screen.emit('display-added');
+  assert.equal(bounds.x, 1600);
+  assert.equal(win.opacity, 1);
+  showSecondary(win, screen);
+  assert.equal(screen.listenerCount('display-added'), 1);
+  win.emit('closed');
+  assert.equal(screen.eventNames().length, 0);
 });

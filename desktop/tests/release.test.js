@@ -51,9 +51,10 @@ test('installer manifest measures all six components and rejects changes after f
   const helper = 'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows.exe';
   write(helper,'helper');
   write('eda-engine/desktop/eda/platforms/test/lock.json','{}');
-  write('eda-engine/desktop/eda/orfs-lock.json',{image_id:image,simulation_image_id:image});
-  write('eda-setup/engine-release.json',{version:'1.0.0',imageId:image,simulationImageId:image});
+  write('eda-engine/desktop/eda/orfs-lock.json',{image_id:image});
+  write('eda-setup/engine-release.json',{version:'1.0.0',imageId:image});
   write('eda-setup/toolchain-linux-x64.json','{}');
+  write('eda-setup/chipgo-manuals.json',{toolchain:{image_id:image}});
   const manifest = buildComponentSet(resources,options);
   const verify = () => verifyBundledSet(resources,options);
   assert.deepEqual(verify(),manifest);
@@ -161,7 +162,16 @@ test('staging filters runtime logs while preserving native Windows executables',
   const bin = path.join(root,'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64');
   fs.mkdirSync(bin,{recursive:true});
   for (const suffix of ['.log','.LOG','.exe']) fs.writeFileSync(path.join(bin,'dsh-cua-windows'+suffix),'fixture');
-  filterRuntimeFiles(root);
+  for (const target of ['darwin-arm64','win32-x64']) {
+    const dir = path.join(root,'node_modules/node-pty/prebuilds',target);
+    fs.mkdirSync(dir,{recursive:true});
+    for (const file of ['pty.node','index.d.ts','index.js.map','index.pdb'])
+      fs.writeFileSync(path.join(dir,file),'test');
+  }
+  filterRuntimeFiles(root,'darwin','arm64');
+  const prebuilds = path.join(root,'node_modules/node-pty/prebuilds');
+  assert.deepEqual(fs.readdirSync(path.join(prebuilds,'darwin-arm64')),['pty.node']);
+  assert.deepEqual(fs.readdirSync(path.join(prebuilds,'win32-x64')),[]);
   assert.deepEqual(fs.readdirSync(bin),['dsh-cua-windows.exe']);
 });
 
@@ -341,53 +351,6 @@ test('Linux setup builds and qualification accept only the supported Ubuntu rele
   await assert.rejects(requireUbuntuSetupHost(), /require Ubuntu 26\.04/);
 });
 
-test('publication verifies every platform and refuses incomplete or corrupt remote uploads', async t => {
-  const {verifyReleaseAssets} = await import('../scripts/verify-release-assets.mjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-release-'));
-  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
-  const names = ['ChipGO-1.2.3.exe','SHA256SUMS-windows-x64.txt'];
-  for (const arch of ['x64','arm64']) names.push(`ChipGO-1.2.3-macOS-${arch}.dmg`,`ChipGO-1.2.3-macOS-${arch}.zip`,`SHA256SUMS-macOS-${arch}.txt`);
-  const assets = names.map(name => {
-    fs.writeFileSync(path.join(dir,name),name);
-    return {name,size:Buffer.byteLength(name),state:'uploaded',digest:'sha256:'+crypto.createHash('sha256').update(name).digest('hex')};
-  });
-  assert.equal((await verifyReleaseAssets(dir,assets,'1.2.3')).length,8);
-  await assert.rejects(verifyReleaseAssets(dir,assets.slice(1),'1.2.3'),/missing/);
-  await assert.rejects(verifyReleaseAssets(dir,[...assets,assets[0]],'1.2.3'),/duplicate/);
-  for (const patch of [{state:'starter'},{size:0},{digest:'sha256:wrong'}]) {
-    await assert.rejects(verifyReleaseAssets(dir,[{...assets[0],...patch},...assets.slice(1)],'1.2.3'),/Incomplete|SHA256/);
-  }
-  fs.writeFileSync(path.join(dir,'extra.txt'),'unexpected');
-  await assert.rejects(verifyReleaseAssets(dir,assets,'1.2.3'),/exactly/);
-});
-
-test('local ZIP-only release still requires Windows and both Mac architectures with valid checksums', async t => {
-  const {releaseAssetNames,verifyLocalRelease,verifyReleaseAssets} = await import('../scripts/verify-release-assets.mjs');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(),'eda-local-release-'));
-  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
-  const names = releaseAssetNames('1.2.3','zip');
-  assert.equal(names.length,6);
-  for (const platform of ['windows-x64','macOS-x64','macOS-arm64']) {
-    const file = names.find(x=>platform==='windows-x64'?x.endsWith('.exe'):x.endsWith(`-${platform}.zip`));
-    fs.writeFileSync(path.join(dir,file),file);
-    fs.writeFileSync(path.join(dir,`SHA256SUMS-${platform}.txt`),crypto.createHash('sha256').update(file).digest('hex')+'  '+file+'\n');
-  }
-  const rows = await verifyLocalRelease(dir,'1.2.3','zip');
-  assert.equal((await verifyReleaseAssets(dir,rows,'1.2.3','zip')).length,6);
-  await assert.rejects(verifyReleaseAssets(dir,rows,'1.2.3'),/exactly/);
-  fs.appendFileSync(path.join(dir,names.find(x=>x.endsWith('.exe'))),'modified');
-  await assert.rejects(verifyLocalRelease(dir,'1.2.3','zip'),/stale checksum/);
-  fs.unlinkSync(path.join(dir,names.find(x=>x.endsWith('-macOS-arm64.zip'))));
-  await assert.rejects(verifyLocalRelease(dir,'1.2.3','zip'),/exactly/);
-});
-
-test('the legacy publisher refuses releases that require the four-platform installer inventory', async () => {
-  const {releaseAssetNames} = await import('../scripts/verify-release-assets.mjs');
-  for (const version of ['1.8.0', '1.8.0-beta.1', '1.9.0', '2.0.0']) {
-    assert.throws(() => releaseAssetNames(version, 'dmg+zip', true), /four-platform/);
-  }
-});
-
 test('Mach-O validation distinguishes Windows/Linux, thin targets and universal binaries', () => {
   const {machoArchitectures} = require('../scripts/macho.cjs');
   const thin = Buffer.alloc(32);thin.writeUInt32BE(0xcffaedfe);thin.writeUInt32LE(0x0100000c,4);
@@ -457,7 +420,7 @@ test('Host fingerprint covers admission modules and is independent of directory 
   fs.renameSync(path.join(parent, 'core'), path.join(scope, 'core'));
   assert.equal(hostFingerprint(parent), original);
   for (const name of ['plugins/dsh/agent/src/tool-registration.mjs', 'engine/runner/docker-command.cjs', 'desktop/src/runtime/trial-gate.cjs',
-      'engine/runner/image-identity.cjs', 'plugins/dsh/shared/project-files.cjs', 'engine/runner/controller.json', 'engine/chipgo_engine/docker-identities.json']) {
+      'engine/runner/image-identity.cjs', 'plugins/dsh/shared/project-files.cjs', 'engine/chipgo_engine/docker-identities.json']) {
     const target = path.join(parent, name);
     fs.appendFileSync(target, '\n');
     assert.notEqual(hostFingerprint(parent), original, name);
@@ -548,14 +511,18 @@ test('release policy rejects a private marker or incorrect default repository in
   fs.mkdirSync(path.join(root,'eda-setup'));
   fs.writeFileSync(path.join(root,'eda-setup/private-collaborators.txt'),'1\n');
   assert.throws(()=>verifyDistribution(root,false),/channel/);
-  assert.equal(verifyDistribution(root,true).toolchain,repos.toolchainTesting);
+  if (repos.privateDevelopment) assert.equal(verifyDistribution(root,true).toolchain,repos.toolchainTesting);
+  else assert.throws(()=>verifyDistribution(root,true),/separate repository/);
   fs.writeFileSync(file,JSON.stringify({...repos,privateDevelopment:repos.publicRelease}));
   assert.throws(()=>verifyDistribution(root,true),/repository/);
 });
 
 test('both READMEs use main for the one-line installers and link to the latest stable release', async () => {
   const {setupInstallerName,NATIVE_SETUP_TARGETS,NATIVE_SETUP_SCHEMA} = await import('../../plugins/dsh/shared/setup-release-contract.mjs');
-  const {version,build} = require('../package.json');
+  // The source version can be newer than the public installers during qualification.
+  const {publishedVersion:version} = require('../src/runtime/release-series.json');
+  const {build} = require('../package.json');
+  assert.ok(require('semver').lte(version, require('../package.json').version));
   const {publicRelease} = require('../harness/repositories.json');
   assert.equal(build.productName,'ChipGO');
   assert.equal(publicRelease,'TileChips/ChipGO');
@@ -563,6 +530,7 @@ test('both READMEs use main for the one-line installers and link to the latest s
   for (const file of ['README.md','README.zh.md']) {
     const text = fs.readFileSync(path.join(__dirname,'../..',file),'utf8');
     assert.ok(text.includes(`https://github.com/${publicRelease}/releases/latest`),file);
+    assert.ok(text.includes(`https://github.com/${publicRelease}/releases/tag/v${version}`),file);
     assert.equal(text.split(`curl -fsSL ${raw}/install.sh | bash`).length - 1,2,file);
     assert.equal(text.split(`irm ${raw}/install.ps1 | iex`).length - 1,1,file);
     for (const target of NATIVE_SETUP_TARGETS) {
@@ -595,9 +563,9 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
   for(const guide of ['toolchain/cloud/README.md','toolchain/cloud/README.en.md']) {
     assert.ok(read(guide).includes('bash deploy.sh --version '+series.toolchainVersion+' --ssh-user'));
   }
-  assert.ok(deploy.includes('runtime_sha='+manifest.components.find(x=>x.name==='ubuntu-runtime.tar').sha256));
-  assert.ok(deploy.includes('orfs_id='+pins.image_id));
-  assert.ok(deploy.includes('simulation_id='+pins.simulation_image_id));
+  assert.ok(deploy.includes('image_id='+pins.image_id));
+  assert.ok(deploy.includes('image_ref='+pins.image));
+  assert.equal(deploy.match(/docker_local pull/g).length,1);
 });
 
 test('the public v0.1.0 inventory key is scoped to this version and matches the bootstrap', async () => {
@@ -747,11 +715,46 @@ test('an API rate limit falls back to the release page without accepting an unsi
   }
 });
 
-test('only the three installers are published as release assets',async()=>{
-  const {installerUploads,INTEGRITY}=await import('../scripts/verify-setup-release.mjs');
-  const files=['ChipGO-0.1.0-windows-x64-online.exe','ChipGO-0.1.0-macOS-arm64.dmg','ChipGO-0.1.0-linux-x64-online.deb'].map(name=>({name}));
-  const rows=[{name:INTEGRITY},...files,{name:'SHA256SUMS.txt'},{name:'setup-qualification.json'}];
-  assert.deepEqual(installerUploads(rows,'0.1.0',3),files);
-  assert.throws(()=>installerUploads(rows.slice(2),'0.1.0',3),/Missing or duplicate installer/);
-  assert.throws(()=>installerUploads([...rows,files[0]],'0.1.0',3),/Missing or duplicate installer/);
+test('only the three installers are published as release assets', async () => {
+  const {installerUploads, verifySetupUpload, INTEGRITY} = await import(
+    '../scripts/verify-setup-release.mjs'
+  );
+  const files = [
+    'ChipGO-0.1.0-windows-x64-online.exe',
+    'ChipGO-0.1.0-macOS-arm64.dmg',
+    'ChipGO-0.1.0-linux-x64-online.deb',
+  ].map((name) => ({
+    name,
+    size: 42,
+    digest: 'sha256:' + crypto.createHash('sha256').update(name).digest('hex'),
+  }));
+  const rows = [
+    {name: INTEGRITY},
+    ...files,
+    {name: 'SHA256SUMS.txt'},
+    {name: 'setup-qualification.json'},
+  ];
+  const expected = installerUploads(rows, '0.1.0', 3);
+  assert.deepEqual(expected, files);
+  const uploaded = expected.map((row) => ({...row, state: 'uploaded'}));
+  verifySetupUpload(expected, uploaded);
+  assert.throws(() => verifySetupUpload(expected, uploaded.slice(1)), /Incomplete/);
+  for (const patch of [
+    {name: files[1].name},
+    {state: 'starter'},
+    {size: 0},
+    {digest: 'sha256:wrong'},
+  ])
+    assert.throws(
+      () => verifySetupUpload(expected, [{...uploaded[0], ...patch}, ...uploaded.slice(1)]),
+      /differs/,
+    );
+  assert.throws(
+    () => installerUploads(rows.slice(2), '0.1.0', 3),
+    /Missing or duplicate installer/,
+  );
+  assert.throws(
+    () => installerUploads([...rows, files[0]], '0.1.0', 3),
+    /Missing or duplicate installer/,
+  );
 });

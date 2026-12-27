@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+command -v curl >/dev/null || { echo 'Install curl or use GitHub Releases.' >&2; exit 1; }
+
 # Keep the verified helper and its runtime until the installer finishes.
 runtime=
+verify_download() {
+  local expected=$1 file=$2
+  local -a check=(sha256sum)
+  if [[ $(uname -s) == Darwin ]]; then check=(shasum -a 256); fi
+  (cd "$runtime" && printf '%s  %s\n' "$expected" "$file" | "${check[@]}" -c - >&2)
+}
+
 download_installer() {
   local target=$1 directory=$2 archive digest
   runtime=$(mktemp -d "$directory/.bootstrap.XXXXXX")
   echo 'Preparing the ChipGO installer...' >&2
   curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
   digest=ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2
-  if [[ "$(uname -s)" == Darwin ]]; then
-    (cd "$runtime" && printf '%s  download.mjs\n' "$digest" | shasum -a 256 -c - >&2)
-  else
-    (cd "$runtime" && printf '%s  download.mjs\n' "$digest" | sha256sum -c - >&2)
-  fi
+  verify_download "$digest" download.mjs
   if command -v node >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
     node_bin=$(command -v node)
   else
@@ -32,15 +37,12 @@ download_installer() {
     local options=-fsSL
     if [[ -t 2 ]]; then options=-fL; fi
     curl "$options" --retry 2 "https://nodejs.org/dist/v22.23.2/$archive" -o "$runtime/$archive"
-    if [[ "$target" == macos-arm64 ]]; then
-      (cd "$runtime" && printf '%s  %s\n' "$digest" "$archive" | shasum -a 256 -c - >&2)
-    else
-      (cd "$runtime" && printf '%s  %s\n' "$digest" "$archive" | sha256sum -c - >&2)
-    fi
+    verify_download "$digest" "$archive"
     tar -xf "$runtime/$archive" -C "$runtime" --strip-components 1
     node_bin="$runtime/bin/node"
   fi
   name=$("$node_bin" "$runtime/download.mjs" "$target" "$directory")
+  echo "Verified $name (signed manifest and SHA-256)." >&2
 }
 
 install_macos() (
@@ -78,7 +80,6 @@ install_macos() (
   download_installer macos-arm64 "$scratch"
   [[ "$name" =~ ^ChipGO-([0-9]+\.[0-9]+\.[0-9]+)-macOS-arm64\.dmg$ ]]
   version=${BASH_REMATCH[1]}
-  echo "Verified $name (signed manifest and SHA-256)."
   echo 'Checking the macOS app signature...'
   mkdir "$volume"
   hdiutil attach -readonly -nobrowse -mountpoint "$volume" "$scratch/$name" -quiet
@@ -114,9 +115,7 @@ install_macos() (
     if [[ -d "$app" ]]; then mv "$app" "$staging/previous.app"; fi
     mv "$staging/candidate.app" "$app"
   fi
-  resources="$app/Contents/Resources"
-  echo 'Checking Docker and preparing the ChipGO tool images...'
-  NODE_USE_ENV_PROXY=1 "$resources/host-runtime/node" "$resources/macos-eda/install.cjs"
+  echo 'Opening ChipGO to check Docker and prepare the EDA image...'
   open "$app"
   "$node_bin" "$runtime/download.mjs" --installed
 )
@@ -136,11 +135,6 @@ if [[ ${ID:-} != ubuntu || ${VERSION_ID:-} != 26.04 ]]; then
   exit 1
 fi
 
-if ! command -v curl >/dev/null; then
-  echo 'This command needs curl. You can also download the installer from GitHub Releases.' >&2
-  exit 1
-fi
-
 directory=$(mktemp -d)
 package=
 cleanup_linux() {
@@ -152,12 +146,11 @@ trap cleanup_linux EXIT
 download_installer linux-x64 "$directory"
 [[ "$name" =~ ^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-linux-x64-online\.deb$ ]]
 package=$name
-printf 'Verified %s (signed manifest and SHA-256).\n' "$package"
 echo 'Installing ChipGO with APT...'
 sudo apt install -y --reinstall "$directory/$package"
 "$node_bin" "$runtime/download.mjs" --installed
 if [[ -x /opt/chipgo/chipgo && -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && $EUID -ne 0 ]]; then
-  echo 'Opening ChipGO to check Docker and prepare the tool images...'
+  echo 'Opening ChipGO to check Docker and prepare the EDA image...'
   nohup /opt/chipgo/chipgo </dev/null >/dev/null 2>&1 &
 else
   echo 'Open ChipGO from the desktop to finish Docker setup.'

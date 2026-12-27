@@ -14,7 +14,7 @@ function bindRuntime(shell = path.resolve(__dirname, '../..')) {
   const runtime = path.join(componentRoot(shell), 'dsh-runtime');
   const anchor = pathToFileURL(path.join(runtime, 'package.json')).href;
   const modules = pathToFileURL(path.join(runtime, 'node_modules/@deepseek-ai') + path.sep).href;
-  const sources = ['../plugins/dsh/agent', '../engine/runner', 'src', 'compat', 'tests'].map(dir =>
+  const sources = ['../plugins/dsh/agent', '../engine/runner', 'src', 'tests'].map(dir =>
     pathToFileURL(path.join(shell, dir) + path.sep).href);
   return registerHooks({
     resolve(name, context, next) {

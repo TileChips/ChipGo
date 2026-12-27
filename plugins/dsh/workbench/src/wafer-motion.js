@@ -90,6 +90,9 @@ function animateWafer(host,canvas,gpu,lost,startedAt) {
   let width=0,height=0,radius=1,dpr=1,frame=0,last=0,visible=false,disposed=false;
   let elapsed=motion.matches || !startedAt ? 0 : Math.max(0,Date.now()-startedAt)*.72;
   let tint='',companion='',lastSample=null;
+  // Settle after the opening animation. Pointer input wakes the canvas
+  // until the last ripple has faded, without scheduling frames while idle.
+  let animateUntil=performance.now()+3000;
   const waves=[];
   function publishWaves(){
     if(canvas.dataset.waves!==String(waves.length))canvas.dataset.waves=String(waves.length);
@@ -106,6 +109,8 @@ function animateWafer(host,canvas,gpu,lost,startedAt) {
     if (Math.abs(det)<.025) return false;
     const px=distanceToCamera*(d*u-b*v)/det, py=distanceToCamera*(a*v-c*u)/det;
     if (px*px+py*py>1 || (lastSample && (now-lastSample.time<48 || Math.hypot(x-lastSample.x,y-lastSample.y)<4))) return false;
+    if (!frame) {last=0;frame=requestAnimationFrame(animate);}
+    animateUntil=Math.max(animateUntil,now+waveLifetime);
     lastSample={x,y,time:now};
     waves.push({x:px,y:py,time:now});
     if (waves.length>12) waves.shift();
@@ -167,11 +172,11 @@ function animateWafer(host,canvas,gpu,lost,startedAt) {
       const typing = document.activeElement?.closest(dshDom.composerCard);
       elapsed+=last ? (now-last)*(typing ? .18 : .72) : 0;last=now;draw(now);
     }
-    frame=requestAnimationFrame(animate);
+    frame=now<animateUntil || waves.length ? requestAnimationFrame(animate) : 0;
   }
   function sync() {
     if (disposed) return;
-    cancelAnimationFrame(frame);last=0;
+    cancelAnimationFrame(frame);frame=0;last=0;
     if (motion.matches) {waves.length=0;lastSample=null;publishWaves();}
     if (!visible || document.hidden || !width || !height) return;
     const style=getComputedStyle(canvas);

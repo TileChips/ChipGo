@@ -51,7 +51,6 @@
   "makeVariables": {},
   "drc": {},
   "lvs": {
-    "runtime": "orfs-image",
     "deck": "lvs/sky130hd.lylvs",
     "integrity": [],
     "arguments": {

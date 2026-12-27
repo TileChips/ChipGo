@@ -62,13 +62,18 @@ export function verifyBindings(root, shell, node) {
 
 // npm can include upstream diagnostic logs. The production tree bypasses
 // electron-builder's file matcher, so apply the same policy at install time.
-export function filterRuntimeFiles(root) {
+export function filterRuntimeFiles(root, platform = process.platform, arch = process.arch) {
+  // Keep executable code, dynamic assets and notices. These development
+  // artifacts and other node-pty targets are never loaded by this runtime.
+  const target = platform + '-' + arch;
+  const unused = name => /\.(?:[cm]?js\.map|d\.[cm]?ts(?:\.map)?|pdb)$/i.test(name) ||
+    /^node_modules\/node-pty\/prebuilds\//.test(name) && name.split('/')[3] !== target;
   function visit(relative) {
     for (const entry of fs.readdirSync(path.join(root, relative), {withFileTypes:true})) {
       const name = relative + '/' + entry.name;
       if (entry.isDirectory()) visit(name);
       else if (!entry.isFile()) throw Error('Linked or special DSH file: ' + name);
-      else if (!runtimeFiles.included(name)) fs.unlinkSync(path.join(root,name));
+      else if (unused(name) || !runtimeFiles.included(name)) fs.unlinkSync(path.join(root,name));
     }
   }
   visit('node_modules');
@@ -84,7 +89,7 @@ function install(dir, platform, arch) {
   execFileSync(cli ? process.execPath : 'npm', cli ? [cli, ...args] : args, {cwd: dir, stdio: 'inherit'});
   // npm's hidden lock describes the build machine, not a runtime input.
   fs.rmSync(path.join(dir, 'node_modules/.package-lock.json'), {force: true});
-  filterRuntimeFiles(dir);
+  filterRuntimeFiles(dir, platform, arch);
   if (platform === 'darwin')
     fs.chmodSync(path.join(dir, 'node_modules/node-pty/prebuilds', platform + '-' + arch, 'spawn-helper'), 0o755);
 }

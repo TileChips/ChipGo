@@ -587,14 +587,14 @@ test('profile saves retry sharing violations and leave no partial settings on di
 
 test('a qualified managed engine is used only when there is no explicit override', () => {
   if (!['win32-x64', 'darwin-x64', 'darwin-arm64', 'linux-x64'].includes(process.platform + '-' + process.arch)) return;
-  const {stageEngine, markRuntimeReady} = require('../src/setup/managed-runtime.cjs');
+  const {markRuntimeReady} = require('../src/setup/managed-runtime.cjs');
   const root = tmp('chipgo-managed-profile-');
   const resources = path.join(root, 'resources');
   const userData = path.join(root, 'profile');
   const source = path.join(resources, 'eda-engine/desktop/eda');
+  const originalResources=process.resourcesPath;
   const version = '1.9.4';
   const imageId = 'sha256:' + 'a'.repeat(64);
-  const simulationImageId = 'sha256:' + 'b'.repeat(64);
   const app = {isPackaged:true, getVersion:()=>version, getPath:()=>userData};
   const previous = process.env.EDA_WORKSPACE;
   try {
@@ -605,17 +605,18 @@ test('a qualified managed engine is used only when there is no explicit override
       fs.writeFileSync(path.join(source, file), 'fixture');
     }
     fs.writeFileSync(path.join(source, 'orfs-lock.json'), JSON.stringify({
-      image_id:imageId, simulation_image_id:simulationImageId,
+      image_id:imageId,
     }));
-    const workspace = stageEngine(resources, userData, version);
+    const {install,probe}=require('./helpers/managed-engine.cjs');
+    const {workspace,engine}=install(resources,userData);
+    process.resourcesPath=resources;
     assert.equal(profile.resolveWorkspace({}, app), null);
-    markRuntimeReady({userData, version, controller:require('../../engine/runner/controller.json').id, report:{
-      passed:true, image_id:imageId, simulation_image_id:simulationImageId, native_lvs:'KLayout fixture',
-    }});
+    markRuntimeReady({userData,version,engine,...probe(imageId)});
     assert.equal(profile.resolveWorkspace({}, app), fs.realpathSync(workspace));
     process.env.EDA_WORKSPACE = path.join(root, 'missing-root');
     assert.equal(profile.resolveWorkspace({workspace}, app), null);
   } finally {
+    process.resourcesPath=originalResources;
     if (previous === undefined) delete process.env.EDA_WORKSPACE;
     else process.env.EDA_WORKSPACE=previous;
     rm(root);

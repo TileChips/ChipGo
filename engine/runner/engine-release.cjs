@@ -58,7 +58,6 @@ function directoryIdentity(engine, inventory = REQUIRED) {
   return {
     sha256: createHash('sha256').update(JSON.stringify(files)).digest('hex'),
     imageId: lock.image_id,
-    simulationImageId: lock.simulation_image_id,
   };
 }
 
@@ -75,8 +74,7 @@ function packagedEngine(resources) {
     ref.version !== version ||
     ref.sha256 !== identity.sha256 ||
     ref.imageId !== identity.imageId ||
-    ref.simulationImageId !== identity.simulationImageId ||
-    ![identity.imageId, identity.simulationImageId].every((id) => /^sha256:[0-9a-f]{64}$/.test(id))
+    !/^sha256:[0-9a-f]{64}$/.test(identity.imageId)
   )
     throw Error('ENGINE_ID: packaged engine differs from the approved release');
   return {version, ...identity};

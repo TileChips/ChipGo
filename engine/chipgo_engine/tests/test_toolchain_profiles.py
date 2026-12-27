@@ -17,7 +17,7 @@ from toolchain import LOCK, apply_assets, checkpoint_names, check_versions, expo
 class ToolchainProfiles(unittest.TestCase):
     def test_selected_image_paths_and_version_guards_in_fresh_engine(self):
         lock = dict(LOCK, root='/new/flow', tools={'openroad':'/opt/bin/road'},
-                    image_id='sha256:'+'1'*64, simulation_image_id='sha256:'+'2'*64,
+                    image_id='sha256:'+'1'*64,
                     targets={'route':'routing'})
         env = dict(os.environ, CHIPGO_TOOLCHAIN_B64=base64.b64encode(json.dumps(lock).encode()).decode())
         probe = """
@@ -27,9 +27,9 @@ from orfs_flow import STAGE_TARGETS
 from toolchain import LOCK, OPENROAD, YOSYS
 assert OPENROAD=='/opt/bin/road' and YOSYS.startswith('/new/flow/')
 assert STAGE_TARGETS['route']=='routing'
-for ref,key in [(IMAGE,'image_id'),(PINS['simulation_image'],'simulation_image_id')]:
+for ref in (IMAGE,PINS['image_id']):
     cmd=prepare_docker_command(['docker','run','--entrypoint','bash',ref,'-c','true'])
-    assert PINS[key] in cmd and '--pull=never' in cmd
+    assert PINS['image_id'] in cmd and '--pull=never' in cmd
 flow=dict(id='orfs',version=PINS['image_id'],toolchain=dict(id='lab',lock=LOCK))
 assert registered_adapter(flow,2) is None
 flow['toolchain']['lock']=dict(LOCK,root='/other')

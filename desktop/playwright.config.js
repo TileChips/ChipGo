@@ -4,7 +4,7 @@ if (process.platform === 'darwin') process.env.CHIPGO_TEST_DISPLAY ??= 'secondar
 module.exports = {
   testDir: './tests',
   testMatch: '**/*.spec.js',
-  // These suites require a provisioned backend or retained evidence.
+  // Backend and flow integration suites run separately.
   testIgnore: ['**/backend-reference-api.spec.js', '**/flow-profiles.spec.js'],
   timeout: 90000,
   workers: 1,

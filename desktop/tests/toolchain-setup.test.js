@@ -10,7 +10,7 @@ const {stageToolchain} = require('../src/setup/stage-toolchain.cjs');
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const file = (name, bytes) => ({name, size:Buffer.byteLength(bytes), sha256:sha256(bytes)});
 
-test('installer manifests must sign the catalog for the staged simulator', async t => {
+test('installer verifies the signed bootstrap and matches the bundled manual to the EDA image', async t => {
   const {verifyInstallerToolchain} = await import('../scripts/pack-toolchain.mjs');
   const {readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
   const {toolchainManifestVersion:appVersion} = require('../src/runtime/release-series.json');
@@ -18,18 +18,13 @@ test('installer manifests must sign the catalog for the staged simulator', async
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'chipgo-catalog-'));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
   const lock = path.join(root,'orfs-lock.json');
-  await fs.writeFile(lock, JSON.stringify({...require('../../engine/chipgo_engine/orfs-lock.json'),simulation_image_id:'sha256:'+'0'.repeat(64)}));
+  await fs.writeFile(lock, JSON.stringify({...require('../../engine/chipgo_engine/orfs-lock.json'),image_id:'sha256:'+'0'.repeat(64)}));
   for (const target of ['linux-x64','windows-x64']) {
     const manifest = require('../../toolchain/manifests/toolchain-'+target+'.json');
     await verifyInstallerToolchain(manifest,{appVersion,target,publicKey});
-    await assert.rejects(verifyInstallerToolchain(manifest,{appVersion,target,publicKey},lock), /locked toolchain images/);
-    const stale = manifestPayload(manifest);
-    const catalog = stale.components.find(require('../src/manual-library.cjs').isManual);
-    catalog.sha256 = catalog.parts[0].sha256 = sha256('previous catalog');
-    const keys = generateKeyPairSync('ed25519');
-    const signature = sign(null,Buffer.from(JSON.stringify(stale)),keys.privateKey).toString('base64');
-    await assert.rejects(verifyInstallerToolchain({...stale,signature},
-      {appVersion,target,publicKey:keys.publicKey}), /does not match the toolchain catalog/);
+    await assert.rejects(verifyInstallerToolchain(manifest,{appVersion,target,publicKey},lock), /locked toolchain image/);
+    await assert.rejects(verifyInstallerToolchain({...manifest,signature:'invalid'},
+      {appVersion,target,publicKey}), /signature/);
   }
 });
 
@@ -144,18 +139,18 @@ test('signed desktop toolchains install offline manuals separately from persiste
     const appVersion='2.0.'+i;
     const files=SETUP_COMPONENTS[target].map(name=>path.join(root,name));
     for (const file of files) await fs.writeFile(file,'fixture');
+    files.push(path.resolve(__dirname,'../../toolchain',manuals.asset));
     const output=path.join(root,target);
     const manifest=JSON.parse(await fs.readFile(await packToolchain({appVersion,target,files,output,...keys}),'utf8'));
-    assert.throws(()=>verifySetupToolchain(manifest,{appVersion,target,publicKey,requireManuals:true}),/signature/);
-    verifySetupToolchain(manifest,{appVersion,target,publicKey:keys.publicKey,requireManuals:true});
+    assert.throws(()=>verifySetupToolchain(manifest,{appVersion,target,publicKey}),/signature/);
+    verifySetupToolchain(manifest,{appVersion,target,publicKey:keys.publicKey});
     const [component]=await stageToolchain(manifest,{appVersion,target,publicKey:keys.publicKey,mode:'offline',
       cacheDir:path.join(root,'cache'),volumeDir:output,componentNames:[manuals.asset]});
     const [download]=await stageToolchain(manifest,{appVersion,target,publicKey:keys.publicKey,mode:'online',
       cacheDir:path.join(root,'download',target),componentNames:[manuals.asset],
       fetchImpl:async url=>new Response(await fs.readFile(path.join(output,path.basename(url.pathname))))});
     assert.deepEqual(await fs.readFile(download.path),await fs.readFile(component.path));
-    await manuals.installBundle(component.path,root,appVersion);
-    const library=manuals.createLibrary({bundle:manuals.installedBundle(root,appVersion),userDir});
+    const library=manuals.createLibrary({bundle:component.path,userDir});
     const catalog=await library.search({});
     assert.equal(catalog.results.filter(x=>x.origin==='toolchain').length,7);
     if(i===0){
@@ -164,7 +159,7 @@ test('signed desktop toolchains install offline manuals separately from persiste
       assert.equal(copies[0].id,copies[1].id);
       const pdf = Buffer.from('synthetic PDF fixture');
       const document = {name:'reference.pdf', pages:[{page:1,text:'Reference'}]};
-      const concurrent = manuals.createLibrary({bundle:manuals.installedBundle(root,appVersion),userDir});
+      const concurrent = manuals.createLibrary({bundle:component.path,userDir});
       const [first,second] = await Promise.all([library.add(document,pdf),concurrent.add(document,pdf)]);
       assert.equal(first.id,second.id);
       assert.equal((await library.original(first)).encoded,pdf.toString('base64'));
@@ -197,9 +192,8 @@ for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.1
   for (const target of targets) {
     const components = [];
     for (const name of SETUP_COMPONENTS[target]) {
-      const shared = scoped && name === 'orfs-images.tar';
-      const bytes = 'archive for ' + (shared ? name : target + '/' + name);
-      const part = file((shared ? name : target + '-' + name) + '.part001', bytes);
+      const bytes = 'archive for ' + target + '/' + name;
+      const part = file(target + '-' + name + '.part001', bytes);
       await fs.writeFile(path.join(directory, part.name), bytes);
       components.push({...file(name, bytes), parts:[part]});
     }
@@ -239,7 +233,7 @@ for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.1
   await writeQualification();
   await writeInventory();
   const assets = await release.verifySetupRelease(directory, policy);
-  assert.equal(assets.length, withManuals ? 12 : scoped ? 11 : 26);
+  assert.equal(assets.length, withManuals ? 11 : scoped ? 10 : 22);
   if (withManuals) {
     const manualPart = path.join(directory, 'chipgo-manuals.json.part001');
     const original = await fs.readFile(manualPart);
@@ -254,7 +248,7 @@ for (const version of ['1.8.0', '1.8.0-beta.12', '1.9.0', '1.9.1', '1.9.2', '1.1
   uploaded[0].digest = 'sha256:' + 'a'.repeat(64);
   assert.throws(() => release.verifySetupUpload(assets, uploaded), /Remote setup asset differs/);
   if (scoped) {
-    assert.equal(assets.filter(asset => release.setupToolchainAsset(asset.name)).length, withManuals ? 8 : 7);
+    assert.equal(assets.filter(asset => release.setupToolchainAsset(asset.name)).length, withManuals ? 7 : 6);
     if (!version.includes('-')) {
       qualification.targets = ['windows-x64'];
       await writeQualification();
@@ -294,41 +288,40 @@ test('Windows offline staging accepts only authenticated bytes for the signed co
 });
 
 test('managed workspace becomes visible only after the matching installed toolchain passes its probe', async t => {
-  const {stageEngine,markRuntimeReady,managedRuntime} = require('../src/setup/managed-runtime.cjs');
+  const {prepareEngineWorkspace,markRuntimeReady,managedRuntime} = require('../src/setup/managed-runtime.cjs');
   const {options} = await fixture(t);
   const userData = path.join(options.volumeDir,'profile');
   const resources = path.join(options.volumeDir,'resources');
   const engine = path.join(resources,'eda-engine','desktop','eda');
   const imageId = 'sha256:'+'f'.repeat(64);
-  const simulationImageId = 'sha256:'+'e'.repeat(64);
   await fs.mkdir(path.join(engine,'lvs'),{recursive:true});
   for (const name of require('../../engine/runner/engine-inventory.json')) {
     await fs.mkdir(path.dirname(path.join(engine,name)),{recursive:true});
     await fs.writeFile(path.join(engine,name),name);
   }
-  await fs.writeFile(path.join(engine,'orfs-lock.json'),JSON.stringify({image_id:imageId,simulation_image_id:simulationImageId}));
+  await fs.writeFile(path.join(engine,'orfs-lock.json'),JSON.stringify({image_id:imageId}));
   const app = {isPackaged:true,getVersion:()=>options.appVersion};
-  const workspace = stageEngine(resources,userData,options.appVersion);
-  const check = () => managedRuntime(app,userData,'win32','x64');
+  const {install,probe}=require('./helpers/managed-engine.cjs');
+  const {workspace,engine:ref}=install(resources,userData);
+  const check = () => managedRuntime(app,userData,'win32','x64',resources);
   assert.equal(check(),null);
-  const runtime = {userData,version:options.appVersion,platform:'win32',arch:'x64',
-    controller:require('../../engine/runner/controller.json').id};
-  assert.throws(() => markRuntimeReady({...runtime,report:{passed:true,image_id:imageId}}),/packaged toolchain probe/);
-  assert.throws(() => markRuntimeReady({...runtime,report:{passed:true,image_id:imageId,native_lvs:'KLayout 0.30.12'}}),/packaged toolchain probe/);
-  markRuntimeReady({...runtime,report:{passed:true,image_id:imageId,simulation_image_id:simulationImageId,native_lvs:'KLayout 0.30.12'}});
+  const runtime = {userData,version:options.appVersion,engine:ref,platform:'win32',arch:'x64',...probe(imageId)};
+  for(const report of [{passed:true,image_id:imageId},{...runtime.report,simulators:null}])
+    assert.throws(()=>markRuntimeReady({...runtime,report}),/packaged toolchain probe/);
+  markRuntimeReady(runtime);
   const managed = check();
   assert.equal(managed.distro,undefined);
   assert.equal(await fs.realpath(managed.workspace),await fs.realpath(workspace));
-  assert.equal(managedRuntime({...app,getVersion:()=> '1.8.1'},userData,'win32','x64'),null);
+  assert.equal(managedRuntime(app,userData,'linux','x64',resources),null);
   const output = path.join(workspace,'desktop','eda','.runtime');
-  await fs.mkdir(output);
+  await fs.mkdir(output,{recursive:true});
   await fs.writeFile(path.join(output,'evidence'), 'existing run data');
-  assert.equal(stageEngine(resources,userData,options.appVersion),workspace);
+  assert.equal(prepareEngineWorkspace(userData,ref),workspace);
   assert.equal(await fs.readFile(path.join(output,'evidence'),'utf8'),'existing run data');
   await fs.writeFile(path.join(workspace,'desktop','eda','engine.py'),'modified');
   assert.equal(check(),null);
   await fs.unlink(path.join(workspace,'desktop','eda','export_layout_view.py'));
-  assert.equal(stageEngine(resources,userData,options.appVersion),workspace);
+  assert.equal(prepareEngineWorkspace(userData,ref),workspace);
   assert.ok(check());
   assert.equal(await fs.readFile(path.join(output,'evidence'),'utf8'),'existing run data');
 });
@@ -446,7 +439,7 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
   const root = options.volumeDir;
   const {publicKey,privateKey} = generateKeyPairSync('ed25519');
   const components = [];
-  for (const name of ['ubuntu-runtime.tar','ubuntu-system-debs.tar','orfs-images.tar','chipgo-manuals.json']) {
+  for (const name of ['ubuntu-runtime.tar','ubuntu-system-debs.tar','chipgo-manuals.json']) {
     const part = file('linux-x64-'+name+'.part001',name);
     await fs.writeFile(path.join(root,part.name),name);
     components.push({...file(name,name),parts:[part]});
@@ -491,38 +484,4 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
       assert.equal(asset,component.name);
     }
   });
-});
-
-test('signed legacy manuals stage, report and install under ChipGO without changing the cache or user files',async t=>{
-  const manuals = require('../src/manual-library.cjs');
-  const {legacyManualAsset,isManual,readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
-  const manifest = require('../../toolchain/manifests/toolchain-linux-x64.json');
-  const catalog = manifest.components.find(isManual);
-  const root = await fs.mkdtemp(path.join(os.tmpdir(),'chipgo-upgrade-'));
-  t.after(()=>fs.rm(root,{recursive:true,force:true}));
-  const current = await fs.readFile(path.join(__dirname,'../../toolchain',manuals.asset),'utf8');
-  const original = current.replaceAll('ChipGO','ChipMind').replaceAll('0.30.12-chipgo.1','0.30.12-chipmind.1');
-  assert.equal(sha256(original),catalog.sha256);
-  const version = '0.1.0';
-  const bundle = manuals.installedBundle(root,version);
-  const previous = path.join(path.dirname(bundle),legacyManualAsset);
-  await fs.mkdir(path.dirname(bundle),{recursive:true});
-  await fs.writeFile(previous,original);
-  for (const name of [catalog.parts[0].name,manuals.asset+'.part001']) {
-    await fs.writeFile(path.join(root,name),original);
-    const events=[];
-    const [staged] = await stageToolchain(manifest,{appVersion:manifest.appVersion,target:manifest.target,
-      publicKey:readStableSetupPublicKey(),mode:'offline',volumeDir:root,cacheDir:path.join(root,'cache-'+name),
-      componentNames:[manuals.asset],onProgress:e=>events.push(e)});
-    assert.equal(staged.name,manuals.asset);
-    assert.doesNotMatch(JSON.stringify(events),/chipmind/i);
-    await manuals.installBundle(staged.path,root,version);
-    assert.equal(await fs.readFile(bundle,'utf8'),current);
-    assert.equal(await fs.readFile(staged.path,'utf8'),original);
-    await fs.unlink(path.join(root,name));
-    if (name===catalog.parts[0].name) {
-      await assert.rejects(fs.stat(previous),{code:'ENOENT'});
-      await fs.writeFile(previous,'unrelated content');
-    } else assert.equal(await fs.readFile(previous,'utf8'),'unrelated content');
-  }
 });

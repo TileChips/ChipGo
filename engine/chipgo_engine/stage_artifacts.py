@@ -37,7 +37,7 @@ PLATFORM_INPUTS = {
 }
 PLATFORM_SCRIPTS = {
     'floorplan': (*TECHNOLOGY.get('floorplanScripts',('make_tracks.tcl','fastroute.tcl','tapcell.tcl')),TECHNOLOGY['pdn']),
-    'route': ('fastroute.tcl',), 'signoff': () if BUNDLE else (FILES['drc'], *((LVS['deck'],) if LVS['runtime']=='orfs-image' else ())),
+    'route': ('fastroute.tcl',), 'signoff': () if BUNDLE else (FILES['drc'], *((LVS['deck'],) if LVS['deck'] in TECHNOLOGY['assetHashes'] else ())),
 }
 SHARED_SCRIPTS = ('scripts/flow.sh', 'scripts/load.tcl', 'scripts/formal_check.tcl',
                   'scripts/variables.mk', 'util/utils.mk')

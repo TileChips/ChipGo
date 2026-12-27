@@ -4,8 +4,7 @@ const {engineDirectory} = require('./engine-directory.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 
-// Sibling tool containers resolve bind sources on the Docker host. Keep the
-// same paths in the controller, including Docker Desktop's Windows drive root.
+// Registered Linux adapters and isolated shells need Docker Desktop drive paths.
 function containerPath(file, platform = process.platform) {
   if (platform !== 'win32') return path.posix.resolve(file);
   const local = path.win32.normalize(file);
@@ -17,11 +16,13 @@ function containerPath(file, platform = process.platform) {
 function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
   const native = platform === 'win32' ? path.win32 : path.posix;
   const executable = env.CHIPGO_DOCKER_CLI;
-  const image = env.CHIPGO_DOCKER_CONTROLLER;
+  const image = env.CHIPGO_EDA_IMAGE;
   if (!native.isAbsolute(executable || '') || !/^sha256:[a-f0-9]{64}$/.test(image))
-    throw Error('Docker controller is not configured');
+    throw Error('Docker execution image is not configured');
   if (argv[0] === 'docker' && !isolated) return {executable, args:argv.slice(1)};
-  const args = ['run','--rm','-i','--pull=never','--platform=linux/amd64','--network=none',
+  if (!/^linux\/(amd64|arm64)$/.test(env.CHIPGO_EDA_PLATFORM))
+    throw Error('Invalid EDA worker platform or image');
+  const args = ['run','--rm','-i','--pull=never','--platform='+env.CHIPGO_EDA_PLATFORM,'--network=none',
     '--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,nosuid,size=512m'];
   const bind = (source, readonly = false) => {
     if (!native.isAbsolute(source) || /[\0\r\n]/.test(source)) throw Error('Invalid Docker bind path');
@@ -37,18 +38,7 @@ function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
     bind(engine,true);
     const runtime=native.join(env.EDA_WORKSPACE, 'desktop', 'eda', '.runtime');
     bind(runtime);
-    // Temporary inputs mounted into sibling containers must exist on the host.
     args.push('-e','TMPDIR='+containerPath(runtime,platform));
-    if (env.CHIPGO_DOCKER_IMAGE_IDS) args.push('-e','CHIPGO_DOCKER_IMAGE_IDS='+env.CHIPGO_DOCKER_IMAGE_IDS);
-    // Only the trusted engine orchestrates sibling containers. Project shell
-    // commands and design tool containers never receive the Docker socket.
-    const socket = env.CHIPGO_DOCKER_SOCKET || '/var/run/docker.sock';
-    if (!socket.startsWith('/') || /[:\0\r\n]/.test(socket)) throw Error('Invalid Docker socket');
-    args.push('-v',socket+':/var/run/docker.sock');
-    if (env.CHIPGO_DOCKER_GID) {
-      if (!/^\d+$/.test(env.CHIPGO_DOCKER_GID)) throw Error('Invalid Docker group');
-      args.push('--group-add',env.CHIPGO_DOCKER_GID);
-    }
   }
   if (project) {
     const directory = fs.realpathSync(project);
@@ -59,9 +49,7 @@ function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
     if (!/^[1-8]$/.test(env.EDA_BUILD_JOBS)) throw Error('EDA_BUILD_JOBS must be 1–8');
     args.push('-e','EDA_BUILD_JOBS='+env.EDA_BUILD_JOBS,'-e','OMP_NUM_THREADS='+env.EDA_BUILD_JOBS);
   }
-  const command = {executable, args:[...args,image,...argv]};
-  if (isolated || project) return command;
-  return require('./docker-controller.cjs').reusable(command, args.length);
+  return {executable, args:[...args,image,...argv]};
 }
 
 module.exports = {containerPath,dockerCommand};

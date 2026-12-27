@@ -106,7 +106,7 @@ function resolveDefaultConversationDirectory() {
 const defaultConversationDirectory = resolveDefaultConversationDirectory();
 const manualLibrary = require('./manual-library.cjs');
 const manualPaths = {
-  bundle:app.isPackaged ? manualLibrary.installedBundle(userData,appVersion()) :
+  bundle:app.isPackaged ? path.join(process.resourcesPath,'eda-setup',manualLibrary.asset) :
     path.resolve(__dirname,'../../toolchain',manualLibrary.asset),
   userDir:path.join(userData,'manual-library','imports'),
 };
@@ -544,6 +544,8 @@ async function startHost({recoverApi = true} = {}) {
   env.CHIPGO_TOOLCHAIN_REGISTRY = process.env.CHIPGO_TOOLCHAIN_REGISTRY || path.join(userData,'eda-environment','toolchains.json');
   env.CHIPGO_FLOW_REGISTRY_DEFAULT = path.join(userData, 'eda-environment', 'flow-registry.json');
   env.CHIPGO_EXECUTION_TARGET_FILE = path.join(userData, 'eda-environment', 'execution-target.json');
+  const {resourceEnv, readOptions} = require('./setup/runtime-options.cjs');
+  Object.assign(env, resourceEnv(readOptions(prefs)));
   env.NODE_COMPILE_CACHE = path.join(userData, 'host-compile-cache');
   hostInfo = {workspace, historyWorkspaces, binding, prefs, paths, bin:launch.bin, env, provider: paths.customProvider ? 'eda-gateway' : 'deepseek-official', model: prefs.model};
   removeApiDiscovery();
@@ -645,13 +647,13 @@ let bootProgress = 0;
 let bootStage = 'launch';
 let bootStartedAt = Date.now();
 
-async function startupProgress(stage, percent = startupStages[stage].percent) {
-  if (percent < bootProgress || (stage === bootStage && percent === bootProgress)) return;
+async function startupProgress(stage, percent = startupStages[stage].percent, detail) {
+  if (percent < bootProgress || (!detail && stage === bootStage && percent === bootProgress)) return;
   bootProgress = percent;
   bootStage = stage;
   if (!win || win.isDestroyed() || !startupOverlay) return;
   try {
-    await win.webContents.executeJavaScript(startupOverlay.startupProgressScript(bootProgress, bootStage));
+    await win.webContents.executeJavaScript(startupOverlay.startupProgressScript(bootProgress, bootStage, detail));
   } catch {}
 }
 
@@ -685,7 +687,7 @@ async function waitForUiReadyAndReveal() {
       return;
     }
     if (active) { ready = true; break; }
-    await new Promise(resolve => setTimeout(resolve, 250));
+    await new Promise(resolve => setTimeout(resolve, 75));
   }
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   if (!ready) {
@@ -698,8 +700,6 @@ async function waitForUiReadyAndReveal() {
   } catch { return; }
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   await startupProgress('ready');
-  // Let the fill actually reach its endpoint before revealing the usable page.
-  await new Promise(resolve => setTimeout(resolve, 380));
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   try {
     await wc.executeJavaScript(startupOverlay.removeOverlayScript());
@@ -820,7 +820,11 @@ async function createWindow(url) {
   win.webContents.on('will-navigate', guardNavigation);
   win.webContents.on('will-redirect', guardNavigation);
   win.webContents.on('preload-error', (_event, file, error) => log(`preload error ${file}: ${error.message}`));
-  win.once('ready-to-show', () => {showWindow(win, false); log(`window ready ms=${Math.round(performance.now() - startupAt)}`);});
+  const painted = new Promise(resolve => win.once('ready-to-show', () => {
+    if (win && !win.isDestroyed()) showWindow(win, false);
+    log(`window ready ms=${Math.round(performance.now() - startupAt)}`);
+    resolve();
+  }));
   // Cover the official UI as soon as the Host page is ready; the overlay is idempotent and
   // is removed once the EDA client plugin activates.
   win.webContents.on('dom-ready', () => {
@@ -847,6 +851,7 @@ async function createWindow(url) {
   if (url) await win.loadURL(url);
   else {
     await win.loadFile(path.join(__dirname, 'startup.html'));
+    if (app.isPackaged) await Promise.race([painted, new Promise(resolve => setTimeout(resolve, 250))]);
     // The startup splash ships bilingual copy switched by `html[lang]`; adopt the
     // application locale before the first paint of the loading state.
     try {
@@ -1130,10 +1135,15 @@ app.whenReady().then(async () => {
   });
   try {
     if (app.isPackaged) {
+      // Paint the shell's local splash before measuring the installed files.
+      // No Host, engine or downloaded component runs before verification.
+      if (!apiOnly) await createWindow();
+      const started = performance.now();
       const {verifyBundledSet} = require('./runtime/compatibility.cjs');
       const approved = verifyBundledSet(process.resourcesPath, {
         target:process.platform+'-'+process.arch,channel:privateCollaborators?'preview':'stable',
       });
+      log('Component verification ms=' + Math.round(performance.now() - started));
       componentSet = require('./runtime/desktop-components.cjs').openDesktopSet(userData, approved, {
         apiOnly,rollback:process.argv.includes('--rollback-components'),
       });
@@ -1142,22 +1152,54 @@ app.whenReady().then(async () => {
     }
     let firstLaunch = false;
     if (app.isPackaged || (!process.env.EDA_STUDIO_TEST_DATA && process.env.EDA_WORKSPACE)) {
-      const {setupDocker} = require('./setup/docker-runtime.cjs');
-      if (!apiOnly) await createWindow();
+      const {prepareDesktop} = require('./setup/docker-runtime.cjs');
+      if (!apiOnly && !win) await createWindow();
       const sourceWorkspace = app.isPackaged ? undefined : fs.realpathSync(process.env.EDA_WORKSPACE);
-      const runtime = await setupDocker({
+      const interactive = !apiOnly && !process.env.EDA_STUDIO_TEST_DATA;
+      const runtime = await prepareDesktop({
+        askAgain:process.argv.includes('--choose-image'),
+        chooseImage:interactive && app.isPackaged ? async () => {
+          const {response} = await dialog.showMessageBox(win, {
+            type:'question',
+            message:uiText('如何准备 EDA 工具镜像？', 'How should ChipGO prepare the EDA image?'),
+            detail:uiText('从 Docker Hub 下载经过校验的镜像，或用内置 Dockerfile 构建。首次构建需要联网，耗时较长。后续启动会复用已验证的镜像。',
+              'Download a verified image from Docker Hub or build from the bundled Dockerfile. The first build needs internet access and takes longer. ChipGO reuses the verified image on later launches.'),
+            buttons:[uiText('从 Docker Hub 拉取（推荐）','Pull from Docker Hub (recommended)'),uiText('本地构建','Build locally'),uiText('取消','Cancel')],
+            defaultId:0, cancelId:2,
+          });
+          return ['pull','build','cancel'][response];
+        } : null,
         resources:app.isPackaged ? process.resourcesPath : null,
         userData, version:appVersion(), sourceWorkspace,
         engine:app.isPackaged ? require('../../engine/runner/api/runtime.cjs').packagedEngine(process.resourcesPath) : undefined,
         onStage:stage=>{
           if (stage !== 'docker-check') firstLaunch=true;
           log('Docker setup step='+stage);
-          if (!apiOnly) void startupProgress(stage);
+          if (!apiOnly) void startupProgress(stage, Math.max(bootProgress, startupStages[stage].percent));
         },
-        onProgress:({fraction})=>{
-          if (!apiOnly && Number.isFinite(fraction)) void startupProgress('online-files',toolchainFilePercent(fraction));
+        onProgress:progress=>{
+          if (apiOnly) return;
+          const {stage,step,steps,fraction}=progress;
+          if (stage==='image-pull' || stage==='image-build') {
+            const detail=stage==='image-pull'
+              ? require('./setup/image-progress.cjs').progressLabel(progress,uiLanguage()!=='zh')
+              : uiText('正在构建镜像 · 步骤 ','Building image · Step ') + step + '/' + steps;
+            void startupProgress(stage,bootProgress,detail);
+          } else if (Number.isFinite(fraction)) void startupProgress('online-files',toolchainFilePercent(fraction));
         },
+      }, !interactive ? null : async error => {
+        log('Environment setup failed: ' + error.message);
+        if (quitting || !win || win.isDestroyed()) return false;
+        const {response} = await dialog.showMessageBox(win, {
+          type:'warning',
+          message:uiText('EDA 环境准备失败', 'EDA setup failed'),
+          detail:error.message.slice(0, 1000),
+          buttons:[uiText('重试或更换来源', 'Retry or change source'), uiText('取消', 'Cancel')],
+          defaultId:0, cancelId:1,
+        });
+        return response === 0 && !quitting;
       });
+      if (!runtime) { app.quit(); return; }
       const {EDA_WORKSPACE:engineRoot,...dockerEnv}=runtime.env;
       Object.assign(process.env,dockerEnv);
       if (!app.isPackaged) process.env.EDA_WORKSPACE=engineRoot;

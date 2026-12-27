@@ -24,7 +24,7 @@
 
 三个平台升级后均应运行环境自检，并确认保存的工程和会话仍可打开。涉及安装或升级的贡献应记录目标平台、实测结果及观察到的限制。[EDA 环境](EDA_ENVIRONMENT.md) · [贡献指南（英文）](../CONTRIBUTING.md)
 
-如果已安装 v0.1.0，请保存工作，备份项目和会话，退出 ChipGO，再运行一次安装命令。本次构建沿用相同版本号，应用内不会弹出更新提示。
+准备新版本时，`desktop/package.json` 记录候选版本，`desktop/src/runtime/release-series.json` 的 `publishedVersion` 记录已发布的安装包版本。发布成功并验证下载后，同步更新 `publishedVersion`、两份 README 的发布公告和手动下载链接。镜像和工具链清单独立编号。
 
 ## 组件组合的发布资格
 
@@ -59,3 +59,9 @@ node scripts/qualify-components.mjs "$app" "$report" "$installer" "$review"
 公开源码应从已审查的完整提交导出，使用 `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>`。仅在组织仓库创建对应版本的标签。发布前核对授权、维护者身份与镜像归属。macOS 应用采用临时签名，未经 Apple 公证。Windows 与 Ubuntu 安装包通过发行说明中的签名清单验证。
 
 一行命令从 `main` 分支获取安装脚本。脚本从指定提交下载辅助程序并校验其 SHA-256，再由辅助程序查询最新稳定版。需要时，脚本会下载并校验临时 Node.js 运行环境。若 GitHub API 返回 403 或 429，脚本改从最新发行页读取签名清单，仍会校验签名、大小和 SHA-256。执行前可从可信的源码快照查阅[引导文件摘要](../../toolchain/bootstrap.sha256)，按 Git 中的 LF 换行核对下载内容。
+
+## 维护安装包
+
+`install.sh` 和 `install.ps1` 只安装已签名的发布包。源码初始化使用 `npm run setup`。打包时按[平台锁文件](../../desktop/src/runtime/python-lock.json)下载并校验 CPython，签名后在对应平台验证解释器和引擎。发布前完成[镜像发布和校验](../../toolchain/README.md#maintain-the-release)，并检查 Ubuntu 引导层可匿名访问。
+
+本地发布工具通过 `CHIPGO_PRIVATE_REPOSITORY` 读取审核仓库的 `组织/仓库` 路径。从公开仓库构建协作者安装包时，设置同名 Actions 变量。工作流仅在构建副本中注入协作者的更新源。公开发布包只引用公开仓库。

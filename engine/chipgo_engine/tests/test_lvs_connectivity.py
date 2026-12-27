@@ -13,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from common import HERE, LOCAL_IMAGE, ORFS_PLATFORMS, PINS, PLATFORM_DIR, sha
+from common import HERE, ORFS_PLATFORMS, PLATFORM_DIR, sha
 from lvs_check import extraction_failure, diagnose_lvs, check_lvs
 from lvs_sram import compare_sram_hierarchy, matching_sram_views, merge_macro_libraries
 from physical_checks import PhysicalChecks
@@ -36,7 +36,7 @@ class LvsClassificationTests(unittest.TestCase):
             (work/'input').mkdir()
             (work/'input/config.json').write_text('{}')
             checks=Checks()
-            with patch('lvs_check.docker',return_value=['docker','run','image']),patch('lvs_check.klayout_command',return_value=['klayout']):
+            with patch('lvs_check.docker',return_value=['docker','run','image']):
                 with self.assertRaisesRegex(ValueError,'connectivity_error'):
                     check_lvs(work,out,work/'top.gds',work/'top.odb','top',checks)
             self.assertEqual(checks.receipts['lvs_compare']['status'],'connectivity_error')
@@ -110,7 +110,6 @@ class LvsClassificationTests(unittest.TestCase):
                         report='verification-01/layout.lvsdb', report_sha256='native-hash')
             for passed in (True, False):
                 with (patch('lvs_check.docker',return_value=['docker','run','image']),
-                      patch('lvs_check.klayout_command',return_value=['klayout']),
                       patch('lvs_check.matching_sram_views',return_value=('macro',None,None)),
                       patch('lvs_check.compare_sram_hierarchy',return_value=(out/'lvs-sram.json',
                           out/'layout-sram.lvsdb',{'method':'sram_transistor_topology'})),
@@ -170,7 +169,7 @@ def sram_reference(cdl, master):
 
 
 @unittest.skipUnless(os.environ.get('CHIPGO_LVS_INTEGRATION')=='1',
-                     'Set CHIPGO_LVS_INTEGRATION=1 with pinned Docker and native KLayout')
+                     'Set CHIPGO_LVS_INTEGRATION=1 inside the EDA image')
 class LvsPhysicalTests(unittest.TestCase):
     def sram_views(self, *, pair):
         root = Path(os.environ['CHIPGO_LVS_SRAM_VIEWS']).resolve(strict=True)
@@ -199,10 +198,10 @@ class LvsPhysicalTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('CHIPGO_LVS_SRAM_VIEWS'),
                          'Set CHIPGO_LVS_SRAM_VIEWS to a Nangate45 OpenRAM catalog directory')
     def test_two_real_srams_reject_swapped_top_connections(self):
-        from klayout_runtime import command
+        from toolchain import KLAYOUT
 
         views, expected = self.sram_views(pair=True)
-        argv = command()
+        argv = [KLAYOUT, '-b']
         with tempfile.TemporaryDirectory(prefix='chipgo-multi-sram-') as tmp:
             work = Path(tmp)
             library, catalogue = work/'library.cdl', work/'views.json'
@@ -235,12 +234,12 @@ class LvsPhysicalTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get('CHIPGO_LVS_SRAM_VIEWS'),
                          'Set CHIPGO_LVS_SRAM_VIEWS to a Nangate45 OpenRAM catalog directory')
     def test_real_sram_wrapper_requires_full_chip_match(self):
-        from klayout_runtime import command
+        from toolchain import KLAYOUT
 
         views, expected = self.sram_views(pair=False)
         master, macro_gds, macro_cdl = views[0]
         ports, transistors = expected[master]
-        argv = command()
+        argv = [KLAYOUT, '-b']
         deck = HERE/'platforms/nangate45/FreePDK45.lvs'
         with tempfile.TemporaryDirectory(prefix='chipgo-sram-lvs-') as tmp:
             work = Path(tmp)
@@ -277,14 +276,12 @@ class LvsPhysicalTests(unittest.TestCase):
             self.assertEqual(digests, {path: sha(path) for path in source_files})
 
     def test_physical_taps_and_real_disconnects(self):
-        from klayout_runtime import command
-        argv=command()
+        from toolchain import KLAYOUT
+        argv=[KLAYOUT, '-b']
         with tempfile.TemporaryDirectory(prefix='chipgo-lvs-') as tmp:
             root=Path(tmp)
-            subprocess.run(['docker','run','--rm','--pull=never','--platform',PINS['architecture'],'--network','none','-v',str(root)+':/test',
-                '--entrypoint','sh',LOCAL_IMAGE,'-c',
-                'cp '+str(PLATFORM_DIR)+'/gds/NangateOpenCellLibrary.gds /test/library.gds; '+
-                'cp '+str(PLATFORM_DIR)+'/cdl/NangateOpenCellLibrary.cdl /test/library.cdl'],check=True,timeout=30)
+            for ext in ('gds','cdl'):
+                shutil.copyfile(PLATFORM_DIR/ext/('NangateOpenCellLibrary.'+ext), root/('library.'+ext))
             subprocess.run(argv+['-r',str(HERE/'tests/fixtures/nangate45_lvs_taps.py'),
                                 '-rd','root_dir='+str(root)],check=True,timeout=30)
             cdl=(root/'library.cdl').read_text()+'\n.SUBCKT INV_TEST A ZN VDD VSS\nXi A ZN VDD VSS INV_X1\n.ENDS INV_TEST\n'

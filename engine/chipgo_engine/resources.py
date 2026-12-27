@@ -51,12 +51,40 @@ def cloud_limits(cpus, total, available, group, root):
     return cpus,total,available
 
 
+_capacity_sample = None
+
+
+def runtime_capacity():
+    import time
+    global _capacity_sample
+    ref = os.environ['CHIPGO_EDA_IMAGE']
+    platform = os.environ['CHIPGO_EDA_PLATFORM']
+    key = (os.environ.get('DOCKER_HOST'), os.environ.get('DOCKER_CONTEXT'), ref, platform)
+    if _capacity_sample and _capacity_sample[2] == key and time.monotonic() - _capacity_sample[0] < 0.5:
+        return _capacity_sample[1]
+    # Sample Linux VM capacity, not macOS/Windows host RAM. Only the trusted
+    # project supervisor runs outside Linux. No input mounts or credentials.
+    import subprocess
+    data = subprocess.check_output(['docker', 'run', '--rm', '--pull=never',
+        '--platform', platform, '--network=none', '--read-only', '--cap-drop=ALL',
+        '--security-opt=no-new-privileges', '--entrypoint', 'sh', ref,
+        '-ec', 'nproc; cat /proc/meminfo'], text=True, timeout=15)
+    cores, info = data.split('\n', 1)
+    _capacity_sample = (time.monotonic(), (int(cores), info), key)
+    return _capacity_sample[1]
+
+
 def resource_policy(meminfo=None, cpus=None):
     cloud = os.environ.get('CHIPGO_SSH_PARALLEL') == '1'
     detect = meminfo is None
     if meminfo is None:
         meminfo = {}
-        for line in Path('/proc/meminfo').read_text().splitlines():
+        if os.environ.get('CHIPGO_EDA_IMAGE') and not cloud and not Path('/proc/meminfo').is_file():
+            count, info = runtime_capacity()
+            cpus = cpus or count
+        else:
+            info = Path('/proc/meminfo').read_text()
+        for line in info.splitlines():
             key, value = line.split(':', 1)
             meminfo[key] = int(value.strip().split()[0]) * 1024
     mib = 1024 ** 2

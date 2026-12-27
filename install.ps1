@@ -9,11 +9,15 @@ if ($os.ProductType -ne 1 -or [int]$os.BuildNumber -lt 22000) {
 }
 $directory = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ('ChipGO-' + [guid]::NewGuid().ToString('N')))
 $helper = Join-Path $directory.FullName 'download-stable.mjs'
-$package = $null
+function Save-VerifiedDownload([string]$Uri, [string]$Destination, [string]$Digest) {
+    Invoke-WebRequest -UseBasicParsing -Uri $Uri -OutFile $Destination
+    if ((Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash -ne $Digest) {
+        throw "Download checksum mismatch: $(Split-Path -Leaf $Destination)"
+    }
+}
 try {
     Write-Host 'Preparing the ChipGO installer...'
-    Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' -OutFile $helper
-    if ((Get-FileHash -Algorithm SHA256 -LiteralPath $helper).Hash -ne 'ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2') { throw 'Installer helper checksum mismatch.' }
+    Save-VerifiedDownload 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' $helper 'ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2'
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($node) {
         & $node.Source -e 'process.exit(parseInt(process.versions.node, 10) < 22 ? 1 : 0)'
@@ -24,10 +28,7 @@ try {
     } else {
         Write-Host 'Downloading the temporary Node.js runtime...'
         $archive = Join-Path $directory.FullName 'node.zip'
-        Invoke-WebRequest -UseBasicParsing -Uri 'https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip' -OutFile $archive
-        if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash -ne '1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97') {
-            throw 'Node.js bootstrap checksum verification failed.'
-        }
+        Save-VerifiedDownload 'https://nodejs.org/dist/v22.23.2/node-v22.23.2-win-x64.zip' $archive '1177b4137ba5adaa56354ae40f1080c7450e8ae09cecb47da459d1c52ac99f97'
         Expand-Archive -LiteralPath $archive -DestinationPath $directory.FullName
         $nodePath = Join-Path $directory.FullName 'node-v22.23.2-win-x64\node.exe'
     }
@@ -61,7 +62,7 @@ try {
     if ($setup.ExitCode -ne 0) { throw "The installer exited with code $($setup.ExitCode)." }
     & $nodePath $helper --installed --powershell
     if ($LASTEXITCODE -ne 0) { throw 'Cannot display install confirmation.' }
-    Write-Host 'ChipGO will check Docker and prepare its tool images. Complete any Docker Desktop prompts.'
+    Write-Host 'ChipGO will check Docker and prepare its EDA image. Complete any Docker Desktop prompts.'
 } finally {
     Remove-Item -LiteralPath $directory.FullName -Recurse -Force
 }

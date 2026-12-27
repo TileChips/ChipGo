@@ -27,7 +27,7 @@ const examples = {
   'desktop/tests/dsh-spec-file.test.js': ['D:/project'],
   'desktop/tests/fixtures/workbench-preview.jsx': ['D:/ChipGO-preview'],
   'desktop/tests/toolchain-setup.test.js': ['C:/Example ChipGO/wsl-runtime.msi', 'C:/Example ChipGO/engine',
-    '/mnt/c/Example ChipGO/volumes/orfs-images.tar', '/mnt/c/Example ChipGO/engine/desktop/eda/doctor.py'],
+    '/mnt/c/Example ChipGO/volumes/ubuntu-runtime.tar', '/mnt/c/Example ChipGO/engine/desktop/eda/doctor.py'],
   'desktop/tests/update-launcher.test.js': ['C:/Temp/ChipGO-1.4.0.exe', 'C:/Temp/missing.exe', 'C:/Temp/blocked.exe'],
   'desktop/tests/workspace-detect.test.js': ['D:/data/dsh-home'],
 };

@@ -2,16 +2,13 @@
 # Assemble a clean Ubuntu WSL guest without starting a daemon on the build host.
 set -euo pipefail
 
-if [[ $# != 4 || $EUID != 0 || $(uname -m) != x86_64 ]]; then
-    echo "Usage as root on Linux x86_64: $0 <Ubuntu-26.04.1-wsl-image> <pinned-KLayout-tar> <verified-ubuntu-runtime-tar> <new-output-directory>" >&2
+if [[ $# != 2 || $EUID != 0 || $(uname -m) != x86_64 ]]; then
+    echo "Usage as root on Linux x86_64: $0 <Ubuntu-26.04.1-wsl-image> <new-output-directory>" >&2
     exit 2
 fi
 
 base=$(realpath -e -- "$1")
-klayout=$(realpath -e -- "$2")
-compat=$(realpath -e -- "$3")
-output=$(realpath -m -- "$4")
-scripts=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)
+output=$(realpath -m -- "$2")
 mirror=${CHIPGO_UBUNTU_MIRROR:-https://archive.ubuntu.com/ubuntu}
 security=${CHIPGO_UBUNTU_MIRROR:-https://security.ubuntu.com/ubuntu}
 for origin in "$mirror" "$security"; do
@@ -55,9 +52,7 @@ apt() {
 }
 apt update
 apt -y --no-install-recommends -o Dpkg::Use-Pty=0 install \
-    docker.io python3 ca-certificates \
-    libqt5printsupport5t64 libqt5xml5t64 \
-    libqt5network5t64 libqt5svg5 libqt5multimedia5 libqt5multimediawidgets5
+    docker.io python3 ca-certificates
 rm -- "$policy" "$root/etc/resolv.conf" "$root/tmp/chipgo-build.list"
 if [[ -e "$scratch/original-resolv" || -L "$scratch/original-resolv" ]]; then
     mv -- "$scratch/original-resolv" "$root/etc/resolv.conf"
@@ -93,30 +88,6 @@ in_guest dockerd --validate --config-file=/etc/docker/daemon.json
 in_guest docker --version
 in_guest python3 --version
 
-klayout_dir=/usr/local/lib/chipgo/klayout
-python3 "$scripts/extract-pinned-klayout.py" "$klayout" "$root$klayout_dir"
-bash "$scripts/stage-klayout-compat.sh" "$compat" "$root$klayout_dir/compat"
-klayout_env=("LD_LIBRARY_PATH=$klayout_dir:$klayout_dir/compat/usr/lib/x86_64-linux-gnu" "KLAYOUT_PYTHONHOME=$klayout_dir/compat/usr" "RUBYLIB=$klayout_dir/compat/usr/lib/ruby/3.2.0:$klayout_dir/compat/usr/lib/x86_64-linux-gnu/ruby/3.2.0:$klayout_dir/compat/usr/lib/ruby/vendor_ruby" QT_QPA_PLATFORM=offscreen)
-in_guest env "${klayout_env[@]}" "$klayout_dir/klayout" -b -v
-cat > "$root/tmp/chipgo-gds-check.py" <<'PY'
-import pya
-
-layout = pya.Layout()
-cell = layout.create_cell("CHIPGO_SMOKE")
-layer = layout.layer(1, 0)
-cell.shapes(layer).insert(pya.Box(0, 0, 1000, 1000))
-layout.write("/tmp/chipgo-gds-check.gds")
-loaded = pya.Layout()
-loaded.read("/tmp/chipgo-gds-check.gds")
-assert loaded.top_cell().name == cell.name
-assert loaded.top_cell().bbox() == cell.bbox()
-print("KLayout GDS round trip passed")
-PY
-gds_result=$(in_guest env "${klayout_env[@]}" "$klayout_dir/klayout" \
-    -b -r /tmp/chipgo-gds-check.py)
-printf '%s\n' "$gds_result"
-grep -qx 'KLayout GDS round trip passed' <<< "$gds_result"
-rm -- "$root/tmp/chipgo-gds-check.py" "$root/tmp/chipgo-gds-check.gds"
 in_guest apt-get clean
 find "$root/var/lib/apt/lists" -maxdepth 1 -type f -delete
 find "$root/var/log" -type f -exec truncate --size=0 -- {} +

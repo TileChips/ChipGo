@@ -1,8 +1,8 @@
 const {EDA_RUNTIME_RELATIVE} = require('../../../engine/runner/runtime-paths.cjs');
 const {sessionIdentity} = require('../../../plugins/dsh/shared/session-id.cjs');
 const fs = require('node:fs');
+const {validRuntimeReceipt} = require('../../../engine/runner/image-identity.cjs');
 const {
-  controller: {id: controllerId},
   requiredFiles: REQUIRED,
   engineIdentity, packagedEngine, verifiedEngine, publishEngine, instanceWorkspace, runtimeRoot,
 } = require('../../../engine/runner/api/runtime.cjs');
@@ -10,7 +10,6 @@ const path = require('node:path');
 const {createHash, randomBytes} = require('node:crypto');
 
 const {previousPrivateVersions} = require('../runtime/release-series.json');
-const LEGACY = ['engine.py','doctor.py','harness_bridge.py','verify.py','orfs-lock.json','lvs/klayout-lock.json'];
 const VERSION = /^\d+\.\d+\.\d+(?:-[a-z][a-z0-9.-]{0,63})?$/;
 const TARGETS = new Set(['win32-x64','darwin-x64','darwin-arm64','linux-x64']);
 
@@ -24,23 +23,14 @@ function hash(file) {
 }
 
 
-function stageEngine(resources, userData, engine) {
-  // Retain the string overload for legacy installer tooling only.
-  if (typeof engine === 'string') return copyWorkspace(path.join(resources,'eda-engine'),runtimeDirectory(userData,engine),'engine');
-  return publishEngine(resources,userData,engine);
-}
-
-// Legacy Host tools, preflight and Docker mounts expect a checkout containing
-// desktop/eda/.runtime. Keep that workspace stable across releases. Durable
-// workers execute only their frozen scripts, never this Host's working copy.
+// Keep mutable Host state independent from the verified engine snapshots.
 function prepareEngineWorkspace(userData, engine) {
   const source = verifiedEngine(userData,engine);
   runtimeRoot(instanceWorkspace(userData));
-  return copyWorkspace(source,path.join(userData,'eda-environment'),'workspace');
+  return copyWorkspace(source,path.join(userData,'eda-environment'),'workspace',engine);
 }
 
-function copyWorkspace(source,root,name) {
-  const identity = engineIdentity(source);
+function copyWorkspace(source,root,name,identity) {
   const workspace = path.join(root,name);
   fs.mkdirSync(root,{recursive:true,mode:0o700});
   if (fs.existsSync(workspace)) {
@@ -48,6 +38,13 @@ function copyWorkspace(source,root,name) {
     const destination = path.join(workspace,'desktop','eda');
     const realRoot=fs.realpathSync(root);
     if (fs.realpathSync(workspace)!==path.join(realRoot,name)) throw Error('Invalid engine root');
+    // Avoid opening every original and copy a second time on a healthy restart.
+    // The digest includes every required file and rejects redirected paths.
+    try {
+      if (engineIdentity(workspace).sha256 === identity.sha256) return workspace;
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
     for (const name of REQUIRED) {
       const file = path.join(destination,name);
       const original = path.join(source,'desktop','eda',name);
@@ -86,21 +83,17 @@ function copyWorkspace(source,root,name) {
   return workspace;
 }
 
-function markRuntimeReady({userData, version, engine, platform = process.platform, arch = process.arch, report, controller, endpoint, imageIds}) {
-  const root = engine ? path.join(userData,'eda-environment') : runtimeDirectory(userData,version);
-  const identity = engineIdentity(path.join(root,engine ? 'workspace' : 'engine'));
-  if (engine) {
-    verifiedEngine(userData,engine);
-    if (identity.sha256 !== engine.sha256) throw Error('ENGINE_ID');
-  }
-  if (controller !== controllerId || report?.passed !== true || report.image_id !== identity.imageId ||
-      report.simulation_image_id !== identity.simulationImageId ||
+function markRuntimeReady({userData, version, engine, platform = process.platform, arch = process.arch, report, endpoint, runtime}) {
+  const root = path.join(userData,'eda-environment');
+  const identity = engineIdentity(instanceWorkspace(userData));
+  verifiedEngine(userData,engine);
+  if (identity.sha256 !== engine.sha256) throw Error('ENGINE_ID');
+  if (!validRuntimeReceipt({runtime}) || report?.passed !== true || report.image_id !== runtime.id ||
       !/^sha256:[a-f0-9]{64}$/.test(identity.imageId ?? '') ||
-      !/^sha256:[a-f0-9]{64}$/.test(identity.simulationImageId ?? '') ||
-      typeof report.native_lvs !== 'string' || !report.native_lvs.includes('KLayout')) {
+      !report.versions?.klayout?.includes('KLayout') || !report.simulators?.iverilog || !report.simulators.verilator) {
     throw new Error('Managed EDA runtime has not passed the packaged toolchain probe');
   }
-  writeReceipt(root,{schema:engine ? 3 : 2,...(engine ? {engineVersion:engine.version} : {}),version,platform,arch,identity,files:REQUIRED,controller,endpoint,imageIds});
+  writeReceipt(root,{schema:3,engineVersion:engine.version,version,platform,arch,identity,files:REQUIRED,endpoint,runtime});
 }
 
 function readReceipt(root) {
@@ -138,33 +131,17 @@ function linuxSocket(userData, version) {
 function managedRuntime(app, userData, platform = process.platform, arch = process.arch, resources = process.resourcesPath) {
   if (!app?.isPackaged || !TARGETS.has(platform+'-'+arch)) return null;
   try {
-    const version = app.getVersion();
-    const instance = path.join(userData,'eda-environment');
-    const modern = fs.existsSync(path.join(instance,'ready.json')) ||
-      (resources && fs.existsSync(path.join(resources,'eda-setup','engine-release.json')));
-    const root = modern ? instance : runtimeDirectory(userData,version);
-    const receipt = readReceipt(root);
-    if (!receipt || receipt.platform !== platform || receipt.arch !== arch) return null;
-    if (modern) {
-      const engine = packagedEngine(resources);
-      if (receipt.schema !== 3 || receipt.engineVersion !== engine.version || receipt.identity?.sha256 !== engine.sha256) return null;
-      verifiedEngine(userData,engine);
-    } else if (receipt.schema !== 2 || receipt.version !== version) return null;
-    // Pre-Docker receipts identify history only. Never select them as a live engine.
-    if (receipt.controller !== controllerId) return null;
-    if (receipt.retiredImages?.some(id=>id===receipt.identity.imageId || id===receipt.identity.simulationImageId)) return null;
-    const workspace = modern ? instanceWorkspace(userData) : path.join(root,'engine');
-    if (modern) {
-      if (fs.realpathSync(workspace)!==instanceWorkspace(fs.realpathSync(userData))) return null;
-      runtimeRoot(workspace);
-    }
-    // The old receipt only attests to the installed engine, not a replacement
-    // package with the same version number and a new image lock.
-    const lock = path.join('desktop','eda','orfs-lock.json');
-    if (resources && hash(path.join(resources,'eda-engine',lock)) !== hash(path.join(workspace,lock))) return null;
+    const receipt = readReceipt(path.join(userData,'eda-environment'));
+    if (!validRuntimeReceipt(receipt) || receipt.schema !== 3 || receipt.platform !== platform ||
+        receipt.arch !== arch || receipt.retiredImages?.includes(receipt.runtime.id)) return null;
+    const engine = packagedEngine(resources);
+    if (receipt.engineVersion !== engine.version || receipt.identity?.sha256 !== engine.sha256) return null;
+    verifiedEngine(userData,engine);
+    const workspace = instanceWorkspace(userData);
+    if (fs.realpathSync(workspace)!==instanceWorkspace(fs.realpathSync(userData))) return null;
+    runtimeRoot(workspace);
     const identity = engineIdentity(workspace);
-    if (identity.sha256 !== receipt.identity?.sha256 || identity.imageId !== receipt.identity?.imageId ||
-        !identity.simulationImageId || identity.simulationImageId !== receipt.identity?.simulationImageId) return null;
+    if (identity.sha256 !== receipt.identity?.sha256 || identity.imageId !== receipt.identity?.imageId) return null;
     return {workspace:fs.realpathSync(workspace)};
   } catch {
     return null;
@@ -197,7 +174,7 @@ function previousRuntimes(userData, workspace, platform, arch) {
       try {
         const candidate = path.join(releases,name,'engine');
         const old = JSON.parse(fs.readFileSync(path.join(releases,name,'ready.json'),'utf8'));
-        const files = old.schema===1 ? LEGACY : old.files;
+        const files = old.files;
         const validated = old.version===name && old.platform===platform && old.arch===arch &&
           fs.realpathSync(candidate)===candidate &&
           Array.isArray(files) && files.length && files.every(f=>typeof f==='string' && !path.isAbsolute(f) && !f.includes('..') && !f.includes('\\')) &&
@@ -251,5 +228,5 @@ function legacySessionDiagnostic(workspace,sessionId,key) {
   return null;
 }
 
-module.exports = {legacySessionDiagnostic,engineIdentity,stageEngine,prepareEngineWorkspace,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,rootlessRuntime,linuxSocket,
+module.exports = {legacySessionDiagnostic,engineIdentity,stageEngine:publishEngine,prepareEngineWorkspace,markRuntimeReady,managedRuntime,managedHistoryWorkspaces,runtimeDirectory,rootlessRuntime,linuxSocket,
   readReceipt};

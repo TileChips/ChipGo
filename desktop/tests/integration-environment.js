@@ -1,30 +1,18 @@
-// Use the same Linux execution path as the Host (native or Docker).
-const {execFileSync,spawnSync} = require('node:child_process');
-const {environmentCommand,toolEnvironment} = require('../../engine/runner/environment-command.cjs');
-const pins = require('../../engine/chipgo_engine/orfs-lock.json');
-const command = args => environmentCommand(args,'Ubuntu');
-function containerReason() {
-  const id = require('../../engine/runner/image-identity.cjs').localImageId(pins.simulation_image_id);
-  if (process.platform === 'darwin' && !process.env.CHIPGO_DOCKER_CONTROLLER) return 'Requires a Docker controller';
-  const {executable,args} = command(['docker','image','inspect','--format','{{.Id}}',id]);
-  const probe = spawnSync(executable,args,{env:toolEnvironment(),timeout:15000,encoding:'utf8'});
-  if (probe.status !== 0) return 'Requires the pinned Docker simulation image in Docker';
-  if (probe.stdout.trim() !== id) throw Error('Simulation image identity differs from the lock');
-  return false;
-}
+// Test scripts drive the engine from the host. The engine starts the tools in Docker.
+const {execFileSync} = require('node:child_process');
+const {toolEnvironment} = require('../../engine/runner/environment-command.cjs');
+const {unifiedLock} = require('../../engine/runner/backends.cjs');
+
+const required = process.env.EDA_STUDIO_REQUIRE_DOCKER_TESTS === '1';
 exports.container = () => {
-  const reason = containerReason();
-  if (reason && process.env.EDA_STUDIO_REQUIRE_DOCKER_TESTS === '1') throw Error(reason);
-  return {skip:reason};
+  if (process.env.CHIPGO_EDA_IMAGE) return {skip:false};
+  if (required) throw Error('Requires the pinned EDA image');
+  return {skip:'Requires the pinned EDA image'};
 };
-exports.verifier = {skip:process.env.EDA_STUDIO_RUN_WSL_TESTS === '1' || process.env.EDA_STUDIO_REQUIRE_DOCKER_TESTS === '1'
-  ? false : 'Requires the Linux verification toolchain (EDA_STUDIO_REQUIRE_DOCKER_TESTS=1)'};
-exports.run = (argv,options) => {
-  const path=require('node:path');
-  const prefix=exports.linuxPath(path.resolve(__dirname,'../.runtime'))+'/';
-  const dir=argv.find(item=>item.startsWith(prefix))?.slice(prefix.length).split('/')[0];
-  const project=dir && /^[a-z0-9-]+-[a-z0-9]{6}$/i.test(dir) ? path.resolve(__dirname,'../.runtime',dir) : undefined;
-  const {executable,args} = environmentCommand(argv,null,process.platform,process.env,{project});
-  return execFileSync(executable,args,{env:toolEnvironment(),...options});
+exports.verifier = {skip:required ? false : 'Set EDA_STUDIO_REQUIRE_DOCKER_TESTS=1 for real HDL verification'};
+exports.run = ([program,...args],options) => {
+  if (program !== 'python3') throw Error('Expected a Python integration test');
+  const lock = unifiedLock(require('../../engine/chipgo_engine/orfs-lock.json'));
+  const env = {...toolEnvironment(),CHIPGO_TOOLCHAIN_B64:Buffer.from(JSON.stringify(lock)).toString('base64')};
+  return execFileSync(env.CHIPGO_ENGINE_PYTHON,['-I','-B',...args],{env,...options});
 };
-exports.linuxPath = file => require('../../engine/runner/docker-command.cjs').containerPath(file);

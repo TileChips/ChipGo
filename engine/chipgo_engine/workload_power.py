@@ -40,7 +40,7 @@ def simulate_workload(engine, out, scope, source_args, stage):
                    timeout=timeout)
     sim = docker(work)[:-5] + ['-v',f'{work}:/work:ro','-v',f'{out}:/out','-w','/out',
         '-v',f'{HERE/"workload_sim.py"}:/workload_sim.py:ro','--entrypoint','python3',
-        PINS['simulation_image_id'],'/workload_sim.py',json.dumps(request)]
+        PINS['image_id'],'/workload_sim.py',json.dumps(request)]
     driver = out/'driver.log'
     result = command(sim, driver, timeout)
     if result['returncode']:

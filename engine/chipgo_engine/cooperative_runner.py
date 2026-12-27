@@ -16,7 +16,13 @@ if __name__=='__main__':
     def stop(*_):cancel.write_text('cancel')
     signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
     check_wall()
-    child=subprocess.Popen(sys.argv[2:],start_new_session=True)
+    argv=sys.argv[2:]
+    if os.environ.get('CHIPGO_EDA_IMAGE') and argv[0]=='python3':
+        launch = ('import os,runpy,sys;sys.argv=sys.argv[1:];'
+                  'sys.path.insert(0,os.path.dirname(sys.argv[0]));'
+                  'runpy.run_path(sys.argv[0],run_name="__main__")')
+        argv = [sys.executable,'-I','-B','-X','utf8','-c',launch,*argv[1:]]
+    child=subprocess.Popen(argv,start_new_session=True)
     deadline=None
     budget_exhausted=False
     while child.poll() is None:
@@ -27,7 +33,12 @@ if __name__=='__main__':
         if cancel.exists():
             deadline=deadline or time.monotonic()+8
             if time.monotonic()>deadline:
-                os.killpg(child.pid,signal.SIGKILL);child.wait(timeout=2);break
+                if os.name=='nt':
+                    subprocess.run(['taskkill','/PID',str(child.pid),'/T','/F'],timeout=10,capture_output=True)
+                else:
+                    os.killpg(child.pid,signal.SIGKILL)
+                child.wait(timeout=2)
+                break
         time.sleep(.1)
     if budget_exhausted:
         raise CostExhausted('TASK_COST_BUDGET_EXHAUSTED: wallSeconds')

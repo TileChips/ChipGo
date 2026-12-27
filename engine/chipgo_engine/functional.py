@@ -1,5 +1,6 @@
 """Independent behavioral oracle; can test RTL or the exact final mapped netlist."""
 import argparse
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -45,15 +46,25 @@ def verify(bench, out, netlist=None, acceptance=False, cancel_event=None, contai
                 mounts.append((model,f'/nangate-model-{index}.v'))
         def mapped(value):
             value=str(value)
-            for source,target in sorted(mounts,key=lambda x:len(str(x[0])),reverse=True):value=value.replace(str(source),target)
+            for source,target in sorted(mounts,key=lambda x:len(str(x[0])),reverse=True):
+                if str(source) in value:
+                    value=value.replace(str(source),target)
+                    if os.name=='nt':
+                        value=value.replace('\\','/')
             return value
         argv=['docker','run','--name',cname,'--network','none','--read-only','--cap-drop=ALL','--security-opt','no-new-privileges','--pids-limit','256',*docker_resources(policy),'--tmpfs','/tmp:rw,nosuid,size=256m','-w','/out']
         for source,target in mounts:argv+=['-v',f'{source}:{target}:'+('rw' if target=='/out' else 'ro')]
+        # Keep only the final executable on the shared workspace. Anonymous
+        # scratch is reclaimed with the container, including on cancellation.
+        if (name == 'verilator.log' and os.environ.get('CHIPGO_EDA_IMAGE')
+                and not os.environ.get('CHIPGO_DOCKER_USER')):
+            argv += ['--mount','type=volume,destination=/build,volume-nocopy',
+                     '-e','CHIPGO_COMPILE_DIR=/build']
         if observer is not None:
             argv += ['-v',f'{HERE / "chipgo_progress.c"}:/chipgo_progress.c:ro']
             for key in ('scenario','outputs','checks'):
                 if observer.get(key):argv += ['-e',f'CHIPGO_OBSERVE_{key.upper()}={observer[key]}']
-        argv+=['--entrypoint','python3',PINS['simulation_image'],'-c',(HERE/'tool_environment.py').read_text(),*[mapped(a) for a in args]]
+        argv+=['--entrypoint','python3',PINS['image'],'-c',(HERE/'tool_environment.py').read_text(),*[mapped(a) for a in args]]
         if container_callback:container_callback(cname)
         try:
             result=command(argv,out/name,timeout=remaining,monitor=observe)

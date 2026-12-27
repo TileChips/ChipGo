@@ -35,6 +35,8 @@ module.exports = async context => {
   const {verifyRuntime, verifyBindings} = await import('./stage-dsh-runtime.mjs');
   const {verifyWorkbench} = await import('./stage-workbench.mjs');
   const arch = {0:'ia32', 1:'x64', 2:'arm', 3:'arm64'}[context.arch];
+  const {stagePython} = await import('./stage-python.mjs');
+  stagePython(resources, context.electronPlatformName+'-'+arch, packager.projectDir);
   verifyRuntime(runtime, context.electronPlatformName, arch);
   verifyWorkbench(path.join(resources, 'chipgo-workbench'));
   if (context.electronPlatformName === process.platform && arch === process.arch)

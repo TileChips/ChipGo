@@ -19,16 +19,13 @@ function inject(name, lines){
 }
 export function releaseFiles(){
   const lock=toolchains.validate(json('engine/chipgo_engine/orfs-lock.json'));
-  const manifest=json('toolchain/manifests/toolchain-linux-x64.json');
-  const {toolchainVersion:version,toolchainManifestVersion}=json('desktop/src/runtime/release-series.json');
-  if(manifest.appVersion!==toolchainManifestVersion)throw Error('Unexpected signed toolchain manifest version');
-  const runtime=manifest.components.find(x=>x.name==='ubuntu-runtime.tar').sha256;
-  const build=lock.distribution?.simulationBuild;
-  const [physical,simulation]=registry.runtimeImages(lock);
+  const {toolchainVersion:version}=json('desktop/src/runtime/release-series.json');
+  const {build}=lock;
+  const image=registry.runtimeImage(lock);
   const {root:home,tools={}}=lock;
   const openroad=tools.openroad??home+'/tools/install/OpenROAD/bin/openroad';
   const yosys=tools.yosys??home+'/tools/install/yosys/bin/yosys';
-  if(!/^\d+\.\d+\.\d+$/.test(version)||!/^[a-f0-9]{64}$/.test(runtime))throw Error('Invalid runtime manifest');
+  if(!/^\d+\.\d+\.\d+$/.test(version))throw Error('Invalid runtime manifest');
   const deploy='toolchain/cloud/deploy.sh';
   const files=new Map();
   const pdk=json('engine/chipgo_engine/platforms/index.json').default;
@@ -41,17 +38,9 @@ export function releaseFiles(){
     checks[role]=home+'/flow/platforms/'+pdk+'/'+name;
     checks[role+'_sha']=assets[name];
   }
-  const identities=json('engine/chipgo_engine/docker-identities.json');
-  const aliases=id=>{
-    const {manifest=id,config=id}=identities[id]??{};
-    if (![manifest,config].every(value=>/^sha256:[0-9a-f]{64}$/.test(value))) throw Error('Invalid Docker digest');
-    return {manifest,config};
-  };
-  const orfs=aliases(physical.id),sim=aliases(simulation.id);
-  const vars={version,registry:registry.registry,runtime_sha:runtime,architecture:lock.architecture,
-    orfs_id:physical.id,simulation:lock.simulation_image,simulation_id:simulation.id,
-    orfs_manifest:orfs.manifest,orfs_config:orfs.config,simulation_manifest:sim.manifest,simulation_config:sim.config,
-    orfs_ref:physical.ref,simulation_ref:simulation.ref,environment:tools.environment??home+'/env.sh',
+  if(!/^sha256:[a-f0-9]{64}$/.test(image.config))throw Error('Invalid Docker digest');
+  const vars={version,architecture:lock.architecture,image_id:image.id,image_config:image.config,
+    image_ref:image.ref,image_published:build?.published ? 'yes' : 'no',environment:tools.environment??home+'/env.sh',
     openroad,yosys,klayout_cmd:tools.klayout??'klayout',...checks};
   const script=inject(deploy,Object.entries(vars).map(([k,v])=>k+'='+v));
   files.set(deploy,script);
@@ -60,17 +49,20 @@ export function releaseFiles(){
       if(!/^\d+\.\d+(\.\d+)?$/.test(build[name])||!/^[a-f0-9]{64}$/.test(build[name+'Sha256']))
         throw Error('Invalid simulator release '+name);
     }
-    const dockerfile='toolchain/simulation.Dockerfile';
+    const dockerfile='toolchain/Dockerfile';
+    const [repository,digest]=build.baseImage.split('@');
     files.set(dockerfile,inject(dockerfile,[
+      'ARG ORFS_REPOSITORY='+repository,
       'ARG VERILATOR_VERSION='+build.verilator,'ARG VERILATOR_SHA='+build.verilatorSha256,
       'ARG IVERILOG_VERSION='+build.iverilog,'ARG IVERILOG_TAG='+build.iverilog.replaceAll('.','_'),
       'ARG IVERILOG_SHA='+build.iverilogSha256,
       'ARG TOOL_PATH='+path.posix.dirname(openroad)+':'+path.posix.dirname(yosys),
-      'FROM '+lock.image+' AS orfs',
+      'FROM ${ORFS_REPOSITORY}@'+digest+' AS orfs',
     ]));
   }
   const checksums='toolchain/bootstrap.sha256';
-  files.set(checksums,read(checksums).replace(/^[0-9a-f]{64}  toolchain\/cloud\/deploy\.sh$/m,hash(script)+'  '+deploy));
+  const bootstrap = ['install.sh','install.ps1',deploy,'desktop/scripts/download-stable.mjs'];
+  files.set(checksums,bootstrap.map(file=>hash(files.get(file) ?? read(file))+'  '+file+'\n').join(''));
   return files;
 }
 if (process.argv[1] && path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {

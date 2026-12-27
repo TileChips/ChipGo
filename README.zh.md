@@ -62,7 +62,9 @@
 
 下方命令会安装[最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。以后升级时，重新运行同一条命令即可。首次启动需联网配置 EDA 工具链。开发者也可以[从源码启动](#从源码启动桌面应用)。
 
-**本机 EDA 运行环境**　macOS、Windows 和 Ubuntu 均通过本机 Docker 运行内置的 EDA 工具。首次联网启动时，ChipGO 自动检测 Docker，按固定摘要下载并校验三个 `linux/amd64` 镜像，分别用于流程控制、ORFS 物理实现和仿真。后续启动复用已校验的镜像。无需手动拉取、打标签或切换经典与 containerd 镜像存储。[查看工具镜像](https://hub.docker.com/r/ericyexuanzhe/chipgo-toolchain)
+**本机 EDA 运行环境**　macOS、Windows 和 Ubuntu 共用一个 `linux/amd64` 镜像，包含 ORFS、工艺库、原生 KLayout 和仿真器。本分支打包的桌面端内置 Python。首次启动可从 [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) 拉取锁定镜像，或用内置 [Dockerfile](toolchain/Dockerfile) 在本地构建。验证通过后，后续启动复用该镜像。[离线导入与镜像管理](toolchain/README.md)
+
+**本分支的桌面版**　首次启动推荐选择「从 Docker Hub 拉取」。进入工作台后，在设置中配置模型服务与 API 密钥。在「通用设置 → 运行环境」可查看镜像、快速检查 Docker、运行完整自检，以及预约下次启动时重新拉取或构建。下方下载链接仍指向已发布的稳定版。
 
 <a name="ubuntu-2604-lts-desktop-x64"></a>
 
@@ -138,9 +140,9 @@ ChipGO 在没有活动对话时显示首页输入框。开始对话后，可从�
 
 #### 配置 Ubuntu Server 26.04 LTS x86_64
 
-在服务器上用有 sudo 权限的普通账号运行下方命令。脚本会通过 APT 安装依赖，从 Docker Hub 拉取工具链，并将当前账号加入 Docker 组。**该组拥有主机管理员权限。**
+在服务器上用有 sudo 权限的普通账号运行下方命令。脚本会通过 APT 安装依赖，按摘要拉取工具链，并将当前账号加入 Docker 组。**该组拥有主机管理员权限。**
 
-请在服务器上的 ChipGO 仓库根目录执行以下命令。部署脚本会自动准备 ORFS 和仿真镜像。
+在服务器上的 ChipGO 仓库根目录执行以下命令。
 
 ```bash
 sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
@@ -269,13 +271,22 @@ sudo bash toolchain/cloud/deploy.sh --ssh-user "$USER"
 
 ### 💻 从源码启动桌面应用
 
-准备 Git、Node.js 24.24.0 和 Python 3.11 或更高版本，在仓库根目录执行以下命令。源码版与安装版使用相同的 Docker 工具链。也可在 `desktop/` 中运行 `npm run toolchain:check` 单独[检查本机环境](docs/zh/EDA_ENVIRONMENT.md)。
+准备 Git、Node.js 24.24.0、Python 3.11+ 和 pip，启动支持 Linux 容器的 Docker。在仓库根目录运行以下命令。
 
 ```bash
-npx --yes npm@11.17.0 ci
-python -m pip download --require-hashes --no-deps --only-binary=:all: -r desktop/parser-requirements.txt --dest desktop/.runtime/parser-deps
+npm run setup
+npm run doctor
 npm run dev
 ```
+
+`npm run setup` 安装锁定依赖，构建客户端，在缺少 `desktop/.env.source` 时创建它，并检查三套工艺。默认复用已选镜像，首次使用时按摘要从 Docker Hub 获取。
+
+| 镜像来源 | 首次配置 | 已安装依赖后切换 |
+| --- | --- | --- |
+| Docker Hub | `npm run setup -- --pull-image` | `npm run runtime -- pull` |
+| 本地 Dockerfile | `npm run setup -- --build-image` | `npm run runtime -- build` |
+
+切换后重启桌面端。清理前用 `npm run clean -- --dry-run` 查看范围。[开发与验证](docs/zh/DEVELOPMENT_TOOLS.md)
 
 [品牌资源](docs/brand/chipgo/)包含图标、字标和深浅色组合标。修改 SVG 母版后，先在仓库根目录运行 `python docs/brand/chipgo/build.py`，再到 `desktop/` 运行 `npm run build:icons`。
 

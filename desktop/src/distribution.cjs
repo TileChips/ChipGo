@@ -9,6 +9,10 @@ function distribution(resources, repositories = defaults) {
     throw Error('Invalid distribution marker');
   }
   const channel = entry ? 'private' : 'public';
+  if (entry && ![repositories.privateDevelopment,repositories.toolchainTesting].every(repo =>
+    typeof repo==='string' && /^[\w.-]+\/[\w.-]+$/.test(repo) &&
+    repo.toLowerCase() !== repositories.publicRelease.toLowerCase()))
+    throw Error('Private channel requires a separate repository');
   return {
     channel,
     updates:entry ? repositories.privateDevelopment : repositories.publicRelease,

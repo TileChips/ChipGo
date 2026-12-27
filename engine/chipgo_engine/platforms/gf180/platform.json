@@ -65,7 +65,6 @@
     }
   },
   "lvs": {
-    "runtime": "orfs-image",
     "deck": "lvs/gf180mcu.lvs",
     "integrity": [],
     "arguments": {

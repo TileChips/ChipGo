@@ -22,7 +22,7 @@ def signoff_budget(manifest):
 
 def verifier_identity():
     digest = hashlib.sha256()
-    for file in ('verify.py','physical_checks.py','lvs_check.py','klayout_runtime.py','parallel_drc.py','well_geometry.py','constraint_checks.py','sta-coverage.tcl',
+    for file in ('verify.py','physical_checks.py','lvs_check.py','parallel_drc.py','well_geometry.py','constraint_checks.py','sta-coverage.tcl',
                  *ORFS_LOCK_FILES,*rule_dependencies('drc'),*TECHNOLOGY['lvs']['integrity'],
                  'lvs/read_report.py','lvs/write_reference.tcl',*SRAM_LVS_SCRIPTS):
         digest.update(bytes.fromhex(sha(HERE/file)))
@@ -52,15 +52,7 @@ def repeated_verification(work, timeout):
             return False
     if (verdict.get('layout_verification') or {}).get('review_status') == 'INCONCLUSIVE':
         return False
-    compare=(verdict.get('physical_checks') or {}).get('lvs_compare') or {}
-    if compare.get('status')=='tool_unavailable' and compare.get('tool')=='pinned_klayout':
-        from klayout_runtime import command as klayout_command
-        try:
-            klayout_command()
-        except (OSError,ValueError):
-            return True
-        return False
-    return not any(row.get('status') in ('cancelled','monitor_error','out_of_memory','process_error')
+    return not any(row.get('status') in ('cancelled','monitor_error','out_of_memory','process_error','tool_unavailable')
                    for row in (verdict.get('physical_checks') or {}).values())
 
 

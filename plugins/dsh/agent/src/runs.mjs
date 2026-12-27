@@ -522,7 +522,7 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
   }
   const runId = 'run-' + Date.now() + '-' + crypto.randomBytes(3).toString('hex');
   const nativeFlow=['native','ssh'].includes(begin?.flowProfile?.runtime);
-  const executionPath=file=>nativeFlow?file:linuxPath(file,session.provider.distro);
+  const executionPath=file=>nativeFlow?file:linuxPath(file,session.provider.distro,{container:!!begin?.flowProfile?.adapters});
   let artifactProjectRoot = null;
   if (stage.enabled && process.env.EDA_STUDIO_SKIP_STAGE !== '1' && !bridgeCommand && !envBridgeCommand()) {
     artifactProjectRoot = fs.realpathSync(session.cwd);

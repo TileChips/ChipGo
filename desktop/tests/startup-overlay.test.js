@@ -292,11 +292,13 @@ test('setup stage labels follow the locale and follow progress across the splash
   runScript(overlay.startupProgressScript(22, 'online-files'), splash);
   assert.equal(meter.getAttribute('aria-valuenow'), '22');
   assert.equal(label.textContent, '正在下载并校验工具链文件');
-  runScript(overlay.startupProgressScript(61, 'images'), splash);
+  runScript(overlay.startupProgressScript(52, 'images'), splash);
+  assert.equal(label.textContent, '正在检查 Python 和本地 EDA 镜像');
+  runScript(overlay.startupProgressScript(61, 'image-build'), splash);
   runScript(overlay.startupProgressScript(22, 'online-files'), splash);
   assert.equal(meter.getAttribute('aria-valuenow'), '61');
-  assert.equal(meter.getAttribute('aria-valuetext'), '正在加载 EDA 容器镜像, 61%');
-  assert.equal(label.textContent, '正在加载 EDA 容器镜像');
+  assert.equal(meter.getAttribute('aria-valuetext'), '正在本地构建 EDA 镜像，首次构建需要较长时间, 61%');
+  assert.equal(label.textContent, '正在本地构建 EDA 镜像，首次构建需要较长时间');
   const host = new FakeDocument('en');
   runScript(overlay.bootOverlayScript({stage:'interface', progress:86}), host);
   assert.equal(host.getElementById('eda-boot-stage').textContent, 'Loading the ChipGO interface');

@@ -163,74 +163,69 @@ function registerFiles({
     const key = JSON.stringify([workspace, evidenceDir, attempt, interactive === true, stage]);
     if (layoutJobs.has(key)) return layoutJobs.get(key);
     const {execFile} = require('node:child_process');
-    const job = require('../../../engine/runner/environment-command.cjs').withController(
-      command,
-      (plan) =>
-        new Promise((resolve) => {
-          const child = execFile(
-            plan.executable,
-            plan.args,
-            {
-              timeout: interactive
-                ? require('../../../plugins/dsh/shared/desktop-contract.cjs').layoutExportTimeoutMs
-                : 240000,
-              windowsHide: true,
-              env,
-            },
-            (error, stdout, stderr) => {
-              const detail =
-                String(stdout || '')
-                  .trim()
-                  .split(/\r?\n/)
-                  .map((line) => {
-                    try {
-                      return JSON.parse(line);
-                    } catch {
-                      return null;
-                    }
-                  })
-                  .findLast((line) => typeof line?.ok === 'boolean') ?? null;
-              log(`render-layout ${evidenceDir}/${attempt} ok=${detail?.ok === true}`);
-              resolve({
-                ok: detail?.ok === true,
-                detail,
-                error:
-                  detail?.error || (error ? String(stderr || '').trim() || error.message : null),
-              });
-            },
-          );
-          require('node:readline')
-            .createInterface({input: child.stdout})
-            .on('line', (line) => {
-              let phase;
-              try {
-                phase = JSON.parse(line)?.layout_progress;
-              } catch {
-                return;
-              }
-              if (
-                event.sender &&
-                !event.sender.isDestroyed() &&
-                [
-                  'start-container',
-                  'read-odb',
-                  'export-geometry',
-                  'write-pages',
-                  'render-gds',
-                ].includes(phase)
-              ) {
-                event.sender.send('eda-desktop:layout-progress', {
-                  evidenceDir,
-                  attempt,
-                  stage,
-                  interactive: interactive === true,
-                  phase,
-                });
-              }
+    const job = new Promise((resolve) => {
+      const child = execFile(
+        command.executable,
+        command.args,
+        {
+          timeout: interactive
+            ? require('../../../plugins/dsh/shared/desktop-contract.cjs').layoutExportTimeoutMs
+            : 240000,
+          windowsHide: true,
+          env,
+        },
+        (error, stdout, stderr) => {
+          const detail =
+            String(stdout || '')
+              .trim()
+              .split(/\r?\n/)
+              .map((line) => {
+                try {
+                  return JSON.parse(line);
+                } catch {
+                  return null;
+                }
+              })
+              .findLast((line) => typeof line?.ok === 'boolean') ?? null;
+          log(`render-layout ${evidenceDir}/${attempt} ok=${detail?.ok === true}`);
+          resolve({
+            ok: detail?.ok === true,
+            detail,
+            error:
+              detail?.error || (error ? String(stderr || '').trim() || error.message : null),
+          });
+        },
+      );
+      require('node:readline')
+        .createInterface({input: child.stdout})
+        .on('line', (line) => {
+          let phase;
+          try {
+            phase = JSON.parse(line)?.layout_progress;
+          } catch {
+            return;
+          }
+          if (
+            event.sender &&
+            !event.sender.isDestroyed() &&
+            [
+              'start-container',
+              'read-odb',
+              'export-geometry',
+              'write-pages',
+              'render-gds',
+            ].includes(phase)
+          ) {
+            event.sender.send('eda-desktop:layout-progress', {
+              evidenceDir,
+              attempt,
+              stage,
+              interactive: interactive === true,
+              phase,
             });
-        }),
-      env,
-    );
+          }
+        });
+    });
     layoutJobs.set(key, job);
     try {
       return await job;

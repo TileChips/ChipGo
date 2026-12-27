@@ -64,7 +64,6 @@ jobs:
       - name: Reject mixed client and unsafe recovery first
         run: node --test tests/release.test.js tests/desktop-components.test.js tests/update-launcher.test.js tests/update-notice.test.js
       - run: npm --prefix .. run check
-      - run: npm run test:legacy
       - run: npm run test:integration
       - run: npm run test:ui
       - run: npm run test:chipgo-api

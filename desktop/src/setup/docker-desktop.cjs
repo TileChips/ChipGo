@@ -85,20 +85,21 @@ async function installDesktop(platform,run=runFile) {
 }
 
 async function ensureDocker({platform=process.platform,env=process.env,find=findDocker,run=runFile,
-  install=installDesktop,linuxFallback,onStage=()=>{},pause=delay}={}) {
+  install=installDesktop,linuxFallback,inspectOnly=false,onStage=()=>{},pause=delay}={}) {
   let {app,cli}=find(platform,env);
   async function inspect() {
     if (!cli) return null;
-    const result=await run(cli,['info','--format','{{.OSType}}'],{env,windowsHide:true,timeout:8000}).catch(()=>null);
+    const result=await run(cli,['info','--format','{{.OSType}} {{.Architecture}}'],{env,windowsHide:true,timeout:8000}).catch(()=>null);
     if (!result) return null;
-    if (result.stdout.trim()!=='linux') throw Error('Switch Docker to Linux containers and reopen ChipGO.');
+    const [osType,architecture]=result.stdout.trim().split(' ');
+    if (osType!=='linux') throw Error('Switch Docker to Linux containers and reopen ChipGO.');
     const endpoint=env.DOCKER_HOST && !env.DOCKER_CONTEXT ? env.DOCKER_HOST :
       (await run(cli,['context','inspect','--format','{{.Endpoints.docker.Host}}'],{env,windowsHide:true,timeout:8000})).stdout.trim();
     if (!/^(unix:\/\/\/|npipe:\/\/)/.test(endpoint)) throw Error('Select a local Docker context to mount ChipGO projects.');
-    return {cli,endpoint};
+    return {cli,endpoint,architecture};
   }
   const active=await inspect();
-  if (active) return active;
+  if (active || inspectOnly) return active;
   if (platform==='linux') return linuxFallback();
   if (!app) {
     onStage('docker-install');

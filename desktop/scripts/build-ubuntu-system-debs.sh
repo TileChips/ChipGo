@@ -43,9 +43,7 @@ apt() { APT_CONFIG="$scratch/apt.conf" apt-get "$@"; }
 apt -q update
 apt -q -y --download-only --reinstall --no-install-recommends install \
     rootlesskit uidmap slirp4netns fuse-overlayfs apparmor dbus-user-session iptables \
-    libnftables1 libseccomp2 libcrypt1 libffi8 libgmp10 libssl3t64 libyaml-0-2 \
-    libqt5printsupport5t64 libqt5xml5t64 libqt5network5t64 libqt5svg5 \
-    libqt5multimedia5 libqt5multimediawidgets5
+    libnftables1 libseccomp2
 
 shopt -s nullglob
 for file in "$scratch/archives/"*.deb; do

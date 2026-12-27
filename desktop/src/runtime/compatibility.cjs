@@ -103,7 +103,6 @@ function validateComponentSet(record, {target, channel, now = Date.now()}) {
       fields.push(
         'supervisorSha256',
         'imageId',
-        'simulationImageId',
         'pdkSha256',
         'toolchainSha256',
       );
@@ -127,9 +126,7 @@ function validateComponentSet(record, {target, channel, now = Date.now()}) {
   );
   check(
     [engine.supervisorSha256, engine.pdkSha256, engine.toolchainSha256].every(hex) &&
-      [engine.imageId, engine.simulationImageId].every(
-        (id) => typeof id === 'string' && /^sha256:[a-f0-9]{64}$/.test(id),
-      ),
+      typeof engine.imageId === 'string' && /^sha256:[a-f0-9]{64}$/.test(engine.imageId),
     'engine',
   );
   check(record.id === componentSetId(record), 'id');
@@ -153,18 +150,17 @@ function componentOwner(name, target) {
     target.startsWith('darwin-') &&
     [
       'icon.icns',
-      'macos-eda/install.cjs',
       'LICENSE.electron.txt',
       'LICENSES.chromium.html',
     ].includes(name)
   )
     return 'shell';
   if (name.startsWith('chipgo-workbench/')) return 'client';
-  if (/^(?:dsh-runtime|host-runtime)\//.test(name)) return 'runtime';
+  if (/^(?:dsh-runtime|host-runtime|python-runtime)\//.test(name)) return 'runtime';
   if (name === supervisor || name.startsWith('eda-engine/')) return 'engine';
   if (name === 'eda-setup/private-collaborators.txt') return 'shell';
   if (
-    /^eda-setup\/(?:mode\.txt|engine-release\.json|toolchain-(?:linux-x64|windows-x64|macos-(?:arm64|x64))\.json|offline-volumes\/[^/]+)$/.test(
+    /^eda-setup\/(?:Dockerfile|mode\.txt|chipgo-manuals\.json|engine-release\.json|toolchain-(?:linux-x64|windows-x64|macos-(?:arm64|x64))\.json|offline-volumes\/[^/]+)$/.test(
       name,
     )
   )
@@ -260,10 +256,8 @@ function measureBundledSet(resources, {target, channel}) {
   check(workbench.chipgo?.bridgeApi === protocols.bridgeApi, 'workbench bridge');
   const engine = read('eda-setup/engine-release.json');
   const lock = read('eda-engine/desktop/eda/orfs-lock.json');
-  check(
-    engine.imageId === lock.image_id && engine.simulationImageId === lock.simulation_image_id,
-    'image lock',
-  );
+  const catalog = read('eda-setup/chipgo-manuals.json');
+  check(engine.imageId === lock.image_id && catalog.toolchain?.image_id === lock.image_id, 'image lock');
   const pdk = files.engine.filter((name) => name.startsWith('eda-engine/desktop/eda/platforms/'));
   check(pdk.length > 0, 'PDK inventory');
   const components = {
@@ -283,7 +277,6 @@ function measureBundledSet(resources, {target, channel}) {
     engine: {
       version: engine.version,
       imageId: lock.image_id,
-      simulationImageId: lock.simulation_image_id,
       supervisorSha256: sha(bytes(supervisor)),
       pdkSha256: digestFiles(resources, pdk).sha256,
       toolchainSha256: sha(bytes('eda-setup/toolchain-linux-x64.json')),

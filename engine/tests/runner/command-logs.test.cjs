@@ -14,16 +14,15 @@ test('command evidence survives turn changes, accepts returned IDs and stays in 
  } finally {fs.rmSync(root,{recursive:true,force:true});}
 });
 
-test('legacy runner imports preserve report IDs, plans and command log resolution', async () => {
-  const legacy = await import('@chipgo/runner/evidence');
+test('report identifiers and command logs belong to results, separate from planning', async () => {
   const results = await import('@chipgo/runner/results');
   const planning = await import('@chipgo/runner/planning');
-  assert.equal(legacy.commandEvidence, results.resolveCommandLog);
-  assert.equal(legacy.singleImplementationEvidence, results.implementationResults);
-  assert.equal(legacy.implementationPlan, planning.implementationPlan);
+  assert.equal(typeof results.resolveCommandLog, 'function');
+  assert.equal(typeof results.implementationResults, 'function');
+  assert.equal(typeof planning.implementationPlan, 'function');
   assert.equal(results.implementationPlan, undefined);
   assert.equal(planning.reportIndex, undefined);
-  assert.deepEqual(legacy.evidenceReference('test.log'), {
+  assert.deepEqual(results.artifactReference('test.log'), {
     evidenceId: 'ev1-' + Buffer.from('[null,"test.log"]').toString('base64url'),
     path: 'test.log',
   });

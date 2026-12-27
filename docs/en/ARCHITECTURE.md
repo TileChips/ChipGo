@@ -1,6 +1,6 @@
 # Architecture
 
-This reference covers ChipGO v0.1.0. All three desktop targets share the workbench, Host, task contract, and acceptance logic. Each platform supplies its own entry point for the managed EDA environment.
+All desktop targets share the workbench, Host, task contract and acceptance logic. Trusted engine scripts run on the host. Desktop bundles its own CPython runtime. Source builds resolve Python 3.11+ from PATH. Implementation, simulation and DRC/LVS run in isolated containers from one [EDA image](../../toolchain/Dockerfile) without a Docker socket mount.
 
 ```text
 Natural-language task and project files

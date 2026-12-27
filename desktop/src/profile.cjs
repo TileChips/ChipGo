@@ -87,6 +87,15 @@ function loadPrefs(userData) {
   }
 }
 
+// Consume a one-shot image request before network/build work. Only doctor
+// can replace the last verified receipt, so a failed attempt won't loop.
+function takeImageRequest(userData) {
+  const prefs = loadPrefs(userData);
+  const options = require('./setup/runtime-options.cjs').readOptions(prefs);
+  if (options.next) saveSettings(userData, prefs, {runtimeOptions:{...options, next:null}});
+  return options.next;
+}
+
 function protectDshHome(userData) {
   assertProfileRoots(userData);
   if (process.platform === 'win32') return;
@@ -627,6 +636,7 @@ function publicSettings(prefs, workspace) {
   const hasStoredKey = typeof prefs.encryptedKey === 'string' && prefs.encryptedKey.length > 0;
   return {
     'chipgo.ui': {disabledPanels: disabledPanels(prefs['chipgo.ui'])},
+    runtimeOptions: require('./setup/runtime-options.cjs').readOptions(prefs),
     endpoint: String(prefs.endpoint || DEFAULT_SETTINGS.endpoint),
     model: String(prefs.model || DEFAULT_SETTINGS.model),
     thinking: prefs.thinking !== false,
@@ -722,6 +732,10 @@ function validateSettingsInput(incoming) {
       value.clearStoredKey = true;
     }
   }
+  if (source.runtimeOptions !== undefined) {
+    try { value.runtimeOptions = require('./setup/runtime-options.cjs').validate(source.runtimeOptions); }
+    catch { errors.runtimeOptions = 'Invalid runtime options'; }
+  }
   if (source.workspace !== undefined) {
     const workspace = String(source.workspace || '').trim();
     if (workspace && !require('../../engine/runner/workspace-binding.cjs').isEngineRoot(workspace)) {
@@ -749,6 +763,7 @@ function saveSettings(userData, currentPrefs, incoming, uiText = zh => zh) {
   const current = {...DEFAULT_SETTINGS, ...(currentPrefs || {})};
   const {value, errors} = validateSettingsInput(incoming);
   const next = {...current};
+  if (value.runtimeOptions) next.runtimeOptions = value.runtimeOptions;
   if (value['chipgo.ui']) {
     const previous = current['chipgo.ui'];
     const ui = previous && typeof previous === 'object' && !Array.isArray(previous) ? {...previous} : {};
@@ -822,7 +837,7 @@ function isolatedDshEnv({dshHome, workspace, key, customProvider = false}) {
 
 module.exports = {
   PROFILE_ID, DEFAULT_SETTINGS, shellRoot, runtimeRoot, pluginRoot, componentRoot,
-  loadPrefs, repairStorage, assertProfileRoots, resolveWorkspace, selectWorkspace, providerKey, ensureProfile, resetPluginConfiguration, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
+  loadPrefs, takeImageRequest, repairStorage, assertProfileRoots, resolveWorkspace, selectWorkspace, providerKey, ensureProfile, resetPluginConfiguration, ensureEdaEnvironment, isolatedDshEnv, writeJsonAtomic,
   isCustomProvider, gatewayBaseUrl, providerPatchRows, removeProfileLink, pluginEntryPresent,
   publicSettings, validateSettingsInput, saveSettings,
 };

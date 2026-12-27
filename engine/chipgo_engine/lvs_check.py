@@ -3,7 +3,6 @@ import re
 import uuid
 from toolchain import OPENROAD, KLAYOUT
 from common import HERE, IMAGE, PINS, PLATFORM_DIR, TECHNOLOGY, docker, read, sha
-from klayout_runtime import bundle, command as klayout_command
 from lvs_sram import compare_sram_hierarchy, matching_sram_views, merge_macro_libraries
 from orfs_flow import macro_view_paths
 from platform_assets import rule_bundle
@@ -15,12 +14,10 @@ RULES = HERE/'lvs'
 
 def check_deck():
     lvs=TECHNOLOGY['lvs']
-    if lvs['runtime']=='orfs-image':
+    if lvs['deck'] not in TECHNOLOGY.get('localRules', {}):
         if rule_bundle():
             return TECHNOLOGY['signoffBundle']['members'][lvs['deck']]
         return TECHNOLOGY['assetHashes'][lvs['deck']]
-    if lvs['runtime']!='bundle':
-        raise ValueError('Unsupported LVS runtime: '+lvs['runtime'])
     digest=sha(HERE/lvs['deck'])
     if digest!=TECHNOLOGY['localRules'][lvs['deck']]:
         raise ValueError('LVS deck does not match its lock')
@@ -103,13 +100,13 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
     if TECHNOLOGY['lvs'].get('includeFillers'):
         arguments['include_fillers']='1'
     deck_digest=check_deck()
-    scripts = '/repo/desktop/eda/lvs/'
+    scripts = '/eda/lvs/'
     wrapper = out/'lvs-reference.tcl'
     wrapper.write_text(''.join(f'set {key} {{{value}}}\n' for key,value in arguments.items())+
                        'source '+scripts+'write_reference.tcl\n', encoding='utf-8')
-    def base():
+    def base(*mounts):
         args = docker(work, 'chipgo-lvs-'+uuid.uuid4().hex)
-        args[-1:-1] = ['-v',f'{RULES}:{scripts.rstrip("/")}:ro']
+        args[-1:-1] = ['-v',f'{RULES}:{scripts.rstrip("/")}:ro', *mounts]
         return args
     checks.run('lvs_reference',base()+[OPENROAD,IMAGE,'-exit',container_path(wrapper)],
                out/'lvs-cdl.log',(files['reference_cdl'],),120)
@@ -119,35 +116,27 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
         connected=out/'reference-supplies.cdl'
         connect_reference_supplies(files['reference_cdl'],connected,lvs['referenceSupplies'])
         files['reference_cdl']=connected
-    if lvs['runtime']=='orfs-image':
-        klayout=base()+[KLAYOUT,IMAGE,'-b']
-        deck=container_path(rules/lvs['deck']) if rules else PLATFORM_DIR/lvs['deck']
-        tool={'klayout_image':PINS['image_id']}
-        file_arg=container_path
-        report_script=scripts+'read_report.py'
-        verbose=[]
-    elif lvs['runtime']=='bundle':
-        try:
-            klayout=klayout_command()
-        except (OSError, ValueError) as error:
-            checks.record('lvs_compare','tool_unavailable',tool='pinned_klayout',detail=str(error))
-            raise
-        deck=HERE/lvs['deck']
-        tool={'klayout_bundle_sha256':sha(bundle()[1])}
-        file_arg=str
-        report_script=str(RULES/'read_report.py')
-        verbose=['-d','21']
+    mounts = []
+    tool = {'klayout_image':PINS['image_id']}
+    report_script = scripts+'read_report.py'
+    verbose = []
+    if lvs['deck'] in TECHNOLOGY.get('localRules', {}):
+        deck = HERE/lvs['deck']
+        deck_arg = '/eda/'+lvs['deck']
+        mounts = ['-v',f'{deck}:{deck_arg}:ro']
+        verbose = ['-d','21']
     else:
-        raise ValueError('Unsupported LVS runtime: '+lvs['runtime'])
+        deck_arg = container_path(rules/lvs['deck']) if rules else (PLATFORM_DIR/lvs['deck']).as_posix()
+    klayout = base(*mounts)+[KLAYOUT,IMAGE,'-b']
     # write_reference.tcl concatenates the master libraries and design.
     validate_reference(files['reference_cdl'], allow_includes=False)
-    values=dict(gds=file_arg(gds),top=top,reference=file_arg(files['reference_cdl']),
-                report=file_arg(report),extracted=file_arg(out/'extracted.cir'))
+    values=dict(gds=container_path(gds),top=top,reference=container_path(files['reference_cdl']),
+                report=container_path(report),extracted=container_path(out/'extracted.cir'))
     deck_args=[part for option,role in lvs['arguments'].items() for part in ('-rd',option+'='+values[role])]
     deck_args += [part for option,value in lvs.get('options',{}).items() for part in ('-rd',option+'='+value)]
     log = out/'klayout-lvs.log'
     try:
-        checks.run('lvs_compare',klayout+verbose+['-r',str(deck),*deck_args],log,(report,),600)
+        checks.run('lvs_compare',klayout+verbose+['-r',deck_arg,*deck_args],log,(report,),600)
     except ValueError as error:
         # Verbose extraction may generate a long progress log. These are the
         # latest measured milestones and remain separate from the LVS verdict.
@@ -166,17 +155,17 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
                 checks.outcome('lvs_compare',status,**classification)
                 raise ValueError(f'lvs_compare: {status}; see {out.name}/physical-checks.json') from error
         raise
-    report_args=['-r',report_script,'-rd','expected_top='+top,'-rd','lvs_report='+file_arg(report),
-                 '-rd','receipt='+file_arg(receipt)]
+    report_args=['-r',report_script,'-rd','expected_top='+top,'-rd','lvs_report='+container_path(report),
+                 '-rd','receipt='+container_path(receipt)]
     if lvs['wellGeometry']:
-        report_args+=['-rd','input_gds='+file_arg(gds)]
+        report_args+=['-rd','input_gds='+container_path(gds)]
     checks.run('lvs_report',klayout+report_args,out/'lvs-report.log',(receipt,),120)
     result = lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb)
-    views = matching_sram_views(config, inputs, result) if lvs['runtime']=='bundle' else None
+    views = matching_sram_views(config, inputs, result) if TECHNOLOGY['capabilities']['sramComparison'] else None
     if views is None:
         return result
-    receipt, report, evidence = compare_sram_hierarchy(out, checks, klayout, deck, top, gds,
-                                                       files['reference_cdl'], views)
+    receipt, report, evidence = compare_sram_hierarchy(out, checks, klayout, HERE/lvs['deck'], top, gds,
+                                                       files['reference_cdl'], views, work=work)
     verified = lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb, stage='lvs_sram_report')
     return dict(verified, **evidence, hierarchical_comparison=dict(
         passed=result['passed'], top_matched=result['top_matched'], failed_circuits=result['failed_circuits'],

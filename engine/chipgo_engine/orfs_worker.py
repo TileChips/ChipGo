@@ -25,7 +25,11 @@ class OrfsWorker:
             process, self.process = self.process, None
             if not process:
                 return
-            process.stdin.close()
+            try:
+                process.stdin.close()
+            except BrokenPipeError:
+                # The CLI may have died first. Still reap it and release stdout.
+                pass
             try:
                 process.wait(timeout=4)
             except subprocess.TimeoutExpired:
@@ -55,7 +59,19 @@ class OrfsWorker:
             'import sys; print("ready"); sys.stdin.buffer.read()',
         ], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=True)
         stream = self.process.stdout
-        if not select.select([stream], [], [], 15)[0] or stream.readline() != b'ready\n':
+        if os.name == 'nt':
+            # Windows select() accepts sockets only. Keep the same bounded
+            # start and clean up the reader by closing the worker on failure.
+            ready = threading.Event()
+            banner = []
+            def read_banner():
+                banner.append(stream.readline())
+                ready.set()
+            threading.Thread(target=read_banner, daemon=True).start()
+            ok = ready.wait(15) and banner == [b'ready\n']
+        else:
+            ok = select.select([stream], [], [], 15)[0] and stream.readline() == b'ready\n'
+        if not ok:
             raise OSError('ORFS worker failed to start')
 
     def _compatible(self, options):
@@ -63,20 +79,28 @@ class OrfsWorker:
         # together, retaining the original budget calculation for each stage.
         if self.process.poll() is not None:
             return False
+        if self.options == options:
+            return True
         current = self.options.copy()
         limits = []
+        growth = []
         for flag in ('--memory', '--memory-swap'):
             index = current.index(flag) + 1
-            current[index] = options[options.index(flag) + 1]
+            limit = options[options.index(flag) + 1]
+            growth.append(int(limit.removesuffix('m')) - int(current[index].removesuffix('m')))
+            current[index] = limit
             limits.extend((flag, current[index]))
         if current != options:
             return False
-        if current != self.options:
-            try:
-                subprocess.run(['docker', 'update', *limits, self.name], check=True, timeout=5, capture_output=True)
-            except (OSError, subprocess.SubprocessError):
-                return False
-            self.options = current
+        # Keep the tighter existing caps across tiny increases in free RAM.
+        # Always apply decreases. Compare with the actual, not requested, caps.
+        if all(0 <= delta <= 16 for delta in growth):
+            return True
+        try:
+            subprocess.run(['docker', 'update', *limits, self.name], check=True, timeout=5, capture_output=True)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        self.options = current
         return True
 
     def _prepare(self, argv):
@@ -117,7 +141,7 @@ class OrfsWorker:
 
 
 def local_worker(engine):
-    if not os.environ.get('CHIPGO_DOCKER_IMAGE_IDS') or os.environ.get('CHIPGO_SSH_PARALLEL') == '1':
+    if not os.environ.get('CHIPGO_EDA_IMAGE') or os.environ.get('CHIPGO_SSH_PARALLEL') == '1':
         return None
     if not hasattr(engine, '_orfs_worker'):
         engine._orfs_worker = OrfsWorker()

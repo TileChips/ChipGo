@@ -5,14 +5,13 @@ const os = require('node:os');
 const path = require('node:path');
 const {spawnSync} = require('node:child_process');
 const {setupDocker, sourceDataRoot} = require('../tooling/local.mjs');
-const {dockerCommand,containerPath} = require('../../engine/runner/api/runtime.cjs');
-const {toolEnvironment} = require('../../engine/runner/environment-command.cjs');
+const {environmentCommand,toolEnvironment} = require('../../engine/runner/environment-command.cjs');
 
 async function sourceDocker() {
   const home=os.homedir();
   const base=process.platform==='darwin' ? path.join(home,'Library','Application Support') :
     process.platform==='win32' ? process.env.APPDATA : process.env.XDG_CONFIG_HOME || path.join(home,'.config');
-  return setupDocker({sourceWorkspace:path.resolve(__dirname,'../..'),userData:sourceDataRoot(base),
+  return setupDocker({sourceWorkspace:path.resolve(__dirname,'../..'),userData:process.env.EDA_STUDIO_TEST_DATA || sourceDataRoot(base),
     version:require('../package.json').version,onStage:stage=>console.error('ChipGO · '+stage)});
 }
 
@@ -25,11 +24,11 @@ async function main(args) {
     if (project) throw Error('Specify only one input directory');
     project=fs.realpathSync(inline ? arg.slice('--input-dir='.length) : arg);
     if (!fs.statSync(project).isDirectory()) throw Error('Expected a project directory');
-    return (inline?'--input-dir=':'')+containerPath(project);
+    return (inline?'--input-dir=':'')+project;
   });
-  const script=containerPath(path.resolve(__dirname,'../../engine/chipgo_engine/run.py'));
+  const script=path.resolve(__dirname,'../../engine/chipgo_engine/run.py');
   const processEnv=toolEnvironment({...process.env,...env});
-  const cmd=dockerCommand(['python3',script,...mapped],process.platform,processEnv,{project});
+  const cmd=environmentCommand(['python3',script,...mapped],undefined,process.platform,processEnv,{project});
   const result=spawnSync(cmd.executable,cmd.args,{stdio:'inherit',env:processEnv});
   if (result.error) throw result.error;
   process.exitCode=result.status ?? 1;

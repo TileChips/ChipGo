@@ -118,9 +118,8 @@ class OrfsAdapter:
         image, versions = probe_tools()
         # Physical-only runs do not require a simulator unless explicitly contracted.
         if set(PINS.get('requires',{})).intersection(('verilator','iverilog','vvp')):
-            versions.update(probe_simulators(PINS['simulation_image_id']))
-        return dict(image_id=image, platform=PLATFORM, library=LIBRARY, versions=versions,
-                    simulation_image_id=PINS['simulation_image_id'])
+            versions.update(probe_simulators())
+        return dict(image_id=image, platform=PLATFORM, library=LIBRARY, versions=versions)
 
     @staticmethod
     def validate_attempt(base, changes, input_dir):

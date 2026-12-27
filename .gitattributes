@@ -1,6 +1,8 @@
 * text=auto
 *.sh text eol=lf
 *.Dockerfile text eol=lf
+Dockerfile text eol=lf
+.dockerignore text eol=lf
 *.env text eol=lf
 *.tcl text eol=lf
 *.lvs text eol=lf
@@ -27,6 +29,3 @@ toolchain/bootstrap.sha256 text eol=lf
 desktop/build/ubuntu-setup/* text eol=lf
 # The independent verifier checks this deck's signed byte identity.
 engine/chipgo_engine/platforms/nangate45/FreePDK45.lvs -text -eol whitespace=cr-at-eol
-# Keep the pinned upstream license text and unified-diff context bytes intact.
-toolchain/klayout/*.patch -text -whitespace
-toolchain/klayout/COPYRIGHT -text -whitespace

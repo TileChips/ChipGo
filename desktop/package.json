@@ -1,6 +1,6 @@
 {
   "name": "eda-agent-studio",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Local Spec/RTL-to-GDSII agent desktop, design cockpit and evidence workspace",
   "author": "ChipGO contributors",
   "private": true,
@@ -21,11 +21,11 @@
     "start": "npm run build:eda-client && node --env-file-if-exists=.env.source ../node_modules/electron/cli.js .",
     "test": "npm run test:unit",
     "test:ui": "playwright test",
-    "test:flow-profiles": "npm run build:eda-client && playwright test --config playwright.flow.config.cjs",
-    "test:chipgo-api": "npm run build:eda-client && playwright test --config playwright.chipgo.config.js",
+    "test:backend": "npm run build:eda-client && playwright test --config playwright.integration.config.js backend-reference-api.spec.js",
+    "test:flow-profiles": "npm run build:eda-client && playwright test --config playwright.integration.config.js flow-profiles.spec.js",
+    "test:chipgo-api": "npm run build:eda-client && playwright test chipgo-api.spec.js",
     "dist": "npm run build:eda-client && electron-builder --win dir --x64",
     "dist:nsis": "npm run build:eda-client && electron-builder --win nsis --x64",
-    "start:dsh": "npm start",
     "build:eda-client": "node scripts/harness-version.mjs && node scripts/build-eda-client.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "test:ui-fixes": "npm run build:eda-client && playwright test tests/workbench-session-deletion.spec.js",
@@ -43,11 +43,9 @@
     "test:startup": "node scripts/measure-startup.cjs",
     "pretest:ui": "npm run build:eda-client",
     "test:integration": "node scripts/test-unit.mjs integration",
-    "test:legacy": "node scripts/test-unit.mjs legacy",
     "build:workbench": "node scripts/build-eda-client.mjs --workbench",
     "stage:dsh": "node scripts/stage-dsh-runtime.mjs",
-    "test:component-upgrade": "node scripts/test-component-upgrade.mjs",
-    "test:structure": "node --test ../tests/*.test.mjs"
+    "test:component-upgrade": "node scripts/test-component-upgrade.mjs"
   },
   "devDependencies": {
     "@deepseek-ai/cordis-plugin-group": "1.2.2-alpha.4",
@@ -242,15 +240,6 @@
       "sign": "./scripts/sign-components.cjs",
       "signIgnore": [
         "Contents/Resources/host-runtime/node$"
-      ],
-      "extraResources": [
-        {
-          "from": "../toolchain/macos",
-          "to": "macos-eda",
-          "filter": [
-            "install.cjs"
-          ]
-        }
       ],
       "icon": "assets/icon-macos.png",
       "target": [

@@ -17,7 +17,7 @@ export function verifyDistribution(resources, privateBuild, {mac = false, testOn
     const manifestTarget = mac ? 'linux-x64' : target;
     const manifest = read('eda-setup/'+'toolchain-'+manifestTarget+'.json');
     security.verifySetupToolchain(manifest,{appVersion:series.toolchainManifestVersion,target:manifestTarget,
-      publicKey:security.readStableSetupPublicKey(), requireManuals:true});
+      publicKey:security.readStableSetupPublicKey()});
   }
   if (mac && process.platform === 'darwin') {
     const app = path.resolve(resources,'../..');

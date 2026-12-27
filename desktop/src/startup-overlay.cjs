@@ -55,14 +55,14 @@ function clampPercent(percent) {
  * @param {number|string|undefined} percent - progress 0-100 (clamped).
  * @returns {string} self-contained JavaScript source for `executeJavaScript`.
  */
-function startupProgressScript(percent, stage) {
+function startupProgressScript(percent, stage, detail = '') {
   const value = clampPercent(percent);
   return `(() => {
   'use strict';
   const requested = ${value};
   const checkpoint = ${JSON.stringify(stages[stage] ?? null)};
   const en = String(document.documentElement.lang || '').toLowerCase().startsWith('en');
-  const message = checkpoint && (en ? checkpoint.text : checkpoint.zh);
+  const message = checkpoint && (${JSON.stringify(detail)} || (en ? checkpoint.text : checkpoint.zh));
   const previous = Math.max(Number(document.getElementById('eda-boot-progress')?.getAttribute('aria-valuenow')) || 0,
     Number(document.getElementById('eda-progress')?.getAttribute('aria-valuenow')) || 0);
   const value = Math.max(requested, previous);

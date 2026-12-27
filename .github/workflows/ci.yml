@@ -38,7 +38,6 @@ jobs:
       - run: |
           python -m pip download --require-hashes --no-deps --only-binary=:all: -r parser-requirements.txt --dest .runtime/parser-deps
       - run: npm --prefix .. run check
-      - run: npm run test:legacy
       - run: npm run build:eda-client -- --verify-clean && node scripts/build-eda-client.mjs --check
       - run: python -m compileall -q ../engine/chipgo_engine
       - run: npm run test:chipgo-api

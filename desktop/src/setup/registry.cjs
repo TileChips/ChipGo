@@ -4,7 +4,12 @@ const {pipeline} = require('node:stream/promises');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 
-const {registry, repository, digest, runtimeImages} = require('../../../engine/runner/image-identity.cjs');
+const {digest, runtimeImage} = require('../../../engine/runner/image-identity.cjs');
+// Ubuntu bootstrap layers are versioned separately from the EDA runtime.
+const repository = process.env.CHIPGO_BOOTSTRAP_REPOSITORY || 'tilechips/chipgo-toolchain';
+if (!/^[a-z0-9][a-z0-9._-]*\/[a-z0-9][a-z0-9._-]*$/.test(repository))
+  throw Error('Invalid Docker Hub bootstrap repository');
+const registry = 'docker.io/' + repository;
 const registryOrigin = 'https://registry-1.docker.io';
 const api = registryOrigin + '/v2/' + repository;
 
@@ -90,4 +95,4 @@ async function record(cacheDir, data) {
   await fs.appendFile(path.join(cacheDir,'verified-downloads.jsonl'),JSON.stringify({...data,repository:registry,at:Date.now()})+'\n',{mode:0o600});
 }
 
-module.exports = {runtimeImages,bootstrapLayer,payloadBytes,record,registry,api,pullToken};
+module.exports = {runtimeImage,bootstrapLayer,payloadBytes,record,registry,api,pullToken};

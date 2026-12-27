@@ -1,4 +1,4 @@
-"""Refresh offline reference tables using only the local, locked ChipGO images."""
+"""Refresh offline reference tables using only the local, locked ChipGO image."""
 import json
 import re
 import subprocess
@@ -11,8 +11,8 @@ from toolchain import LOCK, OPENROAD, YOSYS, KLAYOUT
 CATALOG = ROOT / "toolchain/chipgo-manuals.json"
 
 
-def run(program, *args, sim=False, stdin=None, allowed=(0,)):
-    image = LOCK["simulation_image_id" if sim else "image_id"]
+def run(program, *args, stdin=None, allowed=(0,)):
+    image = LOCK["image"]
     result = subprocess.run(
         ["docker", "run", "--rm", "-i", "--pull=never", "--platform", LOCK["architecture"],
          "--network", "none", "-e", "QT_QPA_PLATFORM=offscreen",
@@ -50,12 +50,11 @@ def main():
     docs["opensta"]["version"] = run(str(Path(OPENROAD).with_name("sta")), "-version").strip() + " · " + image
     for key, binary, flag, prefix in (("icarus", "iverilog", "-V", "Icarus Verilog version"),
                                       ("verilator", "verilator", "--version", "Verilator")):
-        version = re.match(re.escape(prefix) + r" (\d+\.\d+)\b", run(binary, flag, sim=True))
+        version = re.match(re.escape(prefix) + r" (\d+\.\d+)\b", run(binary, flag))
         if not version:
             raise ValueError("Unrecognized version from " + binary)
         docs[key]["version"] = version[1]
-    klayout_lock = json.loads((ROOT / "engine/chipgo_engine/lvs/klayout-lock.json").read_text())
-    docs["klayout"]["version"] = run(KLAYOUT, "-v").split()[1] + " · ChipGO LVS " + klayout_lock["version"]
+    docs["klayout"]["version"] = run(KLAYOUT, "-v").split()[1]
 
     def reference(doc, key, zh, en, rows):
         if not rows:
@@ -79,7 +78,7 @@ def main():
     table("opensta", "命令", "Commands", sta)
     table("openroad", "命令", "Commands", {k: v for k, v in road.items() if k not in sta})
     variables = json.loads(run("python3", "-c", "import json,yaml; print(json.dumps(yaml.safe_load(open("
-                               + repr(LOCK["root"] + "/flow/scripts/variables.yaml") + "))))", sim=True))
+                               + repr(LOCK["root"] + "/flow/scripts/variables.yaml") + "))))"))
     table("orfs", "变量", "Variables", {
         k: k + ("  |  default=" + json.dumps(v["default"], ensure_ascii=False) if "default" in v else "") +
         ("  |  stages=" + ", ".join(v["stages"]) if v.get("stages") else "") +
@@ -92,7 +91,7 @@ def main():
         options = [x.strip() for x in output.splitlines() if re.match(r"^    (?:" + cmd + r"\b|-\S)", x)]
         reference("yosys", cmd.replace("_", "-"), cmd, cmd, options)
     for program in ("iverilog", "vvp", "klayout"):
-        output = run(program, "-h", sim=True, allowed=(0, 1))
+        output = run(program, "-h", allowed=(0, 1))
         if program == "iverilog":
             rows = output[output.index("Usage:"):].split("\n\n", 1)[0].splitlines()
         else:
@@ -100,10 +99,10 @@ def main():
                     if line.lstrip().startswith("-")]
         reference("klayout" if program == "klayout" else "icarus", program,
                   program + " 参数", program + " options", rows)
-    perl = run("sh", "-ec", 'cat "$(command -v verilator)"', sim=True)
+    perl = run("sh", "-ec", 'cat "$(command -v verilator)"')
     flags = sorted(set(re.findall(r"^\s+(--[a-z][\w-]*(?:\s+<[^>\n]+>)?)", perl, re.M)))
     reference("verilator", "options", "驱动参数", "Driver options", flags)
-    data["toolchain"] = {k: LOCK[k] for k in ("image_id", "simulation_image_id")}
+    data["toolchain"] = {"image_id": LOCK["image_id"]}
     CATALOG.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

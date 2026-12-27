@@ -8,7 +8,7 @@
         "zh": "ORFS 流程与配置",
         "en": "ORFS flow and configuration"
       },
-      "version": "openroad/orfs · ee88641037a1",
+      "version": "docker.io/chipgo/chipgo-toolchain · c15d48c75a6d",
       "source": "https://openroad-flow-scripts.readthedocs.io/en/latest/user/UserGuide.html",
       "sections": [
         {
@@ -141,7 +141,7 @@
         "zh": "Yosys 逻辑综合",
         "en": "Yosys logic synthesis"
       },
-      "version": "0.68+post · ee88641037a1",
+      "version": "0.68+post · c15d48c75a6d",
       "source": "https://yosyshq.readthedocs.io/projects/yosys/en/latest/",
       "sections": [
         {
@@ -396,7 +396,7 @@
         "zh": "OpenSTA 时序与功耗",
         "en": "OpenSTA timing and power"
       },
-      "version": "3.1.0 · ee88641037a1",
+      "version": "3.1.0 · c15d48c75a6d",
       "source": "https://github.com/The-OpenROAD-Project/OpenSTA",
       "sections": [
         {
@@ -619,7 +619,7 @@
         "zh": "KLayout 版图、DRC 与 LVS",
         "en": "KLayout layout, DRC and LVS"
       },
-      "version": "0.30.12 · ChipGO LVS 0.30.12-chipgo.1",
+      "version": "0.30.12",
       "source": "https://www.klayout.de/doc/manual/index.html",
       "sections": [
         {
@@ -670,7 +670,6 @@
     }
   ],
   "toolchain": {
-    "image_id": "sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d",
-    "simulation_image_id": "sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19"
+    "image_id": "sha256:c15d48c75a6db79d3f2f38be9971d9b99d18d6c5a698c7ea2cdbae5744461665"
   }
 }

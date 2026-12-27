@@ -14,7 +14,7 @@ for (const profile of [
   test('seven stages through Host API: ' + profile, async () => {
     // On Apple Silicon the Linux amd64 tools run under translation. Keep
     // the per-stage deadlines and allow the entire multi-stage test to finish.
-    test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_DOCKER_CONTROLLER ? 2100000 : 900000);
+    test.setTimeout(process.platform==='darwin' && process.arch==='arm64' && process.env.CHIPGO_EDA_IMAGE ? 2100000 : 900000);
     const [pdk, technology] = platforms.find(([, item]) => item.profile === profile) || [];
     const builtin = !!technology;
     const sky = pdk === 'sky130hd';

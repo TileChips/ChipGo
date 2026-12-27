@@ -13,7 +13,7 @@ const target = 'linux-x64';
 
 export async function packageUbuntuDeb({work, appDir, output, mode, appVersion, toolchainVersion = appVersion, manifest, publicKey, volumeDir, privateCollaborators = false}) {
   if (!['online','offline'].includes(mode)) throw new Error('Invalid Ubuntu package mode');
-  const {components} = security.verifySetupToolchain(manifest,{appVersion:toolchainVersion,target,publicKey,requireManuals:true});
+  const {components} = security.verifySetupToolchain(manifest,{appVersion:toolchainVersion,target,publicKey});
   const payload = path.join(work,'debian');
   const app = path.join(payload,appPath);
   const setup = path.join(app,'resources','eda-setup');
@@ -32,7 +32,7 @@ export async function packageUbuntuDeb({work, appDir, output, mode, appVersion, 
       mode:volumeDir ? 'offline' : 'online',volumeDir});
     await fs.mkdir(embedded,{mode:0o755});
     for (const part of components.flatMap(component => component.parts)) {
-      const packaged = path.join(embedded,security.localAssetName(part.name));
+      const packaged = path.join(embedded,part.name);
       await fs.link(path.join(cacheDir,part.sha256),packaged);
       await fs.chmod(packaged,0o644);
     }
@@ -62,7 +62,7 @@ export async function packageUbuntuDeb({work, appDir, output, mode, appVersion, 
     'Architecture: amd64',
     'Section: electronics',
     'Priority: optional',
-    'Maintainer: ChipGO <EricYXZ@users.noreply.github.com>',
+    'Maintainer: ChipGO contributors <TileChips@users.noreply.github.com>',
     'Depends: apparmor, fonts-noto-cjk, pkexec, polkitd, python3, libasound2t64, libgbm1, libgtk-3-0t64, libnss3, libsecret-1-0, libxss1',
     'Recommends: dbus-user-session, gnome-keyring | org.freedesktop.secrets',
     'Description: ChipGO design workbench',

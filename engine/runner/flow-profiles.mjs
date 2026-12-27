@@ -1,3 +1,4 @@
+import {unifiedLock} from './backends.cjs';
 import fs from 'node:fs';
 import {bindTool,bindingCapabilities} from './tool-binding.mjs';
 import path from 'node:path';
@@ -58,9 +59,16 @@ function resolveAdapterRuntime(profile, data) {
 }
 
 export function resolveFlow(id = DEFAULT_ORFS_PROFILE, data = null, target = undefined, toolchain = undefined) {
-  const internal = builtinProfile(id,toolchain);
-  if (internal) {
-    const profile = withExecutionTarget(internal, target ?? readExecutionTarget());
+  if (builtinIds.includes(id)) {
+    const destination = target ?? readExecutionTarget();
+    const local = destination.mode !== 'ssh' && process.env.CHIPGO_EDA_IMAGE && (toolchain ?? 'bundled') === 'bundled';
+    const internal = builtinProfile(id,local ? 'bundled' : toolchain);
+    const profile = withExecutionTarget(internal, destination);
+    if (local) {
+      const lock = unifiedLock(internal.toolchain.lock);
+      profile.toolchain = {id:'bundled', lock};
+      profile.version = lock.image_id;
+    }
     return {...profile, digest: pin(profile)};
   }
   if(toolchain!==undefined)throw Error('Toolchain selection requires a built-in ORFS flow');
@@ -271,6 +279,9 @@ export function retargetOrfs(flow, target) {
   delete base.digest;
   delete base.runtime;
   delete base.sshTarget;
+  if (process.env.CHIPGO_EDA_IMAGE && base.toolchain?.id === 'bundled' && target.mode !== (flow.runtime==='ssh' ? 'ssh' : 'local')) {
+    return resolveTaskFlow(flow.id, target, 'bundled');
+  }
   const profile = withExecutionTarget(base, target);
   return {...profile, digest: pin(profile)};
 }

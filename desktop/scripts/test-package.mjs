@@ -11,7 +11,17 @@ const executable = {
 }[process.platform];
 if (!executable) throw new Error('Unsupported package test platform: ' + process.platform);
 const exe = path.join(app, executable);
-for (const args of [ ['scripts/verify-package.mjs',app], ['../node_modules/@playwright/test/cli.js','test','--config','playwright.release.config.js'] ]) {
+const smokeTests = [
+  'chipgo-api.spec.js',
+  'dsh-conversation-layout.spec.js',
+  'dsh-agent-api.spec.js',
+  'dsh-ui-api.spec.js',
+  'update-popup.spec.js',
+];
+for (const args of [
+  ['scripts/verify-package.mjs', app],
+  ['../node_modules/@playwright/test/cli.js', 'test', ...smokeTests],
+]) {
   const result=spawnSync(process.execPath,args,{stdio:'inherit',env:{...process.env,EDA_TEST_EXE:path.resolve(exe)}});
   if(result.error)throw result.error;
   if(result.status!==0)process.exit(result.status||1);

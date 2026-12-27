@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import releases from './engine-release.cjs';
 import version from './engine-version.json' with {type: 'json'};
-import controller from './controller.json' with {type: 'json'};
+import {validRuntimeReceipt} from './image-identity.cjs';
 import executionFiles from './execution-files.json' with {type: 'json'};
 export const {runtimeRoot} = releases;
 
@@ -33,7 +33,7 @@ export function selectEngine(workspace, components, bridgeCommand) {
         const receipt = read(path.join(instance, 'ready.json'));
         if (
           receipt.schema !== 3 ||
-          receipt.controller !== controller.id ||
+          !validRuntimeReceipt(receipt) ||
           receipt.platform !== process.platform ||
           receipt.arch !== process.arch
         )
@@ -88,50 +88,22 @@ export function runComponents(engine, begin, runSchema) {
     runSchema,
     flowDigest: flow?.digest ?? (flow ? pin(flow) : null),
     imageId: lock?.image_id ?? null,
-    simulationImageId: lock?.simulation_image_id ?? null,
     toolchainDigest: lock ? pin(lock) : null,
     pdkDigest,
   };
 }
 
-// Only carry the two portable image IDs and their checked aliases across
-// upgrades. The active Host still owns the Docker executable and endpoint.
+// Resuming a local job requires the same daemon and exact worker image.
 export function pinDocker({engineSnapshot, components, begin}, env = process.env) {
   const flow = begin?.flowProfile;
-  if (
-    !engineSnapshot ||
-    !components?.imageId ||
-    !env.CHIPGO_DOCKER_CONTROLLER ||
-    flow?.adapters ||
-    ['native', 'ssh'].includes(flow?.runtime)
-  )
-    return null;
-  const ids = JSON.parse(env.CHIPGO_DOCKER_IMAGE_IDS || '{}');
-  const pins = [components.imageId, components.simulationImageId].filter(Boolean);
-  return {
-    endpoint: hash(env.DOCKER_HOST ?? ''),
-    ids: Object.fromEntries(pins.map((id) => [id, ids[id] ?? id])),
-  };
+  if (!engineSnapshot || !components?.imageId || !env.CHIPGO_EDA_IMAGE ||
+      flow?.adapters || ['native','ssh'].includes(flow?.runtime)) return null;
+  return {endpoint:hash(env.DOCKER_HOST ?? ''),image:env.CHIPGO_EDA_IMAGE,platform:env.CHIPGO_EDA_PLATFORM};
 }
 
 export function supervisorEnv(config, env = process.env) {
-  const {docker, engineSnapshot, components} = config;
-  if (!docker) return env;
-  if (!env.CHIPGO_DOCKER_CONTROLLER || docker.endpoint !== hash(env.DOCKER_HOST ?? ''))
-    throw unavailable();
-  const aliases = read(path.join(engineSnapshot, 'docker-identities.json'));
-  const ids = {};
-  for (const pin of [components.imageId, components.simulationImageId].filter(Boolean)) {
-    const local = docker.ids[pin];
-    if (
-      typeof local !== 'string' ||
-      !/^sha256:[0-9a-f]{64}$/.test(local) ||
-      ![pin, aliases[pin]?.config, aliases[pin]?.manifest].includes(local)
-    )
-      throw unavailable();
-    ids[pin] = local;
-  }
-  return {...env, CHIPGO_DOCKER_IMAGE_IDS: JSON.stringify(ids)};
+  if (config.docker && !isDeepStrictEqual(config.docker,pinDocker(config,env))) throw unavailable();
+  return env;
 }
 
 function verifySnapshot(directory, expected) {

@@ -1,3 +1,4 @@
+import {unifiedLock} from '../../../../engine/runner/backends.cjs';
 import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 // Full-flow environment readiness probe for the EDA host plugin.
 //
@@ -11,7 +12,6 @@ import {engineDirectory} from '../../../../engine/runner/engine-directory.cjs';
 // each child process is bounded by a hard timeout and a captured-output cap.
 import fs from 'node:fs';
 import toolchains from '../../../../engine/runner/toolchain.cjs';
-import {localImageId, runtimeImages} from '../../../../engine/runner/image-identity.cjs';
 import engineInventory from '../../../../engine/runner/engine-inventory.cjs';
 import path from 'node:path';
 import os from 'node:os';
@@ -89,7 +89,7 @@ export function runCommand(executable, args, {timeoutMs = DOCKER_TIMEOUT_MS} = {
 export function resolvePinnedImage(workspace, flow) {
   const source = path.relative(workspace, path.join(engineDirectory(workspace), 'orfs-lock.json')).split(path.sep).join('/');
   try {
-    const lock = flow?.toolchain?.lock ?? JSON.parse(fs.readFileSync(path.join(workspace, source), 'utf8'));
+    const lock = flow?.toolchain?.lock ?? unifiedLock(JSON.parse(fs.readFileSync(path.join(workspace, source), 'utf8')));
     const {image, image_id:expectedId} = toolchains.validate(lock);
     if (typeof image === 'string' && /@sha256:[0-9a-f]{64}$/.test(image) && /^sha256:[0-9a-f]{64}$/.test(expectedId ?? '')) {
       return {image, expectedId, source:flow?.toolchain?.id??source, lock, error:null};
@@ -100,7 +100,7 @@ export function resolvePinnedImage(workspace, flow) {
 
 async function execInEnvironment(exec, platform, distro, argv, timeoutMs) {
   const command = transport.environmentCommand(argv,distro,platform);
-  return transport.withController(command, ({executable,args}) => exec(executable,args,{timeoutMs}));
+  return exec(command.executable,command.args,{timeoutMs});
 }
 
 /** Bounded "why did this command fail" text for check details. */
@@ -147,7 +147,7 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       `Cannot parse pinned image configuration: ${pinned.error || 'unknown error'}`,
       'Check the engine image pin in orfs-lock.json before running the flow.'));
   } else {
-    const localImage = localImageId(pinned.expectedId ?? pinned.image);
+    const localImage = pinned.expectedId ?? pinned.image;
     try {
       const result = await execInEnvironment(exec, platform, distro,
         ['docker', 'image', 'inspect', localImage, '--format', '{{.Id}}'], IMAGE_TIMEOUT_MS);
@@ -155,7 +155,9 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       if (result.timedOut || result.code !== 0) {
         checks.push(check('docker-image', 'Pinned tool image', 'fail',
           `docker image inspect ${pinned.image} failed (${commandFailure(result)})`,
-          `Check the local Docker engine and run docker pull ${pinned.lock.distribution ? runtimeImages(pinned.lock)[0].ref : pinned.image}. Run the environment check again.`));
+          pinned.image.startsWith('chipgo/eda-runtime@')
+            ? 'Restore the verified local runtime image or import its offline archive. Repeat the environment check.'
+            : `Check the local Docker engine and run docker pull ${pinned.image}. Run the environment check again.`));
       } else if (!imageId) {
         checks.push(check('docker-image', 'Pinned tool image', 'fail',
           `docker image inspect ${pinned.image} returned no image ID`,
@@ -257,7 +259,7 @@ async function orfsSshPreflight({workspace,flow,platform,exec,now}) {
   const ready=!result.timedOut && result.code===0 && receipt?.passed===true;
   const checks=[check('ssh-toolchain','SSH / ORFS / VCD',ready?'pass':'fail',
     ready?`${flow.sshTarget.host} · ${flow.technology.pdk} · ORFS / OpenSTA / KLayout / Icarus Verilog ${Object.values(receipt.versions??{}).join(' · ')}`:commandFailure(result),
-    ready?undefined:'Check the OpenSSH alias, host key, SFTP, Python, remote workspace and pinned Docker images.')];
+    ready?undefined:'Check the OpenSSH alias, host key, SFTP, Python, remote workspace and pinned EDA image.')];
   return {schema:PREFLIGHT_SCHEMA,at:now.toISOString(),workspace,flowProfile:flow.id,checks,passed:ready,
     summary:ready?'SSH toolchain ready':'SSH toolchain unavailable'};
 }
@@ -293,9 +295,9 @@ export async function inspectCheckpoints(workspace,distro,profile,job,ordinal,st
   const native=['native','ssh'].includes(profile.runtime);
   const script=path.join(engineDirectory(workspace), 'script_flow.py');
   const argv=native?[transport.nativePython(),'-X','utf8',script,'--checkpoints',job,String(ordinal),stage]:
-    ['python3',await linuxPath(script,distro),'--checkpoints',await linuxPath(job,distro),String(ordinal),stage];
+    ['python3',await linuxPath(script,distro,{container:true}),'--checkpoints',await linuxPath(job,distro,{container:true}),String(ordinal),stage];
   const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
-  const result=await transport.withController(cmd, plan => runCommand(plan.executable,plan.args,{timeoutMs:900000}));
+  const result=await runCommand(cmd.executable,cmd.args,{timeoutMs:900000});
   if(result.code!==0)throw Error(commandFailure(result));
   return JSON.parse(result.stdout);
 }
@@ -309,9 +311,9 @@ async function profilePreflight({workspace,sessionDir,distro,flow,exec,now}){
     const native=['native','ssh'].includes(flow.runtime);
     const script=path.join(engineDirectory(workspace), 'script_flow.py');
     const argv=native?[transport.nativePython(),'-X','utf8',script,'--preflight',profile]:
-      ['python3',await linuxPath(script,distro),'--preflight',await linuxPath(profile,distro)];
+      ['python3',await linuxPath(script,distro,{container:true}),'--preflight',await linuxPath(profile,distro,{container:true})];
     const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
-    const result=await transport.withController(cmd, plan => exec(plan.executable,plan.args,{timeoutMs:105000}));
+    const result=await exec(cmd.executable,cmd.args,{timeoutMs:105000});
     if(result.code!==0)throw Error(commandFailure(result));
     const identity=JSON.parse(fs.readFileSync(path.join(directory,'identity.json'),'utf8'));
     sharedReceipt=JSON.parse(fs.readFileSync(path.join(directory,'admission-probe.json'),'utf8')).sharedReceipt;
@@ -372,7 +374,7 @@ export async function writePreflight({workspace, sessionDir, distro = 'Ubuntu', 
 export function adapterMemory(requiredMiB, {flow,session,signal,probe,args,env=process.env} = {}) {
   // Only native adapters consume the desktop host's memory budget. On
   // Docker Desktop the Linux kernel reports a separate, often smaller pool.
-  if (flow?.runtime === 'linux' && env.CHIPGO_DOCKER_CONTROLLER) {
+  if (flow?.runtime === 'linux' && env.CHIPGO_EDA_IMAGE) {
     const minimum = Number.isInteger(requiredMiB) && requiredMiB > 0 ? Math.max(512,requiredMiB) : requiredMiB;
     return probe(session,{...args,minimum_memory_mib:minimum},signal);
   }

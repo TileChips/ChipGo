@@ -100,7 +100,7 @@ test('restoration publishes complete evidence, preserves originals and rejects l
 });
 
 test('managed upgrades rebase past runs into the new version and retain current session state', async t => {
-  const {stageEngine,markRuntimeReady,managedHistoryWorkspaces} = require('../src/setup/managed-runtime.cjs');
+  const {managedHistoryWorkspaces} = require('../src/setup/managed-runtime.cjs');
   const base = fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-upgrade-evidence-'));
   t.after(()=>fs.rmSync(base,{recursive:true,force:true}));
   const resources=path.join(base,'resources'), userData=path.join(base,'profile'), dshHome=path.join(userData,'dsh-home');
@@ -108,16 +108,11 @@ test('managed upgrades rebase past runs into the new version and retain current 
     fs.mkdirSync(path.dirname(file),{recursive:true});
     fs.writeFileSync(file,JSON.stringify(value));
   };
-  const image = 'sha256:'+'1'.repeat(64), sim = 'sha256:'+'2'.repeat(64);
+  const image = 'sha256:'+'1'.repeat(64);
   for (const name of require('../../engine/runner/engine-inventory.json'))
     write(path.join(resources,'eda-engine','desktop','eda',name),{});
-  write(path.join(resources,'eda-engine','desktop','eda','orfs-lock.json'),{image_id:image,simulation_image_id:sim});
-  const version = version => {
-    const root = fs.realpathSync(stageEngine(resources,userData,version));
-    fs.mkdirSync(path.join(root,'desktop','eda','.runtime'),{recursive:true});
-    markRuntimeReady({version,userData,controller:require('../../engine/runner/controller.json').id,report:{passed:true,image_id:image,simulation_image_id:sim,native_lvs:'KLayout'}});
-    return root;
-  };
+  write(path.join(resources,'eda-engine','desktop','eda','orfs-lock.json'),{image_id:image});
+  const version = version => require('./helpers/managed-engine.cjs').archive(resources,userData,version);
   const old = version('1.10.11'), current = version('1.10.12');
   version('1.10.13');
   const roots = managedHistoryWorkspaces(userData,current);

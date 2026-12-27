@@ -21,6 +21,8 @@ function registerSettings({
   handle('eda-desktop:prompt-templates', (_event, change) =>
     require('../prompt-templates.cjs').promptTemplates(userData, change),
   );
+  const status = () => require('../setup/runtime-options.cjs').runtimeStatus(userData, app.isPackaged);
+  handle('eda-desktop:runtime-status', status);
   handle('eda-desktop:settings', () => {
     const prefs = profile.loadPrefs(userData);
     const {workspace, binding} = runtimeSelection(prefs);
@@ -35,6 +37,8 @@ function registerSettings({
     };
   });
   handle('eda-desktop:save-settings', (_event, incoming = {}) => {
+    if (incoming.runtimeOptions?.next && !require('../setup/runtime-options.cjs').imageInfo(userData,app.isPackaged).canSwitch)
+      throw Error(uiText('镜像由外部配置管理', 'Image source is managed externally'));
     const current = profile.loadPrefs(userData);
     const result = profile.saveSettings(userData, current, incoming, uiText);
     const {workspace, binding} = runtimeSelection(result.prefs);

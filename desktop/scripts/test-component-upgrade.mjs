@@ -6,8 +6,6 @@ import path from 'node:path';
 import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
-import {manifest, releaseSeries} from '../tooling/setup.mjs';
-import {verifyInstallerToolchain} from './pack-toolchain.mjs';
 import {compatibility, feed} from '../tooling/components.mjs';
 import {fetchLocalApi, readConnection} from '../tooling/local.mjs';
 
@@ -29,26 +27,6 @@ function installation(dir) {
       ? 'ChipGO.exe'
       : 'chipgo';
   return {root, resources, record, binary};
-}
-
-// Seed only the signed catalog. Desktop still verifies it and checks its Docker images.
-async function seedCatalog(build, profile) {
-  const {entry, bytes} = await verifyInstallerToolchain(
-    read(path.join(build.resources, 'eda-setup/toolchain-linux-x64.json')),
-    {
-      appVersion: releaseSeries.toolchainManifestVersion,
-      target: 'linux-x64',
-      publicKey: manifest.readStableSetupPublicKey(),
-    },
-  );
-  const dir = path.join(
-    profile,
-    'eda-environment/releases',
-    releaseSeries.toolchainVersion,
-    'downloads',
-  );
-  fs.mkdirSync(dir, {recursive: true});
-  fs.writeFileSync(path.join(dir, entry.sha256), bytes, {flag: 'wx'});
 }
 
 export function checkPair(before, after, component) {
@@ -168,7 +146,6 @@ export async function testUpgrade(baseline, candidate, component) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-pair-')));
   for (const name of ['project', 'profile']) fs.mkdirSync(path.join(root, name));
   try {
-    await seedCatalog(before, path.join(root, 'profile'));
     const installed = stage(before, root);
     const saved = path.join(root, 'previous');
     const first = await boot(before, root);

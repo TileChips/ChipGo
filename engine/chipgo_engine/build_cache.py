@@ -3,18 +3,16 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import uuid
 from controller_runtime import RUNTIME
-from common import HERE, PINS, local_image_id, sha, read, save
+from common import HERE, PINS, sha, read, save
 
 def identity(bench,config,files,contract):
-    image=subprocess.check_output(['docker','image','inspect',local_image_id(PINS['simulation_image_id']),'--format','{{.Id}}'],text=True,timeout=20).strip()
     def label(p):
         p=Path(p)
         return str(p.relative_to(bench)) if p.is_relative_to(bench) else p.name
     headers=[p for p in bench.rglob('*') if p.is_file() and p.suffix in ('.h','.hpp','.hh','.vh','.svh') and 'runs' not in p.relative_to(bench).parts]
-    data=dict(image=image,driver=sha(HERE/'verilate.py'),top=config['DESIGN_NAME'],
+    data=dict(image=PINS['image_id'],architecture=PINS['architecture'],driver=sha(HERE/'verilate.py'),top=config['DESIGN_NAME'],
               includes=config.get('VERILOG_INCLUDE_DIRS',[]),
               defines=config.get('VERILOG_DEFINES') or [],
               sources=[(label(p),sha(p)) for p in files],

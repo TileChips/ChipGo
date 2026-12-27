@@ -1,11 +1,12 @@
 import {engineDirectory} from './engine-directory.cjs';
 // Project work is confined to the chosen folder; attachments are immutable copies.
+import {unifiedLock} from './backends.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
-import {toolEnvironment,linuxPath,stageDirectory,syncDirectory,environmentCommand,withController} from './transport.mjs';
+import {toolEnvironment,linuxPath,stageDirectory,syncDirectory,environmentCommand} from './transport.mjs';
 export {linuxPath};
 import {capture,recordCommandChanges} from './command-changes.mjs';
 import {exclusion, digestFile as digest} from './inputs.mjs';
@@ -165,7 +166,7 @@ export class ProjectTools{
       staged=await stageDirectory(this.root,this.spec,this.staged);this.staged=staged;const cwd=staged.linux;containerName='eda-command-'+id;
       const task=JSON.parse(fs.readFileSync(path.join(this.spec.taskDir,'task.json'),'utf8'));
       const flow=task.definition?.flowDigest ? (await import('./flow-profiles.mjs')).confirmedFlow(this.spec.taskDir,task) : null;
-      const pins=flow?.toolchain?.lock ?? JSON.parse(fs.readFileSync(path.join(engineDirectory(this.spec.workspace), 'orfs-lock.json'),'utf8'));
+      const pins=flow?.toolchain?.lock ?? unifiedLock(JSON.parse(fs.readFileSync(path.join(engineDirectory(this.spec.workspace), 'orfs-lock.json'),'utf8')));
       const attachmentMount=[];if(this.spec.attachments?.length){for(const a of this.spec.attachments)this.attachment({id:a.id,info:true});const a=await stageDirectory(this.spec.attachmentRoot,this.spec);mounts.push(a);attachmentMount.push('-v',a.linux+':/attachments:ro');}
       for(const rel of protectedRtl(task,this.spec.taskDir)){
         const file=confined(this.root,rel);if(digest(file)!==(task.workSourceHashes ?? task.sourceHashes)[rel])throw Error('RTL_EDIT_FORBIDDEN: restore frozen RTL before executing: '+rel);
@@ -174,7 +175,7 @@ export class ProjectTools{
       const parserRoot=this.spec.parserRoot||process.env.EDA_STUDIO_PARSER_ROOT||path.resolve(path.dirname(fileURLToPath(import.meta.url)),'../../desktop/.runtime/parser-deps');if(this.spec.attachments?.length&&fs.existsSync(parserRoot)){const a=await stageDirectory(parserRoot,this.spec);mounts.push(a);attachmentMount.push('-v',a.linux+':/parsers:ro');}
       const environmentScript=fs.readFileSync(path.join(engineDirectory(this.spec.workspace), 'tool_environment.py'),'utf8');
       const runner=await linuxPath(path.join(engineDirectory(this.spec.workspace), 'resource_runner.py'),this.spec.provider.distro);
-      exe='python3';argv=[runner,'--name',containerName,'--network','none','--read-only','--cap-drop=ALL','--security-opt','no-new-privileges','--pids-limit','256','--ulimit','core=0:0','--tmpfs','/tmp:rw,nosuid,size=256m','-v',cwd+':/project:rw',...attachmentMount,'-w','/project','--entrypoint','python3',pins.simulation_image ?? pins.image,'-c',environmentScript,program,...args];
+      exe='python3';argv=[runner,'--name',containerName,'--network','none','--read-only','--cap-drop=ALL','--security-opt','no-new-privileges','--pids-limit','256','--ulimit','core=0:0','--tmpfs','/tmp:rw,nosuid,size=256m','-v',cwd+':/project:rw',...attachmentMount,'-w','/project','--entrypoint','python3',pins.image,'-c',environmentScript,program,...args];
       if(flow?.toolchain){
         argv=(await import('./orfs-profiles.mjs')).orfsCommandArgs(flow,[exe,...argv]).slice(1);
         exe='env';
@@ -187,7 +188,7 @@ export class ProjectTools{
         exe='env';
       }
     }
-    if(platform==='linux'&&!this.spec.taskDir){const cwd=await linuxPath(this.root,this.spec.provider.distro);exe='python3';argv=['-c',`import subprocess,os,sys,json,signal\ns=json.loads(sys.argv[1]);print('EDA_COMMAND_PID='+str(os.getpid()),flush=True)\np=subprocess.Popen(s['argv'],cwd=s['cwd'],start_new_session=True)\ndef stop(*_):\n try:os.killpg(p.pid,signal.SIGKILL)\n except ProcessLookupError:pass\n sys.exit(130)\nsignal.signal(signal.SIGTERM,stop)\ntry:r=p.wait(timeout=s['timeout'])\nexcept subprocess.TimeoutExpired:\n os.killpg(p.pid,signal.SIGKILL);r=124\nsys.exit(r)`,JSON.stringify({argv:[program,...args],cwd,timeout})];}
+    if(platform==='linux'&&!this.spec.taskDir){const cwd=await linuxPath(this.root,this.spec.provider.distro,{container:true});exe='python3';argv=['-c',`import subprocess,os,sys,json,signal\ns=json.loads(sys.argv[1]);print('EDA_COMMAND_PID='+str(os.getpid()),flush=True)\np=subprocess.Popen(s['argv'],cwd=s['cwd'],start_new_session=True)\ndef stop(*_):\n try:os.killpg(p.pid,signal.SIGKILL)\n except ProcessLookupError:pass\n sys.exit(130)\nsignal.signal(signal.SIGTERM,stop)\ntry:r=p.wait(timeout=s['timeout'])\nexcept subprocess.TimeoutExpired:\n os.killpg(p.pid,signal.SIGKILL);r=124\nsys.exit(r)`,JSON.stringify({argv:[program,...args],cwd,timeout})];}
     }catch(e){staged?.dispose();this.staged=null;for(const m of mounts)m.dispose();throw e;}
     if(this.disposed){staged?.dispose();this.staged=null;for(const m of mounts)m.dispose();throw Error('Task stopped');}
     const command = platform === 'linux'
@@ -195,163 +196,161 @@ export class ProjectTools{
         this.spec.taskDir ? {} : {isolated:true,project:this.root})
       : {executable:exe, args:argv};
     const env = toolEnvironment();
-    return withController(command, plan => {
-      if (this.disposed) {
-        for (const mount of mounts) mount.dispose();
-        throw Error('Task stopped');
-      }
-      const preparationSeconds = (Date.now()-totalStarted)/1000;
-      const started = Date.now();
-      return new Promise(resolve => {
-        let output = '',
-          resourceEvidence = null,
-          stateEvidence = null,
-          pid = null,
-          timedOut = false,
-          limited = false,
-          bytes = 0,
-          done = false;
-        const p = spawn(plan.executable, plan.args, {
-          cwd: this.root,
-          windowsHide: true,
-          env,
-          stdio: ['ignore', 'pipe', 'pipe'],
-        });
-        const record = {
-          p,
-          platform,
-          containerName,
-          get pid() {
-            return pid;
-          },
-        };
-        this.running.add(record);
-        const activeFile = path.join(this.spec.traceDir, 'command-' + id + '-running.json');
-        const savePid = () =>
-          fs.writeFileSync(
-            activeFile,
-            JSON.stringify({ platform, pid, windowsPid: p.pid, containerName, distro: this.spec.provider.distro }),
-          );
-        savePid();
-        this.notify('studio.command', { id, program, args, platform, phase: 'running', preparationSeconds });
-        // A marker can straddle chunks. Scan only new output, and keep the
-        // human-readable tail separate from the bounded line parser.
-        const partial = { stdout: '', stderr: '' };
-        const data = (b, stream = 'stdout') => {
-          if (limited) return;
-          bytes += b.length;
-          if (bytes > 16 * 1024 * 1024) {
-            limited = true;
-            this.kill(record);
-            return;
-          }
-          fs.appendFileSync(log, b);
-          const chunk = b.toString();
-          output = (output + chunk).slice(-24000);
-          const lines = (partial[stream] + chunk).split('\n');
-          partial[stream] = lines.pop().slice(-24000);
-          for (const line of lines) {
-            if (!line.startsWith('EDA_')) continue;
-            if (!pid && /^EDA_COMMAND_PID=\d+\r?$/.test(line)) {
-              pid = Number(line.slice('EDA_COMMAND_PID='.length));
-              savePid();
-            }
-            try {
-              if (line.startsWith('EDA_RESOURCES=')) resourceEvidence = JSON.parse(line.slice('EDA_RESOURCES='.length));
-              if (line.startsWith('EDA_CONTAINER_STATE='))
-                stateEvidence = JSON.parse(line.slice('EDA_CONTAINER_STATE='.length));
-            } catch {
-              /* Preserve malformed markers in the log. */
-            }
-          }
-        };
-        p.stdout.on('data', data);
-        p.stderr.on('data', (b) => {
-          const clean = stripWslHostDiagnostics(b);
-          if (clean) data(clean, 'stderr');
-        });
-        const timer = setTimeout(
-          () => {
-            timedOut = true;
-            this.kill(record);
-          },
-          (timeout + 10) * 1000,
+    if (this.disposed) {
+      for (const mount of mounts) mount.dispose();
+      throw Error('Task stopped');
+    }
+    const preparationSeconds = (Date.now()-totalStarted)/1000;
+    const started = Date.now();
+    return new Promise(resolve => {
+      let output = '',
+        resourceEvidence = null,
+        stateEvidence = null,
+        pid = null,
+        timedOut = false,
+        limited = false,
+        bytes = 0,
+        done = false;
+      const p = spawn(command.executable, command.args, {
+        cwd: this.root,
+        windowsHide: true,
+        env,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const record = {
+        p,
+        platform,
+        containerName,
+        get pid() {
+          return pid;
+        },
+      };
+      this.running.add(record);
+      const activeFile = path.join(this.spec.traceDir, 'command-' + id + '-running.json');
+      const savePid = () =>
+        fs.writeFileSync(
+          activeFile,
+          JSON.stringify({ platform, pid, windowsPid: p.pid, containerName, distro: this.spec.provider.distro }),
         );
-        const end = (code, error = null) => {
-          if (done) return;
-          done = true;
-          clearTimeout(timer);
-          this.running.delete(record);
-          if (fs.existsSync(activeFile)) fs.unlinkSync(activeFile);
-          const result = {
+      savePid();
+      this.notify('studio.command', { id, program, args, platform, phase: 'running', preparationSeconds });
+      // A marker can straddle chunks. Scan only new output, and keep the
+      // human-readable tail separate from the bounded line parser.
+      const partial = { stdout: '', stderr: '' };
+      const data = (b, stream = 'stdout') => {
+        if (limited) return;
+        bytes += b.length;
+        if (bytes > 16 * 1024 * 1024) {
+          limited = true;
+          this.kill(record);
+          return;
+        }
+        fs.appendFileSync(log, b);
+        const chunk = b.toString();
+        output = (output + chunk).slice(-24000);
+        const lines = (partial[stream] + chunk).split('\n');
+        partial[stream] = lines.pop().slice(-24000);
+        for (const line of lines) {
+          if (!line.startsWith('EDA_')) continue;
+          if (!pid && /^EDA_COMMAND_PID=\d+\r?$/.test(line)) {
+            pid = Number(line.slice('EDA_COMMAND_PID='.length));
+            savePid();
+          }
+          try {
+            if (line.startsWith('EDA_RESOURCES=')) resourceEvidence = JSON.parse(line.slice('EDA_RESOURCES='.length));
+            if (line.startsWith('EDA_CONTAINER_STATE='))
+              stateEvidence = JSON.parse(line.slice('EDA_CONTAINER_STATE='.length));
+          } catch {
+            /* Preserve malformed markers in the log. */
+          }
+        }
+      };
+      p.stdout.on('data', data);
+      p.stderr.on('data', (b) => {
+        const clean = stripWslHostDiagnostics(b);
+        if (clean) data(clean, 'stderr');
+      });
+      const timer = setTimeout(
+        () => {
+          timedOut = true;
+          this.kill(record);
+        },
+        (timeout + 10) * 1000,
+      );
+      const end = (code, error = null) => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        this.running.delete(record);
+        if (fs.existsSync(activeFile)) fs.unlinkSync(activeFile);
+        const result = {
+          id,
+          program,
+          args,
+          platform,
+          resources: resourceEvidence,
+          containerState: stateEvidence,
+          returncode: limited ? 125 : timedOut ? 124 : code,
+          seconds: (Date.now() - started) / 1000,
+          preparationSeconds,
+          transportReused: !!staged?.reused,
+          log: path.basename(log),
+          tail: output
+            .replace(/^.*?EDA_COMMAND_PID=\d+\r?\n/s, '')
+            .replace(/^EDA_(?:RESOURCES|CONTAINER_STATE)=.*\n/gm, ''),
+          error: limited ? 'Stopped after 16 MB of output. Reduce logging or fix the loop.' : error,
+        };
+        try {
+          this.notify('studio.command', {
             id,
             program,
             args,
             platform,
-            resources: resourceEvidence,
-            containerState: stateEvidence,
-            returncode: limited ? 125 : timedOut ? 124 : code,
-            seconds: (Date.now() - started) / 1000,
-            preparationSeconds,
-            transportReused: !!staged?.reused,
-            log: path.basename(log),
-            tail: output
-              .replace(/^.*?EDA_COMMAND_PID=\d+\r?\n/s, '')
-              .replace(/^EDA_(?:RESOURCES|CONTAINER_STATE)=.*\n/gm, ''),
-            error: limited ? 'Stopped after 16 MB of output. Reduce logging or fix the loop.' : error,
-          };
-          try {
-            this.notify('studio.command', {
-              id,
-              program,
-              args,
-              platform,
-              phase: 'auditing',
-              message: 'Auditing command file changes',
-            });
-            if (staged) syncDirectory(staged);
-            const after = capture(this.root, snapshots);
-            result.auditCoverage = { before: before.coverage, after: after.coverage };
-            result.changes = recordCommandChanges(this.root, this.spec.traceDir, id, before, after, this.notify).map(
-              (r) => ({ id: r.id, path: r.path, deleted: r.deleted }),
-            );
-            result.changeTracking = 'complete-within-declared-scope';
-          } catch (e) {
-            result.changeTracking = 'failed';
-            result.recoverableOutput = staged?.dir || null;
-            result.error = (result.error || '') + ' File change audit failed: ' + e.message;
-            result.returncode = 126;
-          }
-          if (result.changeTracking === 'failed') this.staged = null;
-          for (const m of mounts) m.dispose();
-          if (this.disposed && result.changeTracking !== 'failed') {
-            staged?.dispose();
-            this.staged = null;
-          }
-          result.outcome = {
-            ...commandOutcome(output, result.returncode, expected_failure),
-            timedOut,
-            oomKilled: Object.hasOwn(stateEvidence || {}, 'OOMObserved')
-              ? stateEvidence.OOMObserved
-              : (stateEvidence?.OOMKilled ?? null),
-          };
-          result.totalSeconds = (Date.now() - totalStarted) / 1000;
-          result.inputFingerprint = fingerprint;
-          result.retryReason = retry_reason || null;
-          if (
-            !result.outcome.commandSucceeded &&
-            !result.outcome.diagnosticCompleted &&
-            result.changes?.length === 0 &&
-            result.changeTracking !== 'failed'
-          )
-            this.failedCommands.set(fingerprint, result);
-          fs.writeFileSync(path.join(this.spec.traceDir, 'command-' + id + '.json'), JSON.stringify(result));
-          resolve(result);
+            phase: 'auditing',
+            message: 'Auditing command file changes',
+          });
+          if (staged) syncDirectory(staged);
+          const after = capture(this.root, snapshots);
+          result.auditCoverage = { before: before.coverage, after: after.coverage };
+          result.changes = recordCommandChanges(this.root, this.spec.traceDir, id, before, after, this.notify).map(
+            (r) => ({ id: r.id, path: r.path, deleted: r.deleted }),
+          );
+          result.changeTracking = 'complete-within-declared-scope';
+        } catch (e) {
+          result.changeTracking = 'failed';
+          result.recoverableOutput = staged?.dir || null;
+          result.error = (result.error || '') + ' File change audit failed: ' + e.message;
+          result.returncode = 126;
+        }
+        if (result.changeTracking === 'failed') this.staged = null;
+        for (const m of mounts) m.dispose();
+        if (this.disposed && result.changeTracking !== 'failed') {
+          staged?.dispose();
+          this.staged = null;
+        }
+        result.outcome = {
+          ...commandOutcome(output, result.returncode, expected_failure),
+          timedOut,
+          oomKilled: Object.hasOwn(stateEvidence || {}, 'OOMObserved')
+            ? stateEvidence.OOMObserved
+            : (stateEvidence?.OOMKilled ?? null),
         };
-        p.once('error', (e) => end(-1, e.message));
-        p.once('close', (code) => end(code));
-      });
-    }, env);
+        result.totalSeconds = (Date.now() - totalStarted) / 1000;
+        result.inputFingerprint = fingerprint;
+        result.retryReason = retry_reason || null;
+        if (
+          !result.outcome.commandSucceeded &&
+          !result.outcome.diagnosticCompleted &&
+          result.changes?.length === 0 &&
+          result.changeTracking !== 'failed'
+        )
+          this.failedCommands.set(fingerprint, result);
+        fs.writeFileSync(path.join(this.spec.traceDir, 'command-' + id + '.json'), JSON.stringify(result));
+        resolve(result);
+      };
+      p.once('error', (e) => end(-1, e.message));
+      p.once('close', (code) => end(code));
+    });
   }
   kill(record){
     if(record.containerName || (record.platform==='linux' && record.pid)) {

@@ -3,7 +3,7 @@ import json
 import os
 import re
 from functools import partial
-from pathlib import Path
+from pathlib import PurePosixPath, Path
 
 from toolchain import LOCK, OPENROAD, apply_assets
 from resources import docker_resources
@@ -70,18 +70,16 @@ def platform_pins(platform, technology):
     return pins
 
 
-PINS = {k:v for k,v in LOCK.items() if k != 'distribution'}
+PINS = {k:v for k,v in LOCK.items() if k != 'build'}
 PINS.update(platform_pins(PLATFORM, TECHNOLOGY))
 ORFS_LOCK_FILES = ('orfs-lock.json', 'platforms/index.json', f'platforms/{PLATFORM}/platform.json',
                    f'platforms/{PLATFORM}/lock.json', *('platforms/'+file for file in TECHNOLOGY['implementationAssets']))
 IMAGE = PINS['image']
 
 
-def local_image_id(pin):
-    # Keep the portable lock in evidence. Only Docker commands use local IDs.
-    mapping = os.environ.get('CHIPGO_DOCKER_IMAGE_IDS')
-    deployed = Path('/usr/local/lib/chipgo/docker-image-ids.json')
-    ids = json.loads(mapping) if mapping else (read(deployed) if deployed.is_file() else {})
+def local_image_id(pin, deployed=Path('/usr/local/lib/chipgo/docker-image-ids.json')):
+    # An SSH deployment can use Docker's config ID for the pinned OCI manifest.
+    ids = read(deployed) if deployed.is_file() else {}
     local = ids.get(pin, pin)
     if local != pin:
         aliases = read(HERE/'docker-identities.json').get(pin, {})
@@ -91,9 +89,8 @@ def local_image_id(pin):
 
 
 LOCAL_IMAGE = local_image_id(PINS['image_id'])
-LOCAL_SIMULATION_IMAGE = local_image_id(PINS['simulation_image_id'])
 ORFS_ROOT = PINS['root']
-PLATFORM_DIR = Path(ORFS_ROOT)/'flow/platforms'/PLATFORM
+PLATFORM_DIR = (PurePosixPath if os.name=='nt' else Path)(ORFS_ROOT)/'flow/platforms'/PLATFORM
 PDK = PLATFORM_DIR
 
 
@@ -105,7 +102,7 @@ def prepare_docker_command(argv):
     if argv[:2] == ['docker', 'run'] and '--entrypoint' in argv:
         entrypoint = argv.index('--entrypoint') + 1
         image_index = entrypoint + 1
-        if image_index < len(argv) and argv[image_index] in (IMAGE, PINS['simulation_image'], PINS['simulation_image_id']):
+        if image_index < len(argv) and argv[image_index] in (IMAGE, PINS['image_id']):
             if (os.environ.get('CHIPGO_SSH_PARALLEL') == '1' and argv[image_index] == IMAGE
                     and (argv[entrypoint] == OPENROAD or Path(argv[entrypoint]).name == 'openroad') and '--cpus' in argv[:entrypoint]
                     and '/layout-export.py' not in argv[image_index+1:]):
@@ -114,16 +111,16 @@ def prepare_docker_command(argv):
                     argv[argv.index('-threads',image_index+1)+1] = threads
                 else:
                     argv[image_index+1:image_index+1] = ['-threads',threads]
-            if argv[image_index] == IMAGE:
-                image = argv[image_index] = LOCAL_IMAGE
-            else:
-                # Use the same immutable simulator for RTL, C++ and workload runs.
-                argv[image_index] = LOCAL_SIMULATION_IMAGE
+            image = argv[image_index] = LOCAL_IMAGE
             platform_set = any(opt == '--platform' or opt.startswith('--platform=')
                                for opt in argv[2:entrypoint-1])
             argv.insert(2,'--pull=never')
             if not platform_set:
                 argv.insert(3,'--platform='+PINS['architecture'])
+    if argv[:2] == ['docker','run']:
+        user = os.environ.get('CHIPGO_DOCKER_USER')
+        if user and '--user' not in argv:
+            argv[2:2] = ['--user',user,'-e','HOME=/tmp']
     return wrap_docker(argv,image)
 
 
@@ -134,10 +131,6 @@ def docker(job, name=None, *, policy=None):
     args = ['docker', 'run', '--rm', '--platform', PINS['architecture'], '--network', 'none',
             *docker_resources(policy), '--cap-drop=ALL', '--security-opt', 'no-new-privileges',
             '--pids-limit', '512', '-e', 'QT_QPA_PLATFORM=offscreen']
-    # SSH workers keep private inputs (0700/0600). With all capabilities
-    # dropped, container root cannot read files owned by the SSH account.
-    if os.environ.get('CHIPGO_SSH_PARALLEL') == '1' and hasattr(os, 'getuid'):
-        args += ['--user', f'{os.getuid()}:{os.getgid()}', '-e', 'HOME=/tmp']
     if name:
         args += ['--name', name]
     for script in ('klayout_stream_check.py','render_layout.py','layout_check.py'):

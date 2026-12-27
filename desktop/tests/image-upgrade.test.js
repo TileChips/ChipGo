@@ -10,120 +10,30 @@ const {
   stageEngine,
   markRuntimeReady,
   managedRuntime,
-  managedHistoryWorkspaces,
   readReceipt,
-  runtimeDirectory,
 } = require('../src/setup/managed-runtime.cjs');
-const {requireImage} = require('../src/setup/docker-runtime.cjs');
-const {runtimeImages} = require('../src/setup/registry.cjs');
-const {id: controller} = require('../../engine/runner/controller.json');
+const {probe,archive}=require('./helpers/managed-engine.cjs');
 const lock = require('../../engine/chipgo_engine/orfs-lock.json');
-const previous = {...lock, simulation_image_id: 'sha256:' + 'c'.repeat(64)};
+const previous = {...lock, image_id: 'sha256:' + 'c'.repeat(64)};
 const oldVersion = '0.0.1';
 const {version} = require('../package.json');
 
-function setup(t, platform) {
-  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-upgrade-')));
-  t.after(() => fs.rmSync(base, {recursive: true, force: true}));
-  const userData = path.join(base, 'data');
-  const resources = path.join(base, 'resources');
-  const engine = path.join(resources, 'eda-engine', 'desktop', 'eda');
-  for (const file of require('../../engine/runner/engine-inventory.json')) {
-    fs.mkdirSync(path.dirname(path.join(engine, file)), {recursive: true});
-    fs.writeFileSync(path.join(engine, file), file);
-  }
-  const arch = platform === 'darwin' ? 'arm64' : 'x64';
-  const endpoint = platform === 'win32' ? 'npipe:////./pipe/docker_engine' : 'unix:///var/run/docker.sock';
-  const stage = (id, data) => {
-    fs.writeFileSync(path.join(engine, 'orfs-lock.json'), JSON.stringify(data));
-    return stageEngine(resources, userData, id);
-  };
-  const ready = (id, data) =>
-    markRuntimeReady({
-      version: id,
-      userData,
-      platform,
-      arch,
-      controller,
-      endpoint,
-      imageIds: {[data.image_id]: data.image_id},
-      report: {
-        passed: true,
-        native_lvs: 'KLayout',
-        image_id: data.image_id,
-        simulation_image_id: data.simulation_image_id,
-      },
-    });
-  const check = (id) =>
-    managedRuntime({isPackaged: true, getVersion: () => id}, userData, platform, arch, resources);
-  const receipt = (id) => readReceipt(runtimeDirectory(userData, id));
-  const history = (workspace) => managedHistoryWorkspaces(userData, workspace, platform, arch);
-  const old = stage(oldVersion, previous);
-  ready(oldVersion, previous);
-  // Simulate an installed, verified engine from the pre-Docker series.
-  const legacy = receipt(oldVersion);
-  for (const key of ['controller', 'endpoint', 'imageIds']) delete legacy[key];
-  fs.writeFileSync(path.join(runtimeDirectory(userData, oldVersion), 'ready.json'), JSON.stringify(legacy));
-  assert.equal(check(oldVersion), null);
-  const evidence = path.join(old, 'desktop', 'eda', '.runtime', 'history');
-  fs.mkdirSync(path.dirname(evidence), {recursive: true});
-  fs.writeFileSync(evidence, 'preserve');
-  return {old, evidence, stage, ready, check, receipt, history, endpoint, userData};
-}
-
-test('same-version Docker replacement keeps evidence and never commits a failed probe', async (t) => {
-  const f = setup(t, 'win32');
-  const before = f.receipt(oldVersion);
-  assert.equal(f.stage(oldVersion, lock), f.old);
-  assert.equal(f.check(oldVersion), null);
-  const {ref, id} = runtimeImages(lock).find((item) => item.simulation);
-  await assert.rejects(
-    requireImage(async () => {
-      throw Error('network unavailable');
-    }, ref, id),
-    /network/,
-  );
-  assert.throws(() => f.ready(oldVersion, previous), /probe/);
-  assert.deepEqual(f.receipt(oldVersion), before);
-  f.ready(oldVersion, lock);
-  assert.equal(f.check(oldVersion).workspace, f.old);
-  const receipt = f.receipt(oldVersion);
-  assert.equal(receipt.identity.simulationImageId, lock.simulation_image_id);
-  assert.equal(receipt.controller, controller);
-  assert.equal(receipt.endpoint, f.endpoint);
-  assert.equal(fs.readFileSync(f.evidence, 'utf8'), 'preserve');
-});
-
-for (const platform of ['win32', 'darwin', 'linux']) {
-  test('Docker upgrade preserves verified prior workspaces on ' + platform, (t) => {
-    const f = setup(t, platform);
-    const oldReceipt = f.receipt(oldVersion);
-    const current = f.stage(version, lock);
-    f.ready(version, lock);
-    assert.deepEqual(f.check(version), {workspace: current});
-    assert.deepEqual(f.history(current), [f.old]);
-    assert.deepEqual(f.receipt(oldVersion), oldReceipt);
-    assert.equal(fs.readFileSync(f.evidence, 'utf8'), 'preserve');
-
-    fs.writeFileSync(path.join(f.old, 'desktop', 'eda', 'orfs-lock.json'), '{}');
-    assert.deepEqual(f.history(current), []);
-    assert.equal(f.check(version).workspace, current);
-  });
-}
-
-test('an old receipt cannot reactivate a retired image or a replaced controller', (t) => {
-  const f = setup(t, 'win32');
-  f.stage(version, lock);
-  f.ready(version, lock);
-  const receipt = f.receipt(version);
-  const file = path.join(runtimeDirectory(f.userData, version), 'ready.json');
-  for (const patch of [
-    {retiredImages: [lock.image_id]},
-    {retiredImages: [lock.simulation_image_id]},
-    {controller: previous.simulation_image_id},
-  ]) {
-    fs.writeFileSync(file, JSON.stringify({...receipt, ...patch}));
-    assert.equal(f.check(version), null);
+test('a mismatched probe cannot replace a valid runtime receipt', t=>{
+  const {resources,userData,approve,ready}=engineFixture(t);
+  const engine=approve();
+  stageEngine(resources,userData,engine);
+  prepareEngineWorkspace(userData,engine);
+  ready(engine);
+  const root=path.join(userData,'eda-environment');
+  const before=readReceipt(root);
+  assert.equal(before.runtime.id,lock.image_id);
+  const mismatch=probe(previous.image_id);
+  mismatch.report.image_id=lock.image_id;
+  assert.throws(()=>markRuntimeReady({userData,version,engine,...mismatch}),/probe/);
+  assert.deepEqual(readReceipt(root),before);
+  for(const runtime of [null,{id:'invalid'}, {...before.runtime,platform:'darwin/arm64'}]){
+    fs.writeFileSync(path.join(root,'ready.json'),JSON.stringify({...before,runtime}));
+    assert.equal(managedRuntime({isPackaged:true},userData,process.platform,process.arch,resources),null);
   }
 });
 
@@ -146,9 +56,7 @@ function engineFixture(t) {
     assert.deepEqual(packagedEngine(resources),ref);
     return ref;
   }
-  const ready = engine => markRuntimeReady({userData,version,engine,controller,report:{
-    passed:true,native_lvs:'KLayout',image_id:lock.image_id,simulation_image_id:lock.simulation_image_id,
-  }});
+  const ready = engine => markRuntimeReady({userData,version,engine,...probe(lock.image_id)});
   return {base,source,userData,resources,approve,ready};
 }
 
@@ -239,7 +147,7 @@ for line in sys.stdin:
   assert.match(firstRow.run.components.supervisorSha256,/^[a-f0-9]{64}$/);
   assert.equal(firstRow.run.components.runSchema,1);
   assert.equal(firstRow.run.components.flowDigest,'b'.repeat(64));
-  for (const key of ['imageId','simulationImageId','toolchainDigest','pdkDigest'])
+  for (const key of ['imageId','toolchainDigest','pdkDigest'])
     assert.equal(firstRow.run.components[key],null,key);
   const restored = await runs.resumeRun(session,first.runId);
   assert.equal(restored.state.engineState.build,'first');
@@ -284,12 +192,10 @@ test('only the current instance can supply a historical release or runtime',asyn
   const begin = {flowProfile:{technology,digest:'d'.repeat(64)}};
   const pins = runComponents(selection,begin,1);
   assert.equal(pins.imageId,lock.image_id);
-  assert.equal(pins.simulationImageId,lock.simulation_image_id);
   assert.match(pins.toolchainDigest,/^[0-9a-f]{64}$/);
   assert.match(pins.pdkDigest,/^[0-9a-f]{64}$/);
   const custom = runComponents(selection,{flowProfile:{technology,toolchain:{lock:previous}}},1);
-  assert.equal(custom.imageId,pins.imageId);
-  assert.notEqual(custom.simulationImageId,pins.simulationImageId);
+  assert.equal(custom.imageId,previous.image_id);
   assert.notEqual(custom.toolchainDigest,pins.toolchainDigest);
   assert.equal(custom.pdkDigest,pins.pdkDigest);
   const other = path.join(base,'other-instance');
@@ -315,10 +221,7 @@ test('first managed upgrade fences legacy conversations instead of creating empt
   const {base,resources,userData,approve,ready} = engineFixture(t);
   const cwd = path.join(base,'project');
   fs.mkdirSync(cwd);
-  const old = stageEngine(resources,userData,oldVersion);
-  markRuntimeReady({userData,version:oldVersion,controller,report:{
-    passed:true,native_lvs:'KLayout',image_id:lock.image_id,simulation_image_id:lock.simulation_image_id,
-  }});
+  const old = archive(resources,userData,oldVersion);
   const sessionId = 'session-legacy-upgrade';
   const original = new SessionStore({workspace:old});
   const session = original.forSession(sessionId,cwd);

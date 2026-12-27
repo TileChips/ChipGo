@@ -3,7 +3,7 @@ import {verifyRuntime, verifyBindings} from './stage-dsh-runtime.mjs';
 import {verifyWorkbench} from './stage-workbench.mjs';
 import {platformFiles} from '../../engine/runner/platform-files.mjs';
 import {PDK_PLATFORMS as platforms} from '../../engine/runner/platforms.mjs';
-import {runtimeFiles, compatibility} from '../tooling/components.mjs';
+import {runtimeFiles, compatibility, python} from '../tooling/components.mjs';
 import releases from '../../engine/runner/api/runtime.cjs';
 import inventory from '../../engine/runner/engine-inventory.cjs';
 // Run after packaging and before publishing: stale unpacked runtime code must
@@ -32,6 +32,9 @@ const componentSet = compatibility.verifyBundledSet(resources,{
   target:expectedPlatform+'-'+expectedArch,channel:series.channel === 'private' ? 'preview' : 'stable',
 });
 console.log('Verified bundled component set:', componentSet.id);
+console.log('Verified bundled Python:', python.verifyPython(resources, expectedPlatform+'-'+expectedArch));
+if (hash(path.join(resources,'eda-setup/Dockerfile')) !== hash(path.join(repository,'toolchain/Dockerfile')))
+  throw Error('Packaged Dockerfile differs from release source');
 const dshRoot = path.join(resources, 'dsh-runtime');
 const edaSource = path.join(repository, 'engine/chipgo_engine');
 const packagedEngine = path.join(resources, 'eda-engine', 'desktop', 'eda');
@@ -218,7 +221,7 @@ for (const [dir, entry] of Object.entries(coreLock.packages)) {
   const pkg = JSON.parse(fs.readFileSync(path.join(unpacked, dir, 'package.json')));
   if (pkg.version !== entry.version) throw Error('Unexpected Core dependency version: '+dir);
 }
-for (const name of ['skills.js','compat','eda/references','adaptation','.runtime','.env','.git']) {
+for (const name of ['skills.js','eda/references','adaptation','.runtime','.env','.git']) {
   if (fs.existsSync(path.join(unpacked,name))) throw Error('Unexpected packaged data: '+name);
 }
 verify('desktop/src');

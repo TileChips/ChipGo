@@ -13,6 +13,7 @@ module.exports = async ({appOutDir,packager}) => {
   verifyStagedInventory(target);
   const {engineIdentity, version} = require('../../engine/runner/api/runtime.cjs');
   const resources = packager.getResourcesDir(appOutDir);
+  await fs.copyFile(path.join(packager.projectDir, '../toolchain/Dockerfile'),path.join(resources,'eda-setup/Dockerfile'));
   const identity = engineIdentity(path.join(resources,'eda-engine'));
   await fs.writeFile(path.join(resources,'eda-setup','engine-release.json'),
     JSON.stringify({version,...identity})+'\n',{mode:0o644});
@@ -22,9 +23,10 @@ module.exports = async ({appOutDir,packager}) => {
     // All native installers bootstrap the same signed Linux container assets.
     const {verifyInstallerToolchain} = await import('./pack-toolchain.mjs');
     const file = path.join(packager.getResourcesDir(appOutDir),'eda-setup','toolchain-linux-x64.json');
-    await verifyInstallerToolchain(JSON.parse(await fs.readFile(file,'utf8')), {
+    const catalog = await verifyInstallerToolchain(JSON.parse(await fs.readFile(file,'utf8')), {
       appVersion:series.toolchainManifestVersion, target:'linux-x64', publicKey:manifest.readStableSetupPublicKey(),
     },path.join(target,'orfs-lock.json'));
+    await fs.writeFile(path.join(resources,'eda-setup',manifest.manualAsset),catalog,{mode:0o644});
   }
   if (!['private','public'].includes(series.channel)) throw Error('Unknown distribution channel');
   if (series.channel === 'private') {

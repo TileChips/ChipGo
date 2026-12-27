@@ -149,7 +149,6 @@ npm run harness:review
 npm run build:eda-client
 node scripts/build-eda-client.mjs --check
 npm run check:source
-npm run test:legacy
 npm run test:integration
 npm run test:ui
 ```

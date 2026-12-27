@@ -54,7 +54,7 @@ async function reverifyRun(store, args, {exec, session}) {
   const manifest=readJson(path.join(job,'manifest.json'));
   if (!pinned?.image || manifest?.image!==pinned.image ||
       (manifest.tool_identity?.image_id && manifest.tool_identity.image_id!==pinned.image_id) ||
-      (manifest.pins?.simulation_image_id && manifest.pins.simulation_image_id!==pinned.simulation_image_id))
+      (manifest.pins?.image_id && manifest.pins.image_id!==pinned.image_id))
     throw Error('Historical run belongs to a different ORFS toolchain.');
   const script = await linuxPath(snapshot ? path.join(snapshot,'verify.py') :
     path.join(engineDirectory(store.workspace), 'verify.py'), session.provider.distro);
@@ -71,7 +71,7 @@ async function reverifyRun(store, args, {exec, session}) {
   const timeoutMs=physical
     ? (Number.isInteger(timeout) && timeout>=30 && timeout<=86400 ? timeout+90 : 900)*1000
     : undefined;
-  const execution = await runVerifierCommand(environmentCommand(command, session.provider.distro), {signal: exec.signal,timeoutMs,onCancel:()=>fs.writeFileSync(cancelFile,'cancel')});
+  const execution = await runVerifierCommand(environmentCommand(command, session.provider.distro, process.platform, process.env, {verificationRoot:snapshot}), {signal: exec.signal,timeoutMs,onCancel:()=>fs.writeFileSync(cancelFile,'cancel')});
   const verdict = readJson(verdictFile, null);
   if (execution.returncode===2 && execution.stderr.includes('Identical failed signoff already recorded'))
     return {blocked:true,failure_category:'identical_signoff_already_recorded',runId:recovered.runId,tag,attempt,

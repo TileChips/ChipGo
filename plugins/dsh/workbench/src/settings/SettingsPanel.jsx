@@ -1,6 +1,7 @@
 import React from 'react';
 import {useEffect, useState} from 'react';
 import {Button, Input, Modal} from '@deepseek-ai/dsh-client-ui-primitives';
+import {RuntimeSettings} from './RuntimeSettings.jsx';
 import {panelCatalog} from '../module-choice.mjs';
 import {tr, lz} from '../i18n.js';
 import {chooseStorageDir, detectEdaWorkspace, errorMessage, getStorageInfo, loadSettings, pickDirectory, relaunchApp, restartHost, saveSettings, setStorageDir} from '../bridge.js';
@@ -87,6 +88,7 @@ export function SettingsPanel() {
   const apply = settings => {
     if (!settings) return;
     setForm({
+      runtimeOptions: settings.runtimeOptions || {jobs:0,reserve:0,next:null},
       workspace: settings.workspace || '', defaultWorkspace: settings.defaultWorkspace || '',
       externalEditor: settings.externalEditor ?? 'VS Code',
       disabledPanels: settings['chipgo.ui']?.disabledPanels ?? [],
@@ -114,7 +116,7 @@ export function SettingsPanel() {
         directory: {defaultWorkspace: form.defaultWorkspace.trim()},
         external: {externalEditor: form.externalEditor},
         panels: {'chipgo.ui': {disabledPanels: form.disabledPanels}},
-        runtime: {workspace: form.workspace.trim()},
+        runtime: {runtimeOptions:form.runtimeOptions, ...(!runtimeUnchanged && {workspace:form.workspace.trim()})},
       }[editor];
       const result = await saveSettings(patch);
       if (!result || result.ok !== true) {
@@ -123,9 +125,10 @@ export function SettingsPanel() {
       }
       apply(result.settings);
       setState({status: 'ready', settings: result.settings});
-      if (editor === 'runtime') setRestartPending(true);
+      if (editor === 'runtime') setRestartPending(!form.runtimeOptions.next);
       setNote({kind: 'done', text: editor==='external' || editor==='panels' ? lz('已保存','Saved') : editor === 'directory'
           ? tr('wbpanel.settings.directorySaved', 'Saved. New conversations will use this directory.')
+          : form.runtimeOptions.next ? lz('已保存。请在任务结束后重启应用。','Saved. Restart the app after active jobs finish.')
           : tr('wbpanel.settings.runtimeSaved', 'Saved. Restart the service to apply environment changes.')});
     } catch (error) {
       setNote({kind: 'error', text: errorMessage(error)});
@@ -310,9 +313,11 @@ export function SettingsPanel() {
           {editor === 'directory' && <DirectorySettingField id="defaultWorkspace" label={directoryTitle} hint={tr('wbpanel.settings.defaultWorkspaceHint', 'Leave empty to use workspaces/default-workspace in your user data directory for new conversations.')} value={form.defaultWorkspace} onChange={update('defaultWorkspace')} onChoose={() => void chooseWorkspace('defaultWorkspace')} disabled={busy} />}
           {editor === 'storage' && <DirectorySettingField id="storageDirectory" label={storageTitle} hint={tr('wbpanel.settings.storageDefault', 'Stores conversations, attachments and preferences. Restart the app after changing this directory.')} value={storageDraft} onChange={event => setStorageDraft(event.target.value)} onChoose={() => void changeStorageDir()} disabled={storageBusy || storageInfo?.canRelocate !== true} />}
           {editor === 'runtime' && <>
-            <SettingsRow label={lz('本地工具环境','Local tool environment')} inputId="eda-setting-docker">
-              <Input id="eda-setting-docker" className="eda-setting-input" type="text" value="Docker · linux/amd64" readOnly />
-            </SettingsRow>
+            <RuntimeSettings value={form.runtimeOptions} disabled={busy} onChange={patch=>{
+              setForm(current=>({...current,runtimeOptions:{...current.runtimeOptions,...patch}}));
+              setRestartPending(false);
+              setNote(null);
+            }}/>
             <SettingsRow stacked label={tr('wbpanel.settings.workspace', 'Tool directory')} inputId="eda-setting-workspace" hint={tr('wbpanel.settings.workspaceHint', 'Directory containing the design tools and scripts. Separate from conversation files.')}>
               <Input id="eda-setting-workspace" aria-describedby="eda-setting-workspace-hint" className="eda-setting-input" type="text" data-eda-setting="workspace" value={form.workspace} onChange={update('workspace')} spellCheck={false} />
               <div className="eda-setting-actions">

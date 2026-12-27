@@ -7,6 +7,7 @@ The root MIT License covers original ChipGO code. It does not relicense third-pa
 | DeepSeek Harness and matching UI packages | https://github.com/deepseek-ai/deepseek-harness / `0.4.0-alpha.1` | MIT; `desktop/licenses/DeepSeek-Harness-MIT.txt` |
 | React / React DOM | `18.3.1` | MIT; dependency notices and `desktop/licenses/browser-dependencies.txt` |
 | Electron | `44.10.0` | MIT and bundled Chromium/dependency notices; retained by the packager |
+| CPython | [python-build-standalone](https://github.com/astral-sh/python-build-standalone) / [per-platform pins](../desktop/src/runtime/python-lock.json) | PSF License and included notices in the packaged `python-runtime` directory |
 | pypdf | `6.21.4` | BSD-3-Clause; `desktop/licenses/pypdf.txt` |
 | unpdf | `2.2.3` | MIT, with PDF.js and decoder notices in the package's `dist/licenses/` directory |
 | ORFS flow variable reference | `flow/scripts/variables.yaml` in the locked ORFS image | BSD-3-Clause. The distributed manual includes the upstream copyright and license in the ORFS attribution chapter. |
@@ -23,15 +24,6 @@ Yosys, OpenROAD Flow Scripts, OpenROAD, KLayout, Verilator, Icarus, Docker, WSL 
 
 The FreePDK45 LVS deck in `engine/chipgo_engine/platforms/nangate45` is adapted from `laurentc2/FreePDK45_for_KLayout`. The upstream revision and license are recorded in that directory.
 
-The independent LVS runtime is built from KLayout commit
-`e71272c3b178105bd2a2f25af54673a7af7ed60d` with the GPL-covered patch in
-`toolchain/klayout`. That directory retains KLayout's LICENSE and COPYRIGHT,
-build instructions and the patch. `engine/chipgo_engine/lvs/klayout-lock.json` records
-the local build identity. The release toolchain mirror distributes these binaries.
-
-The Ubuntu 26.04 runtime stages Python 3.12 and Ruby 3.2 libraries from the prior
-Ubuntu toolchain inside the KLayout directory. Their package notices accompany
-the extracted files. The Ubuntu archive provides the corresponding sources.
-[Python 3.12 source packages](https://launchpad.net/ubuntu/+source/python3.12) · [Ruby 3.2 source packages](https://launchpad.net/ubuntu/+source/ruby3.2)
+The [EDA image](../toolchain/Dockerfile) runs the unmodified KLayout supplied by ORFS for layout, DRC and LVS. Its simulator build stage installs upstream Verilator and Icarus Verilog along with their license files under `/usr/local/share/doc`.
 
 Full third-party RTL repositories, papers and research PDFs are not distributed here.

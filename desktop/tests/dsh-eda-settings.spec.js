@@ -43,6 +43,7 @@ test('general settings share native control styling and open separate configurat
       });
     }, {data, storageTarget});
     await expect(page.locator('[data-eda-tab=settings]')).toHaveCount(0);
+    await require('./helpers/surfaces.cjs').openWorkbench(page, data);
     await page.locator('[data-eda-tab=history]').click();
     const runDetails = page.locator('[data-eda-run-sources]');
     await expect(runDetails).toBeVisible();
@@ -160,10 +161,18 @@ test('general settings share native control styling and open separate configurat
     const engine=editor.locator('#eda-setting-docker');
     await expect(engine).toHaveValue('Docker · linux/amd64');
     await expect(engine).not.toBeEditable();
+    await expect(editor.locator('[data-runtime-action=check]')).toBeEnabled();
+    await expect(editor.locator('[data-runtime-action=clear]')).toBeVisible();
+    await expect(editor.locator('[data-runtime-action=doctor]')).toBeVisible();
+    await editor.getByRole('combobox', {name:'并行任务上限'}).selectOption('3');
+    await editor.getByRole('combobox', {name:'为系统预留内存'}).selectOption('2048');
+    await detail.locator('[data-eda-settings-action=save]').click();
+    await expect(detail.locator('[data-eda-settings-action=restart]')).toBeVisible();
     await expect(editor.locator('[data-eda-setting="distro"]')).toHaveCount(0);
     await expect(editor.locator('[data-eda-setting="workspace"]')).toBeVisible();
     saved = JSON.parse(fs.readFileSync(path.join(data, 'settings.json'), 'utf8'));
     expect(saved.distro).toBe(legacyDistro);
+    expect(saved.runtimeOptions).toEqual({jobs:3,reserve:2048,next:null});
     expect(saved.defaultWorkspace).toBe(conversationDir);
     await close('runtime');
 

@@ -50,10 +50,8 @@
   "makeVariables": {},
   "drc": {},
   "lvs": {
-    "runtime": "bundle",
     "deck": "platforms/nangate45/FreePDK45.lvs",
     "integrity": [
-      "lvs/klayout-lock.json",
       "platforms/nangate45/FreePDK45.lvs",
       "platforms/nangate45/LICENSE"
     ],

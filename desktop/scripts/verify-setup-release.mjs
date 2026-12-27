@@ -135,9 +135,7 @@ export async function setupReleaseInventory(directory, {version, sourceCommit, p
       {appVersion:native ? releaseSeries.toolchainManifestVersion : version, target:manifestTarget, publicKey});
     for (const component of native ? [] : manifest.components) {
       for (const part of component.parts) {
-        const sharedVolume = qualification.schemaVersion === 2 && (
-          (component.name === 'orfs-images.tar' && /^orfs-images\.tar\.part\d{3}$/.test(part.name)) ||
-          (toolchain.isManual(component) && part.name.startsWith(component.name) && /^\.part\d{3}$/.test(part.name.slice(component.name.length))));
+        const sharedVolume = qualification.schemaVersion === 2 && part.name === 'chipgo-manuals.json.part001';
         const volume = (sharedVolume && entries.get(part.name.toLowerCase())) || await add(part.name);
         if (volume.sha256 !== part.sha256 || volume.size !== part.size) {
           throw new Error('Offline volume differs from signed manifest: ' + part.name);

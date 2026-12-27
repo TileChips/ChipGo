@@ -16,9 +16,11 @@ def load_lock(file):
     lock = json.loads(base64.b64decode(encoded, validate=True)) if encoded else json.loads(file.read_text(encoding='utf-8'))
     if not safe_path(lock['root']) or lock['architecture'] not in ('linux/amd64','linux/arm64'):
         raise ValueError('Invalid toolchain root or architecture')
-    for key in ('image_id','simulation_image_id'):
-        if not re.fullmatch(r'sha256:[a-f0-9]{64}',lock[key]):
-            raise ValueError('Invalid toolchain image ID')
+    fields = {'image','image_id','root','architecture','tools','targets','reports','metricKeys',
+              'scripts','checkpoints','platformHashes','requires','build'}
+    if set(lock) - fields or not re.fullmatch(r'sha256:[a-f0-9]{64}', lock['image_id']) or not re.fullmatch(
+            r'[a-z0-9][a-z0-9.:/_-]*@sha256:[a-f0-9]{64}', lock['image'], re.I):
+        raise ValueError('Invalid toolchain image identity')
     if not all(safe_path(value) for value in lock.get('tools',{}).values()):
         raise ValueError('Invalid container tool path')
     return lock

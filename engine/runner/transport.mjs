@@ -9,7 +9,6 @@ import docker from './docker-command.cjs';
 import environment from './environment-command.cjs';
 export const toolEnvironment = environment.toolEnvironment;
 export const environmentCommand = environment.environmentCommand;
-export const withController = environment.withController;
 
 async function verifyTransfer(distro, directory, manifest) {
   const script = `import hashlib, json, pathlib, sys
@@ -18,23 +17,31 @@ with open(sys.argv[2], encoding='utf8') as f:
     expected = json.load(f)
 for name, digest in expected.items():
     with (root / name).open('rb') as f:
-        if hashlib.file_digest(f, 'sha256').hexdigest() != digest:
+        h = hashlib.sha256()
+        for chunk in iter(lambda: f.read(1048576), b''):
+            h.update(chunk)
+        if h.hexdigest() != digest:
             sys.exit('Container input hash mismatch: ' + name)`;
-  const python = process.env.CHIPGO_DOCKER_CONTROLLER ? 'python3' : environment.nativePython();
+  const python = process.env.CHIPGO_EDA_IMAGE ? 'python3' : environment.nativePython();
+  const transferPath = process.env.CHIPGO_EDA_IMAGE ? docker.containerPath : file => file;
   const command = environmentCommand([
-    python, '-I', '-c', script, environment.executionPath(directory), environment.executionPath(manifest),
+    python, '-I', '-c', script, transferPath(directory), transferPath(manifest),
   ], distro);
   try {
-    await environment.withController(command, plan => promisify(execFile)(plan.executable,plan.args,{
+    await promisify(execFile)(command.executable,command.args,{
       env:toolEnvironment(), windowsHide:true, timeout:90000, maxBuffer:65536,
-    }));
+    });
   } catch (error) {
     throw Error(error.killed ? 'Input transfer exceeded 90 seconds. Check the runtime.'
       : 'Input transfer failed: ' + (error.stderr || error.message).slice(-2000));
   }
 }
 
-export async function linuxPath(p){return docker.containerPath(p);}
+// Registered Linux adapters and project shells always receive container paths.
+// In single-image mode the ORFS supervisor receives native host paths.
+export async function linuxPath(p, _distro, {container = false} = {}) {
+  return process.env.CHIPGO_EDA_IMAGE && !container ? p : docker.containerPath(p);
+}
 export async function stageDirectory(root,spec,previous=null){
   if(previous&&previous.root===root&&fs.existsSync(previous.dir)){
     // Hash every input and staged output. Reuse bytes, never trust mtimes or
@@ -42,7 +49,7 @@ export async function stageDirectory(root,spec,previous=null){
     const input=inventory(root),existing=inventory(previous.dir),old=new Map(existing.files.map(f=>[f.path,digestFile(f.absolute)])),hashes=Object.create(null);
     // VirtioFS can retain deleted directory entries in the guest. Use a new,
     // verified mount whenever input content changes on a managed Mac.
-    if (process.platform==='darwin' && process.env.CHIPGO_DOCKER_CONTROLLER &&
+    if (process.platform==='darwin' && process.env.CHIPGO_EDA_IMAGE &&
         (old.size!==input.files.length || input.files.some(f=>old.get(f.path)!==digestFile(f.absolute)))) {
       const fresh=await stageDirectory(root,spec);
       previous.dispose();
@@ -57,7 +64,7 @@ export async function stageDirectory(root,spec,previous=null){
   try{
     const input=inventory(root),hashes=Object.create(null);
     for(const f of input.files){hashes[f.path]=digestFile(f.absolute);const to=path.join(dir,f.path);fs.mkdirSync(path.dirname(to),{recursive:true});fs.copyFileSync(f.absolute,to);if(digestFile(to)!==hashes[f.path]||digestFile(f.absolute)!==hashes[f.path])throw Error('Input changed during copy: '+f.path);}
-    const linux = await linuxPath(dir,spec.provider.distro);
+    const linux = await linuxPath(dir,spec.provider.distro,{container:spec.container});
     if (!spec.verifyInEngine) {
       const manifest = path.join(base,path.basename(dir)+'.json');
       try {

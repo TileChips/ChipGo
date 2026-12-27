@@ -58,7 +58,7 @@ CHIPGO_FLOW_REGISTRY="$(pwd)/examples/flow/registry.json" npm start
 
 ### 指标审查与修复边界
 
-`engine/chipgo_engine/flow-providers.json` 声明内置流程的保留标识和注册流程快照所需的文件。新增控制器依赖时，同步更新 `engine/runner/engine-inventory.json`。选择内置流程时仍验证原有镜像、工艺和脚本。注册流程不能覆盖内置标识。
+`engine/chipgo_engine/flow-providers.json` 声明内置流程的保留标识和注册流程快照所需的文件。新增引擎依赖时，同步更新 `engine/runner/engine-inventory.json`。内置流程会验证所选镜像、工艺和脚本。注册流程不能覆盖内置标识。
 
 - 注册流程从已完成的阶段收据提取指标。审查时核对输入、工具身份、检查点、收据及报告哈希。建立和保持时间取自同一阶段，缺失的值保持未知。功耗来自适配器实测，不触发内置功耗命令。
 - `eda_repair_candidates` 按阶段和时序角比较可追溯的修复记录。`eda_repair_policy` 只列出适配器声明的参数和可用的 ECO。修改参数后，最多复用其首次生效阶段之前的检查点。修复仍遵守证据审查、执行授权、参数锁、预算及独立复验。

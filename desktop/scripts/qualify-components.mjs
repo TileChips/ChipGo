@@ -19,7 +19,6 @@ export const requiredChecks = [
   'installerSignature',
   'installedFiles',
   'source',
-  'legacy',
   'integration',
   'ui',
   'api',

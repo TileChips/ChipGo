@@ -11,7 +11,7 @@
 
 [Platform settings](platform.json) · [Asset checksums](lock.json) · [Shared image](../../orfs-lock.json)
 
-The pinned ORFS image supplies DRC and CDL. The local FreePDK45 LVS deck runs with the pinned KLayout bundle.
+The pinned ORFS image supplies DRC and CDL. The local FreePDK45 LVS deck runs with the KLayout binary shipped in that image.
 
 Run from the repository root in the configured Linux environment.
 
@@ -23,7 +23,7 @@ CHIPGO_ORFS_PROFILE=orfs python3 engine/chipgo_engine/doctor.py --managed-setup
 
 The ORFS image is pinned by `../../orfs-lock.json`.
 `lock.json` records the extraction deck revision and the library GDS used to
-qualify the model. KLayout's binary/plugin bundle remains separately pinned.
+qualify the model. The ORFS image digest also pins KLayout.
 
 The library's `TAPCELL_X1` is a `CORE WELLTAP` in its LEF. Its GDS has ACTIVE,
 CONTACT and metal1 supply spurs, but no NPLUS/PPLUS polygons. An extractor that

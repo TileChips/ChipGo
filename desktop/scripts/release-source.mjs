@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import repositories from '../harness/repositories.json' with {type:'json'};
 import {execFileSync} from 'node:child_process';
 
 export function checkReleaseDocuments(root, version, channel) {
@@ -14,7 +15,9 @@ export function checkReleaseDocuments(root, version, channel) {
         notes.split(/\r?\n/)[0] !== heading || !notes.slice(heading.length).trim()) {
       throw Error('Release version or channel mismatch in docs/'+language);
     }
-    if (channel === 'public' && /私库|私测(?:发行|版|包)|private (?:release|repository|collaborator release)|EricYXZ\/ChipGO/i.test(notes)) {
+    const foreign = (notes.match(/[\w.-]+\/ChipGO\b/gi) || [])
+      .some(repo => repo.toLowerCase() !== repositories.publicRelease.toLowerCase());
+    if (channel === 'public' && (foreign || /私库|私测(?:发行|版|包)|private (?:release|repository|collaborator release)/i.test(notes))) {
       throw Error('Development notes in public release');
     }
   }

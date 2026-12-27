@@ -241,7 +241,7 @@ function componentFixture(t) {
   Object.assign(record.components.runtime, {node:'24.24.0', cli:'0.4.0-alpha.1',
     cordis:'4.0.0', lockSha256:hash, nativeAbi:137, flavor:'adapted'});
   Object.assign(record.components.engine, {supervisorSha256:hash, imageId:'sha256:' + hash,
-    simulationImageId:'sha256:' + hash, pdkSha256:hash, toolchainSha256:hash});
+    pdkSha256:hash, toolchainSha256:hash});
   record.id = componentSetId(record);
   const current = structuredClone(record);
   current.sequence--;

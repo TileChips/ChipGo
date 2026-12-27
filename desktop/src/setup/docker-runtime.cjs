@@ -8,15 +8,21 @@ const path = require('node:path');
 const {promisify} = require('node:util');
 const run = promisify(require('node:child_process').execFile);
 const {ensureDocker} = require('./docker-desktop.cjs');
-const {controller, dockerCommand, containerPath} = require('../../../engine/runner/api/runtime.cjs');
+const {createHash} = require('node:crypto');
+const {buildImage} = require('./build-image.cjs');
+const {bundledPython} = require('../runtime/python.cjs');
 const {stageEngine,prepareEngineWorkspace,markRuntimeReady,runtimeDirectory,rootlessRuntime,readReceipt} = require('./managed-runtime.cjs');
 const {stageToolchain} = require('./stage-toolchain.cjs');
 const {readStableSetupPublicKey,verifySetupToolchain} = require('./toolchain-manifest.cjs');
 const {toolchainManifestVersion} = require('../runtime/release-series.json');
-const manuals = require('../manual-library.cjs');
-const {runtimeImages,registry} = require('./registry.cjs');
 
-async function prepareLinux({userData,stage,payload,onStage}) {
+async function prepareLinux({resources,userData,version:appVersion,sourceWorkspace,onProgress,onStage}) {
+  const cacheDir=path.join(runtimeDirectory(userData,appVersion),'downloads');
+  const manifestPath=sourceWorkspace ? path.join(sourceWorkspace,'toolchain/manifests') : path.join(resources,'eda-setup');
+  const manifest=JSON.parse(fs.readFileSync(path.join(manifestPath,'toolchain-linux-x64.json'),'utf8'));
+  const options={appVersion:toolchainManifestVersion,target:'linux-x64',publicKey:readStableSetupPublicKey()};
+  const payload=verifySetupToolchain(manifest,options);
+  const stage=componentNames=>stageToolchain(manifest,{...options,mode:'online',cacheDir,componentNames,fromRegistry:true,onProgress});
   const {extractTools,checkUserService,installUbuntuDependencies,startUbuntuEngine} = require('./unix-first-launch.cjs');
   await checkUserService(run);
   const artifacts=await stage(['ubuntu-runtime.tar','ubuntu-system-debs.tar']);
@@ -36,44 +42,13 @@ async function prepareLinux({userData,stage,payload,onStage}) {
   return {cli:docker,endpoint:'unix://'+socket};
 }
 
-const {matchesImage} = require('../../../engine/runner/image-identity.cjs');
+const {validRuntimeReceipt} = require('../../../engine/runner/image-identity.cjs');
+const {runtimeManifest, prepareImage, hubImage, imageSource} = require('./eda-image.cjs');
+const {environmentCommand} = require('../../../engine/runner/environment-command.cjs');
 
-async function requireImage(cli,ref,id,ids={}) {
-  const inspect=async name=>(await cli(['image','inspect',name,'--format','{{.Id}} {{.Os}}/{{.Architecture}}'])).stdout.trim();
-  if (!/^sha256:[0-9a-f]{64}$/.test(id)) throw Error('Invalid pinned Docker image');
-  const resolve=async name=>{
-    const result=await inspect(name).catch(()=>null);
-    if (!result) return false;
-    const [actual,platform]=result.split(' ');
-    if (platform!=='linux/amd64' || !matchesImage(id,actual)) return false;
-    // Runs use the immutable local ID, never a tag or an unchecked alias.
-    if (actual!==name && await inspect(actual).catch(()=>null)!==result) return false;
-    ids[id]=actual;
-    return true;
-  };
-  if (await resolve(id) || await resolve(ref)) return false;
-  await cli(['pull','--platform=linux/amd64',ref]);
-  if (!await resolve(ref)) throw Error('Docker image identity mismatch for linux/amd64: '+ref);
-  return true;
-}
-
-async function setupDocker({resources,userData,version,engine:reference,sourceWorkspace,onStage=()=>{},onProgress=()=>{}}) {
-  const root=runtimeDirectory(userData,version);
-  const cacheDir=path.join(root,'downloads');
-  const manifestPath=sourceWorkspace ? path.join(sourceWorkspace,'toolchain/manifests') : path.join(resources,'eda-setup');
-  const manifest=JSON.parse(fs.readFileSync(path.join(manifestPath,'toolchain-linux-x64.json'),'utf8'));
-  const options={appVersion:toolchainManifestVersion,target:'linux-x64',publicKey:readStableSetupPublicKey()};
-  const payload=verifySetupToolchain(manifest,{...options,requireManuals:true});
-  const stage=componentNames=>stageToolchain(manifest,{...options,mode:'online',cacheDir,componentNames,fromRegistry:true,onProgress});
-  onStage('docker-check');
-  const {cli,endpoint}=await ensureDocker({onStage,linuxFallback:()=>prepareLinux({userData,stage,payload,onStage})});
-  if (!sourceWorkspace) stageEngine(resources,userData,reference);
-  const workspace=sourceWorkspace || prepareEngineWorkspace(userData,reference);
-  const engine=engineDirectory(workspace);
-  fs.mkdirSync(path.join(workspace, EDA_RUNTIME_RELATIVE),{recursive:true});
-  const lock=JSON.parse(fs.readFileSync(path.join(engine,'orfs-lock.json'),'utf8'));
+async function dockerEnvironment({cli,endpoint},workspace) {
   // Pin only this app's subprocesses. Never change the user's current context.
-  const env={CHIPGO_DOCKER_CLI:cli,CHIPGO_DOCKER_CONTROLLER:controller.id,
+  const env={CHIPGO_DOCKER_CLI:cli,
     // Finder and a newly installed Windows CLI may lack credential helpers on PATH.
     PATH:[path.dirname(cli),process.env.PATH].filter(Boolean).join(path.delimiter),
     DOCKER_HOST:endpoint,DOCKER_CONTEXT:'',EDA_WORKSPACE:workspace};
@@ -81,40 +56,87 @@ async function setupDocker({resources,userData,version,engine:reference,sourceWo
     env:{...process.env,...env}});
   const docker=args=>execute(cli,args);
   if(process.platform==='linux') {
-    const socket=endpoint.slice('unix://'.length);
     const info=JSON.parse((await docker(['info','--format','{{json .SecurityOptions}}'])).stdout);
     if (!info.includes('name=rootless')) {
       env.CHIPGO_DOCKER_USER=process.getuid()+':'+process.getgid();
-      env.CHIPGO_DOCKER_GID=String(fs.statSync(socket).gid);
     }
-    env.CHIPGO_DOCKER_SOCKET=socket;
   }
+  return {env,execute,docker};
+}
+
+async function existingDocker(sourceWorkspace) {
+  const daemon=await ensureDocker({inspectOnly:true});
+  if (!daemon) throw Error('Start a local Docker engine');
+  const {env,docker}=await dockerEnvironment(daemon,sourceWorkspace);
+  const manifest=runtimeManifest({sourceWorkspace});
+  await prepareImage(docker,manifest,env,{architecture:daemon.architecture});
+  return env;
+}
+
+async function setupDocker({resources,userData,version,engine:reference,sourceWorkspace,onStage=()=>{},onProgress=()=>{},chooseImage,askAgain=false}) {
+  onStage('docker-check');
+  const {cli,endpoint,architecture}=await ensureDocker({onStage,linuxFallback:()=>prepareLinux({resources,userData,version,sourceWorkspace,onProgress,onStage})});
+  if (!sourceWorkspace) stageEngine(resources,userData,reference);
+  const workspace=sourceWorkspace || prepareEngineWorkspace(userData,reference);
+  const engine=engineDirectory(workspace);
+  fs.mkdirSync(path.join(workspace, EDA_RUNTIME_RELATIVE),{recursive:true});
+  const lock=JSON.parse(fs.readFileSync(path.join(engine,'orfs-lock.json'),'utf8'));
+  const {env,execute,docker}=await dockerEnvironment({cli,endpoint},workspace);
+  const manifestImage=runtimeManifest({userData,resources,sourceWorkspace});
   const receipt=readReceipt(path.join(userData,'eda-environment'));
-  const previous=receipt?.controller===controller.id && receipt?.endpoint===endpoint;
-  if ((!sourceWorkspace && !previous) || !fs.existsSync(manuals.installedBundle(userData,version))) {
-    onStage('online-files');
-    const [catalog]=await stage([manuals.asset]);
-    await manuals.installBundle(catalog.path,userData,version);
-  }
+  const previous=validRuntimeReceipt(receipt) && receipt.endpoint===endpoint;
   onStage('images');
-  const imageIds={};
-  let changed=await requireImage(docker,registry+'@'+controller.digest,controller.id,imageIds);
-  for (const {id,ref} of runtimeImages(lock)) {
-    if(await requireImage(docker,ref,id,imageIds)) changed=true;
+  const repository=process.env.CHIPGO_EDA_REPOSITORY;
+  const request=!sourceWorkspace && manifestImage===undefined && !process.env.CHIPGO_EDA_IMAGE_SOURCE
+    ? require('../profile.cjs').takeImageRequest(userData) : null;
+  const next=askAgain ? null : request;
+  const source=await imageSource({manifest:manifestImage,lock,repository,
+    preferred:process.env.CHIPGO_EDA_IMAGE_SOURCE || next,previous:!askAgain && previous ? receipt.runtime : null,choose:chooseImage});
+  if (source==='cancel') return null;
+  const recipe = source==='build' ? fs.readFileSync(sourceWorkspace
+    ? path.join(sourceWorkspace,'toolchain/Dockerfile') : path.join(resources,'eda-setup/Dockerfile')) : null;
+  const image=await prepareImage(docker,manifestImage,env,{
+    lock:source==='pull' ? hubImage(lock,repository) : lock,
+    architecture, onStage,
+    pull:source==='pull' ? (next==='pull' ? 'always' : 'missing') : 'never',
+    download:(ref,platform)=>require('./image-progress.cjs').pullImage(endpoint,ref,platform,onProgress,docker),
+    interpreter:sourceWorkspace ? undefined : () => bundledPython(resources),
+    recipe: recipe && {
+      sha256:createHash('sha256').update(recipe).digest('hex'),
+      cached:previous && !next ? receipt.runtime : null,
+      build:()=>buildImage(recipe,{cli,env:{...process.env,...env},platform:lock.architecture,onProgress}),
+    },
+  });
+  if (source!=='manifest') image.source=source;
+  if (!sourceWorkspace) {
+    env.PATH=path.dirname(image.python)+path.delimiter+env.PATH;
+    env.PYTHONDONTWRITEBYTECODE='1';
   }
-  env.CHIPGO_DOCKER_CONTROLLER=imageIds[controller.id];
-  env.CHIPGO_DOCKER_IMAGE_IDS=JSON.stringify(imageIds);
-  if (Object.entries(imageIds).some(([id,local])=>receipt?.imageIds?.[id]!==local)) changed=true;
+  const changed=receipt?.runtime?.id!==image.id || receipt.runtime.platform!==image.platform ||
+      receipt.runtime.python!==image.python || receipt.runtime.source!==image.source || receipt.runtime.recipe!==image.recipe;
   const runtime={workspace,env};
-  if (!sourceWorkspace && previous && !changed && receipt.schema===3 && receipt.engineVersion===reference.version &&
+  if (!sourceWorkspace && previous && !next && !changed && receipt.schema===3 && receipt.engineVersion===reference.version &&
       receipt.identity?.sha256===reference.sha256 && receipt.platform===process.platform && receipt.arch===process.arch) return runtime;
   onStage('verify');
-  const script=containerPath(path.join(engine,'doctor.py'));
-  const cmd=dockerCommand(['python3',script,'--managed-setup'],process.platform,env);
+  const script=path.join(engine,'doctor.py');
+  const cmd=environmentCommand(['python3',script,'--managed-setup'],
+    undefined,process.platform,env);
   const {stdout}=await execute(cmd.executable,cmd.args,300000);
   const report=JSON.parse(stdout);
   if (!report.passed) throw Error(report.error || 'ChipGO Docker self-check failed');
-  if (!sourceWorkspace) markRuntimeReady({userData,version,engine:reference,report,controller:controller.id,endpoint,imageIds});
+  if (!sourceWorkspace) markRuntimeReady({userData,version,engine:reference,report,endpoint,runtime:image});
   return runtime;
 }
-module.exports={setupDocker,requireImage};
+
+// Retry only the pre-Host phase. No second window, session or component trial.
+async function prepareDesktop(options, retry, setup = setupDocker) {
+  for (;;) {
+    try {
+      return await setup(options);
+    } catch (error) {
+      if (!retry || !await retry(error)) throw error;
+      options={...options,askAgain:true};
+    }
+  }
+}
+module.exports={setupDocker,existingDocker,prepareDesktop};

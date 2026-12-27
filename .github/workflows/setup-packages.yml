@@ -87,6 +87,7 @@ jobs:
         if: inputs.collaborator_certificate != ''
         env:
           CERTIFICATE: ${{ inputs.collaborator_certificate }}
+          CHIPGO_PRIVATE_REPOSITORY: ${{ vars.CHIPGO_PRIVATE_REPOSITORY }}
         run: |
           set -euo pipefail
           mkdir -p .runtime
@@ -98,6 +99,12 @@ jobs:
           const output = source.replace(/("channel"\s*:\s*)"public"/, '$1"private"');
           if (source === output || JSON.parse(output).channel !== 'private') throw Error('Expected public release source');
           fs.writeFileSync(file, output);
+          const repos = 'harness/repositories.json';
+          const config = JSON.parse(fs.readFileSync(repos));
+          const sourceRepo = process.env.CHIPGO_PRIVATE_REPOSITORY || process.env.GITHUB_REPOSITORY;
+          if (!/^[\w.-]+\/[\w.-]+$/.test(sourceRepo || '') || sourceRepo.toLowerCase() === config.publicRelease.toLowerCase())
+            throw Error('Configure CHIPGO_PRIVATE_REPOSITORY for collaborator packages');
+          fs.writeFileSync(repos, JSON.stringify({...config, privateDevelopment:sourceRepo, toolchainTesting:sourceRepo},null,2)+'\n');
           JS
       - run: npx --yes npm@11.17.0 --prefix .. ci
       - run: >-

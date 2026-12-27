@@ -1,3 +1,4 @@
+import {backendFor} from './backends.cjs';
 import {nativePython} from './environment-command.cjs';
 import {engineDirectory} from './engine-directory.cjs';
 // Detached durable supervisor for one EDA flow.
@@ -92,27 +93,35 @@ function writeHeartbeat() {
 
 function sanitizedEnv() {
   const env = {...toolEnvironment(), ELECTRON_RUN_AS_NODE: '1'};
+  if (['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) {
+    for (const key of Object.keys(env))
+      if (/^CHIPGO_(?:DOCKER_|EDA_IMAGE|EDA_PLATFORM|ENGINE_PYTHON)/.test(key)) delete env[key];
+  }
   if(cfg.begin.flowProfile?.runtime==='ssh')env.CHIPGO_SSH_SUPERVISOR_PID=String(process.pid);
   return env;
 }
 
-function spawnWsl(exe, args, stdio) {
+function spawnBridge(exe, args, stdio) {
   return spawn(exe, args, {cwd: cfg.workspace, env: sanitizedEnv(), windowsHide: true, stdio, detached: false});
 }
+
+const registered = !!cfg.begin.flowProfile?.adapters;
+const bridgePath = file => linuxPath(file, cfg.distro, {container:registered});
 
 // Bridge command is a flat argv array: [exe, ...args].
 async function bridgeCommand() {
   if (Array.isArray(cfg.bridgeCommand) && cfg.bridgeCommand.length) return cfg.bridgeCommand;
   const windowsScript = cfg.engineSnapshot ? path.join(cfg.engineSnapshot,'harness_bridge.py') :
     path.join(engineDirectory(cfg.workspace), 'harness_bridge.py');
+  const backend = backendFor(cfg.begin.flowProfile);
   // The SSH transport and remote worker must come from the same pinned release.
-  if(cfg.begin.flowProfile?.runtime==='ssh' && !cfg.begin.flowProfile.adapters)
+  if(backend==='ssh' && !registered)
     return [nativePython(),'-X','utf8','-u',
       path.join(cfg.components ? cfg.engineSnapshot : engineDirectory(cfg.workspace),'orfs_ssh_bridge.py'),configFile,cfg.tag,path.dirname(windowsScript)];
-  if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))return [nativePython(),'-X','utf8','-u',windowsScript];
-  const linuxScript = await linuxPath(windowsScript, cfg.distro);
+  if(backend==='ssh' || cfg.begin.flowProfile?.runtime==='native')return [nativePython(),'-X','utf8','-u',windowsScript];
+  const linuxScript = await bridgePath(windowsScript);
   const command = environmentCommand(orfsCommandArgs(cfg.begin.flowProfile,['python3','-u',linuxScript]), cfg.distro, process.platform,
-    {...process.env,EDA_WORKSPACE:cfg.workspace}, {project:cfg.artifactProjectRoot});
+    {...process.env,EDA_WORKSPACE:cfg.workspace}, {project:cfg.artifactProjectRoot,snapshot:cfg.engineSnapshot,registered});
   return [command.executable, ...command.args];
 }
 
@@ -125,7 +134,7 @@ function startBridge() {
       ? cfg.bridgeCommand
       : await bridgeCommand();
     const [commandExe, ...commandArgs] = command;
-    const child = spawnWsl(commandExe, commandArgs, ['pipe', 'pipe', 'pipe']);
+    const child = spawnBridge(commandExe, commandArgs, ['pipe', 'pipe', 'pipe']);
     bridge.process = child;
     bridgeId = 0;
     pending = new Map();
@@ -227,13 +236,13 @@ let bridgeCloseRequested = false;
 
 async function beginExecution(args) {
   const call = {...(args || {})};
-  if (call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.taskCost = {...call.taskCost,directory:await linuxPath(call.taskCost.directory,cfg.distro)};
-  if (call.interfaceLock && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.interfaceLock=await linuxPath(call.interfaceLock,cfg.distro);
+  if (call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.taskCost = {...call.taskCost,directory:await bridgePath(call.taskCost.directory)};
+  if (call.interfaceLock && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.interfaceLock=await bridgePath(call.interfaceLock);
   let staged = null;
   if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.input_dir=cfg.stage.sourceDir;
   else if (cfg.stage?.enabled) {
     staged = await stageDirectory(cfg.stage.sourceDir, {
-      workspace: cfg.workspace, provider: {distro: cfg.distro}, verifyInEngine: cfg.verifyInEngine,
+      workspace: cfg.workspace, provider: {distro: cfg.distro}, verifyInEngine: cfg.verifyInEngine, container:registered,
     });
     call.input_dir = staged.linux;
     if (cfg.verifyInEngine) call.inputHashes = staged.hashes;
@@ -307,7 +316,7 @@ async function handleAction(action, args, request) {
   }
   if (action === 'restore') {
     const call={...args};
-    if(call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.taskCost={...call.taskCost,directory:await linuxPath(call.taskCost.directory,cfg.distro)};
+    if(call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.taskCost={...call.taskCost,directory:await bridgePath(call.taskCost.directory)};
     const result=await bridgeRequest('restore',call,cfg.beginTimeoutMs);
     if(result?.restored!==true || !result.state)throw Error('Idle worker did not restore the saved attempt');
     const saved=result.reconciled;

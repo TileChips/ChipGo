@@ -1,20 +1,25 @@
 # EDA environment
 
-All three ChipGO v0.1.0 desktop targets use the same digest-pinned ORFS implementation and simulation images. The default flow uses Nangate45 typical with FreePDK45 rules and includes Yosys, OpenROAD, OpenSTA, KLayout, Icarus Verilog, and Verilator. [Flows and process libraries](FLOW_ADAPTERS.md)
+All desktop targets use one digest-pinned Linux image. The default flow uses Nangate45 typical and FreePDK45 rules. [Flows and technologies](FLOW_ADAPTERS.md)
 
 [Select an ORFS toolchain per project](TOOLCHAIN_PROFILES.md)
 
 ## Installation and environment check
 
-After installing the desktop app, open it online and follow the prompts for its managed environment. Use **Workbench → Configuration → Runtime environment check** to verify the tool images and verification components, then set your model provider and credentials in Settings. All three targets can run the bundled PicoRV32 example or open your own project. The example lives in `workspaces/PicoRV32` under each platform's app profile. [Installation steps](../../README.md#installation) · [Installers and checksums](VALIDATION-0.1.0.md)
+After installing the desktop app, open it online and follow the prompts for its managed environment. Use **Workbench → Configuration → Runtime environment check** to verify the EDA image and verification components, then set your model provider and credentials in Settings. All three targets can run the bundled PicoRV32 example or open your own project. The example lives in `workspaces/PicoRV32` under each platform's app profile. [Installation steps](../../README.md#installation) · [Installers and checksums](VALIDATION-0.1.0.md)
 
-ChipGO runs Linux amd64 containers through local Docker. On macOS and Windows it uses the Linux backend managed by Docker Desktop. ChipGO no longer provisions a separate Lima instance or WSL distribution. Docker Desktop still requires virtualization and may prompt for license acceptance and system permissions. Only the trusted controller receives the Docker socket. Use trusted builds and allow Docker to share the application data and project directories.
+### Local execution
 
-### Local container lifecycle
+The packaged engine uses bundled Python 3.12. Source builds use Python 3.11+ on PATH. Docker runs Yosys, OpenROAD, OpenSTA, KLayout, Verilator and Icarus Verilog inside Linux containers without access to the Docker socket. Share the application data and project directories with Docker.
 
-ChipGO starts containers on demand. Short checks for the same engine can share a controller. During consecutive implementation stages, a typical local ORFS job uses one controller and one tool container. The worker belongs to one attempt. It shuts down on completion, failure or idle timeout.
+The [Dockerfile](../../toolchain/Dockerfile) uses upstream ORFS tools and process libraries unchanged and adds the two simulators. Consecutive implementation stages can reuse a worker within an attempt. Simulation, independent acceptance and other projects can start isolated containers from the same image.
 
-Projects, retries, user commands and independent verification remain isolated. Simulation, signoff and layout export can start additional short-lived containers. If Docker cannot reuse a worker, ChipGO can start a fresh container for the next stage. The layout panel loads previews on demand and fetches geometry for interactive inspection or object lookup.
+On first launch, choose **Pull from Docker Hub** or **Build locally**. Desktop pulls [chipgo/chipgo-toolchain](https://hub.docker.com/r/chipgo/chipgo-toolchain) by digest. The local build sends only the bundled Dockerfile and needs network access for upstream dependencies. Desktop remembers the verified choice. In General → Execution environment, schedule a new pull or local rebuild for the next launch. If setup fails, retry, switch sources or reopen the app to use the last verified image. You can also quit Desktop and start with `--choose-image`. On macOS use `open -a ChipGO --args --choose-image`. Automation can set `CHIPGO_EDA_IMAGE_SOURCE` to `pull` or `build`. An existing runtime manifest takes precedence.
+
+Quick check reads Docker capacity and verifies the active image ID and platform without running a container. Full check probes the tools. The job limit and reserved memory apply to local EDA tasks. Save and restart after active jobs finish. Clear UI cache only affects browser caches for this profile. Projects, images and sessions are preserved.
+
+From the source root, switch with `npm run runtime -- pull` or `npm run runtime -- build`. The command writes `desktop/.runtime/eda-runtime.json` after all three PDK checks pass. A missing or invalid selection stops setup. SSH targets have their own configuration. [Build and offline transfer](../../toolchain/README.md)
+
 
 <a name="windows-local-eda"></a>
 
@@ -38,25 +43,21 @@ Projects, retries, user commands and independent verification remain isolated. S
 ### macOS Apple Silicon
 
 - **Install.** Verify and open the DMG, drag the app to Applications, and open it there. The app bundle is ad hoc signed. Follow any macOS approval prompt. [Apple's app-opening guide](https://support.apple.com/en-us/102445)
-- **First launch.** ChipGO detects, installs or starts Docker Desktop, then pulls and verifies the pinned tool images. Complete the first-run prompts.
+- **First launch.** ChipGO detects, installs or starts Docker Desktop, then prepares and verifies the tool image. Complete the first-run prompts.
 - **Execution and projects.** Choose a directory shared with Docker Desktop, such as `~/ChipGO-Projects`.
 
 ## Source builds and unmanaged toolchains
 
-Source development uses Node.js 24.24.0 and Python 3.11+. Run `npm run toolchain:check` in `desktop/` to prepare and verify Docker. For an unmanaged Linux host, check the images manually from the repository root.
+Source builds require Node.js 24.24.0 and Python 3.11+. Run these commands from the repository root to prepare Docker and check all three PDKs.
 
 To package both targets on Windows 11 x64, install Git, Node.js 24.24.0, Python and Docker Desktop with Linux containers. In PowerShell at the repository root, run `./desktop/scripts/build-windows-ubuntu.ps1`. It builds the current HEAD on Windows and in an isolated Ubuntu 26.04 container. Both packages stay in a new `desktop/.runtime/release-*/installers/` directory. Nothing is uploaded.
 
 ```bash
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:ee88641037a1c8e3403203bdca2b6256bf44a7957fa26719c8463ba638d76f9d
-docker pull --platform linux/amd64 docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19
-docker tag docker.io/ericyexuanzhe/chipgo-toolchain@sha256:155a324ef9cbf030c0eaa8aa6fdbf0c212df0bc10dabdcdb4e3703161a68fb19 chipgo/orfs-simulation:v2
-python3 engine/chipgo_engine/doctor.py --managed-setup
+npm run setup
+npm run doctor
 ```
 
-The simulation image includes Verilator 5.040 for timed HDL and C++ testbenches, plus Icarus Verilog and vvp 13.0. Use the published digest for a matching runtime. A local build from `toolchain/simulation.Dockerfile` can produce a different digest.
-
-An unmanaged environment needs the pinned KLayout build for independent LVS. Set `CHIPGO_KLAYOUT_ROOT` to the verified bundle when it is installed outside the runner's default location. Use `eda_preflight` to check the selected execution environment. [KLayout build](../../toolchain/klayout/README.md) · [Local API](AGENT_API.md) · [SSH backend](SSH_BACKEND.md)
+[Local API](AGENT_API.md) · [SSH backend](SSH_BACKEND.md)
 
 ## Acceptance and deliverables
 

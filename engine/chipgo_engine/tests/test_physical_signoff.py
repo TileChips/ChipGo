@@ -16,17 +16,14 @@ class PhysicalSignoff(unittest.TestCase):
         from physical_checks import repeated_verification
         with tempfile.TemporaryDirectory() as tmp, patch('physical_checks.verifier_identity',return_value='pinned'):
             work=Path(tmp)
-            check={'status':'tool_unavailable','tool':'pinned_klayout'}
+            check={'status':'tool_unavailable','tool':'klayout'}
             verdict={'passed':False,'verifier_identity':'pinned','physical_timeout_seconds':90,
                      'physical_checks':{'lvs_compare':check}}
             save(work/'verdict.json',verdict)
-            with patch('klayout_runtime.command',side_effect=ValueError('missing library')):
-                self.assertTrue(repeated_verification(work,90))
-            with patch('klayout_runtime.command',return_value=['klayout']):
-                self.assertFalse(repeated_verification(work,90))
-                check['status']='violations'
-                save(work/'verdict.json',verdict)
-                self.assertTrue(repeated_verification(work,90))
+            self.assertFalse(repeated_verification(work,90))
+            check['status']='violations'
+            save(work/'verdict.json',verdict)
+            self.assertTrue(repeated_verification(work,90))
 
     def test_abstract_lef_export_binds_the_final_odb_and_reuses_valid_output(self):
         from orfs_flow import export_lef, verified_lef

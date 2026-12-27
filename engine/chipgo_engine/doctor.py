@@ -1,18 +1,19 @@
 """Read-only probe of the pinned implementation and physical verification tools."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
 import json
 import re
 import shlex
 import subprocess
-from common import LOCAL_IMAGE, LOCAL_SIMULATION_IMAGE, local_image_id, PLATFORM, PLATFORM_DIR, PINS, TECHNOLOGY
-from klayout_runtime import command as klayout_command
+from common import LOCAL_IMAGE, PLATFORM, PLATFORM_DIR, PINS, TECHNOLOGY
 from lvs_check import check_deck
 from stage_artifacts import upstream_files
 from orfs_flow import inspect_image, verify_assets, STAGE_TARGETS
 from toolchain import OPENROAD, YOSYS, KLAYOUT, MAKE_ENV, check_versions
 
 
-def probe_simulators(image):
+def probe_simulators():
     probe = """set -e
 verilator --version
 iverilog -V > /tmp/iverilog.version 2>&1
@@ -25,7 +26,7 @@ iverilog -g2012 -o /tmp/tb /tmp/tb.sv
 vvp /tmp/tb
 """
     result = subprocess.run(['docker','run','--rm','--pull=never','--network','none',
-                             '--platform',PINS['architecture'],'--entrypoint','sh',local_image_id(image),'-c',probe],
+                             '--platform',PINS['architecture'],'--entrypoint','sh',LOCAL_IMAGE,'-c',probe],
                             capture_output=True,text=True,timeout=30)
     if result.returncode:
         raise RuntimeError('Simulator self-test failed: ' + (result.stderr or result.stdout)[-1000:])
@@ -49,12 +50,13 @@ def probe_tools():
     probe = 'set -e; '+MAKE_ENV+f"""
 test -f Makefile
 command -v make python3 >/dev/null
+tmp_version=$(mktemp)
+"{KLAYOUT}" -v >"$tmp_version" &
+klayout_pid=$!
 yosys_version=$("{YOSYS}" -V)
 openroad_version=$("{OPENROAD}" -version)
-klayout_version=$("{KLAYOUT}" -v)
 echo "CHIPGO_YOSYS=$yosys_version"
 echo "CHIPGO_OPENROAD=$openroad_version"
-echo "CHIPGO_KLAYOUT=$klayout_version"
 while [[ "$1" != -- ]]; do
   goal=$1
   shift
@@ -74,6 +76,9 @@ TCL
 echo 'import odb, openroad' >/tmp/check.py
 "{OPENROAD}" -no_init -no_splash -python -exit /tmp/check.py
 cd {shlex.quote(str(PLATFORM_DIR))}
+wait "$klayout_pid"
+klayout_version=$(<"$tmp_version")
+echo "CHIPGO_KLAYOUT=$klayout_version"
 echo CHIPGO_ASSETS
 {hashes}
 """
@@ -94,29 +99,28 @@ echo CHIPGO_ASSETS
     return identity, versions
 
 
+def managed_probes():
+    count = 1 if os.environ.get('EDA_BUILD_JOBS') == '1' else 2
+    with ThreadPoolExecutor(max_workers=count) as pool:
+        physical = pool.submit(probe_tools)
+        simulation = pool.submit(probe_simulators)
+        return physical.result(), simulation.result()
+
+
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--managed-setup',action='store_true')
     args=parser.parse_args()
-    native_lvs=None
-    simulation_image_id=None
     simulators=None
     try:
         deck_sha256=check_deck()
-        image, versions = probe_tools()
         if args.managed_setup:
-            if TECHNOLOGY['lvs']['runtime']=='bundle':
-                native_lvs=subprocess.run(klayout_command()+['-v'],capture_output=True,text=True,check=True,timeout=30).stdout.strip()
-            simulation=subprocess.run(['docker','image','inspect',LOCAL_SIMULATION_IMAGE,
-                                       '--format','{{.Id}} {{.Os}}/{{.Architecture}}'],
-                                      capture_output=True,text=True,check=True,timeout=30).stdout.split()
-            if simulation != [LOCAL_SIMULATION_IMAGE,PINS['architecture']]:
-                raise RuntimeError('Simulator image differs from the selected lock')
-            simulation_image_id=PINS['simulation_image_id']
-            simulators=probe_simulators(simulation_image_id)
+            (image, versions), simulators = managed_probes()
+        else:
+            image, versions = probe_tools()
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
         print(json.dumps(dict(passed=False,platform=PLATFORM,error=str(error))))
         raise SystemExit(1)
     print(json.dumps(dict(passed=True,image_id=image,platform=PLATFORM,lvs_deck_sha256=deck_sha256,
-                          native_lvs=native_lvs,simulation_image_id=simulation_image_id,simulators=simulators,
+                          simulators=simulators,
                           versions=versions,output='\n'.join(versions.values()),error=''),ensure_ascii=False))

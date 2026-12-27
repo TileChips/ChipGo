@@ -1,4 +1,4 @@
-"""CLI: python3 engine/chipgo_engine/run.py doctor|run|report. Use scripts/docker-engine.cjs on the host."""
+"""Host CLI entry point for node desktop/scripts/docker-engine.cjs doctor|run|report."""
 import argparse
 import json
 import re
@@ -30,7 +30,7 @@ def execute(tag,input_dir,mode,attempts,timeout,scenario='clean'):
         rtl2gds_complete=verdict.get('rtl2gds_complete',False),functional_pass=verdict.get('functional_pass',False),
         physical_pass=verdict.get('physical_pass',False),timing_pass=verdict.get('timing_pass',False),
         attempts=engine.attempt,seconds=round(time.time()-engine.started,3),error=error,
-        verdict=str((engine.work/'verdict.json').relative_to(HERE)),
+        verdict=(engine.work/'verdict.json').relative_to(RUNTIME.parent).as_posix(),
         decisions=sum(e['action']=='decision' for e in engine.events))
     publish_acceptance(job, engine.work, verdict, summary_patch=summary)
     return summary

@@ -57,14 +57,21 @@ def matching_sram_views(config, inputs, comparison):
     return views[0] if len(views) == 1 else views
 
 
-def compare_sram_hierarchy(out, checks, klayout, deck, top, gds, cdl, views):
+def compare_sram_hierarchy(out, checks, klayout, deck, top, gds, cdl, views, *, work=None):
     views = views if isinstance(views, list) else [views]
+    def mapped(value):
+        if not isinstance(value, Path) or klayout[:2] != ['docker','run']:
+            return str(value)
+        if value.is_relative_to(HERE):
+            return '/eda/'+value.relative_to(HERE).as_posix()
+        return '/work/'+value.relative_to(work).as_posix()
+
     sources = dict(gds=gds, reference=cdl)
     masters = {}
     for name, layout, reference in views:
         if not re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', name) or name in masters or name.upper()==top.upper():
             raise ValueError('Invalid SRAM master')
-        masters[name] = dict(gds=str(layout), cdl=str(reference))
+        masters[name] = dict(gds=mapped(Path(layout)), cdl=mapped(Path(reference)))
         sources[name+'.gds'], sources[name+'.cdl'] = layout, reference
     source_hashes = {key: sha(path) for key, path in sources.items()}
     catalogue = out/'sram-masters.json'
@@ -76,8 +83,8 @@ def compare_sram_hierarchy(out, checks, klayout, deck, top, gds, cdl, views):
     proof = out/'lvs-sram-normalization.json'
 
     def run(stage, script, log, reports, timeout, **values):
-        args = [arg for key, value in values.items() for arg in ('-rd', f'{key}={value}')]
-        checks.run(stage, klayout + ['-r', str(script), *args], log, reports, timeout,
+        args = [arg for key, value in values.items() for arg in ('-rd', f'{key}={mapped(value)}')]
+        checks.run(stage, klayout + ['-r', mapped(script), *args], log, reports, timeout,
                    cache_inputs=source_hashes)
 
     run('lvs_sram_prepare', HERE/'lvs/normalize_chip_sram.py', out/'lvs-sram-normalize.log',
@@ -95,7 +102,7 @@ def compare_sram_hierarchy(out, checks, klayout, deck, top, gds, cdl, views):
     report, receipt = out/'layout-sram.lvsdb', out/'lvs-sram.json'
     run('lvs_sram_compare', combined, out/'klayout-lvs-sram.log', (report, *topologies.values()), 5400,
         input=norm_gds, schematic=norm_cdl, lvs_report=report, work=out, sram_masters=','.join(masters),
-        python=sys.executable, matcher=HERE/'lvs/sram_topology.py')
+        python='/usr/bin/python3' if klayout[:2]==['docker','run'] else sys.executable, matcher=HERE/'lvs/sram_topology.py')
     run('lvs_sram_report', HERE/'lvs/read_report.py', out/'lvs-sram-report.log', (receipt,), 120,
         expected_top=top, lvs_report=report, receipt=receipt)
     if source_hashes != {key: sha(path) for key, path in sources.items()}:

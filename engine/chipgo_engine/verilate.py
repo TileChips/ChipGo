@@ -17,7 +17,9 @@ args=sys.argv[1:]
 started=time.monotonic()
 cpp_mode='--cpp-testbench' in args
 if cpp_mode: args.remove('--cpp-testbench')
-out=Path(args[args.index('--Mdir')+1])
+destination=Path(args[args.index('--Mdir')+1])
+out=Path(os.environ.get('CHIPGO_COMPILE_DIR',destination))
+args[args.index('--Mdir')+1]=str(out)
 binary=args[args.index('-o')+1]
 compilers=sorted(glob.glob('/nix/store/*-gcc-wrapper-*/bin'))
 os.environ['PATH']=os.pathsep.join(compilers+[os.environ.get('PATH','')])
@@ -48,5 +50,6 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=int(os.environ.get('EDA_B
     for f in concurrent.futures.as_completed(futures):
         objects.append(f.result())
         print(f'EDA_BUILD CXX {len(objects)}/{len(sources)} {futures[f].name}',flush=True)
-subprocess.run(['g++','-pthread',*objects,'-latomic','-o',str(out/binary)],check=True)
-print(f'EDA_BUILD linked {out/binary}; elapsed {time.monotonic()-started:.1f}s',flush=True)
+destination.mkdir(exist_ok=True,parents=True)
+subprocess.run(['g++','-pthread',*objects,'-latomic','-o',str(destination/binary)],check=True)
+print(f'EDA_BUILD linked {destination/binary}; elapsed {time.monotonic()-started:.1f}s',flush=True)
