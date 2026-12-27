@@ -269,3 +269,36 @@ test('stock exceptions cannot bypass managed tests or qualify a different pin', 
   assert.equal(qualify(false, run).stock, 'failed');
   assert.equal(qualify(true, () => { throw Error('invalid lock'); }).stock, 'not-run');
 });
+
+test('upgrade review collects all service and client conflicts without executing candidate code', async (t) => {
+  const {upgradeReview} = await import('../scripts/harness-report.mjs');
+  const a = installFixture(t), b = installFixture(t, '1.0.1');
+  const lock = JSON.parse(fs.readFileSync(path.join(b.root, 'package-lock.json')));
+  lock.packages['node_modules/@deepseek-ai/dsh'].dependencies = {
+    '@deepseek-ai/cordis-plugin-timer': '1.0.0',
+    '@deepseek-ai/cordis-plugin-group': '1.0.0',
+  };
+  lock.packages['node_modules/helper/node_modules/@deepseek-ai/cordis-plugin-group'] = {version:'1.0.0'};
+  b.write('package-lock.json', lock);
+  b.write('node_modules/' + b.client + '/package.json', {name:b.client, version:'1.0.1',
+    dsh:{client:{inject:['new-service']}}});
+  b.write(b.entry, 'throw Error("never execute a candidate")');
+  const report = upgradeReview(a.root,b.root);
+  assert.equal(report.review.blocked,true);
+  assert.deepEqual(report.conflicts.development.map(row => row.kind), ['range','range','nested']);
+  assert.deepEqual(report.clients[0].upstream.inject, ['new-service']);
+  assert.equal(report.clients[0].file,'src/example-client/package.json');
+  assert.equal(fs.readFileSync(path.join(b.root, b.entry),'utf8'), 'throw Error("never execute a candidate")');
+});
+
+test('adapter preview reports broken anchors without rewriting files', async (t) => {
+  const {previewAdapters} = await import('../scripts/harness-adapters.mjs');
+  const b = installFixture(t);
+  const file = 'dsh-system-prompt/lib/index.js';
+  const entry = 'node_modules/@deepseek-ai/' + file;
+  b.write(entry, 'throw Error("untrusted")');
+  const [row] = previewAdapters(b.root,new Set([file]));
+  assert.equal(row.status,'blocked');
+  assert.match(row.reason,/anchor/);
+  assert.equal(fs.readFileSync(path.join(b.root,entry),'utf8'),'throw Error("untrusted")');
+});

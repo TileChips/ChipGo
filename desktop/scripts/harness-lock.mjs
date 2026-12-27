@@ -54,6 +54,31 @@ export function clientOverrides(directory) {
   return clients;
 }
 
+function* unmetRequirements(pkg, lock) {
+  for (const deps of [pkg.dependencies, pkg.peerDependencies]) {
+    for (const [dependency, range] of Object.entries(deps ?? {})) {
+      if (!managed(dependency)) continue;
+      const selected = lock.packages['node_modules/' + dependency]?.version;
+      if (!selected && pkg.peerDependenciesMeta?.[dependency]?.optional) continue;
+      if (!semver.satisfies(selected, range)) yield {dependency, range, selected};
+    }
+  }
+}
+
+// The installer stops on a mismatch. The review report needs every affected consumer.
+export function serviceConflicts(lock) {
+  const conflicts = [];
+  for (const [location, pkg] of Object.entries(lock.packages)) {
+    const name = location.split('node_modules/').at(-1);
+    if (!managed(name)) continue;
+    if (location !== 'node_modules/' + name)
+      conflicts.push({kind: 'nested', location, version: pkg.version});
+    for (const row of unmetRequirements(pkg, lock))
+      conflicts.push({kind: 'range', location, ...row, selected: row.selected ?? null});
+  }
+  return conflicts;
+}
+
 // DSH and its Cordis plugins share the same services. Check the checkout and
 // the unpacked runtime against one dependency graph, including peer ranges.
 export function verifyHarnessTree(directory, manifest, lock, {production = false} = {}) {
@@ -87,15 +112,8 @@ export function verifyHarnessTree(directory, manifest, lock, {production = false
       throw Error('Unexpected lock entry: ' + location);
     if (pkg.engines?.node && !semver.satisfies(process.version, pkg.engines.node))
       throw Error('Unsupported Node version for ' + name + '. Use ' + pkg.engines.node);
-    for (const deps of [pkg.dependencies, pkg.peerDependencies]) {
-      for (const [dep, range] of Object.entries(deps ?? {})) {
-        if (!managed(dep)) continue;
-        const selected = lock.packages['node_modules/' + dep]?.version;
-        if (!selected && pkg.peerDependenciesMeta?.[dep]?.optional) continue;
-        if (!semver.satisfies(selected, range))
-          throw Error(`${name} requires ${dep} ${range}, got ${selected}`);
-      }
-    }
+    for (const {dependency, range, selected} of unmetRequirements(pkg, lock))
+      throw Error(`${name} requires ${dependency} ${range}, got ${selected}`);
     if (harness.test(name)) count++;
     if (production && pkg.dev) continue;
     const file = path.join(install, location, 'package.json');

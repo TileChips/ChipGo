@@ -1,10 +1,11 @@
 import fs from 'node:fs';
+import {previewAdapters} from './harness-adapters.mjs';
 import {reviewPlan} from './harness-qualification.mjs';
 import path from 'node:path';
 import {inspectSelectors} from './harness-selectors.mjs';
 import {createHash} from 'node:crypto';
 import {isDeepStrictEqual} from 'node:util';
-import {installRoot, clientOverrides, verifyClientManifest, managed, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
+import {installRoot, clientOverrides, verifyClientManifest, managed, serviceConflicts, verifyHarnessTree, verifyRuntimeLock} from './harness-lock.mjs';
 
 const read = (root, file) => JSON.parse(fs.readFileSync(path.join(root, file), 'utf8'));
 
@@ -151,6 +152,30 @@ export function compareInstallations(root, candidate) {
   return result;
 }
 
+// An inspection cannot grant approval. Keep the original comparison and
+// runtime checks separate from suggested edits to the trusted checkout.
+export function upgradeReview(root, candidate) {
+  const result = compareInstallations(root, candidate);
+  const install = installRoot(candidate);
+  const adapters = previewAdapters(install, new Set(result.changed));
+  const clients = [];
+  for (const [file, local] of clientOverrides(root)) {
+    const manifest = 'node_modules/' + local.name + '/package.json';
+    const upstream = fs.existsSync(path.join(install, manifest))
+      ? read(install, manifest).dsh?.client ?? null : null;
+    if (!isDeepStrictEqual(local.dsh?.client, upstream))
+      clients.push({file, package: local.name, current: local.dsh?.client, upstream});
+  }
+  const conflicts = {
+    development: serviceConflicts(read(install, 'package-lock.json')),
+    runtime: serviceConflicts(read(candidate, 'runtime/dsh/package-lock.json')),
+  };
+  const review = reviewPlan(result);
+  if (adapters.some(row => row.status !== 'applicable') || clients.length ||
+      conflicts.development.length || conflicts.runtime.length) review.blocked = true;
+  return {...result, review, conflicts, clients, adapters};
+}
+
 if (import.meta.main) {
   const root = path.resolve(import.meta.dirname, '..');
   const args = process.argv.slice(2);
@@ -159,8 +184,7 @@ if (import.meta.main) {
     console.log(JSON.stringify(result, null, 2));
     if (result.selectors.missing.length || result.adapters.missing.length || result.adapters.unknown.length) process.exitCode = 1;
   } else if (args.length === 2 && args[0] === '--compare' && path.isAbsolute(args[1])) {
-    const result = compareInstallations(root, args[1]);
-    result.review = reviewPlan(result);
+    const result = upgradeReview(root, args[1]);
     console.log(JSON.stringify(result, null, 2));
     if (result.review.blocked) process.exitCode = 1;
   } else throw Error('Use npm run harness:report [-- --compare <absolute desktop path>]');

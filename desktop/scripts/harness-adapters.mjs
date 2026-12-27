@@ -255,35 +255,7 @@ function workspace(source) {
 }
 
 const digest = (text) => createHash('sha256').update(text).digest('hex');
-export function adaptHarness(desktop, {check, refresh}) {
-  const root = path.join(desktop, 'node_modules/@deepseek-ai');
-  const version = manifest.dependencies['@deepseek-ai/dsh'];
-  const fingerprints = {};
-  const pending = [];
-  const adapt = (pkg, entry, edit) => {
-    const filename = `${pkg}/lib/${entry}.js`;
-    const file = path.join(root, filename);
-    if (JSON.parse(fs.readFileSync(path.join(root, pkg, 'package.json'))).version !== version)
-      throw Error('DSH package version mismatch: ' + pkg);
-    const raw = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
-    const actual = digest(raw);
-    const previous = hashes[filename];
-    if (!refresh && previous?.adapted === actual) return;
-    if (
-      check ||
-      (!refresh && previous?.source !== actual) ||
-      (refresh && previous?.adapted === actual)
-    )
-      throw Error('Unexpected DSH file, reinstall clean dependencies and rebuild: ' + filename);
-    const client = entry === 'client';
-    const output = edit(client ? normalizeClient(raw) : raw);
-    const result = client ? brandClientCopy(output, pkg) : output;
-    if (client) new Script(result, {filename});
-    fingerprints[filename] = {source: actual, adapted: digest(result)};
-    pending.push([file, result]);
-    if (!refresh && previous.adapted !== digest(result))
-      throw Error('Review DSH adapter output: ' + filename);
-  };
+function visitAdapters(adapt) {
   const patch = (name, edit) => adapt('dsh-client-ui-' + name, 'client', edit);
   // DSH separates the schema list from the presentation waterfall. Expose
   // this step's detached schemas to ChipGO while preserving native execution,
@@ -340,6 +312,61 @@ export function adaptHarness(desktop, {check, refresh}) {
     ),
   );
   desktopSurfaces(patch);
+}
+
+function transformAdapter(raw, pkg, entry, edit) {
+  const client = entry === 'client';
+  const output = edit(client ? normalizeClient(raw) : raw);
+  return client ? brandClientCopy(output, pkg) : output;
+}
+
+// Apply only trusted, local text transforms in memory. Missing anchors require
+// review, even when upstream may already implement the desired behavior.
+export function previewAdapters(install, changed) {
+  const rows = [];
+  visitAdapters((pkg, entry, edit) => {
+    const file = pkg + '/lib/' + entry + '.js';
+    if (!changed.has(file)) return;
+    const raw = fs.readFileSync(path.join(install, 'node_modules/@deepseek-ai', file), 'utf8')
+      .replaceAll('\r\n', '\n');
+    try {
+      const output = transformAdapter(raw, pkg, entry, edit);
+      rows.push({file, status: output === raw ? 'review-removal' : 'applicable'});
+    } catch (error) {
+      rows.push({file, status: 'blocked', reason: error.message.slice(0, 240)});
+    }
+  });
+  return rows;
+}
+
+export function adaptHarness(desktop, {check, refresh}) {
+  const root = path.join(desktop, 'node_modules/@deepseek-ai');
+  const version = manifest.dependencies['@deepseek-ai/dsh'];
+  const fingerprints = {};
+  const pending = [];
+  const adapt = (pkg, entry, edit) => {
+    const filename = `${pkg}/lib/${entry}.js`;
+    const file = path.join(root, filename);
+    if (JSON.parse(fs.readFileSync(path.join(root, pkg, 'package.json'))).version !== version)
+      throw Error('DSH package version mismatch: ' + pkg);
+    const raw = fs.readFileSync(file, 'utf8').replaceAll('\r\n', '\n');
+    const actual = digest(raw);
+    const previous = hashes[filename];
+    if (!refresh && previous?.adapted === actual) return;
+    if (
+      check ||
+      (!refresh && previous?.source !== actual) ||
+      (refresh && previous?.adapted === actual)
+    )
+      throw Error('Unexpected DSH file, reinstall clean dependencies and rebuild: ' + filename);
+    const result = transformAdapter(raw, pkg, entry, edit);
+    if (entry === 'client') new Script(result, {filename});
+    fingerprints[filename] = {source: actual, adapted: digest(result)};
+    pending.push([file, result]);
+    if (!refresh && previous.adapted !== digest(result))
+      throw Error('Review DSH adapter output: ' + filename);
+  };
+  visitAdapters(adapt);
   if (refresh)
     fs.writeFileSync(
       new URL('./client-adapters.json', import.meta.url),
