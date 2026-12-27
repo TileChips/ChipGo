@@ -90,7 +90,7 @@ function stage(build, root) {
   return dest;
 }
 
-async function boot(build, root, sessionId, rollback = false) {
+async function boot(build, root, sessionId, mode = 'start') {
   const {_electron} = await import('@playwright/test');
   const profile = path.join(root, 'profile');
   const env = {
@@ -113,7 +113,7 @@ async function boot(build, root, sessionId, rollback = false) {
     executablePath: path.join(root, installationName, build.binary),
     cwd: root,
     env,
-    args: rollback ? ['--rollback-components'] : [],
+    args: mode === 'rollback' ? ['--rollback-components'] : [],
     timeout: 120000,
   });
   try {
@@ -129,7 +129,15 @@ async function boot(build, root, sessionId, rollback = false) {
       if (fs.existsSync(log) && fs.readFileSync(log).subarray(offset).includes('startup failed:'))
         throw Error('Desktop startup failed in ' + profile);
       const health = await request(profile, '/v1/health').catch(() => null);
-      if (health?.apiVersion === 1 && !health.componentTrial) {
+      if (
+        health?.apiVersion === 1 &&
+        !health.componentTrial &&
+        (mode === 'start' ||
+          fs
+            .readFileSync(log)
+            .subarray(offset)
+            .includes('Component trial healthy ' + build.record.id))
+      ) {
         ready = true;
         break;
       }
@@ -164,18 +172,16 @@ export async function testUpgrade(baseline, candidate, component) {
     const installed = stage(before, root);
     const saved = path.join(root, 'previous');
     const first = await boot(before, root);
-    // Finalize the new DSH session on the baseline before comparing existing history.
-    const baselineRestart = after ? await boot(before, root, first.sessionId) : null;
     if (after) {
       fs.renameSync(installed, saved);
       stage(after, root);
     }
-    const restart = await boot(after || before, root, first.sessionId);
+    const restart = await boot(after || before, root, first.sessionId, after ? 'upgrade' : 'start');
     if (after) {
       fs.renameSync(installed, path.join(root, 'candidate'));
       fs.renameSync(saved, installed);
     }
-    const restored = after ? await boot(before, root, first.sessionId, true) : null;
+    const restored = after ? await boot(before, root, first.sessionId, 'rollback') : null;
     fs.rmSync(root, {recursive: true, force: true});
     const digests = (record) =>
       Object.fromEntries(
@@ -187,7 +193,6 @@ export async function testUpgrade(baseline, candidate, component) {
       before: digests(before.record),
       after: after && digests(after.record),
       first,
-      baselineRestart,
       restart,
       restored,
     };

@@ -23,6 +23,7 @@ ChipGO Desktop 是主要入口。按要改的功能找到对应目录。
 | 想修改的功能 | 入口 | 职责 |
 | --- | --- | --- |
 | 窗口、设置、凭据与更新 | [desktop/src/main.cjs](../../desktop/src/main.cjs) | Electron 启动受管 DSH，向工作台提供原生桥 |
+| 打包、安装与本地控制 | [组件](../../desktop/tooling/components.mjs) · [安装](../../desktop/tooling/setup.mjs) · [本地 API](../../desktop/tooling/local.mjs) | 仅供源码脚本使用。旧版 Studio 及技能库归入 `desktop/compat/` |
 | Desktop 宿主能力 | [Host API](../../plugins/dsh/agent/src/host-services.cjs) · [桌面适配器](../../desktop/src/agent-host.cjs) | 在 DSH 加载插件前注入本地 API、会话删除、离线手册与试运行保护 |
 | 插件共享代码 | [plugins/dsh/shared](../../plugins/dsh/shared/) | 项目规格、文件读取、会话标识与界面数据 |
 | 工作台、面板与版图窗口 | [plugins/dsh/workbench](../../plugins/dsh/workbench/) | React 界面、DSH 客户端插件和版图查看器 |
@@ -48,7 +49,9 @@ Runner 将[变更规划](../../engine/runner/api/planning.mjs)和[结果读取](
 
 按改动范围运行 `npm run test:runner`、`npm run test:agent`、`npm run test:workbench` 或 `npm run test:desktop`。Python 引擎使用 `npm run test:engine`，工具链集成使用 `npm run test:integration`，独立社区包使用 `npm run test:community`。默认 `npm test` 仍覆盖各模块的可移植测试。
 
-在根目录运行 `npm run perf:workbench -- --check` 测量两种工作台客户端包和合成历史记录。完整列表读取运行元数据，按 ID 去重、按时间排序后只为前 100 条整理报告。指定运行的进度轮询直接查看该会话的活动和归档目录。脚本分别生成 10、100、1000 条记录，预热后报告三次读取的中位耗时。CI 检查包大小和返回数据量，耗时供同机比较。该测试不启动 EDA 流程。
+在根目录运行 `npm run test:structure` 可检查静态导入和 CommonJS 依赖环。对仓库和 `engine/chipgo_engine` 分别生成 Archify 报告后，可运行 `npm run check:complexity -- <系统报告的raw-facts.json> <引擎报告的raw-facts.json>`。本地检查会核对已分析的源码内容，要求 JavaScript 和 Python 函数的圈复杂度分别低于 80 和 70。CI 无需安装 Archify。
+
+在根目录运行 `npm run perf:workbench -- --check` 测量两种工作台客户端包和合成历史记录。完整列表读取运行元数据，按 ID 去重、按时间排序后只为前 100 条整理报告。列表最多缓存 2048 条排序与去重所需的记录头，每次核对运行与状态文件，可见行重新读取完整内容。指定运行的进度轮询绕过缓存，直接查看该会话的活动和归档目录。脚本分别生成 10、100、1000 条记录，预热后报告三次读取的中位耗时。CI 检查包大小和返回数据量，耗时供同机比较。该测试不启动 EDA 流程。
 
 开发依赖由根目录工作区管理。桌面端按 `desktop/runtime/dsh/package-lock.json` 在独立目录组装 DSH，使用自己的配置和插件。工作台与 Agent 各有版本，发行时验证整套组件。Agent 和工作台都不直接导入桌面源码。用户自装 DSH 可使用[社区版插件](../../plugins/dsh/README.md#社区版安装)，其他插件与自定义配置可能导致冲突，项目不保证可靠性或兼容性。详见 [Harness 升级](HARNESS_UPGRADE.md)。
 

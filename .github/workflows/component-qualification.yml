@@ -33,6 +33,7 @@ jobs:
       PYTHONUTF8: '1'
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       DSH_TELEMETRY_DISABLED: '1'
+      CHIPGO_TEST_DISPLAY: secondary
       TARGET: ${{ matrix.target }}
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
@@ -73,11 +74,15 @@ jobs:
           if [[ "$PLATFORM" == mac ]]; then opts+=(-c.mac.identity=-); fi
           node ../node_modules/electron-builder/cli.js "--$PLATFORM" dir "--$ARCH" --publish never "${opts[@]}"
       - run: node scripts/verify-package.mjs "$APP" --test-package
+      - name: Restart the packaged Desktop and re-open an isolated session
+        run: node scripts/test-component-upgrade.mjs "$APP" > .runtime/restart.json
       - name: Measure exact set and reject each single-component mutation
         run: node scripts/qualify-components.mjs "$APP" .runtime/candidate.json
       - uses: actions/upload-artifact@v4
         with:
           name: candidate-${{ matrix.target }}-${{ github.sha }}
-          path: desktop/.runtime/candidate.json
+          path: |
+            desktop/.runtime/candidate.json
+            desktop/.runtime/restart.json
           if-no-files-found: error
           retention-days: 14

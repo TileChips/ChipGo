@@ -75,6 +75,40 @@ test('source engine and persisted workspace data have distinct locations', () =>
   assert.match(selectEngine(root).sha256, /^[a-f0-9]{64}$/);
 });
 
+function staticCycles(inputs) {
+  const visited = new Set();
+  const stack = new Set();
+  const cycles = [];
+  function visit(file) {
+    if (stack.has(file)) {
+      const path = [...stack];
+      cycles.push([...path.slice(path.indexOf(file)), file].join(' -> '));
+      return;
+    }
+    if (visited.has(file)) return;
+    visited.add(file);
+    stack.add(file);
+    for (const dep of inputs[file]?.imports ?? []) {
+      if (!dep.external && ['import-statement', 'require-call'].includes(dep.kind)) visit(dep.path);
+    }
+    stack.delete(file);
+  }
+  for (const file of Object.keys(inputs)) visit(file);
+  return cycles.sort();
+}
+
+test('cycle checks follow static ESM and CommonJS imports across shared dependencies', () => {
+  const inputs = {
+    a: {imports: [{kind: 'import-statement', path: 'b'}]},
+    b: {imports: [{kind: 'require-call', path: 'c'}]},
+    c: {imports: [{kind: 'dynamic-import', path: 'a'}]},
+    d: {imports: [{kind: 'require-call', path: 'c'}]},
+  };
+  assert.deepEqual(staticCycles(inputs), []);
+  inputs.c.imports.push({kind: 'require-call', path: 'b'});
+  assert.deepEqual(staticCycles(inputs), ['b -> c -> b']);
+});
+
 test('production adapters consume only public module entry points', async () => {
   const runner = 'engine/runner';
   const agent = 'plugins/dsh/agent';
@@ -99,6 +133,8 @@ test('production adapters consume only public module entry points', async () => 
   ]);
   const legacy = agent + '/compat.mjs';
   const entryPoints = [
+    'core/src',
+    'engine/runner',
     'plugins/dsh/agent/src',
     'plugins/dsh/workbench/src',
     'plugins/dsh/shared',
@@ -125,6 +161,7 @@ test('production adapters consume only public module entry points', async () => 
     loader: {'.css': 'text', '.svg': 'dataurl'},
     logLevel: 'silent',
   });
+  assert.deepEqual(staticCycles(metafile.inputs), []);
   for (const [file, info] of Object.entries(metafile.inputs)) {
     const directImports = new Set();
     for (const {path, kind, external} of info.imports) {

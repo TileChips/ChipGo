@@ -8,6 +8,9 @@ Start in [Desktop](desktop/src/main.cjs) to follow application startup. Start in
 desktop/                        Electron shell, setup, packaging and native bridge
   src/                          Main process, preload and DSH client overrides
     ipc/                        Sender checks and native channel handlers
+  tooling/                      Node-only APIs for local control, setup and packaging
+  scripts/                      Command-line tools and build hooks
+  compat/                       Legacy Studio entry and skill library
   runtime/dsh/                  Independent production CLI manifest and lock
 plugins/dsh/
   workbench/                    Desktop and Community clients, panels and layout viewer
@@ -60,6 +63,10 @@ Only the first row belongs to the Desktop runtime. The source utilities stay out
 [Planning](engine/runner/api/planning.mjs) prepares changes and checkpoints. [Results](engine/runner/api/results.mjs) reads completed runs. Use `results` for measured values, `verdict` for acceptance, `reports` for readable analysis, `artifacts` for generated files and `logs` for command output. Keep the `eda_evidence` tool, serialized fields, existing file names in run directories and the legacy `@chipgo/runner/evidence` alias stable for existing clients.
 
 Run `npm run perf:workbench -- --check` from the root to compile both clients and profile synthetic histories of 10, 100 and 1,000 runs. [The benchmark](tests/profile-workbench.mjs) reports the median of three warm reads and enforces size limits for bundles and responses. Timing is diagnostic. The Host sorts and deduplicates metadata before loading reports for the visible rows. Polling one run looks up its ID in the active and archived directories.
+
+The Host caches at most 2,048 history headers. It checks both metadata files on each listing and reloads visible rows. Progress polling bypasses the cache. CI checks static imports and CommonJS dependencies for cycles and caps the compressed Desktop and Community clients at 430 and 350 KiB respectively.
+
+For a local complexity check, run `npm run check:complexity -- <system-raw-facts.json> <python-raw-facts.json>` with fresh Archify exports from the repository and `engine/chipgo_engine`. The check compares analyzed source text to the checkout. Function complexity must stay below 80 for project JavaScript and 70 for Python. CI does not require Archify.
 
 ## Extension points
 

@@ -52,7 +52,13 @@ const headers = new Map();
 const MAX_HEADERS = 2048;
 
 function fileIdentity(file) {
-  const stat = fs.lstatSync(file, {bigint: true, throwIfNoEntry: false});
+  let stat;
+  try {
+    stat = fs.lstatSync(file, {bigint: true, throwIfNoEntry: false});
+  } catch {
+    // Permission changes or a concurrent move invalidate the cached header.
+    return null;
+  }
   if (!stat?.isFile()) return null;
   return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
 }
