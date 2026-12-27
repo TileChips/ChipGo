@@ -225,6 +225,64 @@ async function engineJobDir(tag) {
 
 let bridgeCloseRequested = false;
 
+async function beginExecution(args) {
+  const call = {...(args || {})};
+  if (call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.taskCost = {...call.taskCost,directory:await linuxPath(call.taskCost.directory,cfg.distro)};
+  if (call.interfaceLock && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.interfaceLock=await linuxPath(call.interfaceLock,cfg.distro);
+  let staged = null;
+  if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.input_dir=cfg.stage.sourceDir;
+  else if (cfg.stage?.enabled) {
+    staged = await stageDirectory(cfg.stage.sourceDir, {
+      workspace: cfg.workspace, provider: {distro: cfg.distro}, verifyInEngine: cfg.verifyInEngine,
+    });
+    call.input_dir = staged.linux;
+    if (cfg.verifyInEngine) call.inputHashes = staged.hashes;
+  }
+  try {
+    const result = await bridgeRequest('begin', call);
+    state.tag = result?.tag || cfg.tag;
+    state.engineState = result?.state || null;
+    saveState({tag: state.tag, engineState: state.engineState, lastError: null});
+    return result;
+  } finally {
+    try { staged?.dispose(); } catch {}
+  }
+}
+
+async function executeEngineAction(action, args) {
+  const result = await bridgeRequest(action, args);
+  if (state.status === 'cancelling' || finalizing || finished) throw Error('EDA operation cancelled or run terminated');
+  // Snapshot the engine's own state after mutating actions so a later host can
+  // read real progress even if this supervisor disappears right after.
+  let engineState = state.engineState;
+  if (action === 'advance' && result?.state) engineState = result.state;
+  else if (!['state'].includes(action)) {
+    try { engineState = await bridgeRequest('state', {}, 120000); } catch {}
+  } else engineState = result;
+  if (state.status === 'cancelling' || finalizing || finished) throw Error('EDA operation cancelled or run terminated');
+  const restarted=!result?.blocked && engineState?.attempt!==state.engineState?.attempt &&
+    (action==='restart' || result?.executed?.action==='restart');
+  saveState({engineState:engineState ?? state.engineState,lastError:null,
+    ...(restarted?{verdict:null,completedAt:null}:{})});
+  const stageResult=action==='advance'?result?.result:result;
+  const completedStage=result?.executed?.arguments?.name ?? (action==='stage'?args?.name:null);
+  if(stageResult?.log && engineState?.attempt && completedStage){
+    const folder=`attempt-${String(engineState.attempt).padStart(2,'0')}`;
+    stageResult.evidence=[stageResult.log,`${folder}/${completedStage}-execution.json`]
+      .map(file=>({...artifactReference(file,state.tag || cfg.tag),status:'available'}));
+  }
+  if (!result?.blocked && (action === 'verify' || result?.executed?.action === 'verify')) {
+    const verdict = action === 'verify' ? result : result.result;
+    const passed = verdict?.passed === true;
+    // A rejected attempt remains available for evidence-led review and repair.
+    // Only a successful verdict completes the run; engine failures terminate it.
+    saveState({status: passed && !cfg.begin?.model_supervised ? 'completed' : 'idle',
+      completedAt: passed && !cfg.begin?.model_supervised ? new Date().toISOString() : null,
+      verdict: {passed, problems: verdict?.problems ?? null}});
+  }
+  return result;
+}
+
 async function handleAction(action, args, request) {
   if (request?.expectedReviewKey && (state.pauseRequested || state.engineState?.model_decision?.used ||
       reviewedStageKey(state.engineState?.model_decision)!==request.expectedReviewKey)) {
@@ -245,27 +303,7 @@ async function handleAction(action, args, request) {
     }
   }
   if (action === 'begin') {
-    const call = {...(args || {})};
-    if (call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.taskCost = {...call.taskCost,directory:await linuxPath(call.taskCost.directory,cfg.distro)};
-    if (call.interfaceLock && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime)) call.interfaceLock=await linuxPath(call.interfaceLock,cfg.distro);
-    let staged = null;
-    if(['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.input_dir=cfg.stage.sourceDir;
-    else if (cfg.stage?.enabled) {
-      staged = await stageDirectory(cfg.stage.sourceDir, {
-        workspace: cfg.workspace, provider: {distro: cfg.distro}, verifyInEngine: cfg.verifyInEngine,
-      });
-      call.input_dir = staged.linux;
-      if (cfg.verifyInEngine) call.inputHashes = staged.hashes;
-    }
-    try {
-      const result = await bridgeRequest('begin', call);
-      state.tag = result?.tag || cfg.tag;
-      state.engineState = result?.state || null;
-      saveState({tag: state.tag, engineState: state.engineState, lastError: null});
-      return result;
-    } finally {
-      try { staged?.dispose(); } catch {}
-    }
+    return beginExecution(args);
   }
   if (action === 'restore') {
     const call={...args};
@@ -319,37 +357,7 @@ async function handleAction(action, args, request) {
       attemptsRemaining:recovery?.run_attempt_limit==null?null:Math.max(0,recovery.run_attempt_limit-recovery.attempts_used),
       steps,state:state.engineState};
   }
-  const result = await bridgeRequest(action, args);
-  if (state.status === 'cancelling' || finalizing || finished) throw Error('EDA operation cancelled or run terminated');
-  // Snapshot the engine's own state after mutating actions so a later host can
-  // read real progress even if this supervisor disappears right after.
-  let engineState = state.engineState;
-  if (action === 'advance' && result?.state) engineState = result.state;
-  else if (!['state'].includes(action)) {
-    try { engineState = await bridgeRequest('state', {}, 120000); } catch {}
-  } else engineState = result;
-  if (state.status === 'cancelling' || finalizing || finished) throw Error('EDA operation cancelled or run terminated');
-  const restarted=!result?.blocked && engineState?.attempt!==state.engineState?.attempt &&
-    (action==='restart' || result?.executed?.action==='restart');
-  saveState({engineState:engineState ?? state.engineState,lastError:null,
-    ...(restarted?{verdict:null,completedAt:null}:{})});
-  const stageResult=action==='advance'?result?.result:result;
-  const completedStage=result?.executed?.arguments?.name ?? (action==='stage'?args?.name:null);
-  if(stageResult?.log && engineState?.attempt && completedStage){
-    const folder=`attempt-${String(engineState.attempt).padStart(2,'0')}`;
-    stageResult.evidence=[stageResult.log,`${folder}/${completedStage}-execution.json`]
-      .map(file=>({...artifactReference(file,state.tag || cfg.tag),status:'available'}));
-  }
-  if (!result?.blocked && (action === 'verify' || result?.executed?.action === 'verify')) {
-    const verdict = action === 'verify' ? result : result.result;
-    const passed = verdict?.passed === true;
-    // A rejected attempt remains available for evidence-led review and repair.
-    // Only a successful verdict completes the run; engine failures terminate it.
-    saveState({status: passed && !cfg.begin?.model_supervised ? 'completed' : 'idle',
-      completedAt: passed && !cfg.begin?.model_supervised ? new Date().toISOString() : null,
-      verdict: {passed, problems: verdict?.problems ?? null}});
-  }
-  return result;
+  return executeEngineAction(action, args);
 }
 
 function responsePath(id) { return path.join(cfg.responsesDir, id + '.json'); }

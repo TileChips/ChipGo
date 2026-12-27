@@ -14,7 +14,7 @@ if (args.length > 1 || (args.length && args[0] !== '--check'))
 const check = args.includes('--check');
 const limits = {
   desktop: {bytes: 2_080_000, gzipBytes: 430 * 1024},
-  community: {bytes: 1_670_000, gzipBytes: 360 * 1024},
+  community: {bytes: 1_670_000, gzipBytes: 350 * 1024},
 };
 
 const samples = {

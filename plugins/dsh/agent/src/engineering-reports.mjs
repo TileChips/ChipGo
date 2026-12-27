@@ -156,6 +156,19 @@ function layoutViews(root, {attempt, artifactFile, impl, base}) {
   return {stageViews, layoutCheckpoint, layoutStream};
 }
 
+function appendViolationMarkers(markers, root, report) {
+  const data=json(root,report.relPath), items=Array.isArray(data) ? data : data?.violations || data?.items || [];
+  if (!Array.isArray(items)) return;
+  for (const item of items.slice(0,40-markers.length)) if (item && typeof item === 'object') {
+    const scale = /^(?:dbu|database.units)$/i.test(item.unit || '') ? Number(item.dbuPerMicron ?? data.dbuPerMicron) : 1;
+    markers.push({rule:String(item.rule || item.category || item.type || 'unknown').slice(0,160),
+      layer:typeof item.layer==='string' ? item.layer : null,
+      x:Number.isFinite(item.x) && scale > 0 ? item.x / scale : null,
+      y:Number.isFinite(item.y) && scale > 0 ? item.y / scale : null,
+      net:typeof item.net==='string' ? item.net : null,instance:typeof item.instance==='string' ? item.instance : null,reportPath:report.relPath});
+  }
+}
+
 export function engineeringReports(root, attempt, reports = []) {
   if (!/^attempt-\d+$/.test(attempt || '')) return {steps:[], timing:[], paths:[], markers:[], provenance:null};
   const profile=json(root,'manifest.json')?.flowProfile;
@@ -207,16 +220,7 @@ export function engineeringReports(root, attempt, reports = []) {
       if (/\/constraint-coverage\.rpt$/.test(report.relPath)) slackSamples=endpointSlacks(source);
     }
     if (/drc|antenna|lvs/i.test(report.relPath) && report.relPath.endsWith('.json')) {
-      const data=json(root,report.relPath), items=Array.isArray(data) ? data : data?.violations || data?.items || [];
-      if (!Array.isArray(items)) continue;
-      for (const item of items.slice(0,40-markers.length)) if (item && typeof item === 'object') {
-        const scale = /^(?:dbu|database.units)$/i.test(item.unit || '') ? Number(item.dbuPerMicron ?? data.dbuPerMicron) : 1;
-        markers.push({rule:String(item.rule || item.category || item.type || 'unknown').slice(0,160),
-          layer:typeof item.layer==='string' ? item.layer : null,
-          x:Number.isFinite(item.x) && scale > 0 ? item.x / scale : null,
-          y:Number.isFinite(item.y) && scale > 0 ? item.y / scale : null,
-          net:typeof item.net==='string' ? item.net : null,instance:typeof item.instance==='string' ? item.instance : null,reportPath:report.relPath});
-      }
+      appendViolationMarkers(markers, root, report);
     }
   }
   if (markers.length < 40 && /^verification-\d+\/drc(?:-reviewed)?\.lyrdb$/.test(streamReport || '')) {

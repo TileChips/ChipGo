@@ -22,6 +22,27 @@ function sessionRuns(directory) {
   return [...found.values()];
 }
 
+async function recoverRestoreJournal(lock, {pidAlive, merge, source, record, runtime, priorMarker, destination}) {
+  if (fs.existsSync(lock)) {
+    const previous = read(lock);
+    if (pidAlive(previous.pid)) throw Error('Session restoration is already running');
+    if ((!merge && previous.sourceWorkspace !== source) || previous.sessionId !== record.sessionId ||
+        !/^[a-f0-9-]{36}$/.test(previous.transactionId || '') ||
+        !Array.isArray(previous.tags) || previous.tags.length > 100 || previous.tags.some(tag => !identifier(tag))) throw Error('Invalid restoration journal');
+    const oldStaging = path.join(runtime, '.restore-' + previous.transactionId);
+    const backup = path.join(oldStaging,'previous-session');
+    if (priorMarker(destination).transactionId !== previous.transactionId) {
+      if (fs.existsSync(backup) && !fs.existsSync(destination)) await fsp.rename(backup,destination);
+      for (const tag of previous.tags) {
+        const dir = path.join(runtime, 'runs', tag);
+        if (priorMarker(dir).transactionId === previous.transactionId) await fsp.rm(dir, {recursive:true, force:true});
+      }
+    }
+    await fsp.rm(oldStaging,{recursive:true,force:true});
+    await fsp.unlink(lock);
+  }
+}
+
 // Materialize completed evidence in a new checkout without restarting its Host.
 // Publish the session last, so readers never see a partially copied run.
 async function restoreWorkbenchSession({workspace, sourceWorkspace, sessionId, cwd, merge = false}) {
@@ -55,24 +76,7 @@ async function restoreWorkbenchSession({workspace, sourceWorkspace, sessionId, c
   const runs = sessionRuns(sessionDir);
   if (!runs.length || runs.length > 100) throw Error('Source must contain bounded completed runs');
   const lock = path.join(runtime, '.restore-' + key + '.lock');
-  if (fs.existsSync(lock)) {
-    const previous = read(lock);
-    if (pidAlive(previous.pid)) throw Error('Session restoration is already running');
-    if ((!merge && previous.sourceWorkspace !== source) || previous.sessionId !== record.sessionId ||
-        !/^[a-f0-9-]{36}$/.test(previous.transactionId || '') ||
-        !Array.isArray(previous.tags) || previous.tags.length > 100 || previous.tags.some(tag => !identifier(tag))) throw Error('Invalid restoration journal');
-    const oldStaging = path.join(runtime, '.restore-' + previous.transactionId);
-    const backup = path.join(oldStaging,'previous-session');
-    if (priorMarker(destination).transactionId !== previous.transactionId) {
-      if (fs.existsSync(backup) && !fs.existsSync(destination)) await fsp.rename(backup,destination);
-      for (const tag of previous.tags) {
-        const dir = path.join(runtime, 'runs', tag);
-        if (priorMarker(dir).transactionId === previous.transactionId) await fsp.rm(dir, {recursive:true, force:true});
-      }
-    }
-    await fsp.rm(oldStaging,{recursive:true,force:true});
-    await fsp.unlink(lock);
-  }
+  await recoverRestoreJournal(lock, {pidAlive, merge, source, record, runtime, priorMarker, destination});
   let current = null;
   let retainCurrentTask = false;
   const currentRunIds = new Map();

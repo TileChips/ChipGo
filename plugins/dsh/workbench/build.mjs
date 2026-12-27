@@ -100,6 +100,7 @@ async function bundle(community) {
     }],
     external: PLATFORM_BASELINE,
     charset: 'utf8',
+    minifyWhitespace: true,
     legalComments: 'none',
     logLevel: 'silent',
     define: {'process.env.NODE_ENV': '"production"'},

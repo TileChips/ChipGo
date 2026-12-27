@@ -102,6 +102,27 @@ function registerRepairPolicy({register, prepareWorkspace, ownedRuns, spec, ctx}
 
 export const name='eda-studio';
 export const inject=['llm','tools','agents','systemPrompt','userQuestions','planMode'];
+async function restartImplementation(args, {spec, currentIdentity, currentRun, req, begin}) {
+  if(args.design!==undefined){
+    if(args.changes!==undefined || !currentRun || !args.reason?.trim())throw Error('Re-admission requires an existing run, a design and a reason');
+    return begin({design:args.design,expected_config:args.expected_config,recovery_reason:args.reason});
+  }
+  if(!args.changes || typeof args.changes!=='object' || Array.isArray(args.changes) || !Object.keys(args.changes).length)
+    throw Error('Supply implementation changes or repaired project inputs');
+  const task=spec.taskDir?taskState(spec.taskDir):null;
+  const plan=implementationPlan(Object.keys(args.changes),taskParameterLocks(task));
+  if(plan.unsupported.length)
+    return {blocked:true,failure_category:'unsupported_implementation_parameter',plan,next_actions:['eda_repair_policy(parameters=[])']};
+  if(plan.frozen.length || plan.readmission.length)
+    return {blocked:true,plan,next_actions:plan.frozen.length?['task_revise']:['eda_restart(design, reason)']};
+  if(spec.taskDir&&memory(spec.taskDir).some(m=>m.kind==='repair'&&currentIdentity?.implementationHash&&m.implementationHash===currentIdentity.implementationHash&&m.taskVersion===task?.version&&canonical(m.changes)===canonical(args.changes)))
+    throw Error('This task version already tried the same repair. Read task_memory first.');
+  const result=await req('restart',args);
+  if(task&&Number.isInteger(result.attempt))remember(spec.taskDir,{kind:'repair',implementationHash:currentIdentity?.implementationHash,
+    changes:args.changes,run:currentRun,evidence:[{run:currentRun,path:`attempt-${String(result.attempt).padStart(2,'0')}/input-lock.json`}]});
+  return {...result,plan};
+}
+
 export function apply(ctx){
   const spec=JSON.parse(process.env.EDA_HARNESS_SPEC);
   const projectSource = (spec.taskDir && taskState(spec.taskDir)?.sourceFolder) || spec.projectFolder;
@@ -228,24 +249,7 @@ export function apply(ctx){
     register('eda_restart','Apply implementation changes or re-admit a repaired design after a reviewed failure.',{
       changes:{type:'json'},design:{type:'json'},reason:{type:'string'},expected_config:{type:'json'},
     },async args=>{
-      if(args.design!==undefined){
-        if(args.changes!==undefined || !currentRun || !args.reason?.trim())throw Error('Re-admission requires an existing run, a design and a reason');
-        return begin({design:args.design,expected_config:args.expected_config,recovery_reason:args.reason});
-      }
-      if(!args.changes || typeof args.changes!=='object' || Array.isArray(args.changes) || !Object.keys(args.changes).length)
-        throw Error('Supply implementation changes or repaired project inputs');
-      const task=spec.taskDir?taskState(spec.taskDir):null;
-      const plan=implementationPlan(Object.keys(args.changes),taskParameterLocks(task));
-      if(plan.unsupported.length)
-        return {blocked:true,failure_category:'unsupported_implementation_parameter',plan,next_actions:['eda_repair_policy(parameters=[])']};
-      if(plan.frozen.length || plan.readmission.length)
-        return {blocked:true,plan,next_actions:plan.frozen.length?['task_revise']:['eda_restart(design, reason)']};
-      if(spec.taskDir&&memory(spec.taskDir).some(m=>m.kind==='repair'&&currentIdentity?.implementationHash&&m.implementationHash===currentIdentity.implementationHash&&m.taskVersion===task?.version&&canonical(m.changes)===canonical(args.changes)))
-        throw Error('This task version already tried the same repair. Read task_memory first.');
-      const result=await req('restart',args);
-      if(task&&Number.isInteger(result.attempt))remember(spec.taskDir,{kind:'repair',implementationHash:currentIdentity?.implementationHash,
-        changes:args.changes,run:currentRun,evidence:[{run:currentRun,path:`attempt-${String(result.attempt).padStart(2,'0')}/input-lock.json`}]});
-      return {...result,plan};
+      return restartImplementation(args, {spec, currentIdentity, currentRun, req, begin});
     });
     register('eda_power','Run pinned post-route OpenSTA power analysis after signoff. Returns worst-corner total and internal/switching/leakage Watts, corner reports and activity assumptions. Vectorless estimate, not workload-measured power. Call before eda_verify.',{},()=>req('power'));
     register('eda_verify','Run the independent verifier on current artifacts. Requires all stages and current signoff review.',{},async()=>{const result=await req('verify');if(spec.taskDir){const state=await req('state'),ref=`attempt-${String(state.attempt).padStart(2,'0')}/verdict.json`,report=await req('read',{path:ref});remember(spec.taskDir,{kind:'result',run:currentRun,text:result.passed?'Independent acceptance passed':'Independent acceptance failed',evidence:[{run:currentRun,path:ref,sha256:report.sha256}],result:{passed:result.passed,problems:result.problems}});}return result;});

@@ -28,6 +28,35 @@ function registry() {
     throw Error('Invalid flow registry');
   return {...data, file};
 }
+function resolveAdapterRuntime(profile, data) {
+  const runtime = profile.runtime ?? 'linux';
+  if (!['native', 'linux', 'ssh'].includes(runtime)) throw Error('Unsupported adapter runtime');
+  let server;
+  if (runtime === 'ssh') {
+    const target = data.sshTargets?.[profile.sshTarget];
+    if (
+      !identifier(profile.sshTarget) ||
+      !target ||
+      !identifier(target.host) ||
+      typeof target.root !== 'string' ||
+      !/^\/[\w./-]+$/.test(target.root) ||
+      target.root.split('/').some((part) => part === '..' || part === '.') ||
+      target.root.replaceAll('/', '') === '' ||
+      !/^([\w.-]+|\/[\w./-]+)$/.test(target.python ?? 'python3') ||
+      (target.configFile && !path.isAbsolute(target.configFile))
+    )
+      throw Error('Invalid SSH target: ' + profile.sshTarget);
+    server = {
+      id: profile.sshTarget,
+      host: target.host,
+      root: target.root,
+      python: target.python ?? 'python3',
+      ...(target.configFile ? {configFile: target.configFile} : {}),
+    };
+  }
+  return {runtime, server};
+}
+
 export function resolveFlow(id = DEFAULT_ORFS_PROFILE, data = null, target = undefined, toolchain = undefined) {
   const internal = builtinProfile(id,toolchain);
   if (internal) {
@@ -216,31 +245,7 @@ export function resolveFlow(id = DEFAULT_ORFS_PROFILE, data = null, target = und
     throw Error('Specify a separate verifier adapter');
   for (const [role, format] of Object.entries(checker.inputs))
     if (available.get(role) !== format) throw Error('Verifier handoff mismatch: ' + role);
-  const runtime = profile.runtime ?? 'linux';
-  if (!['native', 'linux', 'ssh'].includes(runtime)) throw Error('Unsupported adapter runtime');
-  let server;
-  if (runtime === 'ssh') {
-    const target = data.sshTargets?.[profile.sshTarget];
-    if (
-      !identifier(profile.sshTarget) ||
-      !target ||
-      !identifier(target.host) ||
-      typeof target.root !== 'string' ||
-      !/^\/[\w./-]+$/.test(target.root) ||
-      target.root.split('/').some((part) => part === '..' || part === '.') ||
-      target.root.replaceAll('/', '') === '' ||
-      !/^([\w.-]+|\/[\w./-]+)$/.test(target.python ?? 'python3') ||
-      (target.configFile && !path.isAbsolute(target.configFile))
-    )
-      throw Error('Invalid SSH target: ' + profile.sshTarget);
-    server = {
-      id: profile.sshTarget,
-      host: target.host,
-      root: target.root,
-      python: target.python ?? 'python3',
-      ...(target.configFile ? {configFile: target.configFile} : {}),
-    };
-  }
+  const {runtime, server} = resolveAdapterRuntime(profile, data);
   const value = {
     id,
     ...(server ? {sshTarget: server} : {}),

@@ -193,6 +193,33 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     await live.navigate(args,next,{revalidate:!!cached});await settleView();return (await workbench(live.scopeId)).snapshot();
   }
 
+  async function dispatchSurface(method,args) {
+    const [selector,eventName]=method==='file-viewer'
+      ? ['[data-eda-file-sidebar]','chipgo-file-viewer']
+      : [{timeline:'[data-chipgo-trajectory-timeline]',inspector:'[data-chipgo-trajectory-table]',page:'[data-chipgo-trajectory-page]'}[args.target],'chipgo-trajectory-action'];
+    const scope=navigation.getSnapshot();
+    if(!selector || (method==='trajectory-action' && scope.view!=='trajectory'))throw Error('Open the requested view first');
+    const fileState=method==='file-viewer' && args.action==='state';
+    const deadline=Date.now()+3000;
+    do {
+      const current=navigation.getSnapshot();
+      if(current.view!==scope.view || current.sessionId!==scope.sessionId)
+        throw Error('The active view or conversation changed');
+      const surface=[...document.querySelectorAll(selector)].find(node=>!node.closest('[hidden]') && node.getClientRects().length);
+      const detail={args};
+      surface?.dispatchEvent(new CustomEvent(eventName,{detail}));
+      if(detail.result){
+        const result=await detail.result;
+        await settleView();
+        return result;
+      }
+      if(fileState && !surface && rightbarMode()==='closed')
+        return {open:false,files:[],selected:null,document:null,reader:null};
+      await settleView();
+    } while(Date.now()<deadline);
+    throw Error('Open the requested view first');
+  }
+
   const offPresentation=bridge.registerPresentation(async function present(method,args={}){
 
     if(!args || typeof args!=='object' || Array.isArray(args))throw Error('Expected an arguments object');
@@ -243,30 +270,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       return {...result,mode,expanded:mode!=='closed'};
     }
     if(method==='file-viewer' || method==='trajectory-action'){
-      const [selector,eventName]=method==='file-viewer'
-        ? ['[data-eda-file-sidebar]','chipgo-file-viewer']
-        : [{timeline:'[data-chipgo-trajectory-timeline]',inspector:'[data-chipgo-trajectory-table]',page:'[data-chipgo-trajectory-page]'}[args.target],'chipgo-trajectory-action'];
-      const scope=navigation.getSnapshot();
-      if(!selector || (method==='trajectory-action' && scope.view!=='trajectory'))throw Error('Open the requested view first');
-      const fileState=method==='file-viewer' && args.action==='state';
-      const deadline=Date.now()+3000;
-      do {
-        const current=navigation.getSnapshot();
-        if(current.view!==scope.view || current.sessionId!==scope.sessionId)
-          throw Error('The active view or conversation changed');
-        const surface=[...document.querySelectorAll(selector)].find(node=>!node.closest('[hidden]') && node.getClientRects().length);
-        const detail={args};
-        surface?.dispatchEvent(new CustomEvent(eventName,{detail}));
-        if(detail.result){
-          const result=await detail.result;
-          await settleView();
-          return result;
-        }
-        if(fileState && !surface && rightbarMode()==='closed')
-          return {open:false,files:[],selected:null,document:null,reader:null};
-        await settleView();
-      } while(Date.now()<deadline);
-      throw Error('Open the requested view first');
+      return dispatchSurface(method,args);
     }
     if(method==='appearance-state')return {...getAppearance(), colorScheme:ctx.theme.getTheme().active.colorScheme,material:liquidGlassState()};
     if(method==='material-preview' && args.surface==='wafer'){

@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {createWorkbenchProjection} from './workbench-projection.cjs';
 import {atomicJsonWrite, readJson, readMetricsJson, dshRuntimeRoot, PLUGIN_VERSION} from './state.mjs';
-import {durableRuns, durableStatus, hasVerifierVerdict, taskUsage} from './durable-runs.mjs';
+import {durableRuns, loadDurableRun, durableStatus, hasVerifierVerdict, taskUsage} from './durable-runs.mjs';
 import {acceptanceSummary, authoritativePassed, executionError, isIdleNotice, IDLE_NOTE} from '../../shared/result-state.mjs';
 import {externalBindings, externalProjectRow} from './external.mjs';
 import {adapterMeasurements, adapterStepDirs, applyStageMetrics} from './adapter-projection.mjs';
@@ -1000,6 +1000,23 @@ function classicRunRow(workspace, titles, tag, source = 'classic', includeOptimi
   };
 }
 
+function projectPower(recordedPower) {
+  return recordedPower ? {
+  method: recordedPower.method || null,
+  activityAssumption: recordedPower.activity_assumption || null,
+  coverageScope: recordedPower.coverage_scope || null,
+  measurementType: recordedPower.measurement_type || null,
+  window:recordedPower.window, annotation:recordedPower.annotation, scope:recordedPower.scope,
+  configSha256: recordedPower.config_sha256 || null,
+  status: recordedPower.status || null,
+  corner: recordedPower.corner || null,
+  totalW: Number.isFinite(recordedPower.total_w) ? recordedPower.total_w : null,
+  corners: Array.isArray(recordedPower.corners)
+    ? recordedPower.corners.map(corner => ({corner: corner.corner || null, totalW: Number.isFinite(corner.total_w) ? corner.total_w : null, internalW: finiteNumber(corner.internal_w), switchingW: finiteNumber(corner.switching_w), leakageW: finiteNumber(corner.leakage_w)}))
+    : [],
+} : null;
+}
+
 function durableResults({run, state, tag, includeDetails}, engineDir, attempt, progressOnly, hasJob) {
   const engineState = state?.engineState || {};
   const manifest=hasJob ? readJson(path.join(engineDir,'manifest.json'), {}) : {};
@@ -1059,20 +1076,7 @@ function durableResults({run, state, tag, includeDetails}, engineDir, attempt, p
       umPerPixel:layoutMetadata.um_per_pixel, gdsSha:layoutMetadata.gds_sha256,
     } : null,
     summary: projectAcceptanceSummary(recordedSummary),
-    power: recordedPower ? {
-      method: recordedPower.method || null,
-      activityAssumption: recordedPower.activity_assumption || null,
-      coverageScope: recordedPower.coverage_scope || null,
-      measurementType: recordedPower.measurement_type || null,
-      window:recordedPower.window, annotation:recordedPower.annotation, scope:recordedPower.scope,
-      configSha256: recordedPower.config_sha256 || null,
-      status: recordedPower.status || null,
-      corner: recordedPower.corner || null,
-      totalW: Number.isFinite(recordedPower.total_w) ? recordedPower.total_w : null,
-      corners: Array.isArray(recordedPower.corners)
-        ? recordedPower.corners.map(corner => ({corner: corner.corner || null, totalW: Number.isFinite(corner.total_w) ? corner.total_w : null, internalW: finiteNumber(corner.internal_w), switchingW: finiteNumber(corner.switching_w), leakageW: finiteNumber(corner.leakage_w)}))
-        : [],
-    } : null,
+    power: projectPower(recordedPower),
     artifacts: artifacts
       ? Object.fromEntries(Object.entries(artifacts).map(([kind, entry]) => [kind, {
         path: typeof entry?.path === 'string' ? `${attempt}/${entry.path}` : null,
@@ -1214,8 +1218,7 @@ function durableRunIndex(workspace, sessionIds, detailRunId, progressOnly) {
   const records = new Map();
   const tags = new Set();
   for (const record of durableRuns(workspace, sessionIds, detailRunId, progressOnly)) {
-    const {runId, tag, state, run} = record;
-    const updatedAt = state?.updatedAt || run.createdAt || new Date(0).toISOString();
+    const {runId, tag, updatedAt} = record;
     records.set({id: runId, tag, updatedAt}, record);
     tags.add(tag);
   }
@@ -1329,12 +1332,14 @@ export function buildClientState({workspace, pluginVersion = PLUGIN_VERSION, now
   runs.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const timelines = new Map();
   const bounded = runs.slice(0, maxRuns).map(candidate => {
-    const record = records.get(candidate);
-    if (!record) return candidate;
-    const {row, projectTimeline} = projectDurableRun(workspace, titles, record, candidate.updatedAt, progressOnly, sessionId);
+    const entry = records.get(candidate);
+    if (!entry) return candidate;
+    const record = loadDurableRun(entry);
+    if (!record) return null;
+    const {row, projectTimeline} = projectDurableRun(workspace, titles, record, record.updatedAt, progressOnly, sessionId);
     timelines.set(row, projectTimeline);
     return row;
-  });
+  }).filter(Boolean);
   const owned = bounded.filter(row => sessionId && identity(row.sessionId) === identity(sessionId));
   const currentId = sessions.find(row => sessionId && identity(row.id) === identity(sessionId))?.currentRunId;
   const selected = detailRunId ? owned.find(row => row.id === detailRunId)

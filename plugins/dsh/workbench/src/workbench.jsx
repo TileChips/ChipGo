@@ -180,6 +180,26 @@ function useFileCitations({effectiveSessionId, appendFileReference, reportReques
   return {referenceRecords, citeFile};
 }
 
+function runOverview(run, task, data) {
+  const progress = pipelineProgress(run);
+  const completion = run ? overviewProgress(run) : null;
+  const liveProgress = run?.live === true && !run.stale;
+  const pipelineTitle = lz('设计流水线','Design pipeline');
+  const acceptanceTitle = run?.verificationPolicy==='physical-signoff'
+    ? lz('物理验收','Physical acceptance')
+    : lz('独立验收','Independent acceptance');
+  const sessionCwd = data.sessionCwd || '';
+  const requirement = requirementSummary(task);
+  // Not memoized: the labels inside are localized at call time, so a locale switch must
+  // rebuild them on the next render instead of serving stale-language rows.
+  const issues = issueList(run);
+  const physicalViolations = physicalViolationCount(run);
+  const hasBlockingIssues = issues.some(issue => issue.severity === 'error');
+  const issueBadgeDescription = physicalViolations > 0 ? violationCountLabel(physicalViolations, {physical:true})
+    : issues.length > 0 ? lz('有待处理的问题分组','Issue groups need attention') : undefined;
+  return {progress, completion, liveProgress, pipelineTitle, acceptanceTitle, sessionCwd, requirement, issues, physicalViolations, hasBlockingIssues, issueBadgeDescription};
+}
+
 function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navigation, executionFeed, scopeId, picoTutorial}) {
   const tx = useCallback((key, fallback = key) => {
     try {
@@ -242,22 +262,7 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
     setNote(null);
     void showLayout(kind,value).catch(error=>setNote({kind:'error',text:errorMessage(error)}));
   } : null;
-  const progress = pipelineProgress(run);
-  const completion = run ? overviewProgress(run) : null;
-  const liveProgress = run?.live === true && !run.stale;
-  const pipelineTitle = lz('设计流水线','Design pipeline');
-  const acceptanceTitle = run?.verificationPolicy==='physical-signoff'
-    ? lz('物理验收','Physical acceptance')
-    : lz('独立验收','Independent acceptance');
-  const sessionCwd = data.sessionCwd || '';
-  const requirement = requirementSummary(task);
-  // Not memoized: the labels inside are localized at call time, so a locale switch must
-  // rebuild them on the next render instead of serving stale-language rows.
-  const issues = issueList(run);
-  const physicalViolations = physicalViolationCount(run);
-  const hasBlockingIssues = issues.some(issue => issue.severity === 'error');
-  const issueBadgeDescription = physicalViolations > 0 ? violationCountLabel(physicalViolations, {physical:true})
-    : issues.length > 0 ? lz('有待处理的问题分组','Issue groups need attention') : undefined;
+  const {progress, completion, liveProgress, pipelineTitle, acceptanceTitle, sessionCwd, requirement, issues, physicalViolations, hasBlockingIssues, issueBadgeDescription} = runOverview(run, task, data);
   const sessionChoices = useMemo(() => sessions.map(item => ({
     id: item.id,
     label: item.title || baseName(item.cwd) || tx('session.blank', 'Session'),

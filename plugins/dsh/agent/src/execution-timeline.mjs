@@ -210,6 +210,25 @@ function eventReceipt(engineDir, {attempt, stage, kind, result, observed, action
   return {relative, receipt, eventStart, eventEnd};
 }
 
+function sampleStage({activeAdvance, currentStage, request, result, sample, observed, running, state, rows}) {
+  const action = activeAdvance ? 'stage' : sample?.action ?? result?.executed?.action ?? request.action;
+  const phase = sample?.stage ?? result?.executed?.arguments?.name ?? request.arguments?.name ?? request.arguments?.phase;
+  let stage = activeAdvance ? stageKey(currentStage) : stageKey(phase ?? (action === 'stage' ? observed?.stage : null)) ??
+    (['verify','power','functional','route_probe'].includes(action) ? stageKey(action === 'route_probe' ? 'route' : action === 'power' ? 'signoff' : action) : null);
+  const attempt = number(sample?.attempt ?? observed?.attempt ?? result?.state?.attempt ?? result?.attempt) ??
+    (running ? number(state?.engineState?.attempt) : null);
+  if (stage === 'failure') stage = rows.findLast(row => row.attempt === attempt && row.kind === 'stage' && row.status === 'failed')?.stage ?? stage;
+  return {action,stage,attempt};
+}
+
+function sampleStatus(sample, request, response, result, running) {
+  const status = sample?.failureClass === 'blocked' ? 'blocked' : sample?.failureClass ? 'failed' :
+    response?.id === request.id && !(sample && request.action === 'autopilot')
+      ? statusOf(response.ok ? recordedStatus(result) : response.executionStatus ?? 'failed')
+      : sample ? 'succeeded' : running ? 'running' : 'unknown';
+  return status;
+}
+
 export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, state, live, currentStage, stageStartedAt, now = Date.now()}) {
   const events = (runDir ? recentEvents(path.join(runDir, 'evaluation-events.jsonl')) : []).filter(row =>
     row?.runId === runId && ['executor-action','executor-decision'].includes(row.kind) && ACTIONS.has(row.action) && time(row.startedAt));
@@ -240,22 +259,13 @@ export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, 
       const review = request.action === 'review';
       const decision = review && response?.ok === true ? executionDecision(result) : null;
       const activeAdvance = !sample && liveAdvance;
-      const action = activeAdvance ? 'stage' : sample?.action ?? result?.executed?.action ?? request.action;
-      const phase = sample?.stage ?? result?.executed?.arguments?.name ?? request.arguments?.name ?? request.arguments?.phase;
-      let stage = activeAdvance ? stageKey(currentStage) : stageKey(phase ?? (action === 'stage' ? observed?.stage : null)) ??
-        (['verify','power','functional','route_probe'].includes(action) ? stageKey(action === 'route_probe' ? 'route' : action === 'power' ? 'signoff' : action) : null);
-      const attempt = number(sample?.attempt ?? observed?.attempt ?? result?.state?.attempt ?? result?.attempt) ??
-        (running ? number(state?.engineState?.attempt) : null);
-      if (stage === 'failure') stage = rows.findLast(row => row.attempt === attempt && row.kind === 'stage' && row.status === 'failed')?.stage ?? stage;
+      const {action, stage, attempt} = sampleStage({activeAdvance, currentStage, request, result, sample, observed, running, state, rows});
       const start = time(sample?.startedAt) ?? (activeAdvance ? time(stageStartedAt) : null) ??
         (running ? time(state.actionStarted) : null) ?? time(request.at);
       if (start === null) continue;
       const measured = Number.isFinite(sample?.seconds) && sample.seconds >= 0 ? start + sample.seconds * 1000 : null;
       const finish = measured ?? (response?.id === request.id ? time(response.at) : null);
-      const status = sample?.failureClass === 'blocked' ? 'blocked' : sample?.failureClass ? 'failed' :
-        response?.id === request.id && !(sample && request.action === 'autopilot')
-          ? statusOf(response.ok ? recordedStatus(result) : response.executionStatus ?? 'failed')
-          : sample ? 'succeeded' : running ? 'running' : 'unknown';
+      const status = sampleStatus(sample, request, response, result, running);
       const kind = review ? 'decision' : action === 'route_probe' ? 'probe' : action === 'restart' || action === 'repair' ? 'repair'
         : stage && ['stage','verify','functional'].includes(action) ? 'stage' : 'operation';
       const {relative, receipt, eventStart, eventEnd} = eventReceipt(engineDir, {

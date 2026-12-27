@@ -992,3 +992,35 @@ test('the history bound applies before loading reports and after deduplication',
     assert.ok(!folders.includes(path.join(runtime, 'runs', tag)), tag);
   assert.ok(folders.includes(path.join(runtime, 'runs', 'visible')));
 });
+
+test('warm history reopens visible rows and invalidates replaced, malformed and removed files', async (t) => {
+  const {buildClientState} = await readModel();
+  const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-headers-'));
+  t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
+  const runs=path.join(workspace,'desktop/eda/.runtime/dsh/a/runs');
+  for (const n of [1,2]) {
+    const dir=path.join(runs,'run-'+n);
+    fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,'run.json'),JSON.stringify({runId:'run-'+n,tag:'tag-'+n}));
+    fs.writeFileSync(path.join(dir,'state.json'),JSON.stringify({status:'completed',updatedAt:'2026-01-0'+n}));
+  }
+  const list=()=>buildClientState({workspace,maxRuns:1}).runs.map(row=>row.tag);
+  const file=path.join(runs,'run-1/run.json');
+  const state=path.join(runs,'run-1/state.json');
+  assert.deepEqual(list(),['tag-2']);
+  const reads=t.mock.method(fs,'readFileSync');
+  assert.deepEqual(list(),['tag-2']);
+  const files=reads.mock.calls.map(c=>c.arguments[0]);
+  assert.ok(!files.includes(file) && !files.includes(state));
+  assert.ok(files.includes(path.join(runs,'run-2/run.json')));
+  fs.writeFileSync(state+'.tmp',JSON.stringify({status:'completed',updatedAt:'2026-01-03'}));
+  fs.renameSync(state+'.tmp',state);
+  assert.deepEqual(list(),['tag-1']);
+  fs.writeFileSync(file+'.tmp',JSON.stringify({runId:'run-1',tag:'tag-3'}));
+  fs.renameSync(file+'.tmp',file);
+  assert.deepEqual(list(),['tag-3']);
+  fs.writeFileSync(state,'{');
+  assert.deepEqual(list(),['tag-2']);
+  fs.unlinkSync(file);
+  assert.deepEqual(list(),['tag-2']);
+});

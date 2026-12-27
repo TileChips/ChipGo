@@ -299,6 +299,15 @@ function HeatmapLegend({heatmap, model}) {
   );
 }
 
+function layoutCursor({point, calibration, world, size, view, lookup, hidden}) {
+  const [px,py]=point && calibration>0 ? layoutCoordinates(world.die,size,view,point.x,point.y) : [];
+  const hit=Number.isFinite(px) ? lookup?.(px,py,3/calibration,hidden) : null;
+  const maxMicrons=calibration>0 ? 90/(calibration*world.units) : 0;
+  const magnitude=maxMicrons>0 ? 10**Math.floor(Math.log10(maxMicrons)) : 0;
+  const ticks=maxMicrons>=5*magnitude ? 5*magnitude : maxMicrons>=2*magnitude ? 2*magnitude : magnitude;
+  return {px, py, hit, ticks};
+}
+
 export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog, onLocations, compact=false}) {
   const viewport=useRef(null), drag=useRef(null), applied=useRef(null), hoverFrame=useRef(0);
   const [size,setSize]=useState({width:0,height:0});
@@ -334,11 +343,7 @@ export function LayoutViewport({viewKey, inspection, preview={}, metadata, onLog
   },[model]);
   const activeInspection=world && {...inspection,model:world,focus:world===model ? focus : null,
     heatmap:world===model ? heatmap : 'none',overlayOnly:!!raster};
-  const [px,py]=point && calibration>0 ? layoutCoordinates(world.die,size,view,point.x,point.y) : [];
-  const hit=Number.isFinite(px) ? lookup?.(px,py,3/calibration,hidden) : null;
-  const maxMicrons=calibration>0 ? 90/(calibration*world.units) : 0;
-  const magnitude=maxMicrons>0 ? 10**Math.floor(Math.log10(maxMicrons)) : 0;
-  const ticks=maxMicrons>=5*magnitude ? 5*magnitude : maxMicrons>=2*magnitude ? 2*magnitude : magnitude;
+  const {px, py, hit, ticks}=layoutCursor({point, calibration, world, size, view, lookup, hidden});
 
   useEffect(()=>{ applied.current=null; fit();setError(null); },[viewKey]);
   useEffect(()=>{

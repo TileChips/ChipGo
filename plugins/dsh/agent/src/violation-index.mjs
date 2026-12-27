@@ -94,6 +94,29 @@ function coverage(expected,located,available) {
 }
 
 // Paths are resolved under the owned engine run, including for historical attempts.
+function appendSignoffViolations({verdict, folder, root, source, summary, rows}) {
+  const layout=verdict?.layout_verification;
+  const rel=layout?.report && folder+'/'+layout.report;
+  const xml=rel?artifact(root,rel):null;
+  const verified=xml && (!layout.report_sha256 || xml.sha256===layout.report_sha256) && xml.bytes.toString('utf8',Math.max(0,xml.bytes.length-128)).includes('</report-database>');
+  const markers=[];
+  if(verified){
+    for(const [i,item] of Array.from(xml.bytes.toString('utf8').matchAll(/<item>([\s\S]*?)<\/item>/g)).entries()){
+      const field=key=>new RegExp('<'+key+'>([^<]*)</'+key+'>').exec(item[1])?.[1];
+      const rule=field('category')?.replace(/^'|'$/g,'');
+      if(rule)markers.push({check:'drc',stage:'verify',rule,object:field('cell')??rule,geometry:field('value')??null,
+        ordinal:i+1,source:source(rel,xml.sha256)});
+    }
+  }
+  summary.drc={expected:layout?.violations??null,located:markers.length,status:xml&&!verified?'hash_mismatch':coverage(layout?.violations,markers.length,verified)};
+  rows.push(...markers);
+  const diagnosis=verdict?.lvs_diagnosis, verdictFile=diagnosis?artifact(root,folder+'/verdict.json'):null;
+  const objects=[...(diagnosis?.failed_circuits??[]),...(diagnosis?.extraction_issues??[])];
+  if(verdictFile)for(const [i,item] of objects.entries())rows.push({check:'lvs',stage:'verify',ordinal:i+1,
+    object:typeof item==='string'?item:JSON.stringify(item),source:source(folder+'/verdict.json',verdictFile.sha256)});
+  summary.lvs={status:diagnosis?.status??'missing',located:objects.length};
+}
+
 export function violationIndex(root,tag,attempt,{stage,check,object,offset=0,limit=16}={}) {
   const folder='attempt-'+String(attempt).padStart(2,'0');
   const read=relative=>{try{return readJson(confined(root,folder+'/'+relative));}catch{return null;}};
@@ -162,26 +185,7 @@ export function violationIndex(root,tag,attempt,{stage,check,object,offset=0,lim
     summary.drc={expected:count??null,located:markers.length,status:coverage(count,markers.length,Boolean(drc))};
   }
   if(!stage||stage==='verify'||stage==='signoff'){
-    const layout=verdict?.layout_verification;
-    const rel=layout?.report && folder+'/'+layout.report;
-    const xml=rel?artifact(root,rel):null;
-    const verified=xml && (!layout.report_sha256 || xml.sha256===layout.report_sha256) && xml.bytes.toString('utf8',Math.max(0,xml.bytes.length-128)).includes('</report-database>');
-    const markers=[];
-    if(verified){
-      for(const [i,item] of Array.from(xml.bytes.toString('utf8').matchAll(/<item>([\s\S]*?)<\/item>/g)).entries()){
-        const field=key=>new RegExp('<'+key+'>([^<]*)</'+key+'>').exec(item[1])?.[1];
-        const rule=field('category')?.replace(/^'|'$/g,'');
-        if(rule)markers.push({check:'drc',stage:'verify',rule,object:field('cell')??rule,geometry:field('value')??null,
-          ordinal:i+1,source:source(rel,xml.sha256)});
-      }
-    }
-    summary.drc={expected:layout?.violations??null,located:markers.length,status:xml&&!verified?'hash_mismatch':coverage(layout?.violations,markers.length,verified)};
-    rows.push(...markers);
-    const diagnosis=verdict?.lvs_diagnosis, verdictFile=diagnosis?artifact(root,folder+'/verdict.json'):null;
-    const objects=[...(diagnosis?.failed_circuits??[]),...(diagnosis?.extraction_issues??[])];
-    if(verdictFile)for(const [i,item] of objects.entries())rows.push({check:'lvs',stage:'verify',ordinal:i+1,
-      object:typeof item==='string'?item:JSON.stringify(item),source:source(folder+'/verdict.json',verdictFile.sha256)});
-    summary.lvs={status:diagnosis?.status??'missing',located:objects.length};
+    appendSignoffViolations({verdict, folder, root, source, summary, rows});
   }
   const matches=rows.filter(row=>(!check||check===row.check)&&(!object||[row.object,row.net,row.driver,row.instance,row.rule,...(row.objects??[])].includes(object)))
     .sort((a,b)=>(a.slack??0)-(b.slack??0));

@@ -46,6 +46,59 @@ function* runNames(parent, selected) {
     if (entry.isDirectory() && runName.test(entry.name)) yield entry.name;
 }
 
+// Retain only ordering fields for inactive history. Never cache full run
+// data, status, task settings, reports or decisions across API requests.
+const headers = new Map();
+const MAX_HEADERS = 2048;
+
+function fileIdentity(file) {
+  const stat = fs.lstatSync(file, {bigint: true, throwIfNoEntry: false});
+  if (!stat?.isFile()) return null;
+  return [stat.dev, stat.ino, stat.size, stat.mtimeNs, stat.ctimeNs].join('/');
+}
+
+function readRecord(dir, runId) {
+  const run = readJson(path.join(dir, 'run.json'), null);
+  if (!run) return null;
+  const state = readJson(path.join(dir, 'state.json'), null);
+  const tag = run.tag || state?.tag || runId;
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(tag)) return null;
+  return {
+    run,
+    state,
+    tag,
+    updatedAt: state?.updatedAt || run.createdAt || new Date(0).toISOString(),
+  };
+}
+
+function historyEntry(dir, runId) {
+  const runKey = fileIdentity(path.join(dir, 'run.json'));
+  const stateKey = fileIdentity(path.join(dir, 'state.json'));
+  if (!runKey || !stateKey) return readRecord(dir, runId);
+  const cached = headers.get(dir);
+  if (cached?.runKey === runKey && cached.stateKey === stateKey) return cached;
+  const record = readRecord(dir, runId);
+  if (
+    record &&
+    typeof record.updatedAt === 'string' &&
+    record.updatedAt.length <= 64 &&
+    typeof record.tag === 'string'
+  ) {
+    if (headers.size >= MAX_HEADERS) headers.delete(headers.keys().next().value);
+    headers.set(dir, {runKey, stateKey, tag: record.tag, updatedAt: record.updatedAt});
+  }
+  return record;
+}
+
+// A visible row always gets fresh run data. A concurrent replacement must
+// not bind one run's artifacts to a different run's metadata.
+export function loadDurableRun(entry) {
+  if (entry.run) return entry;
+  const record = readRecord(entry.dir, entry.runId);
+  if (!record || record.tag !== entry.tag) return null;
+  return {...entry, ...record};
+}
+
 // Keep filesystem paths in the Host. A session owns its own task-version cache.
 export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
   const runtime = dshRuntimeRoot(workspace);
@@ -65,18 +118,13 @@ export function* durableRuns(workspace, sessionIds, detailRunId, progressOnly) {
     for (const parent of directories)
       for (const runId of runNames(parent, progressOnly && detailRunId)) {
         const dir = path.join(parent, runId);
-        const run = readJson(path.join(dir, 'run.json'), null);
-        const state = readJson(path.join(dir, 'state.json'), null);
-        if (!run) continue;
+        const entry = progressOnly ? readRecord(dir, runId) : historyEntry(dir, runId);
+        if (!entry) continue;
         const includeDetails = !progressOnly && (detailRunId == null || runId === detailRunId);
-        const tag = run.tag || state?.tag || runId;
-        if (!/^[A-Za-z0-9_-]{1,100}$/.test(tag)) continue;
         yield {
           dir,
           runId,
-          run,
-          state,
-          tag,
+          ...entry,
           includeDetails,
           session,
           sessionDir,
