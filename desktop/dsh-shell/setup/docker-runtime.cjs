@@ -15,7 +15,8 @@ const {runtimeImages,registry} = require('./registry.cjs');
 const controller = require('./controller.json');
 
 async function prepareLinux({root,userData,version,stage,payload,onStage}) {
-  const {extractTools,installUbuntuDependencies,startUbuntuEngine} = require('./unix-first-launch.cjs');
+  const {extractTools,checkUserService,installUbuntuDependencies,startUbuntuEngine} = require('./unix-first-launch.cjs');
+  await checkUserService(run);
   const artifacts=await stage(['ubuntu-runtime.tar','ubuntu-system-debs.tar']);
   const component=name=>({...payload.components.find(x=>x.name===name),file:artifacts.find(x=>x.name===name).path});
   const runtime=component('ubuntu-runtime.tar');

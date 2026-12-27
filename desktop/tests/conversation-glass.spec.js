@@ -3,33 +3,7 @@ const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const flowDefinition=require('../eda/flow-stages.json');
 const desktop=path.resolve(__dirname,'..');
-async function sampleSidebarMotion(page, change) {
-  await page.evaluate(()=>{
-    const frame=document.querySelector('.pI_x6G_frame');
-    const left=frame.querySelector('.pI_x6G_sidebarCol');
-    const center=frame.querySelector('.pI_x6G_centerCol');
-    const right=frame.querySelector('[data-rightbar-col]');
-    const body=center.querySelector('[data-conversation-scroll], .eda-wb-scroll');
-    const samples=[];
-    const sample=at=>{
-      if(window.sidebarMotionFrames!==samples)return;
-      const rail=left.getBoundingClientRect(), main=center.getBoundingClientRect(), dock=right.getBoundingClientRect();
-      samples.push({at,left:rail.width,right:dock.width,gap:dock.x-main.right,
-        leftGap:main.left-rail.right,resizing:frame.hasAttribute('data-eda-frame-resizing'),contentWidth:body?.clientWidth});
-      requestAnimationFrame(sample);
-    };
-    window.sidebarMotionFrames=samples;
-    requestAnimationFrame(sample);
-  });
-  await change();
-  await page.locator('.pI_x6G_frame').evaluate(async node=>
-    Promise.allSettled(node.getAnimations().filter(animation=>animation.transitionProperty==='grid-template-columns').map(animation=>animation.finished)));
-  return page.evaluate(()=>{
-    const samples=window.sidebarMotionFrames;
-    delete window.sidebarMotionFrames;
-    return samples;
-  });
-}
+const sampleSidebarMotion=require('./helpers/sidebar-motion.cjs');
 
 test('Left and right sidebar motion moves the shared boundary without gaps',async()=>{
   test.setTimeout(120000);
@@ -50,7 +24,7 @@ test('Left and right sidebar motion moves the shared boundary without gaps',asyn
         expect(samples.every(sample=>Math.abs(sample.gap)<=1)).toBe(true);
         expect(samples.every(sample=>sample.leftGap>=-1)).toBe(true);
         const moving=samples.filter((row,index)=>index>0 && Math.abs(row[side]-samples[index-1][side])>.1);
-        expect(moving.length,`${view} ${side} sidebar should pass through intermediate widths`).toBeGreaterThan(2);
+        expect(moving.length,`${view} ${side} sidebar widths: ${moving.map(row=>row[side]).join(", ")}`).toBeGreaterThan(2);
         const frozen=new Set(moving.filter(row=>row.resizing).map(row=>row.contentWidth));
         expect(frozen.size).toBe(1);
         const gaps=moving.slice(1).map((row,index)=>row.at-moving[index].at).sort((a,b)=>a-b);

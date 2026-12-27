@@ -5,7 +5,7 @@ const fs=require('node:fs'),path=require('node:path');
 const desktop=path.resolve(__dirname,'..');
 test('Liquid Glass bends background edges while preserving content and frame geometry',async()=>{
   test.setTimeout(240000);
-  const data=fs.mkdtempSync(path.join(desktop,'.runtime/liquid-glass-'));
+  const data=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-liquid-glass-'));
   // The Host protects the source tree. Keep design inputs in a user workspace.
   const project=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'chipgo-optics-'));
   fs.writeFileSync(path.join(project,'counter.v'),'module counter(input clk, output reg q); always @(posedge clk) q <= ~q; endmodule\n');
@@ -60,14 +60,19 @@ test('Liquid Glass bends background edges while preserving content and frame geo
     const metrics=[];
     for(const locale of ['zh','en'])for(const colorScheme of ['light','dark'])for(const width of [1920,1440,1000,840]){
       await native('set-locale',{locale});await native('set-appearance',{colorScheme});await native('set-window',{width,height:860,zoomFactor:1,focus:true});
-      await page.waitForTimeout(250);await native('dismiss-dialog');
+      await native('dismiss-dialog');
+      await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing],.hHd-Xa_fading')).toHaveCount(0);
+      await expect(page.locator('.eda-workbench-tabs .cm-selection-lens')).toBeVisible();
       const geometry=await page.evaluate(()=>{
         const s=document.querySelector('.pI_x6G_sidebarCol').getBoundingClientRect(),h=document.querySelector('.eda-wb-header').getBoundingClientRect(),w=document.querySelector('.eda-wb-workspace').getBoundingClientRect();
         const selected=document.querySelector('.eda-wb-tab[aria-selected=true]').getBoundingClientRect(),lens=document.querySelector('.eda-workbench-tabs .cm-selection-lens').getBoundingClientRect();
         const captionBottom=document.getElementById('chipgo-caption')?.getBoundingClientRect().bottom ?? 0;
-        return {gaps:[s.top-captionBottom,innerHeight-s.bottom,h.left-s.right,h.top-captionBottom,w.top-h.bottom,innerWidth-w.right,innerHeight-w.bottom],lensError:Math.max(Math.abs(selected.x-lens.x),Math.abs(selected.width-lens.width)),overflow:document.documentElement.scrollWidth>innerWidth};
+        return {gaps:[s.top-captionBottom,innerHeight-s.bottom,h.left-s.right,h.top-captionBottom,w.top-h.bottom,innerWidth-w.right,innerHeight-w.bottom],lensError:Math.max(...['x','y','width','height'].map(key=>Math.abs(selected[key]-lens[key]))),overflow:document.documentElement.scrollWidth>innerWidth};
       });
-      expect(geometry.gaps.every(n=>Math.abs(n-10)<=1),JSON.stringify(geometry)).toBe(true);expect(geometry.lensError).toBeLessThanOrEqual(1);expect(geometry.overflow).toBe(false);
+      const context=JSON.stringify({locale,colorScheme,width,...geometry});
+      expect(geometry.gaps.every(n=>Math.abs(n-10)<=1),context).toBe(true);
+      expect(geometry.lensError,context).toBeLessThanOrEqual(1);
+      expect(geometry.overflow,context).toBe(false);
       await snap(`${locale}-${colorScheme}-${width}`);
     }
     await native('set-window',{width:1440,height:900,zoomFactor:1,focus:true});await native('set-appearance',{colorScheme:'light'});

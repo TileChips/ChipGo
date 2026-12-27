@@ -6,7 +6,8 @@ const connect = require('./helpers/native-api.cjs');
 const desktop = path.resolve(__dirname, '..');
 
 test('Chinese and English UI use the system font across ChipGO surfaces', async ({}, testInfo) => {
-  test.setTimeout(120000);
+  // This check starts the application twice, including a cold profile.
+  test.setTimeout(240000);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-system-font-'));
   const project = path.join(data, 'design');
   fs.mkdirSync(project);
@@ -18,6 +19,7 @@ test('Chinese and English UI use the system font across ChipGO surfaces', async 
   try {
     const page = await app.firstWindow();
     await require('./helpers/surfaces.cjs').home(page);
+    await expect.poll(() => fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')), {timeout:120000}).toBe(true);
     api = await connect(data);
     const {native,request} = api;
     await expect(page.locator('body')).toHaveCSS('--dsh-content-font-size','16px');
@@ -27,6 +29,7 @@ test('Chinese and English UI use the system font across ChipGO surfaces', async 
     for (const [locale,width,appearanceLabel] of [['zh',900,'界面材质'],['en',1280,'Interface material']]) {
       await native('set-window',{width,height:900,zoomFactor:1});
       await native('set-locale',{locale});
+      await require('./helpers/surfaces.cjs').expectProductTitle(page,locale);
       await native('set-appearance',{theme:'glacier',colorScheme:'light'});
       await native('navigate',{panel:'workbench',sessionId:session.id,tab:'overview'});
       const tabs = page.locator('.eda-workbench-tabs');

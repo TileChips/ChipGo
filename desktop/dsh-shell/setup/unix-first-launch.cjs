@@ -45,9 +45,21 @@ function unitArgument(value, command = true) {
   return '"' + (command ? quoted.replaceAll('$','$$$$') : quoted) + '"';
 }
 
+async function checkUserService(run) {
+  // The managed rootless engine needs a user manager. Check it before
+  // downloading dependencies or displaying an authorization prompt.
+  try {
+    await run('/usr/bin/systemctl',['--user','show','--property=Version'],{timeout:10000});
+  } catch {
+    throw Error('Rootless Docker needs a systemd user session. Sign in to Ubuntu Desktop or start a local Docker engine, then reopen ChipGO.');
+  }
+}
+
 async function installUbuntuDependencies(component,mode,run) {
-  const source = await fs.readFile(path.join(__dirname,'ubuntu-system-deps.py'),'utf8');
-  const args = ['-I','-c',source,component.file,String(component.size),component.sha256,mode];
+  // Python cannot read ASAR paths. The helper ships beside this unpacked
+  // module. Passing its path also keeps program text out of PolicyKit dialogs.
+  const helper = path.join(__dirname,'ubuntu-system-deps.py').replace('/app.asar/dsh-shell/','/app.asar.unpacked/dsh-shell/');
+  const args = ['-I',helper,component.file,String(component.size),component.sha256,mode];
   const options = {timeout:900000,maxBuffer:1024 * 1024};
   // A new application version gets its own runtime directory. Query dpkg
   // before requesting authorization again for dependencies already present.
@@ -55,9 +67,17 @@ async function installUbuntuDependencies(component,mode,run) {
     await run('/usr/bin/python3',[...args,'--check'],options);
     return;
   } catch (error) {
-    if (error.code !== 10) throw error;
+    if (error.code !== 10) throw Error('Dependency check failed. Verify the Ubuntu 26.04 installation and the signed system packages.');
   }
-  await run('/usr/bin/pkexec',['/usr/bin/python3',...args],options);
+  try {
+    await run('/usr/bin/pkexec',['/usr/bin/python3',...args],options);
+  } catch (error) {
+    if (error.code === 126) throw Error('Ubuntu setup was cancelled. Reopen ChipGO and approve the Docker dependencies.');
+    if (error.code === 127 || error.code === 'ENOENT' || /polkit|authority|authentication agent|system bus/i.test(error.stderr || '')) {
+      throw Error('Ubuntu authorization is unavailable. Sign in to Ubuntu Desktop with PolicyKit running or start a local Docker engine, then reopen ChipGO.');
+    }
+    throw Error('Ubuntu could not install the Docker dependencies. Check the system package manager and retry.');
+  }
 }
 
 async function startUbuntuEngine({root,tools,userData,version},run) {
@@ -119,4 +139,4 @@ async function startUbuntuEngine({root,tools,userData,version},run) {
   }
 }
 
-module.exports = {extractTools,installUbuntuDependencies,startUbuntuEngine};
+module.exports = {extractTools,checkUserService,installUbuntuDependencies,startUbuntuEngine};

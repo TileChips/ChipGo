@@ -1159,21 +1159,18 @@ app.whenReady().then(async () => {
       if(args[key]!==undefined && (!Number.isFinite(args[key]) || args[key]<min || args[key]>max))throw Error(`${key} must be between ${min} and ${max}`);
     }
     if(args.focus===true && (!win || win.isDestroyed()) && host?.url)await createWindow(host.url);
-    const window=currentWindow(),[width,height]=window.getContentSize();
-    if(args.width!==undefined || args.height!==undefined || args.state==='normal'){
-      window.setFullScreen(false);
-      if(window.isMinimized())window.restore();
-      if(window.isMaximized())window.unmaximize();
-    }
-    if(args.width!==undefined || args.height!==undefined){
+    const {setWindowState}=require('./window-state.cjs');
+    const window=currentWindow();
+    const resize=args.width!==undefined || args.height!==undefined;
+    if(resize || args.state==='normal')await setWindowState(window,'normal');
+    if(resize){
+      const [width,height]=window.getContentSize();
       if(secondaryTest)window.setOpacity(0);
       window.setContentSize(Math.round(args.width??width),Math.round(args.height??height));
       if(secondaryTest)showWindow(window, false);
     }
     if(args.zoomFactor!==undefined)window.webContents.setZoomFactor(args.zoomFactor);
-    if(args.state==='maximized')window.maximize();
-    if(args.state==='minimized')window.minimize();
-    if(args.state==='fullscreen')window.setFullScreen(true);
+    if(args.state && args.state!=='normal')await setWindowState(window,args.state);
     if(args.focus===true){
       if(window.isMinimized())window.restore();
       if (!secondaryTest) window.setSkipTaskbar(false);
@@ -1232,14 +1229,14 @@ app.whenReady().then(async () => {
   });
   handle('eda-desktop:save-settings', (_event, incoming = {}) => {
     const current = profile.loadPrefs(userData);
-    const result = profile.saveSettings(userData, current, incoming);
+    const result = profile.saveSettings(userData, current, incoming, uiText);
     const {workspace, binding} = runtimeSelection(result.prefs);
     const settings = {...profile.publicSettings(result.prefs, workspace), defaultConversationDirectory, workspaceBinding: binding};
-    if (Object.keys(result.errors).length === 0) {
-      if (incoming.appearanceColorScheme !== undefined) updateCaptionColors();
-      log(`settings saved provider=${settings.providerMode} model=${settings.model} workspace=${workspace || '<none>'}`);
-    }
-    return {ok: Object.keys(result.errors).length === 0, errors: result.errors, settings};
+    const error = Object.values(result.errors)[0];
+    if (error) return {ok:false, error, errors:result.errors, settings};
+    if (incoming.appearanceColorScheme !== undefined) updateCaptionColors();
+    log(`settings saved provider=${settings.providerMode} model=${settings.model} workspace=${workspace || '<none>'}`);
+    return {ok:true, errors:result.errors, settings};
   });
   // Detect the EDA runtime checkout from the recent project list so Settings can offer a
   // one-click binding instead of requiring the user to browse the filesystem.
@@ -1802,7 +1799,9 @@ app.whenReady().then(async () => {
     hostInfo = null;
     const url = await startHost();
     if (win && !win.isDestroyed()) await win.loadURL(url);
-    return {ok: true, url};
+    // The native API persists the result on disk. Only the window needs the
+    // one-time sign-in URL, including its token.
+    return {ok: true, url: new URL(url).origin, hostPid: host.proc?.pid};
   });
   handle('eda-desktop:check-update',async()=>{
     const {normalizeReleaseApi,parseRelease,isNewerVersion}=await import('./eda-client/src/update-core.mjs');

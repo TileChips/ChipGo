@@ -4,6 +4,31 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+test('native window transitions wait for Linux to acknowledge both maximize and restore', async () => {
+  const {setWindowState} = require('../dsh-shell/window-state.cjs');
+  const calls = [];
+  let maximized = false;
+  const window = {
+    isDestroyed: () => false, isMinimized: () => false, isFullScreen: () => false,
+    isMaximized: () => maximized,
+    maximize() { calls.push('maximize'); setImmediate(() => { maximized = true; }); },
+    unmaximize() { calls.push('unmaximize'); setImmediate(() => { maximized = false; }); },
+  };
+  await setWindowState(window, 'maximized', 'linux');
+  assert.equal(maximized, true);
+  await setWindowState(window, 'normal', 'linux');
+  assert.equal(maximized, false);
+  await setWindowState(window, 'normal', 'linux');
+  assert.deepEqual(calls, ['maximize', 'unmaximize']);
+});
+
+test('an interrupted native window transition reports a closed window', async () => {
+  const {setWindowState} = require('../dsh-shell/window-state.cjs');
+  let closed = false;
+  const window = {isDestroyed: () => closed, isMinimized: () => false, minimize() { closed = true; }};
+  await assert.rejects(setWindowState(window, 'minimized', 'linux'), /Window closed/);
+});
+
 test('conversation presentation accepts bounded view/scroll actions only',()=>{
   const {validate,presentationMethods}=require('../dsh-shell/eda/desktop-contract.cjs');
   assert.ok(presentationMethods.includes('conversation-action'));

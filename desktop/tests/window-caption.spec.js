@@ -118,6 +118,12 @@ test('main window integrates the caption with the workspace and native controls'
     expect((await native('window-state')).zoomFactor).toBeCloseTo(1.2);
     await caption('run',{command:'zoom-reset'});
     expect((await native('window-state')).zoomFactor).toBeCloseTo(1);
+    // A resize sent immediately after maximize must restore the native window
+    // before it acknowledges the requested content bounds.
+    expect((await native('set-window',{state:'maximized'})).maximized).toBe(true);
+    const restored=await native('set-window',{width:1000,height:720});
+    expect(restored).toMatchObject({maximized:false,contentBounds:{width:1000,height:720}});
+    expect(await native('window-state')).toMatchObject({maximized:false,contentBounds:{width:1000,height:720}});
     for(const [state,flag] of [['maximized','maximized'],['normal',null],['minimized','minimized'],['normal',null],['fullscreen','fullScreen'],['normal',null]]){
       await native('set-window',{state});
       await expect.poll(async()=>{const w=await native('window-state');return flag?w[flag]:!w.maximized&&!w.minimized&&!w.fullScreen;}).toBe(true);

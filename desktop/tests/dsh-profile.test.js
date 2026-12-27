@@ -395,6 +395,73 @@ test('saveSettings persists validated settings and refuses a Key without safeSto
   } finally { rm(dir); }
 });
 
+test('locked or unreadable credentials never replace settings or expose keyring diagnostics', t => {
+  const dir=tmp('chipgo-keyring-');t.after(()=>rm(dir));
+  const key='synthetic-credential';
+  const safeStorage={
+    isEncryptionAvailable:()=>true,
+    getSelectedStorageBackend:()=> 'gnome_libsecret',
+    encryptString:()=>Buffer.from('opaque'),
+    decryptString:()=>key,
+  };
+  const entry=require.resolve('../dsh-shell/profile.cjs'),electron=require.resolve('electron');
+  const previous=require.cache[entry],original=require.cache[electron];
+  let isolated;
+  try {
+    delete require.cache[entry];
+    require.cache[electron]={loaded:true,exports:{safeStorage}};
+    isolated=require(entry);
+  } finally {
+    require.cache[entry]=previous;
+    if (original) require.cache[electron]=original; else delete require.cache[electron];
+  }
+  const previousSettings={...defaultPrefs,model:'old',encryptedKey:'keep'};
+  const file=path.join(dir,'settings.json');
+  fs.writeFileSync(file,JSON.stringify(previousSettings));
+  const save=()=>isolated.saveSettings(dir,previousSettings,{model:'next',apiKey:key},(_,en)=>en);
+  const blocked=()=>{
+    const result=save();
+    assert.match(result.errors.apiKey,/Secure storage/);
+    assert.equal(JSON.stringify(result).includes(key),false);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)),previousSettings);
+  };
+  const locked=t.mock.method(safeStorage,'encryptString',()=>{throw Error(key);});
+  blocked();locked.mock.restore();
+  const invalid=t.mock.method(safeStorage,'decryptString',()=> 'wrong');
+  blocked();invalid.mock.restore();
+  if (process.platform==='linux') {
+    const insecure=t.mock.method(safeStorage,'getSelectedStorageBackend',()=> 'basic_text');
+    blocked();insecure.mock.restore();
+  }
+  assert.deepEqual(save().errors,{});
+  const saved=isolated.loadPrefs(dir);
+  assert.equal(saved.useProjectKey,false);
+  assert.equal(isolated.providerKey(saved),key);
+  assert.equal(fs.readFileSync(file,'utf8').includes(key),false);
+});
+
+test('profile saves retry sharing violations and leave no partial settings on disk errors', t => {
+  const dir=tmp('chipgo-settings-');t.after(()=>rm(dir));
+  const file=path.join(dir,'settings.json');
+  const old=profile.saveSettings(dir,defaultPrefs,{model:'old'}).prefs;
+  const rename=fs.renameSync;
+  let attempts=0;
+  const locked=t.mock.method(fs,'renameSync',(source,target)=>{
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)),old);
+    if (++attempts<3) throw Object.assign(Error('busy'),{code:'EBUSY'});
+    rename(source,target);
+  });
+  profile.saveSettings(dir,old,{model:'new'});
+  locked.mock.restore();
+  assert.equal(attempts,3);
+  const failed=t.mock.method(fs,'renameSync',()=>{throw Object.assign(Error('disk failure'),{code:'EIO'});});
+  assert.throws(()=>profile.saveSettings(dir,old,{model:'lost'}),/disk failure/);
+  failed.mock.restore();
+  assert.equal(JSON.parse(fs.readFileSync(file)).model,'new');
+  assert.deepEqual(fs.readdirSync(dir),['settings.json']);
+  if (process.platform!=='win32') assert.equal(fs.statSync(file).mode & 0o077,0);
+});
+
 
 test('a qualified managed engine is used only when there is no explicit override', () => {
   if (!['win32-x64', 'darwin-x64', 'darwin-arm64', 'linux-x64'].includes(process.platform + '-' + process.arch)) return;

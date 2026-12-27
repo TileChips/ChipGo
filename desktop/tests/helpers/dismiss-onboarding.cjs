@@ -1,5 +1,5 @@
 // Dismiss upstream first-use dialogs through their visible controls.
-module.exports = async function dismissOnboarding(page, profile) {
+module.exports = async function dismissOnboarding(page, profile, {locale} = {}) {
   const {expect} = require('@playwright/test');
   // The first model check starts after the splash screen disappears. An
   // empty dialog list before that check settles can race with the next click.
@@ -8,6 +8,7 @@ module.exports = async function dismissOnboarding(page, profile) {
   try {
     await expect.poll(async () => (await api.native('model-setup', {action: 'state'})).value.readiness,
       {timeout: 30000}).toMatch(/^(configured|unconfigured|unavailable)$/);
+    if (locale) await api.native('set-locale', {locale});
   } finally {
     api.close();
   }

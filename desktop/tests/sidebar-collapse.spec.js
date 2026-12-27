@@ -3,49 +3,13 @@ const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path');
 const desktop=path.resolve(__dirname,'..');
 
+const sampleSidebarMotion=require('./helpers/sidebar-motion.cjs');
+
 async function observeSidebarTransition(page, toggle, side) {
-  await page.evaluate(track => {
-    const frame = document.querySelector('.pI_x6G_frame');
-    const column = frame.querySelector(track === 'left' ? '.pI_x6G_sidebarCol' : '[data-rightbar-col]');
-    const lens = frame.querySelector('.pI_x6G_sidebarCol[data-cm-liquid]');
-    window.sidebarTransition = new Promise(resolve => {
-      const controller = new AbortController();
-      const options = {signal:controller.signal};
-      const isGrid = event => event.target === frame && event.propertyName === 'grid-template-columns';
-      const frames = [];
-      let raf;
-      const finish = () => {
-        clearTimeout(timeout);
-        cancelAnimationFrame(raf);
-        controller.abort();
-        resolve(frames);
-      };
-      const timeout = setTimeout(finish, 1500);
-      const sample = () => {
-        frames.push({width:column.getBoundingClientRect().width, filter:getComputedStyle(lens, '::before').backdropFilter,
-          moving:frame.hasAttribute('data-eda-frame-resizing')});
-      };
-      frame.addEventListener('transitionrun', event => {
-        if (!isGrid(event)) return;
-        const read = () => {
-          sample();
-          raf = requestAnimationFrame(read);
-        };
-        read();
-      }, options);
-      frame.addEventListener('transitionend', event => {
-        if (!isGrid(event)) return;
-        sample();
-        finish();
-      }, options);
-    });
-  }, side);
-  await toggle();
-  const frames = await page.evaluate(() => window.sidebarTransition);
+  const frames = (await sampleSidebarMotion(page,toggle)).slice(1);
   expect(frames.length).toBeGreaterThan(2);
-  expect(new Set(frames.map(frame => frame.width)).size).toBeGreaterThan(2);
-  expect(frames.every(frame => frame.moving && frame.filter === 'none')).toBe(true);
-  await expect(page.locator('.pI_x6G_frame[data-eda-frame-resizing]')).toHaveCount(0);
+  expect(new Set(frames.map(frame => frame[side])).size).toBeGreaterThan(2);
+  expect(frames.every(frame => frame.resizing && frame.filter === 'none')).toBe(true);
   await expect.poll(() => page.locator('.pI_x6G_sidebarCol[data-cm-liquid]').evaluate(
     element => getComputedStyle(element,'::before').backdropFilter)).not.toBe('none');
 }

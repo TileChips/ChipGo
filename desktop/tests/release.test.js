@@ -464,6 +464,8 @@ test('only successful installation steps invoke the standalone banner', () => {
   assert.ok(sh.includes('open "$app"\n  "$node_bin" "$runtime/download.mjs" --installed'));
   assert.ok(sh.includes('sudo apt install -y --reinstall "$directory/$package"\n"$node_bin" "$runtime/download.mjs" --installed'));
   const ps = read('install.ps1');
+  assert.match(ps, /\[Console\]::OutputEncoding = \[System.Text.UTF8Encoding\]::new\(\$false\)\s+\$name = & \$nodePath \$helper windows-x64/);
+  assert.match(ps, /finally \{\s+\[Console\]::OutputEncoding = \$previousEncoding/);
   assert.equal(ps.match(/--installed/g).length,1);
   assert.match(ps,/if \(\$setup.ExitCode -ne 0\) \{ throw [^\n]+\n    & \$nodePath \$helper --installed/);
   const {spawnSync} = require('node:child_process');

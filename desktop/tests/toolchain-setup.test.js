@@ -369,6 +369,9 @@ test('Ubuntu dependency installation requests authorization only for missing pac
         if (code) throw Object.assign(new Error('Dependency check failed'),{code});
       } else {
         assert.equal(program,'/usr/bin/pkexec');
+        assert.deepEqual(argv.slice(0,2),['/usr/bin/python3','-I']);
+        assert.equal(path.basename(argv[2]),'ubuntu-system-deps.py');
+        assert.ok(!argv.includes('-c'));
         assert.deepEqual(argv.slice(-4),[component.file,String(component.size),component.sha256,'online']);
       }
     };
@@ -376,6 +379,20 @@ test('Ubuntu dependency installation requests authorization only for missing pac
     if (code === 1) await assert.rejects(result,/Dependency check failed/);
     else await result;
     assert.deepEqual(calls,code === 10 ? ['/usr/bin/python3','/usr/bin/pkexec'] : ['/usr/bin/python3']);
+  }
+});
+
+test('Ubuntu bootstrap distinguishes a missing session, a cancelled prompt and authorization failure',async()=>{
+  const {checkUserService,installUbuntuDependencies}=require('../dsh-shell/setup/unix-first-launch.cjs');
+  await assert.rejects(checkUserService(async()=>{throw Error('no bus');}),/systemd user session/);
+  await checkUserService(async(exe,args)=>{
+    assert.equal(exe,'/usr/bin/systemctl');
+    assert.deepEqual(args,['--user','show','--property=Version']);
+  });
+  for (const [code,pattern] of [[126,/cancelled/],[127,/PolicyKit/],['ENOENT',/PolicyKit/],[1,/package manager/]]) {
+    await assert.rejects(installUbuntuDependencies({},'online',async exe=>{
+      throw Object.assign(Error('sensitive command line'),{code:exe.endsWith('pkexec')?code:10});
+    }),error=>pattern.test(error.message) && !error.message.includes('sensitive'));
   }
 });
 
@@ -454,6 +471,7 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
     assert.equal(version.trim(),'1.8.0~beta.5');
     const dependencies = execFileSync('/usr/bin/dpkg-deb',['--field',output,'Depends'],{encoding:'utf8'});
     assert.ok(dependencies.trim().split(', ').includes('fonts-noto-cjk'));
+    for (const dep of ['polkitd','libsecret-1-0']) assert.ok(dependencies.trim().split(', ').includes(dep));
     const contents = execFileSync('/usr/bin/dpkg-deb',['--contents',output],{encoding:'utf8'});
     assert.match(contents,/root\/root .*\.\/opt\/chipgo\/chipgo/);
     execFileSync('/usr/bin/dpkg-deb',['--extract',output,extracted]);

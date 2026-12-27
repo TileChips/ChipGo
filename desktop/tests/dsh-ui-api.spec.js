@@ -1,4 +1,5 @@
-const {test, expect, _electron: electron} = require('@playwright/test');
+const {test, expect} = require('@playwright/test');
+const launchWithCredentials = require('./helpers/credential-launch.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const desktop = path.resolve(__dirname, '..');
@@ -80,7 +81,7 @@ test('full UI API uses live Harness projects, sessions, events and native action
   // when executablePath points at a packaged app. Keep fixture keys out of login.
   const packagedArgs = ['--api-only'];
   if (process.platform === 'darwin') packagedArgs.push('--use-mock-keychain');
-  const app = await electron.launch({
+  const app = await launchWithCredentials({
     ...(process.env.EDA_TEST_EXE
       ? {executablePath: process.env.EDA_TEST_EXE, args: packagedArgs}
       : {args: [path.join(desktop, 'dsh-shell/main.cjs'), '--api-only']}),

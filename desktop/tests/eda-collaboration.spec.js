@@ -1,4 +1,5 @@
-const {test, expect, _electron: electron} = require('@playwright/test');
+const {test, expect} = require('@playwright/test');
+const launchWithCredentials = require('./helpers/credential-launch.cjs');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -138,7 +139,7 @@ test('DSH Agent Team delegates confirmed EDA reads and returns findings to the s
   let api, app, rootId;
   const runtime = path.join(desktop, 'eda/.runtime/dsh');
   try {
-    app = await electron.launch({
+    app = await launchWithCredentials({
       args: [path.join(desktop, 'dsh-shell/main.cjs')],
       cwd: desktop,
       env,

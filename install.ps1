@@ -31,9 +31,17 @@ try {
         Expand-Archive -LiteralPath $archive -DestinationPath $directory.FullName
         $nodePath = Join-Path $directory.FullName 'node-v22.23.2-win-x64\node.exe'
     }
-    $name = & $nodePath $helper windows-x64 $directory.FullName
-    if ($LASTEXITCODE -ne 0 -or $name -cnotmatch '^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-windows-x64-online\.exe$') {
-        throw 'Could not verify and download the Windows installer.'
+    # Node writes UTF-8 to pipes. Windows PowerShell otherwise decodes the
+    # redirected progress bar with the console's legacy OEM code page.
+    $previousEncoding = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+        $name = & $nodePath $helper windows-x64 $directory.FullName
+        if ($LASTEXITCODE -ne 0 -or $name -cnotmatch '^ChipGO-[0-9]+\.[0-9]+\.[0-9]+-windows-x64-online\.exe$') {
+            throw 'Could not verify and download the Windows installer.'
+        }
+    } finally {
+        [Console]::OutputEncoding = $previousEncoding
     }
     $package = Join-Path $directory.FullName $name
     Write-Host "Verified $name (signed manifest and SHA-256)."
