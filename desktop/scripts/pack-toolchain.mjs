@@ -34,6 +34,7 @@ export async function verifyInstallerToolchain(manifest, options, lockFile = eng
     : raw;
   if (entry.size !== signed.length || entry.sha256 !== createHash('sha256').update(signed).digest('hex'))
     throw Error('Signed installer manifest does not match the toolchain catalog');
+  return {entry, bytes: signed};
 }
 
 export async function packToolchain({appVersion, target, files, output, privateKey, publicKey, volumeSize = VOLUME_SIZE}) {

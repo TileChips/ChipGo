@@ -325,3 +325,57 @@ test('a DSH end-seed frame may be appended, but edits, truncation and business w
     }
   }
 });
+
+test('upgrade trial admits a single newer component on the same protocol and channel', async () => {
+  const {checkPair} = await import('../scripts/test-component-upgrade.mjs');
+  const initial = record('a');
+  const next = record('b', 2);
+  checkPair(initial, next, 'client');
+  assert.throws(() => checkPair(next, initial, 'client'));
+  assert.throws(() => checkPair(initial, next, 'shell'));
+  assert.throws(() => checkPair(initial, next, 'host'));
+  for (const change of [{channel: 'preview'}, {target: 'different'}, {protocols: {}}])
+    assert.throws(() => checkPair(initial, {...next, ...change}, 'client'));
+  next.components.core.sha256 = 'c'.repeat(64);
+  assert.throws(() => checkPair(initial, next, 'client'));
+});
+
+test('only a fresh API seed may record the standard preset directly after end-seed', (t) => {
+  const {zstdCompressSync} = require('node:zlib');
+  const {openDesktopSet} = desktop();
+  const event = (type, seq, data = {}) =>
+    zstdCompressSync(JSON.stringify({type, seq, time: 100 + seq, data}) + '\n');
+  const seed = Buffer.concat([
+    event('session', -1),
+    ...['permission/preset', 'sandbox/mode', 'approval/policy', 'team/mode'].map((type, i) =>
+      event(type, i),
+    ),
+  ]);
+  const end = event('session/end-seed', 4);
+  const selected = event('agent-preset/selected', 5, {agentPreset: 'standard'});
+  for (const [prefix, suffix, allowed] of [
+    [seed, [end, selected], true],
+    [seed, [selected], false],
+    [seed, [end, event('agent-preset/selected', 5, {agentPreset: 'other'})], false],
+    [seed, [end, event('agent-preset/selected', 5, {agentPreset: 'standard', extra: true})], false],
+    [seed, [end, event('agent-preset/selected', 6, {agentPreset: 'standard'})], false],
+    [seed, [end, selected, event('message', 6)], false],
+    [Buffer.concat([seed, selected]), [end, selected], false],
+  ]) {
+    const root = instance(t);
+    const file = put(root, 'dsh-home/sessions/p/session-123456789/session.v4.jsonl.zstd', {});
+    fs.writeFileSync(file, prefix);
+    const trial = openDesktopSet(root, record('a'));
+    try {
+      fs.appendFileSync(file, Buffer.concat(suffix));
+      if (allowed) trial.commit();
+      else {
+        assert.throws(() => trial.commit(), /TRIAL_HISTORY/);
+        trial.fail('unexpected session write');
+        assert.deepEqual(fs.readFileSync(file), prefix);
+      }
+    } finally {
+      trial.close();
+    }
+  }
+});

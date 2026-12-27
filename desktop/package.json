@@ -46,6 +46,7 @@
     "test:legacy": "node scripts/test-unit.mjs legacy",
     "build:workbench": "node scripts/build-eda-client.mjs --workbench",
     "stage:dsh": "node scripts/stage-dsh-runtime.mjs",
+    "test:component-upgrade": "node scripts/test-component-upgrade.mjs",
     "test:structure": "node --test ../tests/*.test.mjs"
   },
   "devDependencies": {

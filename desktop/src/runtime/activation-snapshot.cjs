@@ -214,8 +214,48 @@ function restore(root, snapshot, archive) {
   }
 }
 
-// DSH finalizes an API-created conversation when it is opened for the first
-// time. Permit that single metadata frame only after verifying the old prefix.
+function decodeEvents(bytes) {
+  const decoded = require('node:zlib').zstdDecompressSync(bytes, {maxOutputLength: 4096});
+  return decoded
+    .toString('utf8')
+    .trimEnd()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+}
+
+function validMetadata(row, type) {
+  return (
+    row?.type === type &&
+    Object.keys(row).length === 4 &&
+    Number.isSafeInteger(row.seq) &&
+    row.seq >= 0 &&
+    Number.isSafeInteger(row.time) &&
+    row.time >= 0
+  );
+}
+
+// DSH can record the standard preset immediately after ending an API seed.
+// Never allow this exception on an existing conversation or a selected preset.
+function initializesStandardPreset(backup, original, end, selected) {
+  if (
+    original > 4096 ||
+    !validMetadata(selected, 'agent-preset/selected') ||
+    selected.seq !== end.seq + 1 ||
+    selected.time < end.time ||
+    JSON.stringify(selected.data) !== '{"agentPreset":"standard"}'
+  )
+    return false;
+  const [header, ...seed] = decodeEvents(fs.readFileSync(backup));
+  const types = ['permission/preset', 'sandbox/mode', 'approval/policy', 'team/mode'];
+  return (
+    header?.type === 'session' &&
+    end.seq === types.length &&
+    seed.length === types.length &&
+    seed.every((event, i) => event.type === types[i] && event.seq === i)
+  );
+}
+
+// Validate the entire old prefix before inspecting any appended metadata.
 function appendedEndSeed(file, backup, digest) {
   const original = inspect(backup)?.size;
   const extra = inspect(file)?.size - original;
@@ -224,16 +264,12 @@ function appendedEndSeed(file, backup, digest) {
   try {
     const bytes = Buffer.alloc(extra);
     if (fs.readSync(fd, bytes, 0, extra, original) !== extra) return false;
-    const decoded = require('node:zlib').zstdDecompressSync(bytes, {maxOutputLength: 4096});
-    const row = JSON.parse(decoded.toString('utf8'));
+    const rows = decodeEvents(bytes);
+    const [end, selected] = rows;
+    if (!validMetadata(end, 'session/end-seed') || JSON.stringify(end.data) !== '{}') return false;
     return (
-      row.type === 'session/end-seed' &&
-      Number.isSafeInteger(row.seq) &&
-      row.seq >= 0 &&
-      Number.isSafeInteger(row.time) &&
-      row.time >= 0 &&
-      JSON.stringify(row.data) === '{}' &&
-      Object.keys(row).length === 4
+      rows.length === 1 ||
+      (rows.length === 2 && initializesStandardPreset(backup, original, end, selected))
     );
   } catch {
     return false;
