@@ -122,6 +122,41 @@ function operationLinks(sessionDir, runId) {
 }
 
 /** Project immutable receipts. Live state may supply an open interval, never a guessed end. */
+function appendStageReceipts({engineDir, state, nowActive, covered, rows}) {
+  // Older or imported runs may only have stage receipts. A duration without
+  // a recorded start cannot place a stage on the elapsed-time axis.
+  const attempts = entries(engineDir, {withFileTypes:true}).filter(entry => entry.isDirectory() && /^attempt-\d+$/.test(entry.name))
+    .map(entry => ({dir:entry.name, attempt:Number(entry.name.slice(8))})).sort((a,b) => b.attempt - a.attempt).slice(0, 16);
+  for (const {dir, attempt} of attempts) {
+    for (const reused of checkpointEvents(engineDir, dir, attempt, covered)) {
+      rows.push(reused);
+      covered.add(attempt + '/' + reused.stage);
+    }
+    for (const stage of EXECUTION_STAGES) {
+      if (covered.has(attempt + '/' + stage)) continue;
+      const rel = dir + '/' + stage + '-execution.json';
+      const file = path.join(engineDir, rel);
+      const receipt = json(file);
+      if (!receipt) continue;
+      const running = receipt.status === 'running';
+      const seconds = !running && Number.isFinite(receipt.seconds) && receipt.seconds >= 0 ? receipt.seconds : null;
+      const start = time(receipt.started_at_ms ?? receipt.started_at);
+      const status = running ? (nowActive && attempt === Number(state.engineState?.attempt) ? 'running' : 'unknown')
+        : statusOf(recordedStatus(receipt));
+      rows.push({id:rel, kind:'stage', action:'stage', stage, attempt, startedAt:start,
+        endedAt:start === null || seconds === null ? null : start + seconds * 1000, status, decision:null,
+        reason:short(receipt.error ?? receipt.failure_category), metrics:timelineMetrics(receipt),
+        evidencePath:resolveReportPath(engineDir, rel), operationId:null, callId:null});
+      covered.add(attempt + '/' + stage);
+    }
+    if (!covered.has(attempt + '/cts')) {
+      const route = rows.find(row => row.attempt === attempt && row.stage === 'route' && row.kind === 'stage');
+      const cts = legacyClockTree(engineDir, dir, route);
+      if (cts) rows.push(cts);
+    }
+  }
+}
+
 export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, state, live, currentStage, stageStartedAt, now = Date.now()}) {
   const events = (runDir ? recentEvents(path.join(runDir, 'evaluation-events.jsonl')) : []).filter(row =>
     row?.runId === runId && ['executor-action','executor-decision'].includes(row.kind) && ACTIONS.has(row.action) && time(row.startedAt));
@@ -199,38 +234,7 @@ export function projectExecutionTimeline({sessionDir, runDir, engineDir, runId, 
       });
     }
   }
-  // Older or imported runs may only have stage receipts. A duration without
-  // a recorded start cannot place a stage on the elapsed-time axis.
-  const attempts = entries(engineDir, {withFileTypes:true}).filter(entry => entry.isDirectory() && /^attempt-\d+$/.test(entry.name))
-    .map(entry => ({dir:entry.name, attempt:Number(entry.name.slice(8))})).sort((a,b) => b.attempt - a.attempt).slice(0, 16);
-  for (const {dir, attempt} of attempts) {
-    for (const reused of checkpointEvents(engineDir, dir, attempt, covered)) {
-      rows.push(reused);
-      covered.add(attempt + '/' + reused.stage);
-    }
-    for (const stage of EXECUTION_STAGES) {
-      if (covered.has(attempt + '/' + stage)) continue;
-      const rel = dir + '/' + stage + '-execution.json';
-      const file = path.join(engineDir, rel);
-      const receipt = json(file);
-      if (!receipt) continue;
-      const running = receipt.status === 'running';
-      const seconds = !running && Number.isFinite(receipt.seconds) && receipt.seconds >= 0 ? receipt.seconds : null;
-      const start = time(receipt.started_at_ms ?? receipt.started_at);
-      const status = running ? (nowActive && attempt === Number(state.engineState?.attempt) ? 'running' : 'unknown')
-        : statusOf(recordedStatus(receipt));
-      rows.push({id:rel, kind:'stage', action:'stage', stage, attempt, startedAt:start,
-        endedAt:start === null || seconds === null ? null : start + seconds * 1000, status, decision:null,
-        reason:short(receipt.error ?? receipt.failure_category), metrics:timelineMetrics(receipt),
-        evidencePath:resolveReportPath(engineDir, rel), operationId:null, callId:null});
-      covered.add(attempt + '/' + stage);
-    }
-    if (!covered.has(attempt + '/cts')) {
-      const route = rows.find(row => row.attempt === attempt && row.stage === 'route' && row.kind === 'stage');
-      const cts = legacyClockTree(engineDir, dir, route);
-      if (cts) rows.push(cts);
-    }
-  }
+  appendStageReceipts({engineDir, state, nowActive, covered, rows});
   const runStart = time(state?.startedAt);
   const runEnd = time(state?.completedAt);
   const inRun = row => row.startedAt !== null && (runStart === null || row.startedAt >= runStart) &&

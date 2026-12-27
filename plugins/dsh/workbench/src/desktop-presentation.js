@@ -79,6 +79,120 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
     }finally{traveling=false;sendCaptionState();}
     return {...navigation.getSnapshot(),...sendCaptionState()};
   }
+  async function conversationAction(args) {
+    if(['draft-state','draft-set','file-changes'].includes(args.action)){
+      const {sessionId,view}=navigation.getSnapshot();
+      if(!sessionId)throw Error('Open a conversation first');
+      if(args.action==='file-changes')return readTurnChange('summary',sessionId,args.seq);
+      if(!['chat','trajectory'].includes(view))throw Error('Open Chat or Trajectory before editing the draft');
+      const binding=ctx.sessions.binding(sessionId);
+      const input=ctx.conversation.input;
+      const state=()=>input.for(binding.ctx).state.getSnapshot();
+      if(args.action==='draft-set'){
+        const applied=input.requestDraftInitialization(binding,{prompt:args.text,whenDraftExists:args.whenDraftExists??'replace'});
+        if(applied==='blocked')throw Error('The draft is busy');
+        await settleView();
+        return {status:applied,text:state().draft};
+      }
+      return {text:state().draft,phase:state().phase};
+    }
+
+    if(args.action==='model-menu'){
+      const selector=[...document.querySelectorAll('[data-eda-model-selector]')].find(node=>node.getClientRects().length);
+      if(!selector)throw Error('Model selector is not available in the current view');
+      const expanded=args.expanded!==false;
+      selector.dispatchEvent(new CustomEvent('chipgo-model-menu',{detail:expanded?'open':'close'}));
+      await settleView();
+      const visible=Boolean(document.querySelector('[data-eda-model-menu]'));
+      if(visible!==expanded)throw Error('Model selector did not change state');
+      return {expanded:visible};
+    }
+    if(args.action==='open-prompt-templates' || args.action==='apply-prompt-template')
+      return promptTemplateAction(args.action,args.template);
+    if(args.action==='tool-list'){
+      await navigation.openToolCall(navigation.getSnapshot().sessionId,args.callId,'tool-list');
+      const deadline=Date.now()+20000;
+      do {
+        await settleView();
+        const panel=document.querySelector('[data-eda-tool-list]');
+        if(panel?.dataset.callId!==args.callId)continue;
+        if((args.source && panel.dataset.edaToolList!==args.source) || (args.query!==undefined && panel.dataset.toolQuery!==args.query)){
+          selectToolCatalog(args.callId,args.source,args.query);continue;
+        }
+        if(panel.dataset.toolCount!==undefined)return {callId:args.callId,source:panel.dataset.edaToolList,count:Number(panel.dataset.toolCount),
+          matches:Number(panel.dataset.toolMatches),query:panel.dataset.toolQuery};
+        if(panel.dataset.catalogError)throw Error('Tool registry unavailable: '+panel.dataset.catalogError);
+      } while(Date.now()<deadline);
+      throw Error('Tool call is unavailable in this trajectory');
+    }
+    if(args.action==='new-task'){
+      const result=await openTaskFromSurface(navigation,navigation.getSnapshot().sessionId);
+      await settleView();return result;
+    }
+    if(args.action==='view'){
+      closeWorkbenchSelect();
+      const result=await navigation.select(args.view);
+      await settleView();return result;
+    }
+    if(args.action==='open-view-menu'){
+      if (!document.querySelector('.eda-surface-tabs [aria-selected="true"]')) throw Error('View tabs are not available in the selected page');
+      const {view,sessionId}=navigation.getSnapshot();
+      closeWorkbenchSelect();
+      await settleView();
+      focusSurface();
+      return {control:'surface-view', value:view, layout:'tabs',
+        options:surfaceViewOptions(sessionId).map(({id,label,disabled})=>({id,label,disabled:!!disabled}))};
+    }
+    const scroll=document.querySelector('[data-conversation-scroll]');
+    if(!scroll)throw Error('Conversation is not visible');
+    const target=scroll.querySelector(dshDom.tablePane) || scroll;
+    const max=Math.max(0,target.scrollHeight-target.clientHeight);
+    target.scrollTo({top:args.position==='top'?0:args.position==='middle'?max/2:max,behavior:'instant'});
+    await settleView();return {top:target.scrollTop,max};
+  }
+
+  async function navigate(args) {
+    const request=++navigationSequence;
+    const revision=navigation.getRevision();
+    if(args.sessionId && (!args.panel || args.panel==='chat' || args.panel==='workbench')){
+      args={...args,sessionId:await navigation.resolveSessionId(args.sessionId)};
+      if(disposed || request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
+    }
+    closeWorkbenchDetail();
+    closeWorkbenchSelect();
+    if(args.panel==='chat'){
+      if(args.sessionId){
+        await ctx.sessions.using(args.sessionId,{source:'controllerOperation'},async ref=>{
+          await ref.ready;
+          if(request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
+          await navigation.select('chat',args.sessionId);
+        });
+      }else await navigation.select('chat',null);
+      await settleView();return {panel:'chat',sessionId:args.sessionId || null};
+    }
+    if(args.panel && args.panel!=='workbench'){
+      // The public layout service validates registered panel identities.
+      ctx.layout.selectPanel(args.panel);await settleView();return {panel:ctx.layout.panelInfo.getSnapshot().activePanelId};
+    }
+    if (controller && args.tab && Object.keys(args).every(key=>['panel','tab'].includes(key)) && ctx.layout.panelInfo.getSnapshot().activePanelId==='eda-workbench') {
+      const current=controller;
+      await current.navigate(args);
+      await settleView();
+      return (await workbench(current.scopeId)).snapshot();
+    }
+    const selection={sessionId:args.sessionId,runId:args.runId};
+    const cached=ctx.layout.panelInfo.getSnapshot().activePanelId!=='eda-workbench' ? loadData.peek?.(selection) : null;
+    const next=cached || await loadData(selection);
+    if(request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
+    if(args.sessionId && !sameSessionId(next.sessionId,args.sessionId))throw Error('Session is not visible');
+    if(args.runId && next.selectedRunId!==args.runId)throw Error('Run is not owned by the selected session');
+    if(!openWorkbench(next.sessionId))throw Error('Workbench navigation failed');
+    const live=await workbench(next.sessionId || null);
+    const surface=navigation.getSnapshot();
+    if(request!==navigationSequence || surface.view!=='workbench' || surface.sessionId!==live.scopeId)throw Error('Navigation was superseded by a newer selection');
+    await live.navigate(args,next,{revalidate:!!cached});await settleView();return (await workbench(live.scopeId)).snapshot();
+  }
+
   const offPresentation=bridge.registerPresentation(async function present(method,args={}){
 
     if(!args || typeof args!=='object' || Array.isArray(args))throw Error('Expected an arguments object');
@@ -163,77 +277,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       return detail;
     }
     if(method==='material-preview'){const result=previewLiquidGlass(args);await settleView();return result;}
-    if(method==='conversation-action'){
-      if(['draft-state','draft-set','file-changes'].includes(args.action)){
-        const {sessionId,view}=navigation.getSnapshot();
-        if(!sessionId)throw Error('Open a conversation first');
-        if(args.action==='file-changes')return readTurnChange('summary',sessionId,args.seq);
-        if(!['chat','trajectory'].includes(view))throw Error('Open Chat or Trajectory before editing the draft');
-        const binding=ctx.sessions.binding(sessionId);
-        const input=ctx.conversation.input;
-        const state=()=>input.for(binding.ctx).state.getSnapshot();
-        if(args.action==='draft-set'){
-          const applied=input.requestDraftInitialization(binding,{prompt:args.text,whenDraftExists:args.whenDraftExists??'replace'});
-          if(applied==='blocked')throw Error('The draft is busy');
-          await settleView();
-          return {status:applied,text:state().draft};
-        }
-        return {text:state().draft,phase:state().phase};
-      }
-
-      if(args.action==='model-menu'){
-        const selector=[...document.querySelectorAll('[data-eda-model-selector]')].find(node=>node.getClientRects().length);
-        if(!selector)throw Error('Model selector is not available in the current view');
-        const expanded=args.expanded!==false;
-        selector.dispatchEvent(new CustomEvent('chipgo-model-menu',{detail:expanded?'open':'close'}));
-        await settleView();
-        const visible=Boolean(document.querySelector('[data-eda-model-menu]'));
-        if(visible!==expanded)throw Error('Model selector did not change state');
-        return {expanded:visible};
-      }
-      if(args.action==='open-prompt-templates' || args.action==='apply-prompt-template')
-        return promptTemplateAction(args.action,args.template);
-      if(args.action==='tool-list'){
-        await navigation.openToolCall(navigation.getSnapshot().sessionId,args.callId,'tool-list');
-        const deadline=Date.now()+20000;
-        do {
-          await settleView();
-          const panel=document.querySelector('[data-eda-tool-list]');
-          if(panel?.dataset.callId!==args.callId)continue;
-          if((args.source && panel.dataset.edaToolList!==args.source) || (args.query!==undefined && panel.dataset.toolQuery!==args.query)){
-            selectToolCatalog(args.callId,args.source,args.query);continue;
-          }
-          if(panel.dataset.toolCount!==undefined)return {callId:args.callId,source:panel.dataset.edaToolList,count:Number(panel.dataset.toolCount),
-            matches:Number(panel.dataset.toolMatches),query:panel.dataset.toolQuery};
-          if(panel.dataset.catalogError)throw Error('Tool registry unavailable: '+panel.dataset.catalogError);
-        } while(Date.now()<deadline);
-        throw Error('Tool call is unavailable in this trajectory');
-      }
-      if(args.action==='new-task'){
-        const result=await openTaskFromSurface(navigation,navigation.getSnapshot().sessionId);
-        await settleView();return result;
-      }
-      if(args.action==='view'){
-        closeWorkbenchSelect();
-        const result=await navigation.select(args.view);
-        await settleView();return result;
-      }
-      if(args.action==='open-view-menu'){
-        if (!document.querySelector('.eda-surface-tabs [aria-selected="true"]')) throw Error('View tabs are not available in the selected page');
-        const {view,sessionId}=navigation.getSnapshot();
-        closeWorkbenchSelect();
-        await settleView();
-        focusSurface();
-        return {control:'surface-view', value:view, layout:'tabs',
-          options:surfaceViewOptions(sessionId).map(({id,label,disabled})=>({id,label,disabled:!!disabled}))};
-      }
-      const scroll=document.querySelector('[data-conversation-scroll]');
-      if(!scroll)throw Error('Conversation is not visible');
-      const target=scroll.querySelector(dshDom.tablePane) || scroll;
-      const max=Math.max(0,target.scrollHeight-target.clientHeight);
-      target.scrollTo({top:args.position==='top'?0:args.position==='middle'?max/2:max,behavior:'instant'});
-      await settleView();return {top:target.scrollTop,max};
-    }
+    if(method==='conversation-action')return conversationAction(args);
     if(method==='set-appearance'){const result=await setAppearance(args);await settleView();return result;}
     if(method==='settings-state'){
       const sections=ctx.slots.entries('settings.section').map(entry=>entry.options.id)
@@ -301,47 +345,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
       if(method==='update-action')await activeUpdate.action(args.action);
       await settleView();return activeUpdate.snapshot();
     }
-    if(method==='navigate'){
-      const request=++navigationSequence;
-      const revision=navigation.getRevision();
-      if(args.sessionId && (!args.panel || args.panel==='chat' || args.panel==='workbench')){
-        args={...args,sessionId:await navigation.resolveSessionId(args.sessionId)};
-        if(disposed || request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
-      }
-      closeWorkbenchDetail();
-      closeWorkbenchSelect();
-      if(args.panel==='chat'){
-        if(args.sessionId){
-          await ctx.sessions.using(args.sessionId,{source:'controllerOperation'},async ref=>{
-            await ref.ready;
-            if(request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
-            await navigation.select('chat',args.sessionId);
-          });
-        }else await navigation.select('chat',null);
-        await settleView();return {panel:'chat',sessionId:args.sessionId || null};
-      }
-      if(args.panel && args.panel!=='workbench'){
-        // The public layout service validates registered panel identities.
-        ctx.layout.selectPanel(args.panel);await settleView();return {panel:ctx.layout.panelInfo.getSnapshot().activePanelId};
-      }
-      if (controller && args.tab && Object.keys(args).every(key=>['panel','tab'].includes(key)) && ctx.layout.panelInfo.getSnapshot().activePanelId==='eda-workbench') {
-        const current=controller;
-        await current.navigate(args);
-        await settleView();
-        return (await workbench(current.scopeId)).snapshot();
-      }
-      const selection={sessionId:args.sessionId,runId:args.runId};
-      const cached=ctx.layout.panelInfo.getSnapshot().activePanelId!=='eda-workbench' ? loadData.peek?.(selection) : null;
-      const next=cached || await loadData(selection);
-      if(request!==navigationSequence || revision!==navigation.getRevision())throw Error('Navigation was superseded by a newer selection');
-      if(args.sessionId && !sameSessionId(next.sessionId,args.sessionId))throw Error('Session is not visible');
-      if(args.runId && next.selectedRunId!==args.runId)throw Error('Run is not owned by the selected session');
-      if(!openWorkbench(next.sessionId))throw Error('Workbench navigation failed');
-      const live=await workbench(next.sessionId || null);
-      const surface=navigation.getSnapshot();
-      if(request!==navigationSequence || surface.view!=='workbench' || surface.sessionId!==live.scopeId)throw Error('Navigation was superseded by a newer selection');
-      await live.navigate(args,next,{revalidate:!!cached});await settleView();return (await workbench(live.scopeId)).snapshot();
-    }
+    if(method==='navigate')return navigate(args);
     if(method==='workbench-action'){
       if(!openWorkbench())throw Error('Workbench navigation failed');
       const live=await workbench(navigation.getSnapshot().sessionId);

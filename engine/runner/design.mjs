@@ -17,8 +17,8 @@ export function prepareDesign(spec,design){
   if(fs.existsSync(dest))throw Error('Design snapshot already created for this run');
   try{return admitDesign(spec,design);}catch(error){if(fs.existsSync(dest))fs.rmSync(dest,{recursive:true,force:true});throw error;}
 }
-function admitDesign(spec,design){
-  const physical = spec.verificationPolicy === PHYSICAL_POLICY;
+
+function normalizeDesign(design, physical) {
   if(!design||typeof design!=='object'||Array.isArray(design))throw Error('Inspect the project and provide design.config or sources/top/clock/period and a functional testbench');
   const supported=new Set(['config','sources','includes','top','clock','period','sdc','testbench','testbench_top','pass_marker','data_files','simulator','verification','expected_checks','test_vector_hash','coverage']);
   const deprecated = physical
@@ -30,6 +30,61 @@ function admitDesign(spec,design){
   if(design.config&&['sources','includes','top','clock','period','sdc'].some(k=>Object.hasOwn(design,k)))throw Error('Use either config or sources/top/clock/period. Edit the configuration file to change configured designs.');
   if(Object.hasOwn(design,'expected_checks')&&(!Number.isInteger(design.expected_checks)||design.expected_checks<0))throw Error('expected_checks must be a nonnegative integer');
   if(Object.hasOwn(design,'test_vector_hash')&&(!/^[a-f0-9]{64}$/i.test(design.test_vector_hash)))throw Error('test_vector_hash must be SHA-256');
+  return {design, deprecated};
+}
+
+function writeVerificationContract({spec, design, config, dest, root, base, files}) {
+  // A maintained reference is injected by the host, never by a model-supplied path.
+  if (spec.reference && !design.testbench && !design.verification) {
+    const ref=spec.reference, c=ref.contract;
+    if(c.design_name && c.design_name!==config.DESIGN_NAME)throw Error('REFERENCE_TOP_MISMATCH');
+    fs.cpSync(ref.dir,path.join(dest,'verification/reference'),{recursive:true});
+    fs.writeFileSync(path.join(dest,'verification-contract.json'),JSON.stringify({...c,simulator:c.simulator??design.simulator??'iverilog',
+      testbench:'verification/reference/'+c.testbench,
+      data_files:Object.entries(c.data_files||{}).map(([target,source])=>({target,source:'verification/reference/'+source,sha256:digest(path.join(ref.dir,source))}))},null,2));
+  }
+  // No fake behavioral oracle: custom designs must supply a real assertion testbench.
+  if(design.verification){if(design.testbench)throw Error('Choose verification or testbench, never both');admitVerification(root,dest,design.verification);}
+  else if(design.testbench){const tb=confined(root,design.testbench),rel=path.relative(base,tb).replaceAll('\\','/');const target=rel.startsWith('../')?'verification/project_tb.sv':rel;
+    fs.mkdirSync(path.dirname(path.join(dest,target)),{recursive:true});fs.copyFileSync(tb,path.join(dest,target));
+    const tbTop=design.testbench_top||'tb',marker=design.pass_marker||'FUNCTIONAL_PASS';if(!/^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(tbTop)||typeof marker!=='string'||!marker||marker.length>200)throw Error('Invalid simulation top or pass marker');
+    // Resolve literal memory inputs relative to the original testbench or design.
+    // Freeze both source and runtime name; the verifier never reads live project data.
+    const data=new Map();
+    if(design.data_files&&(typeof design.data_files!=='object'||Array.isArray(design.data_files)))throw Error('data_files must map runtime paths to project paths');
+    const addData=(source,runtime)=>{
+      if(typeof runtime!=='string'||!runtime||path.isAbsolute(runtime)||/^[A-Za-z]:/.test(runtime)||runtime.split(/[\\/]/).some(p=>p==='..'||blocked(p)))throw Error('Test data paths must be local and relative');
+      runtime=runtime.replaceAll('\\','/');
+      if(!fs.statSync(source).isFile()||fs.statSync(source).size>8*1024*1024)throw Error('Test data must be regular files up to 8 MB');
+      if(['tb.vvp','verdict.json','simulation.log','iverilog.log','compile.log','link.log'].includes(runtime))throw Error('Test data cannot overwrite verification artifacts');
+      const rel=path.relative(base,source).replaceAll('\\','/'),frozen=rel.startsWith('../')?'verification/data/'+data.size+'/'+path.basename(source):rel;
+      if(data.has(runtime)){if(data.get(runtime).sha256!==digest(source))throw Error('Conflicting runtime path for test data: '+runtime);return;}
+      const out=path.join(dest,frozen);fs.mkdirSync(path.dirname(out),{recursive:true});if(path.resolve(source)!==path.resolve(out))fs.copyFileSync(source,out);
+      data.set(runtime,{source:frozen,target:runtime,sha256:digest(source)});
+    };
+    for(const [runtime,relative] of Object.entries(design.data_files||{}))addData(confined(root,relative),runtime);
+    const memory=/\$readmem[hb]\s*\(\s*"([^"\r\n]+)"/g;
+    for(const match of fs.readFileSync(tb,'utf8').matchAll(memory)){
+      const runtime=match[1];if(data.has(runtime.replaceAll('\\','/')))continue;
+      const candidates=[path.resolve(path.dirname(tb),runtime),path.resolve(base,runtime)];
+      const found=[...new Set(candidates)].filter(p=>fs.existsSync(p));
+      if(!found.length)throw Error('Missing test data: '+runtime+'. Generate the file in the project or provide design.data_files.');
+      const sources=found.map(p=>confined(root,path.relative(root,p)));
+      if(new Set(sources.map(digest)).size>1)throw Error('Ambiguous test data path: '+runtime+'. Provide design.data_files.');
+      addData(sources[0],runtime);
+    }
+    if([...data.values()].reduce((sum,d)=>sum+fs.statSync(path.join(dest,d.source)).size,0)>20*1024*1024)throw Error('Test data exceeds 20 MB');
+    const simulator=design.simulator||'iverilog';if(!['iverilog','verilator'].includes(simulator))throw Error('Simulator must be iverilog or verilator');
+    fs.writeFileSync(path.join(dest,'verification-contract.json'),JSON.stringify({testbench:target,top:tbTop,pass_marker:marker,simulator,data_files:[...data.values()],...(design.expected_checks != null ? {expected_checks:design.expected_checks} : {}),...(design.test_vector_hash ? {test_vector_hash:design.test_vector_hash} : {}),scope:'User or agent assertions replayed in separate RTL and zero-delay gate simulations. Formal equivalence unverified'+(simulator==='verilator'?'. Verilator uses two-state simulation and excludes X/Z behavior':'')},null,2));
+  }else if(!spec.reference && !files.has('verification-contract.json') &&
+           (files.has('verification/tb.v') || (design.config && fs.existsSync(path.join(root,'verification/tb.v'))))) {
+    throw Error('TESTBENCH_REQUIRED: specify the testbench for this design');
+  }
+}
+
+function admitDesign(spec,input){
+  const physical = spec.verificationPolicy === PHYSICAL_POLICY;
+  const {design, deprecated} = normalizeDesign(input, physical);
   const root=fs.realpathSync(spec.projectFolder),dest=path.join(spec.traceDir,'design-input');if(fs.existsSync(dest))throw Error('Design snapshot already created for this turn');
   let config,base=root;const files=new Map();
   const add=(p,rel)=>{const info=fs.statSync(p);if(!info.isFile())throw Error('List files individually in sources/includes. Directory supplied: '+rel+'. Header directories are inferred from file paths.');files.set(rel,p);};
@@ -122,54 +177,7 @@ function admitDesign(spec,design){
   if(powerPolicy) fs.writeFileSync(path.join(dest,'power-policy.json'),JSON.stringify(powerPolicy));
   const sdcAdaptations=spec.technology?[]:adaptSdc(dest,config);
   if(sdcAdaptations.length)fs.writeFileSync(path.join(dest,'sdc-compatibility.json'),JSON.stringify({files:sdcAdaptations},null,2));
-  if (!physical) {
-    // A maintained reference is injected by the host, never by a model-supplied path.
-    if (spec.reference && !design.testbench && !design.verification) {
-      const ref=spec.reference, c=ref.contract;
-      if(c.design_name && c.design_name!==config.DESIGN_NAME)throw Error('REFERENCE_TOP_MISMATCH');
-      fs.cpSync(ref.dir,path.join(dest,'verification/reference'),{recursive:true});
-      fs.writeFileSync(path.join(dest,'verification-contract.json'),JSON.stringify({...c,simulator:c.simulator??design.simulator??'iverilog',
-        testbench:'verification/reference/'+c.testbench,
-        data_files:Object.entries(c.data_files||{}).map(([target,source])=>({target,source:'verification/reference/'+source,sha256:digest(path.join(ref.dir,source))}))},null,2));
-    }
-    // No fake behavioral oracle: custom designs must supply a real assertion testbench.
-    if(design.verification){if(design.testbench)throw Error('Choose verification or testbench, never both');admitVerification(root,dest,design.verification);}
-    else if(design.testbench){const tb=confined(root,design.testbench),rel=path.relative(base,tb).replaceAll('\\','/');const target=rel.startsWith('../')?'verification/project_tb.sv':rel;
-      fs.mkdirSync(path.dirname(path.join(dest,target)),{recursive:true});fs.copyFileSync(tb,path.join(dest,target));
-      const tbTop=design.testbench_top||'tb',marker=design.pass_marker||'FUNCTIONAL_PASS';if(!/^[a-zA-Z_][a-zA-Z0-9_$]*$/.test(tbTop)||typeof marker!=='string'||!marker||marker.length>200)throw Error('Invalid simulation top or pass marker');
-      // Resolve literal memory inputs relative to the original testbench or design.
-      // Freeze both source and runtime name; the verifier never reads live project data.
-      const data=new Map();
-      if(design.data_files&&(typeof design.data_files!=='object'||Array.isArray(design.data_files)))throw Error('data_files must map runtime paths to project paths');
-      const addData=(source,runtime)=>{
-        if(typeof runtime!=='string'||!runtime||path.isAbsolute(runtime)||/^[A-Za-z]:/.test(runtime)||runtime.split(/[\\/]/).some(p=>p==='..'||blocked(p)))throw Error('Test data paths must be local and relative');
-        runtime=runtime.replaceAll('\\','/');
-        if(!fs.statSync(source).isFile()||fs.statSync(source).size>8*1024*1024)throw Error('Test data must be regular files up to 8 MB');
-        if(['tb.vvp','verdict.json','simulation.log','iverilog.log','compile.log','link.log'].includes(runtime))throw Error('Test data cannot overwrite verification artifacts');
-        const rel=path.relative(base,source).replaceAll('\\','/'),frozen=rel.startsWith('../')?'verification/data/'+data.size+'/'+path.basename(source):rel;
-        if(data.has(runtime)){if(data.get(runtime).sha256!==digest(source))throw Error('Conflicting runtime path for test data: '+runtime);return;}
-        const out=path.join(dest,frozen);fs.mkdirSync(path.dirname(out),{recursive:true});if(path.resolve(source)!==path.resolve(out))fs.copyFileSync(source,out);
-        data.set(runtime,{source:frozen,target:runtime,sha256:digest(source)});
-      };
-      for(const [runtime,relative] of Object.entries(design.data_files||{}))addData(confined(root,relative),runtime);
-      const memory=/\$readmem[hb]\s*\(\s*"([^"\r\n]+)"/g;
-      for(const match of fs.readFileSync(tb,'utf8').matchAll(memory)){
-        const runtime=match[1];if(data.has(runtime.replaceAll('\\','/')))continue;
-        const candidates=[path.resolve(path.dirname(tb),runtime),path.resolve(base,runtime)];
-        const found=[...new Set(candidates)].filter(p=>fs.existsSync(p));
-        if(!found.length)throw Error('Missing test data: '+runtime+'. Generate the file in the project or provide design.data_files.');
-        const sources=found.map(p=>confined(root,path.relative(root,p)));
-        if(new Set(sources.map(digest)).size>1)throw Error('Ambiguous test data path: '+runtime+'. Provide design.data_files.');
-        addData(sources[0],runtime);
-      }
-      if([...data.values()].reduce((sum,d)=>sum+fs.statSync(path.join(dest,d.source)).size,0)>20*1024*1024)throw Error('Test data exceeds 20 MB');
-      const simulator=design.simulator||'iverilog';if(!['iverilog','verilator'].includes(simulator))throw Error('Simulator must be iverilog or verilator');
-      fs.writeFileSync(path.join(dest,'verification-contract.json'),JSON.stringify({testbench:target,top:tbTop,pass_marker:marker,simulator,data_files:[...data.values()],...(design.expected_checks != null ? {expected_checks:design.expected_checks} : {}),...(design.test_vector_hash ? {test_vector_hash:design.test_vector_hash} : {}),scope:'User or agent assertions replayed in separate RTL and zero-delay gate simulations. Formal equivalence unverified'+(simulator==='verilator'?'. Verilator uses two-state simulation and excludes X/Z behavior':'')},null,2));
-    }else if(!spec.reference && !files.has('verification-contract.json') &&
-             (files.has('verification/tb.v') || (design.config && fs.existsSync(path.join(root,'verification/tb.v'))))) {
-      throw Error('TESTBENCH_REQUIRED: specify the testbench for this design');
-    }
-  }
+  if (!physical) writeVerificationContract({spec, design, config, dest, root, base, files});
   fs.writeFileSync(path.join(dest,'config.json'),JSON.stringify(config,null,2));
   const contract=!physical && fs.existsSync(path.join(dest,'verification-contract.json')) ? JSON.parse(fs.readFileSync(path.join(dest,'verification-contract.json'),'utf8')) : null;
   if(contract)assertOracleIdentity(dest,contract);
