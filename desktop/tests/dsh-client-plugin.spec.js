@@ -2,13 +2,20 @@
 const {test, expect, _electron: electron} = require('@playwright/test');
 const fs = require('node:fs');
 const path = require('node:path');
-const {execFileSync} = require('node:child_process');
+const execFile = require('node:util').promisify(require('node:child_process').execFile);
 const desktop = path.resolve(__dirname, '..');
 const root = path.dirname(desktop);
 
+test.beforeAll('Verify the generated client and staged runtime', async () => {
+  // The integrity check hashes the entire Harness tree twice. Keep disk I/O
+  // outside the Electron timeout even when this spec runs on its own.
+  const timeout = 10 * 60_000;
+  test.setTimeout(timeout);
+  await execFile(process.execPath, ['scripts/build-eda-client.mjs', '--check'], {cwd: desktop, timeout});
+});
+
 test('EDA plugin builds and shares its brand between sidebar, hero and workbench', async () => {
   test.setTimeout(180000);
-  execFileSync(process.execPath, ['scripts/build-eda-client.mjs', '--check'], {cwd: desktop});
   const bundle = fs.readFileSync(path.join(desktop, '../plugins/dsh/workbench/lib/client.js'), 'utf8');
   expect(bundle).toContain('window.__ModuleLoader__.load({');
   expect(bundle).toContain('id: "@agentic-eda/dsh-client-ui-eda"');
