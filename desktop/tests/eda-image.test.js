@@ -104,6 +104,29 @@ test('only explicit retry repeats setup and cancellation propagates the original
   }
 });
 
+test('packaging extracts the verified Python archive from a cache path with spaces', async t => {
+  const fs = require('node:fs');
+  const {execFileSync} = require('node:child_process');
+  const {createHash} = require('node:crypto');
+  const {stagePython} = await import('../scripts/stage-python.mjs');
+  const {lock, bundledPython} = require('../src/runtime/python.cjs');
+  const tmp = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo python cache '));
+  t.after(() => fs.rmSync(tmp, {recursive: true, force: true}));
+  const cache = path.join(tmp, '.runtime/python-downloads');
+  fs.mkdirSync(path.join(cache, 'python'), {recursive: true});
+  fs.writeFileSync(path.join(cache, 'python', 'python.exe'), 'verified fixture');
+  execFileSync('tar', ['-czf', 'fixture.tar.gz', 'python'], {cwd: cache});
+  const archive = path.join(cache, 'fixture.tar.gz');
+  const hash = createHash('sha256').update(fs.readFileSync(archive)).digest('hex');
+  fs.renameSync(archive, path.join(cache, hash + '.tar.gz'));
+  fs.rmSync(path.join(cache, 'python'), {recursive: true});
+  const target = 'win32-x64';
+  t.mock.property(lock.targets[target], 'sha256', hash);
+  stagePython(tmp, target, tmp);
+  assert.equal(fs.readFileSync(bundledPython(tmp, target), 'utf8'), 'verified fixture');
+  assert.deepEqual(fs.readdirSync(cache), [hash + '.tar.gz']);
+});
+
 test('packaging rejects a damaged Python cache and missing bundled interpreter',async t=>{
   const fs=require('node:fs');
   const {stagePython,distribution}=await import('../scripts/stage-python.mjs');

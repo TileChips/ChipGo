@@ -27,7 +27,9 @@ export function stagePython(resources, target, desktop) {
     if (createHash('sha256').update(fs.readFileSync(file)).digest('hex') !== hash)
       throw Error('Python archive checksum mismatch: ' + file);
     if (!cached) fs.renameSync(file, archive);
-    execFileSync('tar', ['-xzf',archive,'-C',tmp]);
+    // GNU tar (including Git Bash) treats a Windows drive prefix as a remote host.
+    // Both paths are direct children of the verified download cache.
+    execFileSync('tar', ['-xzf', path.basename(archive), '-C', path.basename(tmp)], {cwd: cache});
     const source = path.join(tmp, 'python');
     const dest = path.join(resources, 'python-runtime');
     fs.mkdirSync(dest);
