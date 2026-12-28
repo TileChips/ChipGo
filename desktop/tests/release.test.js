@@ -48,7 +48,7 @@ test('installer manifest measures all six components and rejects changes after f
   write('dsh-runtime/package-lock.json','{}');
   write('dsh-runtime/node_modules/@deepseek-ai/dsh/package.json',{version:'0.4.0-alpha.1'});
   write('dsh-runtime/node_modules/@deepseek-ai/cordis/package.json',{version:'4.2.2-alpha.4'});
-  const helper = 'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows.exe';
+  const helper = 'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.exe';
   write(helper,'helper');
   write('eda-engine/desktop/eda/platforms/test/lock.json','{}');
   write('eda-engine/desktop/eda/orfs-lock.json',{image_id:image});
@@ -156,10 +156,10 @@ test('component digest binds names, lengths and permissions independently of the
 });
 
 test('staging filters runtime logs while preserving native Windows executables', async t => {
-  const {filterRuntimeFiles} = await import('../scripts/stage-dsh-runtime.mjs');
+  const {filterRuntimeFiles, verifyWindowsHelper} = await import('../scripts/stage-dsh-runtime.mjs');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-dsh-files-'));
   t.after(() => fs.rmSync(root,{recursive:true,force:true}));
-  const bin = path.join(root,'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64');
+  const bin = path.join(root,'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64');
   fs.mkdirSync(bin,{recursive:true});
   for (const suffix of ['.log','.LOG','.exe']) fs.writeFileSync(path.join(bin,'dsh-cua-windows'+suffix),'fixture');
   for (const target of ['darwin-arm64','win32-x64']) {
@@ -173,6 +173,10 @@ test('staging filters runtime logs while preserving native Windows executables',
   assert.deepEqual(fs.readdirSync(path.join(prebuilds,'darwin-arm64')),['pty.node']);
   assert.deepEqual(fs.readdirSync(path.join(prebuilds,'win32-x64')),[]);
   assert.deepEqual(fs.readdirSync(bin),['dsh-cua-windows.exe']);
+  verifyWindowsHelper(root, 'x64');
+  assert.throws(() => verifyWindowsHelper(root, 'arm64'), /Missing Windows DSH helper/);
+  fs.truncateSync(path.join(bin, 'dsh-cua-windows.exe'));
+  assert.throws(() => verifyWindowsHelper(root, 'x64'), /Missing Windows DSH helper/);
 });
 
 test('NSIS includes its original elevation helper before the immutable resource inventory', async t => {
@@ -370,7 +374,7 @@ test('packaging excludes runtime logs without removing native helpers', () => {
   const root = path.resolve(__dirname, '..');
   const accept = getNodeModuleFileMatcher(root, root, value => value, config.win,
     {config, debugLogger: {isEnabled: false}}).createFilter();
-  const helper = 'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows';
+  const helper = 'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows';
   for (const [suffix, expected] of [['.log', false], ['.exe', true]]) {
     const name = helper + suffix;
     assert.equal(accept(path.join(root, name), {isDirectory: () => false}), expected);

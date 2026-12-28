@@ -106,8 +106,6 @@ if (cross) {
 }
 if (!fs.readFileSync(path.join(runtimeDir,'LICENSE'),'utf8').includes('Node.js')) throw Error('Missing Node runtime license');
 if (expectedPlatform === 'win32') {
-  const helper = path.join(dshRoot,'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/x64/dsh-cua-windows.exe');
-  if (!fs.statSync(helper).size) throw Error('Missing Windows DSH helper');
   for (const file of ['LICENSE.txt','COPYING']) {
     if (!fs.statSync(path.join(runtimeDir,'7zip',file)).size) throw Error('Missing 7-Zip notice: '+file);
   }

@@ -34,8 +34,18 @@ export function verifyRuntime(root, platform = process.platform, arch = process.
   adaptHarness(root, {check: true});
   adaptClientBrand(root, true, desktop);
   const dir = path.join(root, 'node_modules/node-pty/prebuilds', platform + '-' + arch);
+  if (platform === 'win32') verifyWindowsHelper(root, arch);
   if (platform === 'darwin') fs.accessSync(path.join(dir, 'spawn-helper'), fs.constants.X_OK);
   fs.accessSync(path.join(dir, platform === 'win32' ? 'conpty.node' : 'pty.node'));
+}
+
+// The Windows adapter resolves its executable by .NET runtime identifier.
+// Validate both the staged dependency tree and the installed package.
+export function verifyWindowsHelper(root, arch) {
+  const file = path.join(root, 'node_modules/@deepseek-ai/dsh-cua-windows/native/bin',
+    'win-' + arch, 'dsh-cua-windows.exe');
+  const stat = fs.statSync(file, {throwIfNoEntry: false});
+  if (!stat?.isFile() || !stat.size) throw Error('Missing Windows DSH helper: ' + file);
 }
 
 // Exercise real ESM resolution in a disposable process without starting a server.
