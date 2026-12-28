@@ -1,6 +1,6 @@
 """Browsable snapshots of the seven physical stages, alongside the engine's native files."""
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import shlex
 import shutil
@@ -89,7 +89,7 @@ def snapshot_tools(work):
     if target.is_dir():
         return target
     upstream = upstream_files()
-    env = Path(ENVIRONMENT)
+    env = PurePosixPath(ENVIRONMENT)
     with TemporaryDirectory(dir=work,prefix='.stage-tools-') as directory:
         folder=Path(directory)
         archive=folder/'tools.tar'

@@ -6,11 +6,19 @@ from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from common import read, save, sha
-from stage_artifacts import initialize, index_stage
+from stage_artifacts import initialize, index_stage, snapshot_tools
 from project_stage_records import ProjectStages
 
 
 class StageArtifactsTests(unittest.TestCase):
+    def test_snapshot_reads_environment_from_linux_image_on_every_host(self):
+        with tempfile.TemporaryDirectory() as directory, \
+             patch('stage_artifacts.ENVIRONMENT', '/tools/orfs/env.sh'), \
+             patch('stage_artifacts.subprocess.run', side_effect=FileNotFoundError) as run:
+            with self.assertRaises(FileNotFoundError):
+                snapshot_tools(Path(directory))
+            self.assertEqual(run.call_args.args[0][-3:], ['-C', '/tools/orfs', 'env.sh'])
+
     def test_project_keeps_failed_attempt_and_references_checkpoints(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
