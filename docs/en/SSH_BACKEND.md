@@ -10,6 +10,8 @@ Use one Linux account on the execution host. Configure an OpenSSH alias on the c
 
 All seven stages, independent DRC/LVS and power analysis run remotely. With a workload, ChipGO measures gate-level activity. A native physical project without a workload uses a vectorless estimate. ChipGO uploads the frozen inputs, syncs status, metrics and checkpoint indices, and fetches registered final deliverables after acceptance. Fetch intermediate databases, full logs and waveforms through **Flow → SSH remote files** or `eda_ssh_evidence`. Interrupted transfers can resume. ChipGO checks the size and SHA-256 of downloaded files.
 
+Layout previews and large artifacts use separate SFTP connections with the selected host’s authentication and host key checks. When the connection drops, ChipGO stops local prefetching and retains the remote job. The agent receives the outcome of the restore. Check `eda_status` and `eda_operation` for the execution state. Starting a reconnect does not mark the original operation as successful.
+
 On shared hosts, set per-job limits in `resource-policy.json` in the remote workspace, for example `{"maxCpus":16,"reservedMemoryMiB":4096}`.
 
 ## Custom site toolchains

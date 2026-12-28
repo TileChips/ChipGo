@@ -459,6 +459,142 @@ test('a lost autopilot reply leaves an operation with recoverable supervisor evi
   assert.equal(fs.readdirSync(f.runs.readRun(f.session, id).paths.requestsDir).length, before);
 });
 
+async function detachedStage(t, action = 'stage') {
+  const f = await fixture(t);
+  const job = f.runs.engineRunDir(f.root, 'fixture');
+  const run = await f.start({
+    begin: {tag: 'fixture', verificationPolicy: 'physical-signoff', flowProfile: {runtime: 'ssh'}},
+    bridgeCommand: [
+      process.execPath,
+      path.join(__dirname, 'fixtures/fake-bridge.mjs'),
+      '--detach-ssh',
+      job,
+    ],
+  });
+  if (action !== 'stage')
+    await f.runs.sendRunRequest(f.session, run, 'plan', {steps: ['synthesis']});
+  const lost = await f.call('eda_' + action, action === 'stage' ? {name: 'synthesis'} : {run}, {
+    callId: 'lost',
+  });
+  assert.equal(lost.executionStatus, 'unknown');
+  const original = () =>
+    f.call('eda_operation', {operation_id: lost.operationId, include_result: true});
+  const operation = await original();
+  assert.equal(operation.executionStatus, 'unknown');
+  const {paths, state} = f.runs.readRun(f.session, run);
+  assert.equal(state.closeReason, 'ssh-detached');
+  const response = path.join(paths.responsesDir, operation.actions.at(-1).requestId + '.json');
+  const previous = JSON.parse(fs.readFileSync(response));
+  assert.equal(previous.error, 'EDA executor exited: 131');
+  const resume = async (wrongRun = false) => {
+    const recovery = await f.call('eda_recover', {run, resume: true}, {callId: 'recover'});
+    assert.equal(recovery.running, true);
+    assert.equal(recovery.executionStatus, 'running');
+    const read = () =>
+      f.call('eda_operation', {operation_id: recovery.operationId, include_result: true});
+    const deadline = Date.now() + 5000;
+    let recovering = await read();
+    while (recovering.executionStatus === 'unknown' && Date.now() < deadline) {
+      await delay(25);
+      recovering = await read();
+    }
+    assert.equal(recovering.executionStatus, 'running');
+    fs.writeFileSync(path.join(job, 'resume-ready'), '');
+    const restoreId = recovering.actions.at(-1).requestId;
+    const file = path.join(paths.responsesDir, restoreId + '.json');
+    while (!fs.existsSync(file) && Date.now() < deadline) await delay(25);
+    const restored = await read();
+    if (wrongRun) {
+      assert.equal(restored.executionStatus, 'failed');
+      assert.match(restored.result.error, /different run/);
+      const rejected = f.runs.readRun(f.session, run).state;
+      assert.deepEqual(rejected.engineState, state.engineState);
+      assert.equal(rejected.resumeAvailable, true);
+      assert.equal(rejected.closeReason, 'ssh-detached');
+      return;
+    }
+    assert.equal(restored.result?.restored, true);
+    assert.equal(restored.executionStatus, 'succeeded');
+    if (action === 'advance') {
+      // Older hosts marked the launch itself successful before the remote result arrived.
+      const record = path.join(f.session.dir, 'operations', recovery.operationId, 'operation.json');
+      const legacy = {...JSON.parse(fs.readFileSync(record)), executionStatus: 'succeeded'};
+      fs.writeFileSync(record, JSON.stringify(legacy));
+      const before = fs.readdirSync(paths.requestsDir);
+      const replay = await f.call('eda_recover', {run, resume: true}, {callId: 'recover'});
+      assert.equal(replay.operationId, recovery.operationId);
+      assert.equal(replay.executionStatus, restored.executionStatus);
+      assert.deepEqual(replay.actions, restored.actions);
+      assert.deepEqual(fs.readdirSync(paths.requestsDir), before);
+    }
+    return restoreId;
+  };
+  return {original, response, previous, resume, snapshot: path.join(job, 'ssh-resume.json')};
+}
+
+test('SSH reattachment reconciles the original operation without replaying the stage', async (t) => {
+  for (const action of ['stage', 'advance', 'autopilot']) {
+    const {original, response, previous, resume, snapshot} = await detachedStage(t, action);
+    if (action === 'autopilot') fs.unlinkSync(response);
+    if (action === 'advance') {
+      const saved = JSON.parse(fs.readFileSync(snapshot));
+      saved.reconciled.result.returncode = 1;
+      fs.writeFileSync(snapshot, JSON.stringify(saved));
+    }
+    const restoreId = await resume();
+    const corrected = JSON.parse(fs.readFileSync(response));
+    assert.equal(corrected.reconciledBy, restoreId);
+    assert.equal(corrected.action, action);
+    if (action === 'autopilot') assert.equal(corrected.previousReceipt, undefined);
+    else
+      assert.deepEqual(corrected.previousReceipt, {
+        ok: false,
+        executionStatus: 'unknown',
+        at: previous.at,
+        error: previous.error,
+      });
+    const receipt = await original();
+    assert.equal(receipt.executionStatus, action === 'advance' ? 'failed' : 'succeeded');
+    assert.equal(receipt.actions.at(-1).reconciledBy, restoreId);
+    assert.equal(path.basename(receipt.resultEvidence.path), path.basename(response));
+    if (action !== 'stage') {
+      assert.equal(receipt.result.executed.action, 'stage');
+      assert.equal(receipt.result.state.stage_index, 1);
+    }
+    assert.equal((receipt.result.result ?? receipt.result).name, 'synthesis');
+  }
+});
+
+test('SSH reattachment preserves known results and rejects mismatched receipts', async (t) => {
+  for (const scenario of [
+    'succeeded',
+    'failed',
+    'wrong action',
+    'wrong stage',
+    'wrong run',
+    'wrong response',
+  ]) {
+    await t.test(scenario, async (t) => {
+      const {response, previous, resume, snapshot} = await detachedStage(t);
+      const saved = JSON.parse(fs.readFileSync(snapshot));
+      if (scenario === 'succeeded') {
+        Object.assign(previous, {ok: true, result: {returncode: 0}});
+        delete previous.error;
+        delete previous.executionStatus;
+      }
+      if (scenario === 'failed') previous.executionStatus = 'failed';
+      if (scenario === 'wrong action') saved.reconciled.action = 'verify';
+      if (scenario === 'wrong stage') saved.reconciled.args.name = 'route';
+      if (scenario === 'wrong run') saved.state.tag = 'unrelated';
+      if (scenario === 'wrong response') previous.id = 'req-2-aaaa';
+      fs.writeFileSync(snapshot, JSON.stringify(saved));
+      fs.writeFileSync(response, JSON.stringify(previous));
+      await resume(scenario === 'wrong run');
+      assert.deepEqual(JSON.parse(fs.readFileSync(response)), previous);
+    });
+  }
+});
+
 test('indexed evidence selects worst corner, matches attempt deltas and bounds the summary', async (t) => {
   const f = await fixture(t);
   const id = await f.start();

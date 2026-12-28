@@ -206,3 +206,144 @@ test('ordinary congestion repairs preserve qualitative hypotheses; controlled co
   assert.throws(()=>repairHypothesis(session,input,tag,{comparison:true}),/positive min_gain/);
   assert.throws(()=>repairHypothesis(session,{...input,expected:{metric:'setupNs',min_gain:0}},tag),/positive min_gain/);
 });
+
+test('detailed operation queries skip actions without request IDs and match only their own receipts',async t=>{
+  const {readOperations,claimOperation}=await import('../src/tool-operations.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-recovery-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const session={dir};
+  const run={directory:'runs/run-test',runId:'run-test',tag:'owned'};
+  const pathFor=file=>path.join(dir,run.directory,file);
+  fs.mkdirSync(pathFor('responses'),{recursive:true});
+  const write=(file,value)=>fs.writeFileSync(pathFor(file),JSON.stringify(value));
+  const recovery=claimOperation(session,'eda_recover',{},'recover');
+  const read=()=>readOperations(session,{operation_id:recovery.id,include_result:true});
+  const saved={runId:run.runId,recovering:true};
+  const launch={...run,action:'resume-launch'};
+  write('state.json',{status:'running'});
+  recovery.save({links:[launch],result:saved});
+  assert.deepEqual(read().result,saved);
+  assert.equal(read().actions[0].executionStatus,'unknown');
+  const restore={...run,action:'restore',requestId:'req-restore'};
+  recovery.save({links:[launch,restore]});
+  write('state.json',{status:'running',actionId:'req-restore'});
+  assert.deepEqual(read().actions.map(a=>a.executionStatus),['unknown','running']);
+  write('responses/req-restore.json',{id:'req-other',ok:true,result:{other:true}});
+  assert.deepEqual(read().result,saved);
+  // Legacy versions recorded a successful supervisor launch even while restore was pending.
+  recovery.save({executionStatus:'succeeded',result:{reattaching:true,executionStatus:'succeeded'}});
+  assert.equal(read().executionStatus,'running');
+  write('state.json',{status:'interrupted',actionId:'req-restore'});
+  assert.equal(read().executionStatus,'unknown');
+  assert.equal(read().result,undefined);
+  write('responses/req-restore.json',{id:'req-restore',action:'stage',ok:true,result:{other:true}});
+  assert.equal(read().executionStatus,'unknown');
+  assert.equal(read().resultEvidence,undefined);
+  write('responses/req-restore.json',{id:'req-restore',action:'restore',ok:true,result:{restored:true}});
+  const restored=read();
+  assert.deepEqual(restored.result,{restored:true});
+  assert.equal(restored.executionStatus,'succeeded');
+  assert.deepEqual(restored.actions.map(a=>a.executionStatus),['unknown','succeeded']);
+  const compact=readOperations(session,{operation_id:recovery.id});
+  assert.equal(compact.resultEvidence.path,'runs/run-test/responses/req-restore.json');
+  assert.deepEqual(compact.resultEvidence,restored.resultEvidence);
+  write('responses/req-restore.json',{id:'req-restore',action:'restore',ok:false,error:'interrupted',executionStatus:'failed'});
+  assert.deepEqual(read().result,{error:'interrupted',executionStatus:'failed'});
+  assert.equal(read().executionStatus,'failed');
+  assert.equal(readOperations(session,{operation_id:recovery.id}).executionStatus,'failed');
+  assert.equal(readOperations(session,{operation_id:recovery.id}).result,undefined);
+});
+
+test('operation listing can include a local launch, cancellation or unbound route probe',async t=>{
+  const {readOperations,claimOperation}=await import('../src/tool-operations.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-operation-list-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  for(const [tool,action] of [['eda_begin','launch'],['eda_cancel','cancel'],['eda_route_probe','route_probe']]){
+    const op=claimOperation({dir},tool,{},tool);
+    op.save({links:[{directory:'runs/run-test',runId:'run-test',action}],result:{tool}});
+  }
+  const {operations}=readOperations({dir},{include_result:true});
+  assert.equal(operations.length,3);
+  for(const item of operations){
+    assert.equal(item.actions[0].requestId,null);
+    assert.equal(item.actions[0].executionStatus,'unknown');
+    assert.equal(item.actions[0].probe,undefined);
+    assert.deepEqual(item.result,{tool:item.tool});
+  }
+});
+
+test('a supervised SSH reattachment wakes its owner once, including after a host restart',async t=>{
+  const {installRunProgress}=await import('../src/run-progress.mjs');
+  const {claimOperation}=await import('../src/tool-operations.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-reattach-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const runId='run-test',directory='runs/'+runId;
+  const events=[],notices=[],logs=[],hooks=new Map();
+  const session={dir,workspace:dir,sessionFile:path.join(dir,'session.json'),taskDir:dir,task:()=>null,
+    currentRunId:runId,runDir:id=>path.join(dir,'runs',id),observeOnly:true,log:m=>logs.push(m)};
+  const write=(name,value)=>{
+    const file=path.join(dir,directory,name);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,JSON.stringify(value));
+  };
+  write('run.json',{runId,tag:'owned',begin:{model_supervised:true,flowProfile:{runtime:'ssh'}}});
+  const state={status:'idle',actionId:'req-a',engineState:{phase:'route',reviewed:['route'],next_actions:['stage:extracted_sta']}};
+  write('state.json',state);
+  write('heartbeat.json',{pid:process.pid,at:Date.now()});
+  let tick;
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {};});
+  installRunProgress({on:(event,fn)=>hooks.set(event,fn)},{forExec:()=>session});
+  const attach=()=>hooks.get('agent/created')({agent:{session:{snapshotEvents:()=>events},steer:m=>notices.push(m)}});
+  const record=(requestId,source,reattaching)=>{
+    const op=claimOperation(session,'eda_recover',{},requestId,undefined,source);
+    op.save({links:[{directory,runId,action:'restore',requestId}],executionStatus:'succeeded',result:{reattaching}});
+    return op;
+  };
+  const op=record('req-a','model',true);
+  // Only the restore notification should be delivered after the worker resolves
+  // a previously unknown request. The old receipt is still queryable.
+  const original=claimOperation(session,'eda_advance',{},'prior',undefined,'model');
+  original.save({links:[{directory,runId,action:'advance',requestId:'req-previous'}],executionStatus:'unknown',
+    deliveryStatus:'failed',reviewOperationId:'review',error:'connection lost'});
+  write('responses/req-previous.json',{id:'req-previous',action:'advance',ok:true,reconciledBy:'req-a',
+    result:{executed:{action:'stage'},state:state.engineState}});
+  const response={id:'req-a',action:'restore',ok:true,result:{restored:true,state:state.engineState}};
+  attach();tick();
+  write('responses/req-a.json',{...response,id:'req-stale'});tick();
+  write('responses/req-a.json',{...response,action:'stage'});tick();
+  write('responses/req-a.json',response);
+  write('state.json',{...state,actionId:'req-b'});tick();
+  write('state.json',{...state,pauseRequested:true});tick();
+  write('state.json',{...state,batchWait:{queue:true}});tick();
+  write('state.json',{...state,status:'cancelled'});tick();
+  assert.deepEqual(notices,[]);
+  write('state.json',state);tick();tick();
+  assert.deepEqual(logs,[]);
+  assert.equal(notices.length,1);
+  assert.equal(notices[0].source.summary,'eda-completed-'+op.id);
+  const payload=JSON.parse(notices[0].content[0].text);
+  assert.equal(payload.operation,'restore');
+  const {readOperations}=await import('../src/tool-operations.mjs');
+  const previous=readOperations(session,{operation_id:original.id});
+  assert.equal(previous.executionStatus,'succeeded');
+  assert.equal(previous.actions[0].reconciledBy,'req-a');
+  assert.equal(previous.resultEvidence.path,'runs/run-test/responses/req-previous.json');
+  assert.match(payload.instruction,/eda_advance/);
+  assert.deepEqual(payload.snapshot.reviewed,['route']);
+  events.push({type:'user/message',data:notices[0]});
+  attach();tick();
+  for(const [id,source,reattaching] of [['req-b','external-api',true],['req-c','model',false]]){
+    record(id,source,reattaching);
+    write('state.json',{...state,actionId:id});
+    write('responses/'+id+'.json',{...response,id});tick();
+  }
+  assert.equal(notices.length,1);
+  const failed=record('req-d','model',true);
+  failed.save({executionStatus:'running',result:{running:true,detached:true,reattaching:true}});
+  write('state.json',{...state,actionId:'req-d',status:'interrupted',closeReason:'ssh-detached'});
+  write('responses/req-d.json',{id:'req-d',action:'restore',ok:false,error:'network unavailable'});
+  tick();tick();
+  assert.equal(notices.length,2);
+  assert.equal(JSON.parse(notices[1].content[0].text).ok,false);
+  assert.deepEqual(logs,[]);
+});

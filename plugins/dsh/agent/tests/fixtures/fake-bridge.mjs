@@ -9,6 +9,7 @@ import readline from 'node:readline';
 import {createHash} from 'node:crypto';
 
 const state = {tag: null, attempt: 1, stage_index: 0, failed: false, functional_pass: false, plan: null, reviewed: [], current_verdict: null};
+const sshJob = process.argv[2] === '--detach-ssh' ? process.argv[3] : null;
 
 function engineJob(tag) {
   const root = process.env.FAKE_ENGINE_ROOT;
@@ -60,8 +61,20 @@ function execute(action, args, respond) {
     return;
   }
   if(action==='restore'){
-    const receipt=fs.readFileSync(path.join(process.cwd(),'.idle-'+args.tag+'.json'),'utf8');
+    const file = sshJob && args.remote ? path.join(sshJob,'ssh-resume.json') : path.join(process.cwd(),'.idle-'+args.tag+'.json');
+    const receipt=fs.readFileSync(file,'utf8');
     if(createHash('sha256').update(receipt).digest('hex')!==args.resumeSha256){respond(null,'Idle snapshot changed');return;}
+    if (sshJob && args.remote) {
+      const saved = JSON.parse(receipt);
+      Object.assign(state, saved.state);
+      // Keep the remote result pending until the test has queried the reattachment.
+      const timer = setInterval(() => {
+        if (!fs.existsSync(path.join(sshJob, 'resume-ready'))) return;
+        clearInterval(timer);
+        after({restored:true, state:snapshot(), reconciled:saved.reconciled});
+      }, 20);
+      return;
+    }
     Object.assign(state,JSON.parse(receipt));
     after({restored:true,state:snapshot()});return;
   }
@@ -165,6 +178,16 @@ lines.on('line', line => {
   try { request = JSON.parse(line); } catch { return; }
   if(request.action==='review')request.arguments.fixtureProvenance=request.provenance;
   const respond = (result, error) => {
+    if (sshJob && !error && ['stage', 'advance'].includes(request.action)) {
+      saveJson(path.join(sshJob, 'ssh-status.json'), {state:'running'});
+      saveJson(path.join(sshJob, 'ssh-resume.json'), {state, reconciled:{
+        request: request.provenance.request_id,
+        action: result.executed?.action ?? request.action,
+        args: result.executed?.arguments ?? request.arguments,
+        result: result.executed ? result.result : result,
+      }});
+      process.exit(131);
+    }
     const message = {id: request.id};
     if (error) message.error = error;
     else message.result = result;

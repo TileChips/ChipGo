@@ -162,6 +162,127 @@ class ReceiptTests(unittest.TestCase):
             finally:
                 release.set()
 
+    def test_disconnect_stops_local_prefetch_before_pool_join_and_preserves_pending(self):
+        from threading import Event
+        with tempfile.TemporaryDirectory() as tmp:
+            proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}), 'fixture')
+            proxy.local = Path(tmp).resolve()/'fixture'
+            rows = {'files':[{'kind':'stage', 'stamp':'1:2',
+                     'path':f'attempt-01/implementation/results/nangate45/top/base/{name}.odb'}
+                    for name in ('2_floorplan','5_route')]}
+            entered, interrupted = Event(), Event()
+            stages = []
+            directory = 'layout-data-' + 'a'*24
+            def rpc(op, **body):
+                if op == 'checkpoint-view':
+                    stages.append(body['stage'])
+                    return {'detail':{'directory':directory, 'format':'json'},
+                            'bundle':f'attempt-01/.{directory}.tar'}
+                if op == 'submit' and body['request']['id'] == 1:
+                    return {'receipt':{'id':1,'result':{}}}
+                self.assertEqual(op, 'submit')
+                self.assertTrue(entered.wait(2))
+                raise TransportError('connection closed')
+            def receive(remote, target, *, cancelled, compress):
+                target.write_bytes(b'partial')
+                entered.set()
+                for _ in range(100):
+                    if cancelled():
+                        interrupted.set()
+                        raise TransportError('cancelled')
+                    interrupted.wait(.01)
+                raise ValueError('prefetch was not interrupted')
+            messages = [json.dumps({'action':'advance', 'id':i}) for i in (1,2)]
+            with patch('sys.stdin', iter(messages)), patch('builtins.print'), \
+                 patch('orfs_ssh_bridge.time') as clock, patch.object(proxy, 'install'), \
+                 patch.object(proxy, 'sync', return_value=rows), patch.object(proxy, 'rpc', side_effect=rpc), \
+                 patch.object(proxy.ssh, 'receive', side_effect=receive) as fetch, patch.object(proxy, 'cancel') as cancel:
+                clock.monotonic.side_effect = [10,51]
+                with self.assertRaises(SystemExit) as stopped:
+                    proxy.serve()
+            self.assertEqual(stopped.exception.code, 131)
+            self.assertTrue(interrupted.is_set())
+            self.assertEqual(stages, ['floorplan'])
+            fetch.assert_called_once()
+            cancel.assert_not_called()
+            self.assertFalse((proxy.local/'desktop-control.json').exists())
+            self.assertEqual(read(proxy.local/'ssh-resume.json')['pending']['request']['id'], 2)
+            self.assertEqual(read(proxy.local/'ssh-status.json')['state'], 'reconnecting')
+            self.assertFalse((proxy.local/'attempt-01'/directory).exists())
+            self.assertFalse(list((proxy.local/'attempt-01').glob('.checkpoint-view-*')))
+            self.assertFalse(proxy.layout_stop.is_set())
+
+    def test_disconnect_reaps_only_local_blocked_checkpoint_rpc(self):
+        from threading import Event
+        with tempfile.TemporaryDirectory() as tmp:
+            proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}), 'fixture')
+            proxy.local = Path(tmp).resolve()/'fixture'
+            proxy.worker = '/remote/worker'
+            entered = Event()
+            launch = subprocess.Popen
+            children, tasks = [], []
+            def blocked_ssh(argv, **kwargs):
+                self.assertEqual(argv[0], 'ssh')
+                child = launch([sys.executable, '-c', 'import time; time.sleep(2)'], **kwargs)
+                children.append(child)
+                entered.set()
+                return child
+            def disconnect():
+                tasks.append(proxy.layout_pool.submit(proxy.fetch_checkpoint_view, 'attempt-01', 'cts'))
+                self.assertTrue(entered.wait(2))
+                raise SystemExit(131)
+            with patch.object(proxy, 'serve_requests', side_effect=disconnect), \
+                 patch('ssh_flow.subprocess.Popen', side_effect=blocked_ssh), \
+                 patch.object(proxy.ssh, 'receive') as receive, patch.object(proxy, 'cancel') as cancel:
+                with self.assertRaises(SystemExit) as stopped:
+                    proxy.serve()
+            self.assertEqual(stopped.exception.code, 131)
+            self.assertEqual(len(children), 1)
+            self.assertNotIn(children[0].returncode, (None, 0))
+            self.assertIsInstance(tasks[0].exception(), TransportError)
+            cancel.assert_not_called()
+            receive.assert_not_called()
+            self.assertFalse((proxy.local/'desktop-control.json').exists())
+
+    def test_interruptible_read_preserves_output_transport_errors_and_timeout(self):
+        ssh = SSHFlow(profile({'host':'fixture','root':'/remote'}))
+        def run(script, timeout=3):
+            return ssh.process([sys.executable, '-c', script], 'probe', timeout, cancelled=lambda:False)
+        self.assertEqual(run('import sys; sys.stdout.write(sys.stdin.read())'), 'probe')
+        with self.assertRaisesRegex(TransportError, 'connection closed'):
+            run('import sys; sys.stderr.write("connection closed"); sys.exit(255)')
+        with self.assertRaisesRegex(TransportError, 'timed out'):
+            run('import time; time.sleep(2)', timeout=.05)
+
+    def test_checkpoint_lock_wait_can_stop_without_releasing_other_owner(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        from file_lock import exclusive_lock
+        directory = 'layout-data-' + 'a'*24
+        receipt = {'detail':{'directory':directory}, 'bundle':f'attempt-01/.{directory}.tar'}
+        for name in ('.ssh-layout-cts.lock', f'.{directory}.download.lock'):
+            with self.subTest(lock=name), tempfile.TemporaryDirectory() as tmp:
+                proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}), 'fixture')
+                proxy.local = Path(tmp).resolve()/'fixture'
+                lock = proxy.local/'attempt-01'/name
+                lock.parent.mkdir(parents=True)
+                waiting = Event()
+                def contended(delay):
+                    waiting.set()
+                    proxy.layout_stop.wait(delay)
+                with patch('file_lock.time') as clock, \
+                     patch.object(proxy, 'rpc', return_value=receipt) as rpc, \
+                     patch.object(proxy.ssh, 'receive') as receive, ThreadPoolExecutor(1) as pool:
+                    clock.sleep.side_effect = contended
+                    with exclusive_lock(lock):
+                        task = pool.submit(proxy.fetch_checkpoint_view, 'attempt-01', 'cts')
+                        self.assertTrue(waiting.wait(2))
+                        proxy.layout_stop.set()
+                        with self.assertRaises(TransportError):
+                            task.result(timeout=1)
+                    self.assertEqual(rpc.call_count, int(name.endswith('.download.lock')))
+                    receive.assert_not_called()
+
     def test_checkpoint_view_is_verified_and_published_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp).resolve()
@@ -184,7 +305,13 @@ class ReceiptTests(unittest.TestCase):
                     proxy.fetch_checkpoint_view(attempt,'cts')
                 self.assertFalse((proxy.local/attempt/directory).exists())
                 with patch.object(proxy,'rpc',return_value=receipt):
-                    self.assertEqual(proxy.fetch_checkpoint_view(attempt,'cts')['transferredBytes'],receipt['bytes'])
+                    # Normal EOF still finishes a queued prefetch. The on-demand path reuses it.
+                    catalog = {'files':[{'kind':'stage', 'stamp':receipt['checkpointStamp'],
+                                         'path':attempt+'/'+detail['geometry']}]}
+                    with patch.object(proxy, 'serve_requests', side_effect=lambda: proxy.queue_checkpoint_views(catalog)):
+                        proxy.serve()
+                    cached = read(proxy.local/attempt/'ssh-layout-cts-source.json')
+                    self.assertEqual(cached['transferredBytes'],receipt['bytes'])
                     self.assertEqual(proxy.fetch_checkpoint_view(attempt,'cts')['transferredBytes'],0)
                 self.assertEqual(receive.call_count,2)
             self.assertEqual((proxy.local/attempt/directory/source.name).read_bytes(),source.read_bytes())
@@ -398,6 +525,23 @@ class ReceiptTests(unittest.TestCase):
             self.assertEqual(file.read_bytes(),fixture.read_bytes())
             self.assertEqual(result['sha256'],sha(file))
             self.assertEqual(list((bridge.local/'.ssh-downloads').glob('*.part')),[])
+
+    def test_bulk_sftp_does_not_borrow_the_control_connection(self):
+        flow = SSHFlow(profile({'host':'fixture', 'root':'/remote', 'configFile':'host.conf'}))
+        control_options = flow.options.copy()
+        with tempfile.TemporaryDirectory() as folder, patch('ssh_flow.subprocess.Popen') as popen:
+            child = popen.return_value.__enter__.return_value
+            child.poll.return_value = child.returncode = 0
+            for compress in (True, False):
+                flow.receive('/remote/layout', Path(folder)/'part', cancelled=lambda:False, compress=compress)
+                argv = popen.call_args.args[0]
+                self.assertIn('ControlMaster=no', argv)
+                self.assertIn('ControlPath=none', argv)
+                self.assertIn('StrictHostKeyChecking=yes', argv)
+                self.assertIn('BatchMode=yes', argv)
+                self.assertIn('host.conf', argv)
+                self.assertEqual(argv[-1], 'fixture')
+            self.assertEqual(flow.options, control_options)
 
     def test_sftp_stall_aborts_resumed_transfer_without_deleting_partial(self):
         flow = SSHFlow(profile({'host':'fixture','root':'/remote'}))

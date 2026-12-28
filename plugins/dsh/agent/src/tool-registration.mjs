@@ -203,7 +203,10 @@ async function submitReviewedStage(advanceTool, session, exec, runId, reviewOper
 }
 
 function replayOperation(operation, session, spec) {
-  if (['unknown', 'running'].includes(operation.previous?.executionStatus)) {
+  if (
+    ['unknown', 'running'].includes(operation.previous?.executionStatus) ||
+    (spec.name === 'eda_recover' && operation.previous?.result?.reattaching === true)
+  ) {
     const original = observeOperation(session, operation.previous);
     return {
       operationId: operation.id,

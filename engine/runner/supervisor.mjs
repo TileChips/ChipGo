@@ -319,14 +319,10 @@ async function handleAction(action, args, request) {
     if(call.taskCost && !['native','ssh'].includes(cfg.begin.flowProfile?.runtime))call.taskCost={...call.taskCost,directory:await bridgePath(call.taskCost.directory)};
     const result=await bridgeRequest('restore',call,cfg.beginTimeoutMs);
     if(result?.restored!==true || !result.state)throw Error('Idle worker did not restore the saved attempt');
-    const saved=result.reconciled;
-    if(saved && /^req-[0-9]+-[a-f0-9]+$/.test(saved.request) && !fs.existsSync(responsePath(saved.request))){
-      const old=requestFiles().map(name=>readJson(path.join(cfg.requestsDir,name))).find(r=>r?.id===saved.request);
-      if(old){
-        const value=old.action==='advance'||old.action==='autopilot'?
-          {executed:{action:saved.action,arguments:saved.args,source:old.source},result:saved.result,state:result.state,requires_model_review:true}:saved.result;
-        writeResponse(old,{ok:true,result:value});
-      }
+    if (call.remote === true && cfg.begin.flowProfile?.runtime === 'ssh') {
+      if (Object.hasOwn(result.state, 'tag') && result.state.tag !== cfg.tag)
+        throw Error('SSH restore returned state for a different run');
+      if (result.reconciled) reconcileRemoteResponse(request, result);
     }
     saveState({engineState:result.state,resumeAvailable:false,closeReason:null,lifecycleNote:null,completedAt:null,lastError:null});
     return result;
@@ -371,6 +367,37 @@ async function handleAction(action, args, request) {
 
 function responsePath(id) { return path.join(cfg.responsesDir, id + '.json'); }
 
+function reconcileRemoteResponse(restore, {reconciled: saved, state: restored}) {
+  const id = saved.request;
+  if (typeof id !== 'string' || !/^req-[0-9]+-[a-f0-9]+$/.test(id) || id === restore.id ||
+      restored.tag !== cfg.tag || typeof saved.action !== 'string' || !saved.result ||
+      typeof saved.result !== 'object' || Array.isArray(saved.result)) return;
+  // Only a previously dispatched request owned by this run may receive the remote result.
+  const name = requestFiles().find(file => file.slice(7) === id + '.json');
+  if (!name || !fs.existsSync(path.join(cfg.requestsDir, id + '.started'))) return;
+  const old = readJson(path.join(cfg.requestsDir, name));
+  if (old?.id !== id || old.seq !== Number(name.slice(0, 6)) || !(old.seq < restore.seq)) return;
+  const wrapped = old.action === 'advance' || old.action === 'autopilot';
+  if (wrapped) {
+    // The bridge reports the concrete action selected by the controller.
+    if (!['stage', 'verify', 'power'].includes(saved.action) &&
+        (cfg.begin.model_supervised || !['plan', 'functional', 'review', 'restart'].includes(saved.action))) return;
+  } else if (old.action !== saved.action ||
+      (old.action === 'stage' && old.arguments?.name !== saved.args?.name)) return;
+
+  let previousReceipt;
+  if (fs.existsSync(responsePath(id))) {
+    const previous = readJson(responsePath(id));
+    if (previous?.id !== id || previous.seq !== old.seq || previous.action !== old.action ||
+        previous.ok !== false || previous.executionStatus !== 'unknown' || previous.result != null) return;
+    previousReceipt = {ok: false, executionStatus: 'unknown', at: previous.at,
+      error: typeof previous.error === 'string' ? previous.error.slice(0, 800) : undefined};
+  }
+  const result = wrapped ? {executed:{action:saved.action,arguments:saved.args,source:old.source},
+    result:saved.result,state:restored,requires_model_review:true} : saved.result;
+  writeResponse(old, {ok:true, result, reconciledBy:restore.id, previousReceipt});
+}
+
 function recordExecution(request,action,result,error,started){
   const selected=result?.executed;
   const source=cfg.begin?.model_supervised ? request.source??'unknown' :
@@ -387,8 +414,9 @@ function recordExecution(request,action,result,error,started){
       (selected?null:result?.state?.stage_failure?.category??null)});
 }
 
-function writeResponse(request, {ok, result, error, executionStatus}) {
+function writeResponse(request, {ok, result, error, executionStatus, reconciledBy, previousReceipt}) {
   const record = {schema: 1, id: request.id, seq: request.seq, action: request.action, source:request.source??'unknown',ok, at: new Date().toISOString()};
+  if (reconciledBy) Object.assign(record, {reconciledBy, previousReceipt});
   if (ok) record.result = result ?? null;
   else {
     record.error = error || 'EDA action failed';

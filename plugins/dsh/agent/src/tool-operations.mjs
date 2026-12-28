@@ -52,39 +52,54 @@ export function linkOperation(paths,{runId,tag,action,requestId}={}) {
   op.save({links:[...op.record.links,{directory:relative,runId,tag,action,requestId}]});
 }
 
+export function matchesOperationResponse(response,requestId,action){
+  // Launch and cancellation links have no request or response of their own.
+  if(!requestId || response?.id!==requestId)return false;
+  if(action!=='restore')return true;
+  return response.action==='restore' && (response.ok===false || (response.ok===true && response.result?.restored===true));
+}
+
 export function observeOperation(session, record, includeResult = false) {
   const {requestHash,result:legacyResult,resultRunId,links,...view} = record;
   let resultPath=`operations/${record.id}/result.json`;
   const file=path.join(session.dir,resultPath);
-  let result=includeResult ? readJson(file) ?? legacyResult : null;
+  const restore=record.tool==='eda_recover' && links?.at(-1)?.action==='restore';
+  const saved=includeResult || restore ? readJson(file) ?? legacyResult : null;
+  // Legacy hosts marked supervisor launch as succeeded, before the remote receipt.
+  const reattaching=restore && saved?.reattaching===true;
+  if(reattaching)resultPath=null;
+  let result=includeResult && !reattaching ? saved : null;
   const owner=record.probeOwner?readJson(fileFor(session,record.probeOwner)):null;
   const actions = (owner?.links??links??[]).slice(-12).map(({directory,requestId,runId,tag,action})=>{
     const dir=path.join(session.dir,directory);
     const state=readJson(path.join(dir,'state.json'));
     const response=requestId ? readJson(path.join(dir,'responses',requestId+'.json')) : null;
-    if(includeResult && response?.id===requestId){
+    const matched=matchesOperationResponse(response,requestId,action);
+    const reconciledBy=matched && response.reconciledBy;
+    if(matched && (includeResult || reattaching || reconciledBy))
+      resultPath=path.posix.join(directory.replaceAll('\\','/'),'responses',requestId+'.json');
+    if(includeResult && matched){
       const stageExecution=record.tool==='eda_review' && result?.stageExecution;
       result=response.ok?response.result:{error:response.error,executionStatus:response.executionStatus};
       if (stageExecution && response.ok) result={...result,stageExecution};
-      resultPath=path.posix.join(directory.replaceAll('\\','/'),'responses',requestId+'.json');
     }
-    const probe=action==='route_probe'&&response?.id===requestId?probeSummary(response.result,tag):null;
-    return {runId,tag,action,...(probe?{probe}:{}),requestId:requestId ?? null,runStatus:state?.status ?? null,
+    const probe=action==='route_probe'&&matched?probeSummary(response.result,tag):null;
+    return {runId,tag,action,...(reconciledBy?{reconciledBy}:{}),...(probe?{probe}:{}),requestId:requestId ?? null,runStatus:state?.status ?? null,
       stage:state?.engineState?.phase ?? null,attempt:state?.engineState?.attempt ?? null,
       verdict:state?.engineState?.current_verdict?.result_status ?? state?.verdict?.result_status ?? null,
-      executionStatus:response?.id===requestId && response ? (response.ok?executionOutcome(response.result):response.executionStatus ?? 'failed') :
-        state?.status==='running' && state.actionId===requestId ? 'running' : 'unknown'};
+      executionStatus:matched ? (response.ok?executionOutcome(response.result):response.executionStatus ?? 'failed') :
+        requestId && state?.status==='running' && state.actionId===requestId ? 'running' : 'unknown'};
   });
   const latest=actions.at(-1);
   const cachedProbe=record.tool==='eda_route_probe' && !actions.length?
     (result??legacyResult??readJson(file))?.probe:null;
   const probe=latest?.probe??cachedProbe;
   const observed=latest?.executionStatus??owner?.executionStatus;
-  const executionStatus=['unknown','running'].includes(view.executionStatus) && observed && observed!=='unknown'
-    ? observed : view.executionStatus;
+  const useObserved=reattaching || (['unknown','running'].includes(view.executionStatus) && observed && observed!=='unknown');
+  const executionStatus=useObserved ? observed : view.executionStatus;
   return {...view,executionStatus,actions,...(probe?{probe}:{}),
     runId:resultRunId ?? latest?.runId ?? legacyResult?.runId ?? null,
-    ...(fs.existsSync(path.join(session.dir,resultPath))?{resultEvidence:artifactReference(resultPath)}:{}),
+    ...(resultPath && fs.existsSync(path.join(session.dir,resultPath))?{resultEvidence:artifactReference(resultPath)}:{}),
     ...(includeResult && result && Buffer.byteLength(JSON.stringify(result))<=24000 ? {result} : {}),
     next_actions:probe?['eda_review','eda_repair_policy']:['eda_status','eda_inspect']};
 }

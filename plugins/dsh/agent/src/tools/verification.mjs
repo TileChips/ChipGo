@@ -144,7 +144,9 @@ async function recoverOwnedRuns({ctx, store, probeResources}, args, {session, ex
       throw Error('Unknown checkpoint for this flow');
     if(active.state?.closeReason==='ssh-detached' && canResumeRun(active)){
       const result=await resumeRun(session,active.runId,{signal:exec.signal});
-      return {resumed:true,reattaching:true,run:flowState(result)};
+      // Launching the SSH supervisor does not confirm remote reconciliation.
+      return {resumed:true,reattaching:true,detached:true,running:true,runId:active.runId,run:flowState(result),
+        next_actions:['eda_status','eda_operation']};
     }
     const previousState=active.state?.engineState;
     const earlierAttempt=args.baseline_attempt!==undefined;

@@ -10,6 +10,7 @@ import shutil
 import sys
 import tarfile
 import tempfile
+from threading import Event
 import time
 from uuid import uuid4
 
@@ -98,6 +99,7 @@ class RemoteOrfs:
         self.live_cursor = None
         self.layout_pool = None
         self.layout_tasks = {}
+        self.layout_stop = Event()
 
     def install(self, inventory=None):
         engine = self.engine_directory
@@ -139,9 +141,10 @@ class RemoteOrfs:
         return name
 
     def rpc(self, op, timeout=25, **body):
+        options = {'cancelled':self.checkpoint_cancelled} if op == 'checkpoint-view' and self.layout_pool is not None else {}
         response = json.loads(self.ssh.ssh(
             [self.server['python'], '-X', 'utf8', self.worker, self.remote],
-            {'op':op, 'tag':self.tag, 'profile':self.profile, **body}, timeout))
+            {'op':op, 'tag':self.tag, 'profile':self.profile, **body}, timeout, **options))
         if response.get('error'):
             raise ValueError(response['error'])
         return response['value']
@@ -403,8 +406,15 @@ class RemoteOrfs:
             future = self.layout_pool.submit(self.cache_checkpoint_view, *key, row)
             self.layout_tasks[key] = (row['stamp'],future)
 
+    def checkpoint_cancelled(self):
+        return self.layout_stop.is_set() or (self.local/'desktop-control.json').is_file()
+
+    def check_checkpoint_cancelled(self):
+        if self.checkpoint_cancelled():
+            raise TransportError('Checkpoint transfer cancelled')
+
     def cache_checkpoint_view(self, attempt, stage, row):
-        if (self.local/'desktop-control.json').is_file():
+        if self.checkpoint_cancelled():
             return
         try:
             source = self.local/attempt/f'ssh-layout-{stage}-source.json'
@@ -427,25 +437,21 @@ class RemoteOrfs:
             raise ValueError('Invalid layout checkpoint')
         work = self.checked_destination(self.local,attempt)
         work.mkdir(parents=True,exist_ok=True)
-        with exclusive_lock(work/f'.ssh-layout-{stage}.lock'):
+        with exclusive_lock(work/f'.ssh-layout-{stage}.lock', check_cancelled=self.check_checkpoint_cancelled):
             return self.receive_checkpoint_view(attempt,stage,work)
 
     def receive_checkpoint_view(self, attempt, stage, work):
-        def cancelled():
-            return (self.local/'desktop-control.json').is_file()
-
-        def check_cancelled():
-            if cancelled():
-                raise TransportError('Checkpoint transfer cancelled')
-
+        check_cancelled = self.check_checkpoint_cancelled
         check_cancelled()
         row = self.rpc('checkpoint-view',attempt=attempt,stage=stage,timeout=1950)
+        check_cancelled()
         detail = row['detail']
         directory = detail['directory']
         if not re.fullmatch(r'layout-data-[a-f0-9]{24}',directory) or row['bundle'] != f'{attempt}/.{directory}.tar':
             raise ValueError('Invalid remote checkpoint view receipt')
         target = self.checked_destination(work,directory)
-        with exclusive_lock(work/('.'+directory+'.download.lock')):
+        with exclusive_lock(work/('.'+directory+'.download.lock'), check_cancelled=check_cancelled):
+            check_cancelled()
             marker = target/('summary.json' if detail.get('format') == 'json' else 'summary.json.gz')
             cached = marker.is_file()
             if not cached:
@@ -454,13 +460,14 @@ class RemoteOrfs:
                     bundle = staging/'view.tar'
                     remote = f'{self.remote}/desktop/eda/.runtime/runs/{self.tag}/{row["bundle"]}'
                     for attempt_number in range(3):
+                        check_cancelled()
                         try:
-                            self.ssh.receive(remote,bundle,cancelled=cancelled,compress=False)
+                            self.ssh.receive(remote,bundle,cancelled=self.checkpoint_cancelled,compress=False)
                             break
                         except TransportError:
-                            if attempt_number == 2 or cancelled():
+                            if attempt_number == 2 or self.checkpoint_cancelled():
                                 raise
-                            time.sleep(2)
+                            self.layout_stop.wait(2)
                     check_cancelled()
                     if bundle.stat().st_size != row['bytes'] or sha(bundle) != row['sha256']:
                         raise TransportError('Checkpoint geometry changed during transfer')
@@ -568,8 +575,19 @@ class RemoteOrfs:
 
     def serve(self):
         # Only the run owner prefetches. A single transfer can overlap the next EDA stage.
-        with ThreadPoolExecutor(max_workers=1,thread_name_prefix='layout-transfer') as self.layout_pool:
+        self.layout_pool = ThreadPoolExecutor(max_workers=1,thread_name_prefix='layout-transfer')
+        try:
             self.serve_requests()
+        except SystemExit as error:
+            if error.code == 131:
+                # Stop local transfers before joining. The remote run stays available for restore.
+                self.layout_stop.set()
+            raise
+        finally:
+            self.layout_pool.shutdown(wait=True, cancel_futures=self.layout_stop.is_set())
+            self.layout_pool = None
+            self.layout_tasks.clear()
+            self.layout_stop.clear()
 
     def serve_requests(self):
         self.install()

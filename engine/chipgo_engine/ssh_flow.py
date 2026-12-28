@@ -145,16 +145,47 @@ class SSHFlow(ScriptFlow):
         if not self.supervisor_alive():
             os._exit(131)
 
-    def process(self, argv, payload, timeout):
-        try:
-            result = subprocess.run(
-                argv,
-                input=payload.encode(),
-                capture_output=True,
-                check=False,
-                timeout=timeout,
+    def _interruptible_read(self, argv, payload, timeout, cancelled):
+        # File handles avoid blocked pipe reads/writes while polling on Windows and POSIX.
+        with tempfile.TemporaryFile() as batch, tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
+            batch.write(payload.encode())
+            batch.seek(0)
+            with subprocess.Popen(
+                argv, stdin=batch, stdout=output, stderr=errors,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-            )
+            ) as child:
+                deadline = time.monotonic() + timeout
+                try:
+                    while child.poll() is None:
+                        if cancelled() or not self.supervisor_alive():
+                            raise TransportError('SSH read cancelled')
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise subprocess.TimeoutExpired(argv, timeout)
+                        try:
+                            child.wait(timeout=min(remaining, 0.25))
+                        except subprocess.TimeoutExpired:
+                            pass
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                output.seek(0)
+                errors.seek(0)
+                return subprocess.CompletedProcess(argv, child.returncode, output.read(), errors.read())
+
+    def process(self, argv, payload, timeout, *, cancelled=None):
+        try:
+            if cancelled is None:
+                result = subprocess.run(
+                    argv,
+                    input=payload.encode(),
+                    capture_output=True,
+                    check=False,
+                    timeout=timeout,
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                )
+            else:
+                result = self._interruptible_read(argv, payload, timeout, cancelled)
         except subprocess.TimeoutExpired as error:
             raise TransportError('SSH transport timed out') from error
         if result.returncode:
@@ -168,11 +199,12 @@ class SSHFlow(ScriptFlow):
             raise ValueError(message or 'Remote command failed')
         return result.stdout.decode('utf8', errors='replace')
 
-    def ssh(self, args, body, timeout=25):
+    def ssh(self, args, body, timeout=25, *, cancelled=None):
         return self.process(
             ['ssh', *self.options, self.server['host'], shlex.join(args)],
             json.dumps(body),
             timeout,
+            cancelled=cancelled,
         )
 
     def transfer(self, lines, timeout=900):
@@ -190,8 +222,10 @@ class SSHFlow(ScriptFlow):
         with tempfile.TemporaryFile() as batch, tempfile.TemporaryFile() as errors:
             batch.write(payload.encode())
             batch.seek(0)
+            # Bulk downloads must not queue supervisor polls behind a shared SSH socket.
+            separate = ['-o', 'ControlMaster=no', '-o', 'ControlPath=none']
             with subprocess.Popen(
-                ['sftp', *compression, '-q', '-b', '-', *self.options, self.server['host']],
+                ['sftp', *compression, '-q', '-b', '-', *separate, *self.options, self.server['host']],
                 stdin=batch, stdout=subprocess.DEVNULL, stderr=errors,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
             ) as child:

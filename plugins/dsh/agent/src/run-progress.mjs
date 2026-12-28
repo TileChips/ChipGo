@@ -6,6 +6,7 @@ import path from 'node:path';
 import {readJson,atomicJsonWrite} from './state.mjs';
 import {canonical} from '../../../../engine/runner/api/tasks.mjs';
 import {currentRun,readRun,canResumeRun} from './runs.mjs';
+import {matchesOperationResponse} from './tool-operations.mjs';
 
 import {compactDecisionHistory,decisionSnapshot,noticeSnapshot} from './decision-context.mjs';
 
@@ -27,6 +28,14 @@ export function missedReview(events,run,opId){
   const event=events[notice],summary='eda-completed-'+opId;
   if(event.data?.source?.summary!==summary&&!event.data?.inserted?.some(m=>m.source?.summary===summary))return false;
   return !events.slice(notice+1).some(e=>e.type==='tool/call' && !receiptReads.has(e.data?.name));
+}
+
+function completionInstruction(response){
+  if(response.action==='restore')return response.ok
+    ? 'SSH reattached. Check eda_status and the recovered decision. If idle with an unused approved stage or verification decision, call eda_advance once. Use eda_review only if a review is missing. Do not repeat submitted work.'
+    : 'SSH reattachment failed. Check eda_status and eda_operation before deciding on recovery. Do not resubmit the interrupted action.';
+  if(response.action==='route_probe')return 'Use the probe receipt and comparable samples for the next decision; repeat only with different settings.';
+  return 'This receipt closes only the named operation. No following stage is implied. Review the stage now with eda_review using these measurements and current ev1 evidence IDs. Confirm a new dispatch receipt before waiting.';
 }
 
 export function installRunProgress(ctx,store) {
@@ -59,20 +68,35 @@ export function installRunProgress(ctx,store) {
         }
         if(!supervised)return;
         const run=currentRun(session);
-        if(!run?.run?.begin?.model_supervised || ['cancelled','cancelling','interrupted'].includes(run.state?.status))return;
+        if(!run?.run?.begin?.model_supervised || ['cancelled','cancelling'].includes(run.state?.status))return;
+        const interrupted=run.state?.status==='interrupted';
+        if(interrupted && run.state.closeReason!=='ssh-detached')return;
         remind(run);
         const root=path.join(session.dir,'operations');
         if(!fs.existsSync(root))return;
         const sent=readJson(notices,{});
         for(const entry of fs.readdirSync(root)){
           const op=readJson(path.join(root,entry,'operation.json'));
-          if(!op || !drives.has(op.tool) || op.source!=='model' || scheduled.has(op.id))continue;
+          if(!op || op.source!=='model' || scheduled.has(op.id))continue;
           const link=op.links?.at(-1);
           if(!link?.requestId || link.runId!==run.runId)continue;
-          if(!op.reviewOperationId && op.executionStatus!=='running' && !(op.result??readJson(path.join(root,entry,'result.json')))?.detached)continue;
+          const result=()=>op.result??readJson(path.join(root,entry,'result.json'));
+          const recovery=op.tool==='eda_recover';
+          if(recovery){
+            // Older hosts marked the asynchronous SSH launch as succeeded. Only the
+            // current remote restore may wake this run, never a synchronous restore.
+            if(link.action!=='restore' || link.requestId!==run.state?.actionId || run.state.pauseRequested || run.state.batchWait ||
+              !['idle','running','interrupted'].includes(run.state.status) || !result()?.reattaching)continue;
+          }else if(interrupted || !drives.has(op.tool) ||
+            (!op.reviewOperationId && op.executionStatus!=='running' && !result()?.detached))continue;
           const response=readJson(path.join(session.dir,link.directory,'responses',link.requestId+'.json'));
-          if(!response || response.id!==link.requestId)continue;
-          if(response.action==='route_probe' && response.result?.reused){scheduled.add(op.id);continue;}
+          if(!matchesOperationResponse(response,link.requestId,link.action) || (interrupted && response.ok))continue;
+          // A single restore receipt accounts for any action it reconciled.
+          if(!recovery && response.executionStatus==='unknown' && run.state?.closeReason==='ssh-detached')continue;
+          if(response.reconciledBy || (response.action==='route_probe' && response.result?.reused)){
+            scheduled.add(op.id);
+            continue;
+          }
           const id='eda-completed-'+op.id;
           const delivered=agent.session.snapshotEvents().some(e=>(e.type==='user/message' && e.data?.source?.summary===id) ||
             (e.type==='agent/inbox/spliced' && e.data?.inserted?.some(m=>m.source?.summary===id)));
@@ -92,11 +116,11 @@ export function installRunProgress(ctx,store) {
             snapshot.previousReceipt=previous?.receipt??null;
             snapshot.changed=Object.keys(snapshot).filter(key=>!['previousReceipt','receipt','operationId'].includes(key)&&JSON.stringify(snapshot[key])!==JSON.stringify(previous?.[key]));
             atomicJsonWrite(snapshotFile,snapshot);
-            if(response.ok&&snapshot.designState&&!snapshot.partial)lastNotice={runId:run.runId,id:op.id,at:Date.now()};
+            if(!recovery&&response.ok&&snapshot.designState&&!snapshot.partial)lastNotice={runId:run.runId,id:op.id,at:Date.now()};
             agent.steer(createUserMessage({
               content:[{type:'text',text:JSON.stringify({operationId:op.id,runId:run.runId,
               event:'execution-completed',ok:response.ok,transportOk:response.ok,operation:response.action,operationStatus:snapshot.result?.status,snapshot:noticeSnapshot(snapshot),
-              instruction:response.action==='route_probe'?'Use the probe receipt and comparable samples for the next decision; repeat only with different settings.':'This receipt closes only the named operation. No following stage is implied. Review the stage now with eda_review using these measurements and current ev1 evidence IDs. Confirm a new dispatch receipt before waiting.'})}],
+              instruction:completionInstruction(response)})}],
               source:{kind:'eda-execution',form:'notice',summary:id},
             }));
           }

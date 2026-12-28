@@ -6,6 +6,7 @@
 - **Macro black-box LVS.** For Nangate45 projects with LEF, Liberty and GDS views but no macro CDL, ChipGO can check connections at macro boundaries. The verdict identifies the unverified macro interiors. Projects with CDL retain full LVS.
 - **Layout export.** The Nangate45 GDS export keeps placement blockages off via layers. DRC and LVS still check the actual vias and routing.
 - **Remote diagnosis.** ChipGO fetches small reports from SSH jobs on demand. When KLayout traces a spacing violation to a standard cell, the agent can propose excluding that cell, rerunning synthesis and repeating every signoff check.
+- **SSH recovery.** Layouts and large artifacts download over separate connections. After reconnecting, ChipGO checks the remote receipt and notifies the agent so it can continue without resubmitting completed work.
 - **First launch.** The loading screen shows download progress and the current stage as Docker pulls the toolchain image.
 - **Parallel exploration.** For fixed RTL, the lead agent can compare up to three configurations from one checkpoint in local ORFS. ChipGO monitors routing progress and can stop a trial that consistently trails the same peer. Early stopping is off by default.
 - **Timing diagnosis.** Read-only specialists can trace a path through pins, nets and cells to available RTL sources. ChipGO separates cell and wire delay when connectivity and timing evidence support the calculation.
