@@ -2,14 +2,16 @@
 
 <!-- chipgo-channel: public -->
 
-| Environment | Verified coverage |
+| Environment | Regression coverage |
 | --- | --- |
-| macOS on Apple Silicon | Isolated installation and launch, component and Python checks, bilingual settings and environment diagnostics |
-| Docker Desktop, Linux amd64 | Digest-pinned pull, local build, reuse on restart and image switching |
-| EDA | External project simulation, ORFS implementation and GDSII export |
+| macOS on Apple Silicon | Desktop launch and restart, component verification, Docker setup and environment diagnostics |
+| Windows x64 | Desktop UI, PDF text extraction, Linux paths in ORFS snapshots and execution through Docker Desktop |
+| Ubuntu x64 | Desktop and DEB checks on hosted Linux runners, Docker execution and UI tests under WSL 2 |
+| Workbench | English and Chinese, light and dark themes, zoom and sidebar transitions, session renaming, archiving and recovery |
+| EDA | Icarus Verilog and Verilator simulation, seven ORFS stages and independent verification on Nangate45, SKY130 HD and GF180 |
 
-The checks used a locally signed test DMG. Docker reused cached layers during the pull. Simulated tests covered an empty image store, network loss and a stopped Docker service.
+Tests use isolated profiles. Linux coverage combines Ubuntu 26.04 runners and Ubuntu under WSL 2. It does not cover a clean install on a dedicated Ubuntu workstation. Docker may reuse cached image layers. Tests of an empty image store, network loss and a stopped Docker service use simulations.
 
-This validation excludes Windows, Ubuntu, a full download on a clean system, online upgrades, Developer ID signing and Apple notarization.
+The macOS app uses an ad hoc signature and has no Apple notarization. The Windows and Ubuntu installers have no platform signatures. The one-line installers verify the Ed25519 signature on the release manifest and check the size and SHA-256 digest of each download.
 
 [Installer verification](RELEASING.md) · [Changelog](CHANGELOG.md)
