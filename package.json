@@ -24,6 +24,7 @@
     "runtime": "node toolchain/runtime.mjs",
     "perf:runtime": "node tests/profile-runtime.mjs",
     "perf:workbench": "node tests/profile-workbench.mjs",
+    "pretest:structure": "npm run build:workbench --workspace desktop",
     "test:structure": "node --test tests/*.test.mjs core/tests/*.test.mjs",
     "test:core": "npm test --workspace core",
     "test:runner": "node --test --test-concurrency=1 \"engine/tests/runner/*.test.[cm]js\"",
