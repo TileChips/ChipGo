@@ -28,17 +28,20 @@ module.exports = async function sampleSidebarMotion(page, change, side) {
       // animations use the same grid property, even when one cancels the other.
       const track = () => frame.style.getPropertyValue('--cm-' + side + '-track');
       const initial = track();
-      const isGrid = event => transition && event.target === frame && event.animation === transition;
       const samples = [sample()], checkpoints = [];
       let raf, duration, transition;
+      const isGrid = event => transition && event.target === frame && event.animation === transition;
       // Read the browser's actual grid interpolation before its first paint.
       // A software compositor may coalesce several of these times into one
       // frame. Never include these layout probes in real frame measurements.
       const probe = new MutationObserver(() => {
         if (track() === initial) return;
-        transition = frame.getAnimations().find(a => a.transitionProperty === 'grid-template-columns');
-        if (!transition) return;
-        probe.disconnect();
+        // A zoom resize can replace the target before transitionrun. Only
+        // measure the animation that actually starts painting the track.
+        const next = frame.getAnimations().find(a => a.transitionProperty === 'grid-template-columns');
+        if (!next || next === transition) return;
+        transition = next;
+        checkpoints.length = 0;
         const time = transition.currentTime;
         duration = transition.effect.getComputedTiming().duration;
         try {
@@ -64,7 +67,9 @@ module.exports = async function sampleSidebarMotion(page, change, side) {
         raf = requestAnimationFrame(read);
       };
       frame.addEventListener('transitionrun', event => {
-        if (isGrid(event) && raf === undefined) read();
+        if (!isGrid(event) || raf !== undefined) return;
+        probe.disconnect();
+        read();
       }, options);
       frame.addEventListener('transitionend', event => {
         if (!isGrid(event)) return;

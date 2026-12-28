@@ -51,6 +51,12 @@ async function verifyRightSidebar(page, native, api, data) {
   const frame=page.locator('.pI_x6G_frame');
   const center=frame.locator('.pI_x6G_centerCol');
   const pane=frame.locator('[data-sidebar-right-panel][data-sidebar-right-open]:visible');
+  const resize=async(width,height,zoomFactor=1)=>{
+    await native('set-window',{width,height,zoomFactor});
+    // Electron acknowledges the resize before Chromium applies the new zoom.
+    // Measure the side panel only after the requested viewport reaches layout.
+    await expect.poll(()=>page.evaluate(()=>innerWidth)).toBe(Math.round(width/zoomFactor));
+  };
   const bounds=async()=>{
     const [left,right]=await Promise.all([center.boundingBox(),pane.boundingBox()]);
     return {left,right};
@@ -69,7 +75,7 @@ async function verifyRightSidebar(page, native, api, data) {
     await native('conversation-action',{action:'view',view});
     await native('set-locale',{locale});
     await native('set-appearance',{theme,colorScheme:theme==='jade'?'dark':'light'});
-    await native('set-window',{width,height:900,zoomFactor:1});
+    await resize(width,900);
     const initial=await center.evaluate(node=>node.getBoundingClientRect().width);
     const docked=await change('open','push');
     expect(docked).toBeLessThan(initial);
@@ -88,10 +94,10 @@ async function verifyRightSidebar(page, native, api, data) {
     expect(await center.evaluate(node=>node.inert)).toBe(false);
     expect(await change('close','closed')).toBeGreaterThan(docked);
   }
-  await native('set-window',{width:840,height:760,zoomFactor:1.25});
+  await resize(840,760,1.25);
   expect(await change('open','fullscreen')).toBeLessThan(1);
   await change('restore','closed');
-  await native('set-window',{width:1440,height:940,zoomFactor:1});
+  await resize(1440,940);
   await page.emulateMedia({reducedMotion:'reduce'});
   await native('right-sidebar',{action:'open'});
   await expect(frame).toHaveAttribute('data-eda-rightbar-mode','push');
