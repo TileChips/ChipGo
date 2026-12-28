@@ -19,7 +19,7 @@ import {artifactReference, readSessionArtifact, resolveSessionArtifact, presentA
 import {attemptResults, queryReports, diagnosticSources, physicalHintSummary} from '../report-query.mjs';
 import {repairCandidates} from '../repair-candidates.mjs';
 import {costCommandArgs} from '../task-cost.mjs';
-import {claimProbe, planProbe, probeReceipts, probeSummary} from '../route-probes.mjs';
+import {claimProbe, explorationProgress, planProbe, probeReceipts, probeSummary} from '../route-probes.mjs';
 import {operationContext, readOperations} from '../tool-operations.mjs';
 import {select} from '../select.mjs';
 
@@ -226,7 +226,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
     const job=engineRunDir(store.workspace,recovered.run.tag),attempt=recovered.state?.engineState?.attempt||readJson(path.join(job,'status.json'),{}).attempt;
     const folder=Number.isInteger(attempt)?path.join(job,`attempt-${String(attempt).padStart(2,'0')}`):null;
     const progress=folder?readJson(path.join(folder,'routing-progress.json'),null):null;
-    const exploration=folder?readJson(path.join(folder,'exploration-progress.json'),null):null;
+    const exploration=folder?explorationProgress(readJson(path.join(folder,'exploration-progress.json'),null)):null;
     const verificationProgress=folder?readJson(path.join(folder,'verification-progress.json'),null):null;
     const {engineState,...snapshot}=flowState(recovered);
     if(!args.detail && !apiOperationContext.getStore() && recovered.run?.begin?.model_supervised){

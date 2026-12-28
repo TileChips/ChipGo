@@ -6,6 +6,7 @@ from hashlib import sha256
 import checkpoints
 import model_supervision
 from common import IMAGE, read, save, sha
+from file_lock import exclusive_lock
 from flow_contract import stages
 from orfs_flow import config_text, run_stage
 from routing_progress import compare_congestion
@@ -64,10 +65,10 @@ def repair_options(bridge, args, supervised):
         if cts:
             probe_options=dict(checkpoint={'baseline_attempt':cts[0]['attempt'],'checkpoint_stage':boundary},checkpoint_sha256=cts[0]['sha256'],
                                adjustments=[e.config.get('ROUTING_LAYER_ADJUSTMENT'),.25,.15],
-                               remaining=max(0,3-len(list(e.work.glob('route-probes/*/fixture.json')))-orfs_exploration.used_slots(e.work)),
+                               remaining=orfs_exploration.remaining_slots(e.work),
                                timeout_seconds=min(600,e.timeout),iterations=5)
     return dict(checkpoint_options=checkpoints.available(e,args.get('changes',{})),
-                exploration=orfs_exploration.options(e, supervised),
+                exploration=orfs_exploration.options(e, supervised, args.get('changes', {})),
                 candidate=candidate,route_probe=probe_options,
                 probe_receipts=[{key:row[key] for key in ('receipt','status','adjustment','checkpoint_sha256','comparisons')}
                                 for row in probe_results],
@@ -113,13 +114,14 @@ def route_probe(bridge, args, supervised):
                  row.get('probe_deadline_seconds'),row.get('probe_iterations')]==identity
                     and row.get('receipt')==(candidate/'receipt.json').relative_to(e.job).as_posix()):
                 return {**row,'reused':True}
-    if target.exists() or (legacy.exists() and not (legacy/'receipt.json').exists()):
-        return bridge.blocked('route_probe_incomplete','eda_repair_policy')
-    if len(list(parent.glob('*/fixture.json'))) + orfs_exploration.used_slots(e.work) >= 3:
-        return bridge.blocked('route_probe_limit','eda_repair_policy')
-    model_supervision.authorize(e,action,args)
-    target.mkdir(parents=True,exist_ok=False)
-    save(target/'fixture.json',dict(checkpoint=selection,checkpoint_sha256=digest,config=config,image=IMAGE))
+    with exclusive_lock(e.work/'exploration.lock'):
+        if target.exists() or (legacy.exists() and not (legacy/'receipt.json').exists()):
+            return bridge.blocked('route_probe_incomplete','eda_repair_policy')
+        if not orfs_exploration.remaining_slots(e.work):
+            return bridge.blocked('route_probe_limit','eda_repair_policy')
+        model_supervision.authorize(e,action,args)
+        target.mkdir(parents=True,exist_ok=False)
+        save(target/'fixture.json',dict(checkpoint=selection,checkpoint_sha256=digest,config=config,image=IMAGE))
     shutil.copytree(e.work/'input',target/'input',ignore=shutil.ignore_patterns('runs'))
     save(target/'input-lock.json',read(e.work/'input-lock.json'))
     reuse=checkpoints.restore(e,target,selection,config)

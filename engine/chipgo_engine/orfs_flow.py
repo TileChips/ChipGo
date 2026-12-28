@@ -33,6 +33,20 @@ INPUT_FIELDS = frozenset(CONTRACT['frozen'] + CONTRACT['readmission'])
 PARAMETERS = frozenset(IMPLEMENTATION)
 GRT_REPAIR_MARGINS = {'GRT_DESIGN_REPAIR_MAX_CAP_PCT': 'CAP_MARGIN',
                       'GRT_DESIGN_REPAIR_MAX_SLEW_PCT': 'SLEW_MARGIN'}
+DEFAULT_DENSITY = .55
+DEFAULT_FLOORPLAN = {'CORE_UTILIZATION': 35, 'CORE_MARGIN': 4}
+
+
+def effective_parameters(config):
+    """Include implicit ORFS defaults and preserve values passed through Tcl hooks."""
+    values = {key: number(config[key]) for key in NUMERIC_RANGES if key in config}
+    values.setdefault('PLACE_DENSITY', DEFAULT_DENSITY)
+    if not ('DIE_AREA' in config or 'CORE_AREA' in config):
+        for key, value in DEFAULT_FLOORPLAN.items():
+            values.setdefault(key, value)
+    if not values.get('CTS_DEFER_HOLD_REPAIR'):
+        values.pop('CTS_DEFER_HOLD_REPAIR', None)
+    return values
 
 
 def needs_grt_hook(config):
@@ -152,7 +166,7 @@ def apply_numeric_parameters(config, rows):
                 rows['PLACE_PINS_ARGS']=f'-min_distance {int(value)} -min_distance_in_tracks'
             else:
                 rows[key] = int(value) if integer_required else value
-    rows.setdefault('PLACE_DENSITY', .55)
+    rows.setdefault('PLACE_DENSITY', DEFAULT_DENSITY)
 
 
 def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
@@ -224,8 +238,8 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
                 raise ValueError('An explicit floorplan cannot use ' + key)
         rows.update(DIE_AREA=' '.join(map(str, die)), CORE_AREA=' '.join(map(str, core)))
     else:
-        rows.setdefault('CORE_UTILIZATION', 35)
-        rows.setdefault('CORE_MARGIN', 4)
+        for key, value in DEFAULT_FLOORPLAN.items():
+            rows.setdefault(key, value)
     project_scripts(config, root, rows, folder)
     result = ''.join(f'export {key} = {value}\n' for key, value in rows.items())
     result += ''.join(f'override export {key} := {value}\n' for key,value in TECHNOLOGY.get('makeVariables',{}).items() if key not in TCL_FIELDS.intersection(config))
@@ -299,13 +313,11 @@ def isolated_power_inputs(work, config):
             and 'tests/power' not in json.dumps(config))
 
 
-def checkpoint_make_args(work, stage):
+def checkpoint_make_args(work, stage, *, probe=False):
     """Ordered Make goals record only successfully completed native targets."""
     catalog = CONTRACT['orfsCheckpoints']
     root = work/'implementation'
-    marks = root/'boundaries'
-    marks.mkdir(exist_ok=True)
-    rules, goals, options = [], [], []
+    options = []
     reuse = work/'checkpoint-reuse.json'
     restored = read(reuse) if reuse.is_file() else {}
     # Tell Make exactly which verified native targets
@@ -317,6 +329,12 @@ def checkpoint_make_args(work, stage):
                 if not file.is_file() or sha(file) != digest:
                     raise ValueError('Restored Make target changed: ' + rel)
                 options.extend(['-o', '/work/'+rel])
+    # A short probe must preserve the restored targets without scheduling full route goals.
+    if probe:
+        return shlex.join(options)
+    marks = root/'boundaries'
+    marks.mkdir(exist_ok=True)
+    rules, goals = [], []
     legacy_cts = stage == 'route' and not (work/'cts-execution.json').exists()
     start = list(catalog).index(restored['stage']) + 1 if restored else 0
     for key in list(catalog)[start:]:
@@ -419,7 +437,7 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None,
     freeze_stage_hooks(config, folder, probe_progress or probe_flow)
     # Relative initialization paths are resolved during Yosys elaboration
     # from the ORFS working directory. Bind the frozen data read-only there.
-    goals = "" if probe_progress else checkpoint_make_args(work, stage)
+    goals = checkpoint_make_args(work, stage, probe=bool(probe_progress))
     # Native ORFS probes KLayout on every recursive make. Only the finish
     # target streams GDS. Keep custom scripts and alternate targets unchanged.
     defer_layout = (stage != 'extracted_sta' and not TCL_FIELDS.intersection(config)

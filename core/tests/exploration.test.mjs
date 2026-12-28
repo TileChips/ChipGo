@@ -115,3 +115,58 @@ test('stale, incomplete or unrelated evidence is not reused', () => {
   view.hypothesis[0].guardrails = [{metric: 'powerW', maxRegression: 0}];
   assert.deepEqual(query(base), []);
 });
+
+test('a fanout tree and truncated connectivity cannot establish point-to-point detour', () => {
+  const tree = pathGraph(0.1, 1);
+  tree.edges.get('net:0').push({to: 'pin:extra/A', type: 'connects'});
+  const result = diagnose(tree);
+  assert.equal(result.strategy, 'inspect-placement-and-loads');
+  assert.equal(result.topNets[0].netLengthToSpan, 2);
+  assert.equal(result.topNets[0].terminalCount, 3);
+  assert.equal(result.topNets[0].detour, null);
+  const partial = pathGraph(0.1, 1);
+  partial.meta.truncated = true;
+  assert.equal(diagnose(partial).topNets[0].detour, null);
+});
+
+test('recall follows enriched sealed controls while keeping the original constraints', () => {
+  const view = history();
+  const base = Object.assign(view.snapshot[0], {
+    accepted: true,
+    attempt: 1,
+    runId: 'base',
+    tag: 'original',
+    controller: 'controller',
+    evidence: [{path: 'input/config.json', sha: 'frozen'}],
+  });
+  const enriched = {
+    ...base,
+    id: 'a2',
+    evidence: [...base.evidence, {path: 'layout-view-source.json', sha: 'additional'}],
+  };
+  view.snapshot.push(enriched);
+  view.conclusion[0].control = enriched.id;
+  const h = view.hypothesis[0];
+  const query = (proposal, validate = () => {}) => recall(view, enriched, proposal, validate);
+  assert.equal(query(null)[0].control, 'a2');
+  assert.equal(query(h)[0].match, 'same-change-and-criteria');
+  h.control = base.id;
+  assert.equal(query({...h, control: enriched.id})[0].control, 'a2');
+  assert.deepEqual(query({...h, control: 'b'}), []);
+  assert.deepEqual(
+    query(h, (s) => {
+      if (s.id === 'a2') throw Error('invalid enriched reference');
+    }),
+    [],
+  );
+  for (const change of [
+    {attempt: 2},
+    {controller: 'other'},
+    {stage: 'placement'},
+    {config: {x: 3}},
+    {evidence: [{path: 'input/config.json', sha: 'other'}]},
+  ]) {
+    view.snapshot[2] = {...enriched, ...change};
+    assert.deepEqual(query(h), []);
+  }
+});

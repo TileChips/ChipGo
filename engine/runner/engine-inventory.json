@@ -57,6 +57,8 @@
   "memory_preflight.tcl",
   "model_supervision.py",
   "optimization/__init__.py",
+  "optimization/exploration_records.py",
+  "optimization/pruning.py",
   "optimization/repair.py",
   "orfs-lock.json",
   "orfs_adapter.py",

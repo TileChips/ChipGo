@@ -1,29 +1,28 @@
 """One reviewed batch of local ORFS diagnostics. Never publishes a formal attempt."""
 from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
-import json
 import os
 from pathlib import Path
-from threading import Lock
+from tempfile import TemporaryDirectory
 import time
+from uuid import uuid4
 
 import checkpoints
 import model_supervision
-from common import IMAGE, TECHNOLOGY, copy_verified, manifest_path, read, save, sha
+from common import IMAGE, copy_verified, manifest_path, read, save, sha
 from flow_contract import STAGES, stages
-from orfs_flow import config_text, number, output_path, run_stage
+from file_lock import exclusive_lock
+from orfs_flow import GRT_REPAIR_MARGINS, config_text, effective_parameters, run_stage
 from repair_policy import NUMERIC, change_plan, validate_changes
 from resources import resource_policy
-from routing_progress import iterations
-from task_cost import check_wall
+from optimization import exploration_records as records
+from optimization.pruning import RoutePatrol, prune, _worse
+from task_cost import CostExhausted, check_wall, effective_budget
 
 START = ('synthesis', 'floorplan', 'placement', 'cts')
-REPORTS = {'floorplan': '2_4_floorplan_pdn', 'placement': '3_5_place_dp', 'cts': '4_1_cts',
-           'route': '5_2_route', 'extracted_sta': '6_report'}
-FIELDS = {'setup_ns': 'timing__setup__ws', 'hold_ns': 'timing__hold__ws',
-          'area_um2': 'design__instance__area__stdcell', 'drc': 'route__drc_errors',
-          'wirelength_um': 'route__wirelength', 'overflow': 'route__overflow'}
+REPORTS = records.REPORTS
 MAX_CANDIDATES = 3
+MAX_STAGE_SECONDS = 600
+MIN_MEMORY_MIB = 1536
 
 
 def supported(e):
@@ -31,19 +30,34 @@ def supported(e):
             not getattr(e, 'adapter', None) and (getattr(e, 'flow_profile', None) or {}).get('runtime') != 'ssh')
 
 
-def options(e, supervised):
+def options(e, supervised, changes=None):
     if not supervised or not supported(e):
         return None
     return dict(checkpoints=[dict(baseline_attempt=e.attempt, checkpoint_stage=s)
                              for s in START if (e.work/'checkpoints'/f'{s}.json').is_file()],
                 through=[*REPORTS, 'global_route'], max_candidates=MAX_CANDIDATES,
-                remaining=max(0, MAX_CANDIDATES-len(list(e.work.glob('route-probes/*/fixture.json')))
-                              - used_slots(e.work)),
-                results=[read(f) for f in sorted(e.work.glob('explorations/*/receipt.json'))])
+                remaining=remaining_slots(e.work),
+                **records.history(e, changes))
 
 
 def used_slots(work):
-    return sum(len(read(f)['plan']['candidates']) for f in work.glob('explorations/*/fixture.json'))
+    used = 0
+    for root in work.glob('explorations/*'):
+        if not root.is_dir():
+            continue
+        try:
+            fixture = read(root/'fixture.json')
+            if records.fingerprint(fixture) != root.name:
+                return MAX_CANDIDATES
+            used += len(fixture['plan']['candidates'])
+        except (OSError, ValueError, TypeError, KeyError):
+            return MAX_CANDIDATES
+    return used
+
+
+def remaining_slots(work):
+    singles = len(list(work.glob('route-probes/*/fixture.json')))
+    return max(0, MAX_CANDIDATES - singles - used_slots(work))
 
 
 def _validate(e, args):
@@ -73,7 +87,7 @@ def _validate(e, args):
     if sha(e.work/'input/task-requirements.json') != lock.get('task-requirements.json'):
         raise ValueError('Frozen task requirements changed')
     locks = read(e.work/'input/task-requirements.json').get('executionPolicy', {}).get('physical_locks', {})
-    configs = []
+    configs, parameters = [], []
     for changes in candidates:
         if not isinstance(changes, dict) or len(changes) > 3 or not changes.keys() <= NUMERIC.keys():
             raise ValueError('Use up to three numeric implementation parameters per candidate')
@@ -84,160 +98,47 @@ def _validate(e, args):
         if any(change_plan({k: v})['earliest_stage'] not in steps for k, v in changes.items()
                if e.config.get(k) != v):
             raise ValueError('Parameter first use must fall inside the selected stages')
-        if config in configs:
+        if plan['through'] == 'global_route' and any(
+                k in GRT_REPAIR_MARGINS and e.config.get(k) != v for k, v in changes.items()):
+            raise ValueError('Post-route repair parameters require a full route stage')
+        effective = effective_parameters(config)
+        if effective in parameters:
             raise ValueError('Duplicate effective configuration')
         config_text(config, e.work/'input')
         configs.append(config)
+        parameters.append(effective)
     digests = {checkpoints.restore(e, e.work, selection, cfg, copy=False) for cfg in configs}
     if len(digests) != 1:
         raise ValueError('Checkpoint changed while admitting candidates')
     return steps, width, configs, digests.pop()
 
 
-def _measure(work, config, stage):
-    report = output_path(work, config, 'logs')/(REPORTS[stage]+'.json')
-    if not report.is_file():
-        return {}
-    if report.resolve() != report or report.stat().st_size > 16*1024*1024:
-        raise ValueError('Invalid exploration report')
-    raw = read(report)
-    if not isinstance(raw, dict):
-        raise ValueError('Expected an ORFS metrics object')
-    metrics = {}
-    for field, suffix in FIELDS.items():
-        matches = [(k, number(v)) for k, v in raw.items() if k.endswith('__'+suffix)]
-        if len(matches) == 1 and matches[0][1] is not None:
-            metrics[field] = dict(key=matches[0][0], value=matches[0][1])
-    return dict(metrics=metrics, corner=TECHNOLOGY['corner'], report=report.relative_to(work).as_posix(),
-                sha256=sha(report))
-
-
-def _worse(a, b):
-    """A timing deficit and a physical disadvantage, with no observed tradeoff."""
-    if a['stage'] != b['stage'] or not a.get('corner') or a['corner'] != b.get('corner'):
-        return False
-    left, right = a['metrics'], b['metrics']
-    if 'setup_ns' not in left or left.keys() != right.keys():
-        return False
-    if any(left[k]['key'] != right[k]['key'] for k in left):
-        return False
-    delta = {k: (left[k]['value']-right[k]['value']) * (-1 if k.endswith('_ns') else 1)
-             for k in left}
-    return (all(v >= 0 for v in delta.values()) and delta['setup_ns'] > 0
-            and any(delta.get(k, 0) > 0 for k in ('area_um2', 'overflow', 'drc', 'wirelength_um')))
-
-
-def prune(rows):
-    active = [row for row in rows if row['status'] == 'running' and len(row['history']) >= 2]
-    for row in active:
-        for peer in active:
-            if peer is row or peer['status'] != 'running':
-                continue
-            if all(_worse(row['history'][i], peer['history'][i]) for i in (-2, -1)):
-                row.update(status='pruned', dominated_by=peer['id'],
-                           evidence_stages=[step['stage'] for step in row['history'][-2:]])
-                break
-
-
-class RoutePatrol:
-    """Stop a stalled detailed router only against a live or successful peer."""
-
-    def __init__(self, active, shared_cts):
-        self.lock = Lock()
-        self.shared_cts = shared_cts
-        self.timing = {r['id']: r['history'][-1] if r['history'] else {} for r in active}
-        self.windows = {}
-        self.excluded = set()
-        self.last = {}
-
-    def compatible(self, candidate, peer):
-        if self.shared_cts:
-            return True
-        a, b = self.timing[candidate], self.timing[peer]
-        if a.get('stage') != 'cts' or b.get('stage') != 'cts' or not a.get('corner') or a['corner'] != b.get('corner'):
-            return False
-        for key in ('setup_ns', 'hold_ns'):
-            x, y = a['metrics'].get(key), b['metrics'].get(key)
-            if not x and not y and key == 'hold_ns':
-                continue
-            if not x or not y or x['key'] != y['key'] or x['value'] > y['value']:
-                return False
-        return True
-
-    def exclude(self, name):
-        with self.lock:
-            self.excluded.add(name)
-
-    def observe(self, log):
-        name = log.parent.name
-        now = time.monotonic()
-        if now-self.last.get(name, -10) < 5:
-            return
-        self.last[name] = now
-        try:
-            with log.open('rb') as stream:
-                # Only trust complete, ordered reports from the first detailed routing round.
-                data = stream.read(8*1024*1024)
-        except OSError:
-            return
-        if len(data) == 8*1024*1024:
-            self.exclude(name)
-            return
-        rows = iterations(data[:data.rfind(b'\n')+1].decode(errors='replace'))
-        if not rows:
-            return
-        indices = [r['iteration'] for r in rows]
-        if any(b <= a for a, b in zip(indices, indices[1:])):
-            self.exclude(name)
-            return
-        samples = {r['iteration']: r['violations'] for r in rows[-32:]}
-        with self.lock:
-            self.windows[name] = samples
-            if name in self.excluded or len(samples) < 3:
-                return
-            last = indices[-3:]
-            current = [samples[i] for i in last]
-            if last[-1]-last[0] != 2 or current[0] > current[1] or current[1] > current[2]:
-                return
-            for peer, other in self.windows.items():
-                if peer == name or peer in self.excluded or not self.compatible(name, peer):
-                    continue
-                if all(i in other and samples[i] > other[i] for i in last):
-                    self.excluded.add(name)
-                    return dict(failure_category='exploration_pruned', dominated_by=peer,
-                                reason='Stalled detailed routing with more violations than peer',
-                                comparison=dict(iterations=last, violations=current,
-                                                peer_violations=[other[i] for i in last]))
-
-
-def _advance(work, config, stage, receipt, patrol):
+def _advance(work, config, stage, receipt, patrol, seconds):
     cancel = os.environ.get('EDA_CANCEL_FILE')
     if cancel and Path(cancel).exists():
         return dict(stage=stage, returncode=125, failure_category='cancelled')
+    if seconds <= 0:
+        raise CostExhausted('TASK_COST_BUDGET_EXHAUSTED: edaCoreHours')
     check_wall()
     short = receipt['plan']['through'] == 'global_route'
     probe = short and stage == 'route'
     try:
-        result = run_stage(work, config, stage, receipt['timeout_seconds'], policy=receipt['per_candidate'],
+        result = run_stage(work, config, stage, seconds, policy=receipt['per_candidate'],
                            probe_flow=short, probe_progress=work/'probe-progress.json' if probe else None,
                            patrol=patrol.observe if patrol else None)
     except Exception:
         if patrol:
             patrol.exclude(work.name)
         raise
-    if patrol and result['returncode']:
-        patrol.exclude(work.name)
+    if patrol:
+        if result['returncode']:
+            patrol.exclude(work.name)
+        else:
+            patrol.observe(work/'route.log', finished=True)
+    if seconds < receipt['timeout_seconds'] and result.get('failure_category') == 'timeout':
+        result.update(failure_category='task_cost_budget_exhausted', reason='Candidate core-hour share exhausted')
     save(work/(stage+'-execution.json'), result)
-    step = {key: result[key] for key in ('returncode', 'seconds', 'failure_category', 'dominated_by',
-                                        'comparison', 'status', 'final_congestion') if key in result}
-    if probe:
-        stage = 'global_route'
-        step['reports'] = result.get('reports', [])[-5:]
-        if step['returncode'] == 0 and result.get('status') != 'initial_route_complete':
-            step.update(returncode=1, failure_category='missing_global_route_evidence')
-    elif result['returncode'] == 0:
-        step.update(_measure(work, config, stage))
-    return dict(step, stage=stage)
+    return records.summarize(work, config, stage, probe, result)
 
 
 def _schedule(e, root, configs, steps, receipt):
@@ -253,11 +154,20 @@ def _schedule(e, root, configs, steps, receipt):
             e.activity('EDA · exploration · '+stage)
             watch = stage == 'route' and plan.get('prune') and plan['through'] != 'global_route'
             patrol = RoutePatrol(active, receipt['checkpoint']['checkpoint_stage'] == 'cts') if watch else None
-            jobs = [(r, pool.submit(_advance, root/r['id'], configs[r['index']], stage, receipt, patrol))
+            # Share remaining core-hours before workers race to reserve their command.
+            # Each command still checks the live ledger and settles actual consumption.
+            seconds = receipt['timeout_seconds']
+            cores = receipt['per_candidate']['cpus'] * len(active)
+            hours = effective_budget(cores, seconds)['remainingCoreHours']
+            if hours is not None:
+                seconds = min(seconds, hours * 3600 / cores)
+            jobs = [(r, pool.submit(_advance, root/r['id'], configs[r['index']], stage, receipt, patrol, seconds))
                     for r in active]
             for row, future in jobs:
                 try:
                     step = future.result()
+                except CostExhausted as error:
+                    step = dict(stage=stage, returncode=125, failure_category='task_cost_budget_exhausted', error=str(error))
                 except (OSError, ValueError, RuntimeError, TypeError, KeyError) as error:
                     step = dict(stage=stage, returncode=1, failure_category='diagnostic_error', error=str(error)[:400])
                 row['history'].append(step)
@@ -277,39 +187,10 @@ def _schedule(e, root, configs, steps, receipt):
             save(e.work/'exploration-progress.json', receipt)
 
 
-def run(e, args):
-    steps, requested, configs, digest = _validate(e, args)
-    selection, plan = args['checkpoint'], args['exploration']
-    deadline = min(600, e.timeout)
-    fixture = dict(checkpoint=selection, checkpoint_sha256=digest, plan=plan, image=IMAGE,
-                   config=e.config, timeout_seconds=deadline)
-    key = sha256(json.dumps(fixture, sort_keys=True, allow_nan=False).encode()).hexdigest()
-    root = manifest_path(e.work, 'explorations/'+key)
-    file = root/'receipt.json'
-    if file.is_file() and read(root/'fixture.json') == fixture:
-        cached = read(file)
-        if (cached.get('receipt') != file.relative_to(e.job).as_posix()
-                or any(cached.get(k) != fixture[k] for k in ('checkpoint', 'checkpoint_sha256', 'plan', 'image', 'timeout_seconds'))):
-            raise ValueError('Exploration receipt no longer matches the sealed plan')
-        return {**cached, 'reused': True}
-    if root.exists():
-        raise ValueError('Incomplete exploration, inspect progress before retrying')
-    if len(configs) > options(e, True)['remaining']:
-        raise ValueError('Per-attempt diagnostic budget exhausted')
-    capacity = resource_policy()
-    width = min(requested, capacity['cpus'], max(1, capacity['memoryMiB']//1536))
-    policy = {k: capacity.get(k, 0)//width for k in ('cpus', 'memoryMiB', 'swapMiB')}
-    model_supervision.authorize(e, 'route_probe', args, units=len(configs)*len(steps))
-    if getattr(e, '_orfs_worker', None):
-        e.release_worker()
-    root.mkdir(parents=True, exist_ok=False)
+def _prepare(e, root, fixture, rows, configs):
     save(root/'fixture.json', fixture)
-    rows = [dict(id=f'candidate-{i+1}', index=i, changes=c, status='running', history=[])
-            for i, c in enumerate(plan['candidates'])]
-    receipt = dict(scope='orfs-exploration', plan=plan, checkpoint=selection, checkpoint_sha256=digest,
-                   image=IMAGE, status='running', parallelism=width, per_candidate=policy,
-                   timeout_seconds=deadline, candidates=rows, receipt=file.relative_to(e.job).as_posix())
-    start = time.monotonic()
+    selection = fixture['checkpoint']
+    digest = fixture['checkpoint_sha256']
     lock = read(e.work/'input-lock.json')
     for row, cfg in zip(rows, configs):
         work = root/row['id']
@@ -320,13 +201,83 @@ def run(e, args):
         reuse = checkpoints.restore(e, work, selection, cfg)
         if reuse['manifest_sha256'] != digest:
             raise ValueError('Exploration checkpoint changed')
-    _schedule(e, root, configs, steps, receipt)
-    success = sum(r['status'] == 'completed' for r in rows)
-    status = 'completed' if success == len(rows) else 'partial' if success else 'failed'
-    if all(r['status'] == 'cancelled' for r in rows):
-        status = 'cancelled'
-    receipt.update(status=status, returncode=0 if success else 1, seconds=round(time.monotonic()-start, 3))
-    save(file, receipt)
-    save(e.work/'exploration-progress.json', receipt)
+
+
+def _admit(e, args, root, fixture, rows, configs, stage_count):
+    # Staging is outside the slot ledger until every input and checkpoint is ready.
+    with TemporaryDirectory(dir=e.work, prefix='.preparing-') as temp:
+        prepared = Path(temp)/'batch'
+        _prepare(e, prepared, fixture, rows, configs)
+        root.parent.mkdir(exist_ok=True)
+        previous = None
+        if root.exists():
+            # Only a newly reviewed plan can replace interrupted work.
+            previous = e.work/'interrupted-explorations'/(root.name+'-'+uuid4().hex)
+            previous.parent.mkdir(exist_ok=True)
+            root.rename(previous)
+        try:
+            prepared.rename(root)
+            model_supervision.authorize(e, 'route_probe', args, units=len(configs)*stage_count)
+        except Exception:
+            if not prepared.exists():
+                root.rename(prepared)
+            if previous:
+                previous.rename(root)
+            raise
+
+
+def run(e, args):
+    # Only one batch may publish or recover an interrupted directory at a time.
+    with exclusive_lock(e.work/'exploration.lock'):
+        return _run(e, args)
+
+
+def _run(e, args):
+    steps, requested, configs, digest = _validate(e, args)
+    selection, plan = args['checkpoint'], args['exploration']
+    deadline = min(MAX_STAGE_SECONDS, e.timeout)
+    fixture = dict(checkpoint=selection, checkpoint_sha256=digest, plan=plan, image=IMAGE,
+                   config=e.config, timeout_seconds=deadline)
+    key = records.fingerprint(fixture)
+    root = manifest_path(e.work, 'explorations/'+key)
+    if root != e.work/'explorations'/key:
+        raise ValueError('Invalid exploration directory')
+    file = root/'receipt.json'
+    if file.is_file():
+        return {**records.load(e, root, fixture), 'reused': True}
+    if root.exists() and read(root/'fixture.json') != fixture:
+        raise ValueError('Invalid interrupted exploration fixture')
+    if not root.exists() and len(configs) > remaining_slots(e.work):
+        raise ValueError('Per-attempt diagnostic budget exhausted')
+
+    model_supervision.require_review(e, 'route_probe', args)
+    capacity = resource_policy()
+    width = min(requested, capacity['cpus'], max(1, capacity['memoryMiB']//MIN_MEMORY_MIB))
+    policy = {k: capacity.get(k, 0)//width for k in ('cpus', 'memoryMiB', 'swapMiB')}
+    rows = [dict(id=f'candidate-{i+1}', index=i, changes=c, status='running', history=[])
+            for i, c in enumerate(plan['candidates'])]
+    receipt = dict(scope='orfs-exploration', plan=plan, checkpoint=selection, checkpoint_sha256=digest,
+                   image=IMAGE, status='preparing', parallelism=width, per_candidate=policy,
+                   timeout_seconds=deadline, candidates=rows, receipt=file.relative_to(e.job).as_posix())
+    progress = e.work/'exploration-progress.json'
+    start = time.monotonic()
+    save(progress, receipt)
+    try:
+        if getattr(e, '_orfs_worker', None):
+            e.release_worker()
+        _admit(e, args, root, fixture, rows, configs, len(steps))
+        receipt['status'] = 'running'
+        _schedule(e, root, configs, steps, receipt)
+        success = sum(r['status'] == 'completed' for r in rows)
+        status = 'completed' if success == len(rows) else 'partial' if success else 'failed'
+        if all(r['status'] == 'cancelled' for r in rows):
+            status = 'cancelled'
+        receipt.update(status=status, returncode=0 if success else 1, seconds=round(time.monotonic()-start, 3))
+        records.publish(root, receipt)
+    except Exception:
+        receipt['status'] = 'preparation_failed' if receipt['status'] == 'preparing' else 'interrupted'
+        save(progress, receipt)
+        raise
+    save(progress, receipt)
     e.event('exploration', {k: receipt[k] for k in ('status', 'receipt', 'seconds')})
     return receipt

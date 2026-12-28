@@ -1,5 +1,9 @@
 // Every arc must be witnessed by DEF connectivity or a common owning cell.
 // Coordinates and proximity alone cannot establish the origin of a timing arc.
+const DOMINANT_SHARE = 0.65;
+const MIN_LOGIC_DEPTH = 4;
+const DETOUR_RATIO = 1.5;
+
 function links(graph, id, type) {
   return (graph.edges.get(id) ?? []).filter((e) => e.type === type).map((e) => e.to);
 }
@@ -22,8 +26,22 @@ function arc(graph, from, to) {
   if (nets.length !== 1 || targets.length !== 1 || nets[0] !== targets[0]) return;
   const id = nets[0];
   const route = graph.routing[id];
-  const detour = Number.isFinite(route?.ratio) ? route.ratio : null;
-  return {kind: 'net', id, delayNs, detour};
+  // The whole tree's length/span is not the detour of one branch on a fanout net.
+  const terminals = links(graph, id, 'connects');
+  const netLengthToSpan = Number.isFinite(route?.ratio) ? route.ratio : null;
+  const pointToPoint =
+    !graph.meta.truncated &&
+    terminals.length === 2 &&
+    terminals.includes(left) &&
+    terminals.includes(right);
+  return {
+    kind: 'net',
+    id,
+    delayNs,
+    detour: pointToPoint ? netLengthToSpan : null,
+    netLengthToSpan,
+    terminalCount: terminals.length,
+  };
 }
 
 function recommendation(path, cellShare, cells, wires) {
@@ -31,13 +49,15 @@ function recommendation(path, cellShare, cells, wires) {
   if (path.check === 'hold') return 'inspect-hold';
   if (path.check !== 'setup') return 'inspect-path';
   // Diagnostic thresholds, never permission to edit RTL or a verdict on causality.
-  if (cellShare >= 0.65) {
-    return cells.length >= 4 && cells.some((c) => c.origins.length)
+  if (cellShare >= DOMINANT_SHARE) {
+    return cells.length >= MIN_LOGIC_DEPTH && cells.some((c) => c.origins.length)
       ? 'inspect-rtl-depth'
       : 'inspect-cell-delay';
   }
-  if (cellShare <= 0.35) {
-    return wires[0]?.detour >= 1.5 ? 'inspect-routing-detour' : 'inspect-placement-and-loads';
+  if (cellShare <= 1 - DOMINANT_SHARE) {
+    return wires[0]?.detour >= DETOUR_RATIO
+      ? 'inspect-routing-detour'
+      : 'inspect-placement-and-loads';
   }
   return 'compare-logic-and-layout';
 }

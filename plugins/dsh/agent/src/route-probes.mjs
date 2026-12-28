@@ -5,8 +5,17 @@ import {confined,digest} from '../../../../engine/runner/api/projects.mjs';
 import {canonical} from '../../../../engine/runner/api/tasks.mjs';
 import {artifactReference} from '../../../../engine/runner/api/results.mjs';
 import {readJson} from './state.mjs';
+import {select} from './select.mjs';
 
 const attemptFolder = n=>'attempt-'+String(n).padStart(2,'0');
+
+// Progress is a live snapshot. Only the engine's verified receipts supply metrics.
+export function explorationProgress(row){
+  if(row?.scope!=='orfs-exploration' || !Array.isArray(row.candidates))return null;
+  return {...select(row,['scope','status','active_stage','parallelism','seconds','checkpoint']),
+    candidates:row.candidates.map(candidate=>select(candidate,['id','status','changes'])),
+    resultsTool:'eda_repair_policy'};
+}
 
 export function probeSummary(row,tag) {
   if(!row?.receipt || !row.checkpoint_sha256)return null;

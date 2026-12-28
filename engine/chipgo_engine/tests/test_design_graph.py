@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from analysis.design_graph import extract, publish
+from analysis.design_graph import extract, mapped_cells, publish
 
 DEF = """UNITS DISTANCE MICRONS 2000 ;
 DIEAREA ( -10 -20 ) ( 500 700 ) ;
@@ -58,6 +58,15 @@ Path Type: max
         self.assertEqual([p['incrementNs'] for p in points[1:]], [.03, .16, .02])
         bad = extract(design.splitlines(), timing.replace('0.16 0.64','0.64'), netlist)
         self.assertNotIn('dataPoints', bad['paths'][0])
+
+    def test_verilog_fallback_does_not_mix_leaf_names_across_modules(self):
+        lines = ['module top;', '(* src = "top.v:1" *)', 'NAND u (', 'endmodule',
+                 'module nested;', '(* src = "child.v:99" *)', 'NAND u (', 'endmodule']
+        self.assertEqual(mapped_cells(lines), {})
+        self.assertEqual(mapped_cells(lines, 'unknown'), {})
+        cells = mapped_cells(lines, 'top')
+        self.assertEqual(cells['u']['attributes']['src'], 'top.v:1')
+        self.assertEqual(mapped_cells(['(* src = "first.v:1" *)', 'NAND u (', 'NAND u (']), {})
 
     def test_connectivity_and_provenance(self):
         yosys = {'modules': {'top': {'cells': {'u': {'attributes': {'src': 'top.v:2|top.v:3'}}}}}}

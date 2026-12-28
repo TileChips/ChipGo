@@ -91,7 +91,7 @@ def review(engine, args):
     return result
 
 
-def authorize(engine, action, args, *, units=1):
+def require_review(engine, action, args):
     receipt=decision(engine)
     if not receipt or receipt.get('used'):
         raise ValueError('MODEL_REVIEW_REQUIRED: read current receipts and call eda_review with a decision')
@@ -118,6 +118,12 @@ def authorize(engine, action, args, *, units=1):
         raise ValueError('Stage is not ready')
     if action in ('power','verify') and (engine.failed or engine.physical_stage_index!=len(stages(engine))):
         raise ValueError('Final implementation is not ready')
+    return receipt
+
+
+def authorize(engine, action, args, *, units=1):
+    receipt = require_review(engine, action, args)
+    origin = ACTION_PROVENANCE.get()
     spec=read(engine.job/'desktop-task.json')
     directory=(spec.get('taskCost') or {}).get('directory')
     budget_file=Path(directory)/'execution-actions.json' if directory else engine.job/'model-action-budget.json'

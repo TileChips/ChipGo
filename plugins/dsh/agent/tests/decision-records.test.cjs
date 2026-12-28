@@ -2,6 +2,15 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 
+test('live progress never substitutes unchecked metrics for verified batch results',async()=>{
+  const {explorationProgress}=await import('../src/route-probes.mjs');
+  const row={id:'candidate-1',status:'completed',changes:{},history:[{metrics:{setup_ns:999}}]};
+  const state=explorationProgress({scope:'orfs-exploration',status:'completed',candidates:[row]});
+  assert.deepEqual(state.candidates,[{id:'candidate-1',status:'completed',changes:{}}]);
+  assert.equal(state.resultsTool,'eda_repair_policy');
+  assert.equal(explorationProgress(null),null);
+});
+
 test('evidence counts and pin locations survive long reports, unknown masters and truncation',async t=>{
   const {violationIndex}=await import('../src/violation-index.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'eda-findings-'));

@@ -8,24 +8,42 @@ import tempfile
 from pathlib import Path
 
 
-def mapped_cells(lines):
-    """Read source attributes attached to cell instances in ORFS's Yosys output."""
-    cells = {}
+def mapped_cells(lines, top=None):
+    """Only trust unambiguous top-level names in the Verilog fallback."""
+    cells, seen = {}, set()
+    module = None
+    declarations = 0
     source = None
     for line in lines:
         line = line.strip()
         if not line:
+            continue
+        declaration = re.match(r'module\s+([^\s(;]+)', line)
+        if declaration:
+            declarations += 1
+            if top is None and declarations > 1:
+                return {}
+            module = declaration[1].removeprefix('\\')
+            source = None
+            continue
+        if line.startswith('endmodule'):
+            module = source = None
+            continue
+        if declarations and (module is None or (top and module != top)):
             continue
         if line.startswith('(*'):
             match = re.search(r'\bsrc\s*=\s*"([^"]+)"', line)
             if match:
                 source = match[1]
             continue
-        if source:
-            match = re.fullmatch(r'([^\s]+)\s+([^\s(]+)\s*\(', line)
-            if match and match[1] != 'module':
-                name = match[2].removeprefix('\\')
+        match = re.fullmatch(r'([^\s]+)\s+([^\s(]+)\s*\(', line)
+        if match:
+            name = identifier(match[2].removeprefix('\\'))
+            if name in seen:
+                cells.pop(name, None)
+            elif source:
                 cells[name] = {'type': match[1], 'attributes': {'src': source}}
+            seen.add(name)
         source = None
     return cells
 
@@ -266,7 +284,7 @@ def publish(work):
         mapped = list(work.glob('implementation/results/*/*/base/1_2_yosys.v'))
         if len(mapped) == 1 and mapped[0].resolve() == mapped[0] and mapped[0].stat().st_size <= 64*1024*1024:
             with mapped[0].open(errors='replace') as stream:
-                cells = mapped_cells(stream)
+                cells = mapped_cells(stream, mapped[0].parent.parent.name)
             if cells:
                 yosys = {'modules': {mapped[0].parent.parent.name: {'cells': cells}}}
     with files[0].open(errors='replace') as f:

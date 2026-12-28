@@ -1,14 +1,18 @@
 """Run real admission, restoration, scheduling and ORFS command construction with a fake process."""
+import json
 import os
 import re
 from pathlib import Path
 import tempfile
 import threading
+import time
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 import checkpoints
+import common
+import tool_runtime
 from common import ACTION_PROVENANCE, read, save, sha
 from harness_bridge import Bridge
 import model_supervision
@@ -97,6 +101,149 @@ class ExplorationTests(unittest.TestCase):
         self.assertFalse((self.e.work/'verdict.json').exists())
         self.assertEqual(self.e.physical_stage_index, 2)
 
+    def test_parallel_commands_share_available_core_hours(self):
+        self.args['exploration'].update(through='placement', prune=False)
+        self.review()
+        cost = dict(directory=str(self.e.job/'cost'), limits={'edaCoreHours': .125},
+                    reserve={'edaCoreHours': .025}, startedAt=time.time()*1000)
+
+        def process(argv, log, timeout, **kwargs):
+            self.assertAlmostEqual(timeout, 90)
+            self.barrier.wait()
+            cfg = read(log.parent/'input/config.json')
+            (output_path(log.parent, cfg, 'results')/CHECKPOINTS[log.stem]).write_text('fixture')
+            return dict(returncode=0, seconds=.01)
+
+        with patch.dict(os.environ, CHIPGO_TASK_COST=json.dumps(cost)), \
+                patch('orfs_flow.command', common.command), patch.object(tool_runtime, '_command', side_effect=process):
+            result = self.execute()
+        self.assertEqual(result['status'], 'completed')
+        rows = [read(f) for f in (self.e.job/'cost').glob('eda-*.json')]
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all(r['endedAt'] and abs(r['reservedSeconds']-90) < .001 for r in rows))
+        self.assertLess(sum(r['edaCoreHours'] for r in rows), .1)
+
+    def test_initialization_failure_is_retryable_without_spending_a_slot_or_action(self):
+        self.review()
+        with patch.object(batch, 'copy_verified', side_effect=OSError('disk full')):
+            with self.assertRaisesRegex(OSError, 'disk full'):
+                self.execute()
+        self.assertEqual(read(self.e.work/'exploration-progress.json')['status'], 'preparation_failed')
+        self.assertEqual(batch.options(self.e, True)['remaining'], 3)
+        self.assertFalse((self.e.job/'model-action-budget.json').exists())
+        self.assertFalse(model_supervision.decision(self.e)['used'])
+        self.assertFalse(self.calls)
+        self.assertEqual(self.execute()['status'], 'partial')
+        self.assertEqual(read(self.e.job/'model-action-budget.json')['used'], 6)
+
+    def test_restore_failure_discards_all_staged_candidates(self):
+        self.review()
+        restore = checkpoints.restore
+
+        def interrupted(engine, work, *args, **kwargs):
+            if work.name == 'candidate-2':
+                raise OSError('missing checkpoint')
+            return restore(engine, work, *args, **kwargs)
+
+        with patch.object(checkpoints, 'restore', side_effect=interrupted):
+            with self.assertRaisesRegex(OSError, 'missing checkpoint'):
+                self.execute()
+        self.assertFalse(list(self.e.work.glob('.preparing-*')))
+        self.assertEqual(batch.remaining_slots(self.e.work), 3)
+        self.assertFalse((self.e.job/'model-action-budget.json').exists())
+        self.assertEqual(self.execute()['status'], 'partial')
+
+    def test_interruption_requires_fresh_review_and_clean_workspace(self):
+        self.args['exploration'].update(through='placement')
+        self.review()
+        with patch.object(batch, '_schedule', side_effect=RuntimeError('interrupted')):
+            with self.assertRaisesRegex(RuntimeError, 'interrupted'):
+                self.execute()
+        self.assertEqual(read(self.e.work/'exploration-progress.json')['status'], 'interrupted')
+        root = next((self.e.work/'explorations').iterdir())
+        (root/'candidate-1/stale').write_text('partial output')
+        with self.assertRaisesRegex(ValueError, 'MODEL_REVIEW_REQUIRED'):
+            self.execute()
+        token = ACTION_PROVENANCE.set(dict(source='model', model_step='test:2', request_id='batch-2'))
+        self.addCleanup(ACTION_PROVENANCE.reset, token)
+        self.review()
+        self.assertEqual(self.execute()['status'], 'completed')
+        self.assertFalse((root/'candidate-1/stale').exists())
+        self.assertEqual(batch.options(self.e, True)['remaining'], 1)
+        self.assertEqual(read(self.e.job/'model-action-budget.json')['used'], 4)
+
+    def test_cache_and_history_reject_modified_artifacts(self):
+        self.review()
+        result = self.execute()
+        root = (self.e.job/result['receipt']).parent
+        work = root/'candidate-1'
+        step = result['candidates'][0]['history'][0]
+        for path in (work/step['report'], work/'placement-execution.json', work/'input/config.json',
+                     work/'input/task-requirements.json',
+                     work/'input-lock.json', root/'receipt.json', root/'fixture.json'):
+            with self.subTest(path=path.name):
+                original = path.read_bytes()
+                data = read(path)
+                if path.name == 'receipt.json':
+                    data['candidates'][0]['history'][0]['metrics']['setup_ns']['value'] = 999
+                else:
+                    data['unexpected'] = 1
+                save(path, data)
+                with self.assertRaisesRegex(ValueError, 'invalid exploration receipt'):
+                    self.execute()
+                options = batch.options(self.e, True, {})
+                self.assertEqual(options['results'], [])
+                self.assertEqual(options['matching_candidates'], [])
+                self.assertEqual(options['invalid'][0]['status'], 'invalid')
+                path.write_bytes(original)
+        self.assertTrue(self.execute()['reused'])
+        self.assertEqual(len(self.calls), 5)
+
+    def test_matching_candidates_are_diagnostic_and_use_effective_configuration(self):
+        self.review()
+        self.execute()
+        def matches(changes):
+            return batch.options(self.e, True, changes)['matching_candidates']
+        self.assertEqual(matches({'PLACE_DENSITY': .55})[0]['candidate'], 'candidate-1')
+        hit, = matches({'PLACE_DENSITY': .61})
+        self.assertEqual(hit['status'], 'pruned')
+        self.assertEqual(hit['stages'], ['placement', 'cts'])
+        self.assertEqual(matches({'PLACE_DENSITY': .62}), [])
+        self.assertEqual(matches({'ROUTING_LAYER_ADJUSTMENT': .25}), [])
+        self.assertEqual(matches({'PRE_CTS_TCL': 'custom.tcl'}), [])
+
+    def test_reject_duplicate_defaults_and_parameters_after_short_probe(self):
+        plan = self.args['exploration']
+        plan['candidates'][1] = {'PLACE_DENSITY': .55}
+        with self.assertRaisesRegex(ValueError, 'Duplicate effective'):
+            self.execute()
+        plan['through'] = 'global_route'
+        for key in ('GRT_DESIGN_REPAIR_MAX_CAP_PCT', 'GRT_DESIGN_REPAIR_MAX_SLEW_PCT'):
+            plan['candidates'][1] = {key: 5}
+            with self.assertRaisesRegex(ValueError, 'full route'):
+                self.execute()
+        plan['through'] = 'route'
+        self.assertEqual(len(batch._validate(self.e, self.args)[2]), 2)
+        self.assertFalse(self.calls)
+
+    def test_incomplete_round_restart_invalidates_candidate_and_peer(self):
+        reports = (Path(__file__).parent/'fixtures/routing-plateau.txt').read_text().split('Start 3th')[0]
+        restart = 'Start 0th optimization iteration.\nNumber of violations = 0.\n'
+        a, b = (self.e.work/name/'route.log' for name in ('a', 'b'))
+        for log, count in ((a, 5), (b, 10)):
+            log.parent.mkdir()
+            log.write_text(re.sub(r'Number of violations = \d+', f'Number of violations = {count}', reports))
+        patrol = batch.RoutePatrol([], True)
+        patrol.observe(a)
+        self.assertEqual(patrol.observe(b)['comparison']['round'], 1)
+        for changed in (a, b):
+            patrol = batch.RoutePatrol([], True)
+            patrol.observe(a)
+            original = changed.read_text()
+            changed.write_text(original + restart)
+            self.assertIsNone(patrol.observe(b))
+            changed.write_text(original)
+
     def test_capacity_failure_and_retry_limits(self):
         self.capacity['cpus'] = 1
         self.barrier = None
@@ -119,6 +266,8 @@ class ExplorationTests(unittest.TestCase):
             if log.stem != 'route':
                 return self.command(argv, log, timeout, monitor)
             self.assertEqual(argv[-1], 'grt')
+            self.assertIn(' -o /work/implementation/results/', argv[-3])
+            self.assertNotIn('/work/implementation/boundaries.mk', argv[-3])
             self.assertIn('5 congestion iterations',
                           (log.parent/'implementation/GLOBAL_ROUTE_RECOVERY.tcl').read_text())
             log.write_text('CHIPGO_ROUTE_PROBE_RESULT=0\n')
@@ -130,6 +279,29 @@ class ExplorationTests(unittest.TestCase):
         for row in result['candidates']:
             self.assertEqual(row['history'][-1]['status'], 'initial_route_complete')
             self.assertEqual(row['history'][-1]['stage'], 'global_route')
+
+    def test_short_probe_rechecks_restored_targets_before_dispatch(self):
+        self.args['exploration'].update(through='global_route', prune=False)
+        self.review()
+        dispatched = []
+
+        def command(argv, log, timeout, monitor):
+            work = log.parent
+            if log.stem == 'route':
+                dispatched.append(work.name)
+                log.write_text('CHIPGO_ROUTE_PROBE_RESULT=0\n')
+                return dict(returncode=0, seconds=1)
+            result = self.command(argv, log, timeout, monitor)
+            if log.stem == 'cts' and work.name == 'candidate-2':
+                config = read(work/'input/config.json')
+                (output_path(work, config, 'results')/'2_floorplan.odb').write_text('changed')
+            return result
+
+        with patch('orfs_flow.command', side_effect=command):
+            result = self.execute()
+        self.assertEqual(dispatched, ['candidate-1'])
+        self.assertEqual(result['status'], 'partial')
+        self.assertIn('Restored Make target changed', result['candidates'][1]['history'][-1]['error'])
 
     def test_live_pruning_uses_matching_complete_iterations(self):
         self.review()
@@ -231,6 +403,8 @@ class ExplorationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'action_budget_exhausted'):
             self.execute()
         self.assertEqual(self.calls, [])
+        self.assertEqual(batch.remaining_slots(self.e.work), 3)
+        self.assertFalse(model_supervision.decision(self.e)['used'])
 
     def test_cancel_before_dispatch(self):
         self.review()
