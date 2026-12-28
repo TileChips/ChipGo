@@ -176,11 +176,13 @@ async function verifyTimelineKeyboard(page, native, api, data, sessionId) {
     await expect(timeline).toHaveAccessibleName(locale === 'zh' ? '时间线概览' : 'Timeline overview');
     await expect(timeline).toHaveAccessibleDescription(locale === 'zh' ? /左右方向键/ : /Left and Right/);
     await timeline.focus();
+    // Check the intended span after React commits the keystroke. The previous
+    // cursor can still be in the DOM when the keyboard event returns.
+    const spans = timeline.locator('[data-timeline-record-index]');
     await page.keyboard.press('Home');
-    const cursor = timeline.locator('[data-keyboard-current="true"]');
-    const first = await cursor.getAttribute('data-timeline-record-index');
+    await expect(spans.first()).toHaveAttribute('data-keyboard-current', 'true');
     await page.keyboard.press('ArrowRight');
-    await expect(cursor).not.toHaveAttribute('data-timeline-record-index', first);
+    await expect(spans.nth(1)).toHaveAttribute('data-keyboard-current', 'true');
     await page.keyboard.press('Shift+ArrowRight');
     const selection = timeline.locator('[data-selected="true"]');
     await expect.poll(() => selection.count()).toBeGreaterThan(1);
@@ -196,6 +198,7 @@ async function verifyTimelineKeyboard(page, native, api, data, sessionId) {
     const domain = timeline.locator('[data-timeline-domain]');
     const dimension = key => domain.evaluate((element, name) => parseFloat(element.style.getPropertyValue(name)), key);
     await page.keyboard.press('Home');
+    await expect(spans.first()).toHaveAttribute('data-keyboard-current', 'true');
     await page.keyboard.press('Equal');
     await expect.poll(() => dimension('--trajectory-domain-width')).toBeGreaterThan(100);
     const left = await dimension('--trajectory-domain-left');
@@ -204,7 +207,8 @@ async function verifyTimelineKeyboard(page, native, api, data, sessionId) {
     await page.keyboard.press('0');
     await expect.poll(() => dimension('--trajectory-domain-width')).toBe(100);
     await page.keyboard.press('End');
-    const last = await cursor.getAttribute('data-timeline-record-index');
+    await expect(spans.last()).toHaveAttribute('data-keyboard-current', 'true');
+    const last = await spans.last().getAttribute('data-timeline-record-index');
     await page.keyboard.press('Space');
     await expect(timeline.locator('[data-current=true]')).toHaveAttribute('data-timeline-record-index', last);
   }
