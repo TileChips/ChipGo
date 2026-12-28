@@ -1,5 +1,6 @@
 """ORFS implementation and evidence hooks for the physical flow coordinator."""
 
+import sys
 import time
 
 from common import read, save, sha, PINS, PLATFORM, LIBRARY, TECHNOLOGY, PDK, IMAGE, HERE, command
@@ -397,7 +398,9 @@ def audit(self):
     else:
         timeout=max(900,4*effective_timeout(contract,self.functional_timeout)+300)
     with self.stage_commands('signoff'):
-        result=command(['python3',HERE/'verify.py','--work',self.work],self.work/'verifier.log',
+        # This subprocess runs on the controller host. A Windows python3 alias
+        # can point to the Store even when the bundled interpreter is active.
+        result=command([sys.executable,'-E','-s','-B','-X','utf8',HERE/'verify.py','--work',self.work],self.work/'verifier.log',
                        timeout,extend_until=extend_until)
     save(self.work/'verify-execution.json',result)
     verdict=read(verdict_file) if verdict_file.is_file() else {}

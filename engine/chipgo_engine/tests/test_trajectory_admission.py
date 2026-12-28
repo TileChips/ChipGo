@@ -1,5 +1,7 @@
 """Six-project trajectory regressions, independent of the tool container."""
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -84,6 +86,24 @@ class DiagnosticTests(unittest.TestCase):
             self.assertFalse(result['passed'])
             self.assertEqual(result['result_status'],'INCOMPLETE')
             self.assertNotEqual(result['acceptance_id'],'stale')
+
+    def test_verifier_starts_with_controller_python_without_a_python3_alias(self):
+        with tempfile.TemporaryDirectory(prefix='verification host ') as folder:
+            engine = Engine.__new__(Engine)
+            engine.job = Path(folder).resolve()
+            engine.work = engine.job / 'attempt-01'
+            engine.work.mkdir()
+            engine.event = lambda action, result: result
+            engine.functional_timeout = None
+            with patch('orfs_adapter.command', return_value={'returncode': 124}) as execute:
+                engine.audit()
+            argv = execute.call_args.args[0]
+            self.assertEqual(argv[0], sys.executable)
+            self.assertEqual(argv[-2:], ['--work', engine.work])
+            # Exercise the actual entry point and sibling imports without running a design.
+            probe = subprocess.run([*argv[:-2], '--help'], cwd=folder, env={**os.environ, 'PATH': folder},
+                                   capture_output=True, check=True, timeout=30)
+            self.assertIn(b'--work', probe.stdout)
 
     def test_physical_verifier_uses_persisted_signoff_budget_and_legacy_default(self):
         with tempfile.TemporaryDirectory() as folder:
