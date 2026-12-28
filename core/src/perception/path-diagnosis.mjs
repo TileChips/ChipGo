@@ -90,6 +90,7 @@ export function diagnosePath(graph, path) {
     cellNs,
     netNs,
     cellShare,
+    netShare: netNs / (cellNs + netNs),
     logicDepth: cells.length,
     topCells: cells.slice(0, 3),
     topNets: wires.slice(0, 3),

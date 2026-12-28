@@ -4,6 +4,7 @@
 
 | Environment | Regression coverage |
 | --- | --- |
+| Design decisions | Isolated tests for checkpoint selection, parallel scheduling, conservative early stopping, matching routing evidence, path attribution and experiment recall |
 | macOS on Apple Silicon | Desktop launch and restart, component verification, Docker setup and environment diagnostics |
 | Windows x64 | Desktop UI, PDF text extraction, Linux paths in ORFS snapshots and execution through Docker Desktop |
 | Ubuntu x64 | Desktop and DEB checks on hosted Linux runners, Docker execution and UI tests under WSL 2 |

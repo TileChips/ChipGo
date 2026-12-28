@@ -17,6 +17,7 @@ from common import ACTION_PROVENANCE, read, save, sha
 from harness_bridge import Bridge
 import model_supervision
 import orfs_exploration as batch
+from optimization.pruning import _worse
 from orfs_flow import CHECKPOINTS, output_path, verified_inputs
 from test_verifier import fixture
 
@@ -280,6 +281,43 @@ class ExplorationTests(unittest.TestCase):
             self.assertEqual(row['history'][-1]['status'], 'initial_route_complete')
             self.assertEqual(row['history'][-1]['stage'], 'global_route')
 
+    def test_batch_compares_matching_rounds_and_revalidates_raw_reports(self):
+        self.args['exploration'].update(through='global_route', prune=False)
+        self.review()
+
+        def command(argv, log, timeout, monitor):
+            if log.stem != 'route':
+                return self.command(argv, log, timeout, monitor)
+            config = read(log.parent/'input/config.json')
+            report = output_path(log.parent, config, 'reports')/'congestion-1.rpt'
+            report.parent.mkdir(parents=True, exist_ok=True)
+            count = 4 if log.parent.name == 'candidate-1' else 2
+            report.write_text(f'capacity:1 usage:5 congestion:{count}\n')
+            log.write_text('[INFO GRT-0102] Start extra iteration 1/5\nCHIPGO_ROUTE_PROBE_RESULT=0\n')
+            return dict(returncode=0, seconds=1)
+
+        with patch('orfs_flow.command', side_effect=command):
+            result = self.execute()
+        pair, = result['comparisons']
+        self.assertEqual((pair['baseline'], pair['candidate']), ('candidate-1', 'candidate-2'))
+        self.assertEqual(pair['status'], 'comparable')
+        values = pair['measurements']
+        self.assertEqual((values['round'], values['iteration'], values['before'], values['after']), (1, 1, 4, 2))
+        self.assertEqual(self.execute()['comparisons'], [pair])
+        current = result['candidates'][1]['history'][-1]
+        sample, = current['reports']
+        for name in ('round', 'markers', 'iteration'):
+            sample[name] += 1
+            self.assertIsNone(batch.records.comparisons(result)[0]['measurements'])
+            sample[name] -= 1
+        current['probe_deadline_seconds'] -= 1
+        self.assertIsNone(batch.records.comparisons(result)[0]['measurements'])
+        report = (self.e.job/result['receipt']).parent/'candidate-2'/sample['path']
+        report.write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'invalid exploration receipt'):
+            self.execute()
+        self.assertFalse(batch.options(self.e, True)['results'])
+
     def test_short_probe_rechecks_restored_targets_before_dispatch(self):
         self.args['exploration'].update(through='global_route', prune=False)
         self.review()
@@ -360,6 +398,12 @@ class ExplorationTests(unittest.TestCase):
         self.assertEqual(result['status'], 'completed')
         self.assertIn(('candidate-2', 'route'), self.calls)
 
+    def test_stage_before_cts_change_cannot_count_toward_early_stop(self):
+        self.args['exploration']['candidates'][1]['HOLD_SLACK_MARGIN'] = .05
+        self.review()
+        self.assertEqual(self.execute()['status'], 'completed')
+        self.assertIn(('candidate-2', 'route'), self.calls)
+
     def test_ssh_and_registered_flows_cannot_launch_local_diagnostics(self):
         self.e.flow_profile = {'runtime': 'ssh'}
         self.assertIsNone(batch.options(self.e, True))
@@ -377,14 +421,14 @@ class ExplorationTests(unittest.TestCase):
         self.review()
         self.assertTrue(all(row['status'] == 'completed' for row in self.execute()['candidates']))
         a = dict(stage='cts', corner='typ', metrics={})
-        self.assertFalse(batch._worse(a, a))
+        self.assertFalse(_worse(a, a))
         def evidence(setup, hold, area):
             return dict(a, metrics={k: dict(key=k,value=v) for k, v in
                         [('setup_ns', setup), ('hold_ns', hold), ('area_um2', area)]})
         x, y = evidence(-1, 1, 300), evidence(0, 0, 200)
-        self.assertFalse(batch._worse(x, y))
-        self.assertFalse(batch._worse(x, dict(y, corner='fast')))
-        self.assertFalse(batch._worse(x, dict(y, stage='route')))
+        self.assertFalse(_worse(x, y))
+        self.assertFalse(_worse(x, dict(y, corner='fast')))
+        self.assertFalse(_worse(x, dict(y, stage='route')))
 
     def test_review_locks_and_phase(self):
         self.review()

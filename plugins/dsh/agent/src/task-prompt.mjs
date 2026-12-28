@@ -90,7 +90,7 @@ function stageAdvice(state, scripted, skill) {
       skill(topic) +
       layoutRepair +
       probe +
-      'Inspect eda_repair_policy for measured candidates. Review design_summary(section="relatedExperiments") before repeating a repair. ' +
+      'Inspect eda_repair_policy for measured candidates. Check design_summary(input={section:"relatedExperiments"}) before repeating a repair. ' +
       (topic === 'timing-closure' ? 'Check analyze_critical_path for the dominant data arcs and graph_trace_origin for source evidence. Keep fixed RTL unchanged. ' : '') +
       'Select a compatible checkpoint for a justified repair, or record residual violations and the capability gap.'
     );
@@ -115,7 +115,7 @@ function stageAdvice(state, scripted, skill) {
       ' receipt and its measurements. ' +
       (scripted ? 'Use the adapter observations.' : reviewFocus[stage]) +
       (!scripted && ['floorplan','placement','cts'].includes(stage)
-        ? ' For competing parameter choices, inspect eda_repair_policy(repair_changes={}). Check exploration.matching_candidates with the proposed repair_changes before repeating a probe. Review the exact checkpoint and exploration plan before eda_route_probe. Diagnostic results require a formal rerun.' : '') +
+        ? ' For competing changes, check eda_repair_policy(repair_changes={}). If exploration is available, check matching_candidates before repeating work. Review the exact checkpoint and exploration plan before eda_route_probe. Use only comparable measurements. Rerun the chosen settings formally and verify independently.' : '') +
       ' Select the next authorized action from the completion snapshot.'
     );
   return 'Read the current decision snapshot with eda_status(decision_snapshot=true). Use its phase, next actions and evidence IDs to select the next step.';

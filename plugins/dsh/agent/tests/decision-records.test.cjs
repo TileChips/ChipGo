@@ -97,9 +97,11 @@ test('route probe calls join in flight and reuse only matching sealed observatio
   const exploration={through:'global_route',candidates:[{}, {ROUTING_LAYER_ADJUSTMENT:0.15}]};
   assert.equal(planProbe(dir,run,{...args,exploration}),null);
   const candidates=[{status:'completed'}, {status:'pruned',dominated_by:'candidate-1'}];
-  const batch=probeSummary({...row,scope:'orfs-exploration',plan:exploration,parallelism:2,candidates,
+  const comparisons=[{baseline:'candidate-1',candidate:'candidate-2',status:'insufficient_evidence',measurements:null}];
+  const batch=probeSummary({...row,scope:'orfs-exploration',plan:exploration,parallelism:2,candidates,comparisons,
     receipt:'attempt-01/explorations/'+'b'.repeat(64)+'/receipt.json',status:'partial',returncode:0},'owned');
   assert.equal(batch.stage,'exploration');
+  assert.deepEqual(batch.comparisons,comparisons);
   assert.equal(batch.returncode,0);
   assert.equal(batch.formalRouteVerified,false);
   assert.equal(batch.candidates[1].dominated_by,'candidate-1');

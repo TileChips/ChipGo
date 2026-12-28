@@ -4,6 +4,7 @@
 
 | 环境 | 回归范围 |
 | --- | --- |
+| 设计决策 | 隔离测试覆盖检查点选择、并行调度、提前停止、布线数据可比性、时序路径归因和历史实验检索 |
 | macOS Apple Silicon | 桌面应用启动与重启、组件校验、Docker 配置与环境诊断 |
 | Windows x64 | 桌面界面、PDF 正文提取、ORFS 阶段快照的 Linux 路径与 Docker Desktop 执行 |
 | Ubuntu x64 | 在托管 Linux 环境检查桌面应用和 DEB，在 WSL 2 中运行 Docker 流程及界面测试 |

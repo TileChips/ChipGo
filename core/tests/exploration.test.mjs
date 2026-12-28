@@ -31,6 +31,8 @@ test('separates logic and net delays using only registered data arcs', () => {
   assert.equal(logic.logicDepth, 4);
   assert.equal(logic.cellNs, 4);
   assert.equal(logic.netNs, 0.5);
+  assert.equal(logic.netShare, 0.5 / 4.5);
+  assert.equal(logic.cellShare + logic.netShare, 1);
   assert.equal(logic.strategy, 'inspect-rtl-depth');
   assert.deepEqual(logic.topCells[0].origins, ['rtl:enable.v:10']);
   assert.equal(diagnose(pathGraph(0.1, 1)).strategy, 'inspect-routing-detour');

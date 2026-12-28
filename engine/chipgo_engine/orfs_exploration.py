@@ -15,7 +15,7 @@ from orfs_flow import GRT_REPAIR_MARGINS, config_text, effective_parameters, run
 from repair_policy import NUMERIC, change_plan, validate_changes
 from resources import resource_policy
 from optimization import exploration_records as records
-from optimization.pruning import RoutePatrol, prune, _worse
+from optimization.pruning import RoutePatrol, prune
 from task_cost import CostExhausted, check_wall, effective_budget
 
 START = ('synthesis', 'floorplan', 'placement', 'cts')
@@ -177,11 +177,11 @@ def _schedule(e, root, configs, steps, receipt):
                     row['status'] = 'cancelled' if step.get('failure_category') == 'cancelled' else 'failed'
                 elif i == len(steps)-1:
                     row['status'] = 'completed'
-            # A branch which has yet to apply a requested downstream change
-            # has not tested its hypothesis, even if earlier metrics are worse.
-            pending = set(steps[i+1:])
+            # Both consecutive samples must reflect the tested changes.
+            pending = set(steps[i:])
             if plan.get('prune') and not any(
-                    change_plan({k: v})['earliest_stage'] in pending for r in active for k, v in r['changes'].items()):
+                    change_plan({k: v})['earliest_stage'] in pending
+                    for r in active for k, v in r['changes'].items() if e.config.get(k) != v):
                 prune(rows)
             receipt.pop('active_stage')
             save(e.work/'exploration-progress.json', receipt)

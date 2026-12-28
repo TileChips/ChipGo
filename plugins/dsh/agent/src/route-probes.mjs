@@ -21,7 +21,7 @@ export function probeSummary(row,tag) {
   if(!row?.receipt || !row.checkpoint_sha256)return null;
   if(row.scope==='orfs-exploration'){
     return {stage:'exploration',status:row.status,returncode:row.returncode,checkpoint:row.checkpoint,checkpointHash:row.checkpoint_sha256,
-      through:row.plan.through,parallelism:row.parallelism,candidates:row.candidates,
+      through:row.plan.through,parallelism:row.parallelism,candidates:row.candidates,comparisons:row.comparisons??[],
       reused:row.reused===true,seconds:row.seconds,formalRouteVerified:false,evidence:artifactReference(row.receipt,tag)};
   }
   const sample=row.reports?.filter(r=>r.round!=null&&r.iteration!=null)

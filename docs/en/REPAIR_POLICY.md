@@ -36,6 +36,8 @@ Input copy and checkpoint restore failures can be retried without consuming acti
 
 Pruning defaults to off. Once all changes have taken effect, the same peer must show better setup slack and a better physical metric with no observed regression at two consecutive stage boundaries. During the first detailed routing round, three consecutive complete iterations can trigger a stop if the violation count stalls or rises, the peer has fewer violations at all three matching iterations, and its CTS timing is no worse. A restart or insufficient data prevents live pruning.
 
+For a batch ending at `global_route`, `comparisons` pairs candidates with matching probe budgets. ChipGO prefers whole-design overflow. Otherwise it uses the latest matching round, iteration, reporting scope and marker count. A pair without matching evidence returns `insufficient_evidence`. Reuse requires the original report digests to match.
+
 Inspect `eda_state.exploration` for progress. Use `eda_repair_policy({repair_changes:{PLACE_DENSITY:0.58}})` to find candidates with the same effective configuration in this attempt. Check completed stages and status in `exploration.matching_candidates` and verified results in `exploration.results`. Failed integrity checks appear in `exploration.invalid` and are excluded from matches. Diagnostic candidates still require a formal run and independent verification before delivery.
 
 ## Diagnosing paths and recalling experiments

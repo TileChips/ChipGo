@@ -41,6 +41,8 @@ Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and
 
 The Workbench displays the design and results. The Agent checks the confirmed task against ChipGO Core policies and starts the Runner. Its separate supervisor keeps the EDA job running across Host restarts. The Python engine coordinates the tools and independently verifies the deliverables.
 
+When a timing path misses its target, the lead agent can ask read-only specialists to trace cell and wire delays back to the layout and available RTL sources. For fixed RTL on local ORFS, ChipGO can [compare up to three configurations](docs/en/REPAIR_POLICY.md) from one checkpoint while monitoring routing progress. It retrieves comparable past experiments and checks the chosen configuration against the original constraints in a separate, verified run.
+
 [Source map and data flow](ARCHITECTURE.md) · [EDA engine](engine/README.md) · [Toolchain](toolchain/README.md)
 
 ## Installation

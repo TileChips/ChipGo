@@ -3,9 +3,10 @@ from hashlib import sha256
 import json
 
 import checkpoints
-from common import IMAGE, TECHNOLOGY, read, save, sha
+from common import IMAGE, TECHNOLOGY, manifest_path, read, save, sha
 from orfs_flow import effective_parameters, number, output_path, verified_inputs
 from repair_policy import NUMERIC
+from routing_progress import compare_congestion
 
 REPORTS = {'floorplan': '2_4_floorplan_pdn', 'placement': '3_5_place_dp', 'cts': '4_1_cts',
            'route': '5_2_route', 'extracted_sta': '6_report'}
@@ -42,7 +43,14 @@ def summarize(work, config, stage, probe, result):
                                         'comparison', 'status', 'final_congestion') if key in result}
     if probe:
         stage = 'global_route'
+        for sample in result.get('reports', []):
+            report = manifest_path(work, sample['path'])
+            if report != work/sample['path'] or sha(report) != sample['sha256']:
+                raise ValueError('Global routing evidence changed')
         step['reports'] = result.get('reports', [])[-5:]
+        for key in ('probe_deadline_seconds', 'probe_iterations'):
+            if key in result:
+                step[key] = result[key]
         if step['returncode'] == 0 and result.get('status') != 'initial_route_complete':
             step.update(returncode=1, failure_category='missing_global_route_evidence')
     elif result['returncode'] == 0:
@@ -50,8 +58,27 @@ def summarize(work, config, stage, probe, result):
     return dict(step, stage=stage, execution_sha256=fingerprint(result))
 
 
+def comparisons(receipt):
+    """Use the single-probe matching rules within the same reviewed batch."""
+    probes = []
+    pairs = []
+    for row in receipt['candidates']:
+        step = row['history'][-1] if row['history'] else {}
+        if step.get('stage') != 'global_route' or not step.get('probe_iterations') or not step.get('probe_deadline_seconds'):
+            continue
+        current = dict(step, checkpoint_sha256=receipt['checkpoint_sha256'], image=receipt['image'])
+        for peer, previous in probes:
+            sample = compare_congestion(previous, current)
+            pairs.append(dict(baseline=peer, candidate=row['id'], measurements=sample,
+                              status='comparable' if sample else 'insufficient_evidence'))
+        probes.append((row['id'], current))
+    return pairs
+
+
 def publish(root, receipt):
     # Publish receipt.json last. A partial write must never become a cache hit.
+    if receipt['plan']['through'] == 'global_route':
+        receipt['comparisons'] = comparisons(receipt)
     save(root/'integrity.json', {'receipt_sha256': fingerprint(receipt)})
     save(root/'receipt.json', receipt)
 
@@ -99,6 +126,7 @@ def _load(engine, root, expected):
             _check(stage in REPORTS)
             execution = record(work/(stage+'-execution.json'))
             _check(step == summarize(work, config, stage, probe, execution))
+    _check(receipt.get('comparisons', []) == comparisons(receipt))
     return receipt
 
 

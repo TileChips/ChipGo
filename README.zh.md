@@ -41,6 +41,8 @@
 
 Workbench 展示工程和运行结果。Agent 根据 ChipGO Core 的策略核对用户确认的任务，再交给 Runner 执行。Runner 的独立监督进程让 EDA 任务在 Host 重启期间继续运行。Python 引擎负责调度工具并独立验收交付物。
 
+遇到时序违例时，主智能体可以请只读分析智能体沿设计图追踪单元与连线延迟，核对版图和可用的 RTL 源码位置。固定 RTL 的本地 ORFS 任务支持从同一检查点[并行比较最多三种配置](docs/zh/REPAIR_POLICY.md)，并在布线时跟踪进度。ChipGO 会检索可比的历史实验，选定的配置还要在原始约束下正式运行并独立验收。
+
 [源码地图与数据流](ARCHITECTURE.md#系统架构) · [EDA 引擎](engine/README.md#引擎与验收) · [工具链](toolchain/README.md)
 
 ## 安装
