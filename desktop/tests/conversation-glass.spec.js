@@ -56,35 +56,12 @@ async function verifyRightSidebar(page, native, api, data) {
     return {left,right};
   };
   const change=async(action,mode)=>{
-    const previous=await center.evaluate(node=>node.getBoundingClientRect().width);
-    await page.evaluate(()=>{
-      const frame=document.querySelector('.pI_x6G_frame');
-      const center=frame.querySelector('.pI_x6G_centerCol');
-      const column=frame.querySelector('[data-rightbar-col]');
-      const samples=[];
-      const sample=()=>{
-        const main=center.getBoundingClientRect(), dock=column.getBoundingClientRect();
-        const gap=dock.left-main.right;
-        if(samples.at(-1)?.width!==main.width || samples.at(-1)?.gap!==gap) samples.push({width:main.width,gap});
-        if(window.rightbarFrames===samples)requestAnimationFrame(sample);
-      };
-      window.rightbarFrames=samples;
-      requestAnimationFrame(sample);
-    });
-    await native('right-sidebar',{action});
+    // Observe the grid transition itself. The native call can finish before
+    // the first frame, and a simultaneous zoom can replace the transition.
+    const {samples,checkpoints}=await sampleSidebarMotion(page,()=>native('right-sidebar',{action}),'right');
     await expect(frame).toHaveAttribute('data-eda-rightbar-mode',mode);
-    await frame.evaluate(async node=>Promise.allSettled(node.getAnimations().map(animation=>animation.finished)));
+    expect([...samples,...checkpoints].every(row=>Math.abs(row.gap)<1),action+' keeps the columns adjacent').toBe(true);
     const width=await center.evaluate(node=>node.getBoundingClientRect().width);
-    const frames=await page.evaluate(()=>{
-      const samples=window.rightbarFrames;
-      window.rightbarFrames=null;
-      return samples;
-    });
-    if(Math.abs(previous-width)>10){
-      const min=Math.min(previous,width)+2,max=Math.max(previous,width)-2;
-      expect(frames.some(frame=>frame.width>min && frame.width<max),`${action} ${mode}: ${previous} → ${width}, sampled ${frames.map(frame=>frame.width).join(', ')}`).toBe(true);
-    }
-    expect(frames.every(frame=>Math.abs(frame.gap)<1),action+' keeps the columns adjacent').toBe(true);
     expect(await native('right-sidebar',{action:'state'})).toEqual({mode,expanded:mode!=='closed'});
     return width;
   };
@@ -1790,8 +1767,16 @@ test('Configuration keeps environment checks and run details without a project h
           ? Math.abs(left.y-right.y)<=1&&Math.abs(left.height-right.height)<=1&&left.x+left.width<right.x&&Math.abs(left.width-right.width)<=1
           : Math.abs(left.x-right.x)<=1&&left.y+left.height<right.y&&Math.abs(left.width-right.width)<=1;
       }).toBe(true);
-      const material=button=>button.evaluate(node=>{const css=getComputedStyle(node);return [css.backgroundColor,css.backgroundImage,css.color];});
-      expect(await material(runCheck)).toEqual(await material(addManual));
+      await expect(addManual).toBeVisible();
+      // Compare both computed materials in one frame after changing theme.
+      const buttons=runCheck.or(addManual);
+      await expect.poll(()=>buttons.evaluateAll(nodes=>nodes.length===2 &&
+        nodes.every(node=>!node.getAnimations().some(animation=>animation.transitionProperty)))).toBe(true);
+      const [first,second]=await buttons.evaluateAll(nodes=>nodes.map(node=>{
+        const css=getComputedStyle(node);
+        return [css.backgroundColor,css.backgroundImage,css.color];
+      }));
+      expect(first).toEqual(second);
       await expect(configuration.locator('[data-eda-engineering]')).toBeVisible();
       await expect(configuration.locator('[data-eda-run-sources]')).toContainText(runId);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
