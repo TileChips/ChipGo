@@ -4,7 +4,15 @@ const fs = require('node:fs');
 const path = require('node:path');
 const desktop = path.resolve(__dirname, '..');
 
-test('full UI API uses live Harness projects, sessions, events and native actions without a window', async () => {
+for (const confirmation of [
+  {locale: 'en', header: 'Confirm design requirements', sdc: 'SDC: Adjustable for closure', approve: 'Confirm and run', revise: 'Request changes'},
+  {locale: 'zh', header: '确认设计要求', sdc: 'SDC：跑通优先，可调整', approve: '确认并执行', revise: '需要调整'},
+]) {
+  test(`full UI API uses live Harness projects, sessions, events and native actions without a window (${confirmation.locale})`, () =>
+    exerciseUi(confirmation));
+}
+
+async function exerciseUi({locale, header, sdc, approve, revise}) {
   test.setTimeout(240000);
   const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-ui-api-'));
   const project = path.join(data, 'project');
@@ -234,6 +242,10 @@ test('full UI API uses live Harness projects, sessions, events and native action
       useProjectKey: false,
       apiKey: 'sk-api-fixture-test-only',
     });
+    // The UI event stream receives localized questions from the model turn.
+    // Persist the profile preference before restarting the Host.
+    const language = await rpc('settings/update', {ns: 'locale', patch: {preference: locale}});
+    expect(language.value.preference).toBe(locale);
     const restart = await req('ui/desktop', {method: 'restart-host'});
     await expect
       .poll(
@@ -292,9 +304,12 @@ test('full UI API uses live Harness projects, sessions, events and native action
         {timeout: 60000},
       )
       .toBe('user-questions/request');
-    expect(JSON.stringify(pending)).toContain('Adjustable for closure');
-    // Operator requests are always English. Desktop confirmations are localized separately.
-    expect(JSON.stringify(pending)).toContain('Confirm design requirements');
+    expect(pending.request.questions).toMatchObject([{
+      id: 'requirements',
+      header,
+      detail: expect.stringContaining(sdc),
+      options: [{label: approve}, {label: revise}],
+    }]);
     expect((await req('sessions/' + sessionId)).task.requirementsStatus).toBe('draft');
     const answer = await req('ui/call', {
       endpoint: '$events/result',
@@ -304,7 +319,7 @@ test('full UI API uses live Harness projects, sessions, events and native action
         eventId: pending.eventId,
         outcome: {
           kind: 'result',
-          value: {answers: [{id: 'requirements', selected: ['Confirm and run']}]},
+          value: {answers: [{id: 'requirements', selected: [approve]}]},
         },
       },
     });
@@ -453,4 +468,4 @@ test('full UI API uses live Harness projects, sessions, events and native action
     model.closeAllConnections();
     await new Promise((resolve) => model.close(resolve));
   }
-});
+}
