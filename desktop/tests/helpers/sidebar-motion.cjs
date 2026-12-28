@@ -7,7 +7,7 @@ module.exports = async function sampleSidebarMotion(page, change, side) {
   const frame = page.locator('.pI_x6G_frame');
   await expect(page.locator('.hHd-Xa_fading')).toHaveCount(0);
   await expect(frame).not.toHaveAttribute('data-eda-frame-resizing', '');
-  await frame.evaluate(frame => {
+  await frame.evaluate((frame, side) => {
     const left = frame.querySelector('.pI_x6G_sidebarCol');
     const center = frame.querySelector('.pI_x6G_centerCol');
     const right = frame.querySelector('[data-rightbar-col]');
@@ -24,14 +24,19 @@ module.exports = async function sampleSidebarMotion(page, change, side) {
     window.sidebarTransition = new Promise(resolve => {
       const controller = new AbortController();
       const options = {signal:controller.signal};
-      const isGrid = event => event.target === frame && event.propertyName === 'grid-template-columns';
+      // Resizing the window can first collapse the opposite rail. Both
+      // animations use the same grid property, even when one cancels the other.
+      const track = () => frame.style.getPropertyValue('--cm-' + side + '-track');
+      const initial = track();
+      const isGrid = event => transition && event.target === frame && event.animation === transition;
       const samples = [sample()], checkpoints = [];
-      let raf, duration;
+      let raf, duration, transition;
       // Read the browser's actual grid interpolation before its first paint.
       // A software compositor may coalesce several of these times into one
       // frame. Never include these layout probes in real frame measurements.
       const probe = new MutationObserver(() => {
-        const transition = frame.getAnimations().find(a => a.transitionProperty === 'grid-template-columns');
+        if (track() === initial) return;
+        transition = frame.getAnimations().find(a => a.transitionProperty === 'grid-template-columns');
         if (!transition) return;
         probe.disconnect();
         const time = transition.currentTime;
@@ -67,7 +72,7 @@ module.exports = async function sampleSidebarMotion(page, change, side) {
         finish(event.elapsedTime * 1000);
       }, options);
     });
-  });
+  }, side);
   await change();
   const {elapsed,samples,checkpoints,duration,ran} = await page.evaluate(() => {
     const result = window.sidebarTransition;
