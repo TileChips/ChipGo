@@ -455,7 +455,8 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
     const appDir = path.join(work,'linux-unpacked');
     const output = path.join(work,'ChipGO.deb');
     const extracted = path.join(work,'extracted');
-    const harness = path.join(appDir,'resources','app.asar.unpacked','harness');
+    const harnessPath = 'resources/app.asar.unpacked/desktop/harness';
+    const harness = path.join(appDir,harnessPath);
     await fs.mkdir(harness,{recursive:true});
     await fs.copyFile(require.resolve('../harness/repositories.json'),path.join(harness,'repositories.json'));
     await fs.writeFile(path.join(appDir,'chipgo'),'#!/bin/sh\nexit 0\n',{mode:0o755});
@@ -473,6 +474,8 @@ test('Ubuntu installers use the same root-owned sandbox profile and the offline 
     assert.ok(profile.includes('/opt/chipgo/chipgo flags='));
     assert.match(profile,/\buserns,/);
     assert.doesNotMatch(menu,/--no-sandbox/);
+    const repositories = path.join(extracted,'opt/chipgo',harnessPath,'repositories.json');
+    assert.deepEqual(JSON.parse(await fs.readFile(repositories,'utf8')),require('../harness/repositories.json'));
     const setup = path.join(extracted,'opt/chipgo/resources/eda-setup');
     assert.equal((await fs.readFile(path.join(setup,'mode.txt'),'utf8')).trim(),mode);
     const signed = JSON.parse(await fs.readFile(path.join(setup,'toolchain-linux-x64.json'),'utf8'));
