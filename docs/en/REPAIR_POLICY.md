@@ -8,6 +8,38 @@ Set the scope with `definition.execution.mode` at confirmation. The default `rtl
 
 The adaptive timing policy permits evidence-based adjustments to the working SDC and implementation period. Readmit with `eda_restart({design,reason})` and rerun from synthesis. The run records the original and applied periods, SDC hashes, and reason. Fixed timing tasks retain the confirmed constraints. An authorized RTL candidate must repeat functional and physical qualification. Attribute failures using actual stage evidence.
 
+## Comparing candidates from one checkpoint
+
+Model-supervised physical runs on local, built-in ORFS with a distinct CTS stage support diagnostic batches. Call `eda_repair_policy({repair_changes:{}})` and choose an entry from `exploration.checkpoints` in the current attempt. The checkpoint must precede the first use of every changed parameter. Synthesis, floorplan, placement, and CTS are valid starting points.
+
+For example, review the current evidence with `eda_review` and use the following `decision` to compare two placement densities. Replace the attempt number with the one in the returned checkpoint.
+
+    {
+      "action": "route_probe",
+      "reason": "Compare setup slack, area and routing violations at two densities",
+      "checkpoint": {"baseline_attempt": 1, "checkpoint_stage": "floorplan"},
+      "exploration": {
+        "through": "route",
+        "candidates": [{}, {"PLACE_DENSITY": 0.58}],
+        "parallelism": 2,
+        "prune": true
+      }
+    }
+
+Pass the identical `checkpoint` and `exploration` objects to `eda_route_probe`. An empty parameter map keeps the current configuration. Stop after `floorplan`, `placement`, `cts`, `global_route`, `route`, or `extracted_sta`. The global routing probe stops after the initial global route with a five-iteration limit. Each stage has a timeout of 600 seconds or the configured timeout, whichever is shorter.
+
+Each candidate can vary up to three unlocked numeric parameters. Batches and individual routing probes share three candidate slots per attempt. A batch consumes one action per planned candidate stage up front, including any stages later pruned. The scheduler divides available CPUs and memory among isolated containers, reducing concurrency when necessary. Compute accounting uses elapsed time and allocated cores.
+
+Pruning defaults to off. At two consecutive stage boundaries, the same peer must have better setup slack and a better physical metric with no observed regression. The scheduler waits until the planned changes take effect. During detailed routing, three consecutive complete iterations can also trigger a stop if the violation count stalls or rises, the peer has fewer violations at all three matching iterations, and its CTS timing is no worse. Missing evidence keeps the candidate running.
+
+Inspect `exploration` in `eda_state` for the last batch and `eda_repair_policy` for completed batches. Run the chosen configuration through the formal flow and independent verification before delivery.
+
+## Diagnosing paths and recalling experiments
+
+`analyze_critical_path` returns a `diagnosis` for each reported path. Delay attribution requires OpenSTA incremental delays and matching DEF pins, owners and nets. Cell and net delay shares, logic depth and route detours suggest the next inspection. Check direct RTL links with `graph_trace_origin`. Keep fixed RTL unchanged.
+
+`design_summary({input:{section:"relatedExperiments",snapshot}})` returns up to five evaluated experiments from the same design basis, stage and configuration. `hypothesis_propose` also filters by target, metric and overlapping parameters, prioritizing matching changes and evaluation criteria. Independently evaluate each new experiment.
+
 ## Default budgets
 
 | Budget | Default | Configuration |

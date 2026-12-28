@@ -62,6 +62,8 @@ export function registerControl({ctx, store, register, autopilot}) {
       const untried=options.route_probe?[...new Set(options.route_probe.adjustments)].filter(value=>!measured.some(row=>row.adjustment===value)):undefined;
       const compact=!args.detail&&!apiOperationContext.getStore();
       const {probe_receipts,...plan}=options;
+      if(plan.exploration)plan.exploration={...plan.exploration,
+        results:plan.exploration.results.map(row=>probeSummary(row,active.run.tag))};
       return {...before,...plan,...(args.design?{project_changes:args.repair_changes}:{}),...(!compact?{probe_receipts}:{}),...(compact?{state:select(options.state,['phase','attempt','next_actions','result_status']),
         checkpoint_options:{...select(options.checkpoint_options,['first_use','latest_allowed','readmission','recommended']),
           choices:options.checkpoint_options?.checkpoints?.map(row=>({...row.checkpoint,resume_step:row.resume_step}))??[]},

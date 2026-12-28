@@ -10,6 +10,7 @@ import subprocess
 import time
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 from toolchain import checkpoint_names, expose_checkpoints, OPENROAD, YOSYS, LOCK, MAKE_ENV, metric as raw_metric, ROUTE_REPORT, FINISH_REPORT
 from common import HERE, IMAGE, LOCAL_IMAGE, LIBRARY, ORFS_ROOT, PLATFORM, PLATFORM_DIR, PINS, STREAM_TECH_NAME, TECHNOLOGY, command, docker, read, save, sha
 from file_lock import exclusive_lock
@@ -402,19 +403,20 @@ def freeze_stage_hooks(config, folder, probe_progress):
         freeze_script(folder/'GLOBAL_ROUTE_RECOVERY.tcl',commands)
 
 
-def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None):
+def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None, policy=None,
+              probe_flow=False, patrol=None):
     verified_inputs(work)
     folder = work/'implementation'
     folder.mkdir(exist_ok=True)
     if TECHNOLOGY['defPinGeometry'] and stage == 'extracted_sta':
         materialize_stream_tech(folder)
     cfg = folder/'config.mk'
-    content = config_text(config, work/'input', folder=folder, probe=bool(probe_progress))
+    content = config_text(config, work/'input', folder=folder, probe=bool(probe_progress or probe_flow))
     if cfg.exists() and cfg.read_text() != content:
         raise ValueError('Frozen ORFS configuration changed')
     if not cfg.exists():
         cfg.write_text(content, encoding='utf-8')
-    freeze_stage_hooks(config, folder, probe_progress)
+    freeze_stage_hooks(config, folder, probe_progress or probe_flow)
     # Relative initialization paths are resolved during Yosys elaboration
     # from the ORFS working directory. Bind the frozen data read-only there.
     goals = "" if probe_progress else checkpoint_make_args(work, stage)
@@ -427,7 +429,9 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None)
               'exec make -j1 DESIGN_CONFIG=/work/implementation/config.mk '
               'WORK_HOME=/work/implementation NUM_CORES="$EDA_BUILD_JOBS" '
               'SYNTH_SCRIPT=/chipgo/synth_netlist_compat.tcl '+goals+' "$1"')
-    argv = docker(work)[:-1] + ['-v', f'{work/"input"}:/input:ro',
+    # Give every diagnostic container its own cancellation target, even on timeout.
+    container = docker(work) if policy is None else docker(work, 'chipgo-probe-'+uuid4().hex, policy=policy)
+    argv = container[:-1] + ['-v', f'{work/"input"}:/input:ro',
                                '-v', f'{HERE/"synth_netlist_compat.tcl"}:/chipgo/synth_netlist_compat.tcl:ro',
                                '-e','CHIPGO_MAPPED_NETLIST='+NATIVE_FILES.get('1_2_yosys.v','1_2_yosys.v')]
     if isolated_power_inputs(work, config):
@@ -449,6 +453,10 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None)
     log = work/f'{stage}.log'
     started_ns=time.time_ns()
     monitor = OrfsRouteMonitor(work, log, probe_progress, probe=bool(probe_progress)) if stage == 'route' else None
+    if patrol and monitor:
+        route_monitor = monitor
+        def monitor():
+            return route_monitor() or patrol(log)
     if worker:
         result = worker.run(argv, log, timeout, monitor=monitor, final=stage == 'extracted_sta')
     else:

@@ -10,6 +10,11 @@ const attemptFolder = n=>'attempt-'+String(n).padStart(2,'0');
 
 export function probeSummary(row,tag) {
   if(!row?.receipt || !row.checkpoint_sha256)return null;
+  if(row.scope==='orfs-exploration'){
+    return {stage:'exploration',status:row.status,returncode:row.returncode,checkpoint:row.checkpoint,checkpointHash:row.checkpoint_sha256,
+      through:row.plan.through,parallelism:row.parallelism,candidates:row.candidates,
+      reused:row.reused===true,seconds:row.seconds,formalRouteVerified:false,evidence:artifactReference(row.receipt,tag)};
+  }
   const sample=row.reports?.filter(r=>r.round!=null&&r.iteration!=null)
     .sort((a,b)=>b.round-a.round||b.iteration-a.iteration)[0];
   return {stage:'route_probe',status:row.status??'unknown',returncode:row.returncode??null,
@@ -45,6 +50,8 @@ export function probeReceipts(job,attempt){
 // The engine stores one fixture per (sealed checkpoint digest, effective config).
 // Compare the persisted fixture rather than duplicating Python JSON number formatting.
 export function planProbe(job,run,args){
+  // Batch receipts depend on the full reviewed plan. Never join a single capacity probe.
+  if(args.exploration!==undefined)return null;
   const selection=args.checkpoint,n=run.state?.engineState?.attempt;
   if(!selection||Object.keys(selection).length!==2||selection.baseline_attempt!==n||!Number.isInteger(n)||n<1||
       !['placement','cts'].includes(selection.checkpoint_stage))return null;

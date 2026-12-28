@@ -880,6 +880,12 @@ async function runBranch(t, scenario) {
     receipts(branch.runId, branch.tag, true);
     const current = await call('design_summary');
     assert.equal(current.delivery.runId, id);
+    const remembered = await call('design_summary', {section: 'relatedExperiments', snapshot: base});
+    assert.equal(remembered.items.length, 1);
+    assert.equal(remembered.items[0].hypothesis, h.id);
+    assert.equal(remembered.items[0].status, scenario === 'guardrail' ? 'REFUTED' : 'SUPPORTED');
+    const retry = await call('hypothesis_propose', {...h, cause: 'recheck measured margin'});
+    assert.equal(retry.relatedExperiments[0].match, 'same-change-and-criteria');
     if (scenario === 'guardrail') {
       assert.equal(current.totals.refuted, 1);
       await assert.rejects(

@@ -61,6 +61,7 @@
   "orfs-lock.json",
   "orfs_adapter.py",
   "orfs_control.py",
+  "orfs_exploration.py",
   "orfs_flow.py",
   "orfs_review.py",
   "orfs_ssh_artifacts.py",

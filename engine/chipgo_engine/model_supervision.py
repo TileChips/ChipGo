@@ -19,6 +19,7 @@ def generation(engine):
     files=[engine.work/'input-lock.json']
     files.extend(engine.work.glob('*-execution.json'))
     files.extend(engine.work.glob('route-probes/*/receipt.json'))
+    files.extend(engine.work.glob('explorations/*/receipt.json'))
     if (engine.work/'verdict.json').is_file():
         files.append(engine.work/'verdict.json')
     return {file.relative_to(engine.job).as_posix():sha(file) for file in sorted(files)}
@@ -90,7 +91,7 @@ def review(engine, args):
     return result
 
 
-def authorize(engine, action, args):
+def authorize(engine, action, args, *, units=1):
     receipt=decision(engine)
     if not receipt or receipt.get('used'):
         raise ValueError('MODEL_REVIEW_REQUIRED: read current receipts and call eda_review with a decision')
@@ -100,6 +101,10 @@ def authorize(engine, action, args):
         if sha(engine.job/ref['path'])!=ref['sha256']:
             raise ValueError('MODEL_REVIEW_STALE: cited evidence changed')
     selected=receipt['decision']
+    if action == 'route_probe' and ('exploration' in selected or 'exploration' in args):
+        if ('exploration' not in selected or 'exploration' not in args or
+                selected['exploration'] != args['exploration'] or selected.get('checkpoint') != args.get('checkpoint')):
+            raise ValueError('MODEL_DECISION_MISMATCH: review the exact checkpoint and exploration plan')
     if selected['action']!=action or action=='stage' and selected.get('stage')!=args.get('name'):
         raise ValueError('MODEL_DECISION_MISMATCH: action differs from the reviewed decision')
     origin=ACTION_PROVENANCE.get()
@@ -121,11 +126,11 @@ def authorize(engine, action, args):
     limit=spec.get('autopilot_actions',DEFAULT_AUTOPILOT_ACTIONS)
     with exclusive_lock(budget_file.with_suffix('.lock')):
         budget=read(budget_file) if budget_file.is_file() else dict(used=0,requests=[])
-        if budget['used']>=limit:
+        if budget['used'] + units > limit:
             raise ValueError('action_budget_exhausted: persisted task execution limit reached')
         if request in budget['requests']:
             raise ValueError('Execution request already consumed')
-        budget['used']+=1
+        budget['used']+=units
         budget['requests'].append(request)
         save(budget_file,budget)
         if directory:save(engine.job/'model-action-budget.json',dict(budget,scope='task-version',source=str(budget_file)))

@@ -24,6 +24,41 @@ END NETS
 
 
 class TestDesignGraph(unittest.TestCase):
+    def test_hierarchical_cells_and_incremental_data_delay(self):
+        design = """COMPONENTS 3 ;
+- a/u NAND + PLACED ( 0 0 ) N ;
+- b/u NAND + PLACED ( 1 0 ) N ;
+- u NAND + PLACED ( 2 0 ) N ;
+END COMPONENTS
+"""
+        netlist = {'modules': {
+            'top': {'cells': {'a': {'type': 'left'}, 'b': {'type': 'right'}}},
+            'left': {'cells': {'u': {'type': 'NAND', 'attributes': {'src': 'logic.v:7'}}}},
+            'right': {'cells': {'u': {'type': 'NAND', 'attributes': {'src': 'control.v:9'}}}},
+        }}
+        timing = """Startpoint: launch
+Endpoint: capture
+Path Type: max
+ 0.33 0.33 ^ tree/Z (BUF)
+ 0.01 0.34 ^ launch/CK (DFF)
+ 0.11 0.45 ^ launch/Q (DFF)
+ 0.03 0.48 ^ a/u/A (NAND)
+ 0.16 0.64 v a/u/Y (NAND)
+ 0.02 0.66 v capture/D (DFF)
+ 0.66 data arrival time
+ 0.02 0.80 ^ capture/CK (DFF)
+ -0.1 slack (VIOLATED)
+"""
+        graph = extract(design.splitlines(), timing, netlist)
+        self.assertCountEqual([(a,b) for a,b,k,*_ in graph['edges'] if k == 'mapped_to'], [
+            ('rtl:logic.v:7', 'instance:a/u'), ('rtl:control.v:9', 'instance:b/u')
+        ])
+        points = graph['paths'][0]['dataPoints']
+        self.assertEqual(points[0], {'pin': 'launch/Q'})
+        self.assertEqual([p['incrementNs'] for p in points[1:]], [.03, .16, .02])
+        bad = extract(design.splitlines(), timing.replace('0.16 0.64','0.64'), netlist)
+        self.assertNotIn('dataPoints', bad['paths'][0])
+
     def test_connectivity_and_provenance(self):
         yosys = {'modules': {'top': {'cells': {'u': {'attributes': {'src': 'top.v:2|top.v:3'}}}}}}
         g = extract(DEF.splitlines(), 'Startpoint: clk\nu/A (NAND)\n-0.1 slack (VIOLATED)', yosys)

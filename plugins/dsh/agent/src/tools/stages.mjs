@@ -183,11 +183,14 @@ function registerStageReview({store, register}) {
   register({
     name:'eda_route_probe',
     description:'After eda_review selects route_probe, test a capacity setting from the current sealed checkpoint in eda_repair_policy. After placement the probe builds CTS in isolation. After global route failure the probe reuses CTS. Omit routing_layer_adjustment for the current settings. A reused receipt is final for that probe. For joined calls inspect originalOperationId. A newly detached probe sends one completion notice.',
-    parameters:{checkpoint:{type:'json',required:true},parameters:{type:'json',description:'Registered script probe parameters'},routing_layer_adjustment:{type:'number'}},
+    parameters:{checkpoint:{type:'json',required:true},parameters:{type:'json',description:'Registered script probe parameters'},routing_layer_adjustment:{type:'number'},
+      exploration:{type:'json',description:'Local supervised ORFS only. First include the same checkpoint and exploration in eda_review.decision with action route_probe. Use {through:"floorplan"|"placement"|"cts"|"global_route"|"route"|"extracted_sta", candidates:[{},{"PLACE_DENSITY":0.58}],parallelism:2,prune:false}. Select a compatible shared checkpoint via eda_repair_policy. Up to 3 numeric parameter maps. global_route stops after the initial probe (5 iterations). Results are diagnostic only.'}},
   },async(args,{exec,session})=>{
     const active=runPort(session).currentRun();
     if(!active)throw Error('No owned run');
     const job=engineRunDir(store.workspace,active.run.tag);
+    if(args.exploration!==undefined && (active.run.begin?.flowProfile?.adapters || active.run.begin?.flowProfile?.runtime==='ssh'))
+      throw Error('Candidate exploration requires local built-in ORFS');
     if(active.run.begin?.flowProfile?.adapters)return sendRunRequest(session,active.runId,'route_probe',args,{signal:exec.signal});
     const plan=planProbe(job,active,args);
     if(plan?.cached)return {runId:active.runId,reused:true,probe:plan.cached,next_actions:['eda_review','eda_repair_policy']};
@@ -223,6 +226,7 @@ export function registerStages({reportAttempt, store, probeResources, register})
     const job=engineRunDir(store.workspace,recovered.run.tag),attempt=recovered.state?.engineState?.attempt||readJson(path.join(job,'status.json'),{}).attempt;
     const folder=Number.isInteger(attempt)?path.join(job,`attempt-${String(attempt).padStart(2,'0')}`):null;
     const progress=folder?readJson(path.join(folder,'routing-progress.json'),null):null;
+    const exploration=folder?readJson(path.join(folder,'exploration-progress.json'),null):null;
     const verificationProgress=folder?readJson(path.join(folder,'verification-progress.json'),null):null;
     const {engineState,...snapshot}=flowState(recovered);
     if(!args.detail && !apiOperationContext.getStore() && recovered.run?.begin?.model_supervised){
@@ -230,10 +234,10 @@ export function registerStages({reportAttempt, store, probeResources, register})
       return {started:true,...select(snapshot,['runId','tag','status','live','taskStatus','executorStatus','progressVersion','action','lastError']),
         state:{...select(engineState,['phase','attempt','stage_index','physical_stage_index','functional_pass','failed','checkpoint','reviewed','next_actions','result_status','current_verdict']),
           stage_failure:select(recovered.state?.engineState?.stage_failure,['stage','category'])},
-        progress,verificationProgress,sources,completedProbes:probeReceipts(job,attempt).map(row=>probeSummary(row,recovered.run.tag)),
+        progress,verificationProgress,...(exploration?{exploration}:{}),sources,completedProbes:probeReceipts(job,attempt).map(row=>probeSummary(row,recovered.run.tag)),
         physicalHints:physicalHintSummary(job,recovered.run.tag,attempt),details:{name:'eda_state',arguments:{run:recovered.runId,detail:true}}};
     }
-    return {started:true,...snapshot,progress,verificationProgress,state:args.detail?recovered.state?.engineState??engineState:engineState,
+    return {started:true,...snapshot,progress,verificationProgress,...(exploration?{exploration}:{}),state:args.detail?recovered.state?.engineState??engineState:engineState,
       receipts:attemptResults(job,recovered.run.tag,attempt,recovered.state?.status==='running'
         ? recovered.state.actionStage || readJson(path.join(job,'desktop-status.json'))?.activity?.replace(/^EDA · /,'') : null),
       source: 'supervisor-snapshot', snapshotAt: recovered.state?.updatedAt ?? null,

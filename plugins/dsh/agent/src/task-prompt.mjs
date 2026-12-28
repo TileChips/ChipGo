@@ -90,7 +90,9 @@ function stageAdvice(state, scripted, skill) {
       skill(topic) +
       layoutRepair +
       probe +
-      'Inspect eda_repair_policy for measured candidates. Select a compatible checkpoint for a justified repair, or record residual violations and the capability gap.'
+      'Inspect eda_repair_policy for measured candidates. Review design_summary(section="relatedExperiments") before repeating a repair. ' +
+      (topic === 'timing-closure' ? 'Check analyze_critical_path for the dominant data arcs and graph_trace_origin for source evidence. Keep fixed RTL unchanged. ' : '') +
+      'Select a compatible checkpoint for a justified repair, or record residual violations and the capability gap.'
     );
   }
   if (stage === 'signoff') {
@@ -112,6 +114,8 @@ function stageAdvice(state, scripted, skill) {
       stage +
       ' receipt and its measurements. ' +
       (scripted ? 'Use the adapter observations.' : reviewFocus[stage]) +
+      (!scripted && ['floorplan','placement','cts'].includes(stage)
+        ? ' For competing parameter choices, inspect eda_repair_policy(repair_changes={}). If exploration is available, review the exact checkpoint and exploration plan before eda_route_probe. Diagnostic results require a formal rerun.' : '') +
       ' Select the next authorized action from the completion snapshot.'
     );
   return 'Read the current decision snapshot with eda_status(decision_snapshot=true). Use its phase, next actions and evidence IDs to select the next step.';

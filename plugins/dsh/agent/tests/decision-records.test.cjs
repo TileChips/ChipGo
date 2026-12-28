@@ -85,6 +85,16 @@ test('route probe calls join in flight and reuse only matching sealed observatio
   assert.equal(planProbe(dir,run,args).cached,undefined);
   write(folder+'/fixture.json',{checkpoint_sha256:hash,config});
   const cached=planProbe(dir,run,args).cached;
+  const exploration={through:'global_route',candidates:[{}, {ROUTING_LAYER_ADJUSTMENT:0.15}]};
+  assert.equal(planProbe(dir,run,{...args,exploration}),null);
+  const candidates=[{status:'completed'}, {status:'pruned',dominated_by:'candidate-1'}];
+  const batch=probeSummary({...row,scope:'orfs-exploration',plan:exploration,parallelism:2,candidates,
+    receipt:'attempt-01/explorations/'+'b'.repeat(64)+'/receipt.json',status:'partial',returncode:0},'owned');
+  assert.equal(batch.stage,'exploration');
+  assert.equal(batch.returncode,0);
+  assert.equal(batch.formalRouteVerified,false);
+  assert.equal(batch.candidates[1].dominated_by,'candidate-1');
+  assert.match(batch.evidence.evidenceId,/^ev1-/);
   assert.equal(cached.reused,true);
   assert.equal(cached.returncode,124);
   assert.equal(cached.formalRouteVerified,false);

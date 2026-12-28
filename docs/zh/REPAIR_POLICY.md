@@ -8,6 +8,38 @@
 
 自适应时序策略可以基于证据修改工作版 SDC 和实现周期。用 `eda_restart({design,reason})` 重新准入并从综合执行，保留原始与实际周期、SDC 哈希和修改原因。固定时序任务须保留确认的约束。允许的 RTL 候选需要重复功能与物理验收，失败归因参考实际阶段证据。
 
+## 从同一检查点并行比较方案
+
+本地内置 ORFS 的模型监督物理任务支持候选探测，要求流程单独记录 CTS 阶段。先调用 `eda_repair_policy({repair_changes:{}})`，从 `exploration.checkpoints` 选择本次尝试中已经封存的起点。检查点必须早于所有候选首次使用改动参数的步骤。可从综合、布局规划、布局或 CTS 恢复。
+
+例如，比较原始布局密度和 0.58。先用当前证据调用 `eda_review`，在 `decision` 中填写以下内容。示例中的尝试编号需替换成实际值。
+
+    {
+      "action": "route_probe",
+      "reason": "比较两种布局密度对时序、面积和布线违规的影响",
+      "checkpoint": {"baseline_attempt": 1, "checkpoint_stage": "floorplan"},
+      "exploration": {
+        "through": "route",
+        "candidates": [{}, {"PLACE_DENSITY": 0.58}],
+        "parallelism": 2,
+        "prune": true
+      }
+    }
+
+再把完全相同的 `checkpoint` 和 `exploration` 传给 `eda_route_probe`。`{}` 表示保留当前参数。`through` 可以是 `floorplan`、`placement`、`cts`、`global_route`、`route` 或 `extracted_sta`。`global_route` 只做至多 5 轮的初始全局布线。每个候选每阶段上限为任务超时和 600 秒中的较小值。
+
+每个候选最多调整 3 个未锁定的数值参数。每次尝试和已有布线探测共用 3 个候选名额。执行前按候选数乘阶段数扣除动作额度，提前停止也不返还。引擎按可用 CPU 和内存降低并发数，使用独立目录和容器，按实际资源占用时间结算计算预算。
+
+默认关闭剪枝。启用后，若同一对候选连续两个阶段的可比指标显示一方建立时间裕量更差、至少一项物理指标更差且没有其他指标改善，则停止该方案。详细布线时还检查最近三轮完整报告。只有同轮违规数持续更高且未下降、对照的 CTS 时序没有劣势时才会提前终止。证据不足时保留候选。
+
+通过 `eda_state.exploration` 查看最近一批的进度，通过 `eda_repair_policy` 查看各批结果。候选只供诊断。选定参数后仍须在主流程中正式运行并独立验收。
+
+## 跨阶段诊断和历史实验
+
+`analyze_critical_path` 返回每条路径的 `diagnosis`。仅在 OpenSTA 给出逐段增量、且 DEF 能核对引脚归属和连线时拆分逻辑及连线延迟。建议优先检查的对象由延迟占比、逻辑深度和连线绕行程度决定。通过 `graph_trace_origin` 核对 RTL 位置。固定 RTL 的任务只允许修改物理实现。
+
+`design_summary({input:{section:"relatedExperiments", snapshot}})` 最多返回 5 个相同设计条件、阶段和配置的已评估实验。`hypothesis_propose` 还会按目标和修改项筛选，优先给出改动及评判条件相同的历史结果。新实验仍需重新验证。
+
 ## 默认额度
 
 | 项目 | 默认值 | 配置 |

@@ -1,4 +1,5 @@
 import {density, clips, intersectsPolygon} from './spatial.mjs';
+import {diagnosePath} from './path-diagnosis.mjs';
 export function mappings(left, right) {
   const byId = new Map(),
     bySource = new Map();
@@ -298,9 +299,19 @@ export class DesignGraph {
                 },
               ];
             });
-            return pins.length || (!box && !layer)
-              ? [{...p, id: 'path:' + index, pins: pins.slice(0, 64), truncated: pins.length > 64}]
-              : [];
+            if (!pins.length && (box || layer)) return [];
+            const {dataPoints, ...path} = p;
+            const diagnosis =
+              name === 'analyze_critical_path' ? {diagnosis: diagnosePath(this, p)} : {};
+            return [
+              {
+                ...path,
+                ...diagnosis,
+                id: 'path:' + index,
+                pins: pins.slice(0, 64),
+                truncated: pins.length > 64,
+              },
+            ];
           })
           .slice(0, 8),
       };

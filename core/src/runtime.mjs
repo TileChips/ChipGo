@@ -5,6 +5,7 @@ import {event, hash} from './state/database.mjs';
 import {summary} from './adapters/design-summary.mjs';
 import {frontier, promotion, delta, propose, termination} from './optimization/search.mjs';
 import {mappings} from './perception/graph.mjs';
+import {recall} from './optimization/recall.mjs';
 
 const pointer = (k, value) => event('pointer', {value}, k);
 const find = (rows, key) => rows.find((r) => r.id === key);
@@ -329,6 +330,16 @@ export class AgentCore {
         frontier,
         stop,
       };
+      if (q.section === 'relatedExperiments') {
+        if (!s) throw Error('Select an existing snapshot');
+        this.ports.validate(s);
+        return {
+          ...header,
+          section: q.section,
+          snapshot: s.id,
+          items: recall(v, s, null, (row) => this.ports.validate(row)),
+        };
+      }
       if (q.section) {
         if (
           ![
@@ -486,6 +497,7 @@ export class AgentCore {
       return {
         id: key,
         ...h,
+        relatedExperiments: recall(v, s, h, (row) => this.ports.validate(row)),
         checkpointChoices: this.ports.checkpointChoices(s, h.changes, profile),
       };
     }

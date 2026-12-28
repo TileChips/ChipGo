@@ -13,6 +13,7 @@ from config_probe import memory_preflight
 from repair_policy import parameter_schema, validate_changes, change_plan
 from electrical import repair_observation
 from optimization.repair import automatic_repair as automatic_repair
+import orfs_exploration
 
 
 def route_probe_ready(bridge):
@@ -63,9 +64,10 @@ def repair_options(bridge, args, supervised):
         if cts:
             probe_options=dict(checkpoint={'baseline_attempt':cts[0]['attempt'],'checkpoint_stage':boundary},checkpoint_sha256=cts[0]['sha256'],
                                adjustments=[e.config.get('ROUTING_LAYER_ADJUSTMENT'),.25,.15],
-                               remaining=max(0,3-len(list(e.work.glob('route-probes/*/fixture.json')))),
+                               remaining=max(0,3-len(list(e.work.glob('route-probes/*/fixture.json')))-orfs_exploration.used_slots(e.work)),
                                timeout_seconds=min(600,e.timeout),iterations=5)
     return dict(checkpoint_options=checkpoints.available(e,args.get('changes',{})),
+                exploration=orfs_exploration.options(e, supervised),
                 candidate=candidate,route_probe=probe_options,
                 probe_receipts=[{key:row[key] for key in ('receipt','status','adjustment','checkpoint_sha256','comparisons')}
                                 for row in probe_results],
@@ -77,6 +79,8 @@ def route_probe(bridge, args, supervised):
     action = 'route_probe'
     if not supervised or not getattr(e,'physical_only',False):
         raise ValueError('A model-supervised physical run is required')
+    if 'exploration' in args:
+        return orfs_exploration.run(e, args)
     failure=bridge.stage_failure()
     if not (failure and failure['category'] in ('global_route_timeout','global_route_congestion') or route_probe_ready(bridge)):
         return bridge.blocked('global_route_failure_required','eda_state')
@@ -111,7 +115,7 @@ def route_probe(bridge, args, supervised):
                 return {**row,'reused':True}
     if target.exists() or (legacy.exists() and not (legacy/'receipt.json').exists()):
         return bridge.blocked('route_probe_incomplete','eda_repair_policy')
-    if len(list(parent.glob('*/fixture.json')))>=3:
+    if len(list(parent.glob('*/fixture.json'))) + orfs_exploration.used_slots(e.work) >= 3:
         return bridge.blocked('route_probe_limit','eda_repair_policy')
     model_supervision.authorize(e,action,args)
     target.mkdir(parents=True,exist_ok=False)

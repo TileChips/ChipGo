@@ -82,7 +82,7 @@ export function coreFor(store, session, analysis = false) {
 
 const catalog = {
   design_summary:
-    'Read SDS pointers, costs, stop status and snapshots. Optional section hypothesis/experiment/conclusion/decision/feedback/timeline/reservation/evaluationHistory. Use offset/limit for paging.',
+    'Read SDS pointers, costs, stop status and snapshots. For up to five previously evaluated changes from the same design basis, stage and configuration, use {section:"relatedExperiments",snapshot}. Other sections hypothesis/experiment/conclusion/decision/feedback/timeline/reservation/evaluationHistory support offset/limit.',
   design_metrics:
     'Read metrics and exact evidence IDs. Optional snapshot, offset and limit (1 to 30). E-numbers are scoped to hypotheses. For eda_review obtain current ev1 IDs from eda_evidence.',
   graph_query: 'Look up design nodes by kind or object.',
@@ -93,7 +93,7 @@ const catalog = {
     'Query a DBU box [x1,y1,x2,y2] or around an instance ID with margin in DBU. Optional metal layer.',
   layout_heatmap: 'Query per-layer capacity and usage or aggregate hotspots.',
   layout_overlay: 'Overlay critical path pins on native layout and congestion.',
-  analyze_critical_path: 'Inspect reported critical paths and spatial evidence.',
+  analyze_critical_path: 'Inspect timing paths and spatial evidence. Each diagnosis reports measured cell/net delay, logic depth, dominant nets, direct RTL locations and a suggested next inspection when full data arcs are available. Respect fixed RTL constraints.',
   analyze_congestion: 'Summarize capacity overflow, peak usage and congested DBU tiles by layer.',
   analyze_clock_tree:
     'Inspect reported clock skew, expanded launch/capture paths and observed sinks. Coverage is limited to the timing report.',

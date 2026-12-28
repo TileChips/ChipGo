@@ -1,6 +1,7 @@
 """Extract a bounded, provenance-carrying projection. No design files are modified."""
 import gzip
 import json
+import math
 import os
 import re
 import tempfile
@@ -32,6 +33,69 @@ def mapped_cells(lines):
 def identifier(name):
     # DEF escapes vector brackets, while OpenSTA and Yosys print literal brackets.
     return re.sub(r'\\([\[\]])', r'\1', name)
+
+
+def data_path(arrival, start, end):
+    """Keep only the register-to-register data portion of a full OpenSTA report."""
+    if not start or not end or start == end:
+        return None
+    # The two numeric columns before the transition are incremental delay and arrival.
+    number = r'[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?'
+    pattern = re.compile(rf'({number})\s+{number}\s+[\^v]\s+(\S+/\S+)\s+\(')
+    points = []
+    for line in arrival.splitlines():
+        match = pattern.search(line)
+        if not match:
+            if points and re.search(r'[\^v]\s+\S+/\S+\s+\(', line):
+                return None
+            continue
+        pin = identifier(match[2])
+        instance = pin.rsplit('/', 1)[0]
+        if instance == identifier(start):
+            # Discard launch clock latency and clock-to-Q.
+            points = [dict(pin=pin)]
+        elif points:
+            delay = float(match[1])
+            if len(points) >= 256 or not math.isfinite(delay) or delay < 0:
+                return None
+            points.append(dict(pin=pin, incrementNs=delay))
+            if instance == identifier(end):
+                return points
+    return None
+
+
+def link_sources(yosys, known, node, edge):
+    """Resolve cells under their enclosing module instance, never by a leaf suffix alone."""
+    modules = (yosys or {}).get('modules', {})
+    children = {c.get('type') for m in modules.values() for c in m.get('cells', {}).values()}
+    roots = [name for name, m in modules.items() if str(m.get('attributes', {}).get('top', '')).lstrip('0') == '1']
+    if not roots:
+        roots = [name for name in modules if name not in children]
+    # Two independent roots can assign unrelated source locations to the same leaf.
+    if len(roots) != 1:
+        return
+    pending = [(roots[0], '', 0)]
+    remaining = 500000
+    while pending:
+        module, prefix, depth = pending.pop()
+        for raw, cell in modules[module].get('cells', {}).items():
+            remaining -= 1
+            if remaining < 0 or depth > 64:
+                return False
+            name = prefix + identifier(raw.removeprefix('\\'))
+            kind = cell.get('type')
+            if kind in modules and modules[kind].get('cells'):
+                pending.append((kind, name+'/', depth+1))
+            target = 'instance:' + name
+            if target not in known:
+                continue
+            if kind:
+                edge(node('cell', roots[0]+'/'+name, master=kind), target,
+                     'implemented_as', 'Yosys name', 0.6)
+            for location in dict.fromkeys(str(cell.get('attributes', {}).get('src') or '').split('|')):
+                if location:
+                    edge(node('rtl', location), target, 'mapped_to', 'Yosys src')
+    return True
 
 
 def extract(lines, timing='', yosys=None, limit=120000):
@@ -163,19 +227,15 @@ def extract(lines, timing='', yosys=None, limit=120000):
                     graph['clockPaths'].append(dict(clock=clock[1] if clock else None, role=role,
                                                     sink=pin, pins=branch[:128], truncated=len(branch) > 128))
                     break
-        graph['paths'].append(dict(start=block.split()[0], end=endpoint[1] if endpoint else None,
-                                   check=({'min': 'hold', 'max': 'setup'}[mode[1]] if mode else None),
-                                   slack=float(slack[1]), pins=pins))
-    for module_name, module in (yosys or {}).get('modules', {}).items():
-        for name, cell in module.get('cells', {}).items():
-            target = 'instance:' + name
-            src = cell.get('attributes', {}).get('src')
-            if target in known and cell.get('type'):
-                edge(node('cell', module_name + '/' + name, master=cell['type']), target,
-                     'implemented_as', 'Yosys name', 0.6)
-            if src and target in known:
-                for location in src.split('|'):
-                    edge(node('rtl', location), target, 'mapped_to', 'Yosys src')
+        path = dict(start=block.split()[0], end=endpoint[1] if endpoint else None,
+                    check=({'min': 'hold', 'max': 'setup'}[mode[1]] if mode else None),
+                    slack=float(slack[1]), pins=pins)
+        points = data_path(arrival, path['start'], path['end']) if 'data arrival time' in block else None
+        if points:
+            path['dataPoints'] = points
+        graph['paths'].append(path)
+    if link_sources(yosys, known, node, edge) is False:
+        graph['truncated'] = True
     return graph
 
 
