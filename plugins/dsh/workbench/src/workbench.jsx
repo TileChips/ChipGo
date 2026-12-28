@@ -420,7 +420,12 @@ function WorkbenchPageBody({t, loadData, prepareTask, appendFileReference, navig
         case 'select-open':return openWorkbenchSelect(args.control);
         case 'select-close':closeWorkbenchSelect();return {closed:true};
         case 'select-option':return chooseWorkbenchOption(args.control,args.value);
-        case 'refresh': {const next=await loadData({sessionId:effectiveSessionId,runId:run?.id});setData({status:'ready',...next});return {refreshed:true,sessionId:next.sessionId,runId:next.selectedRunId};}
+        case 'refresh': {
+          // Follow the latest run like background scans unless the user pinned one.
+          const next=await loadData({sessionId:scopeId,runId:runOverride || undefined},{refresh:true});
+          setData({status:'ready',...next});
+          return {refreshed:true,sessionId:next.sessionId,runId:next.selectedRunId};
+        }
         case 'task-prepare': await prepare(args.task||{});return {prepared:true,submitted:false};
         case 'task-open': if(!['spec','rtl','repair','ppa'].includes(args.mode))throw Error('Unknown task mode');setLauncher(args.mode);return {opened:true};
         case 'task-section': {

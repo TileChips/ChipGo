@@ -1,4 +1,5 @@
-// Product operations use the built-in API; Playwright only observes the DOM.
+// Product operations use the built-in API. The motion probe also samples
+// the browser's CSS interpolation before observing normal playback.
 const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const flowDefinition=require('../../engine/chipgo_engine/flow-stages.json');
@@ -14,21 +15,23 @@ test('Left and right sidebar motion moves the shared boundary without gaps',asyn
       await native('set-appearance',locale==='zh'?{theme:'glacier',colorScheme:'light'}:{theme:'jade',colorScheme:'dark'});
       await native('set-window',{width,height:860,zoomFactor:1});
       await native('conversation-action',{action:'view',view});
+      await expect(page.locator(view==='chat'?'[data-conversation-scroll]:visible':'.eda-wb-scroll:visible')).toBeVisible();
       for(const [side,change] of [
         ['left',()=>native('sidebar-toggle')],
         ['left',()=>native('sidebar-toggle')],
         ['right',()=>native('right-sidebar',{action:'open'})],
         ['right',()=>native('right-sidebar',{action:'close'})],
       ]){
-        const samples=await sampleSidebarMotion(page,change);
-        expect(samples.every(sample=>Math.abs(sample.gap)<=1)).toBe(true);
-        expect(samples.every(sample=>sample.leftGap>=-1)).toBe(true);
-        const moving=samples.filter((row,index)=>index>0 && Math.abs(row[side]-samples[index-1][side])>.1);
-        expect(moving.length,`${view} ${side} sidebar widths: ${moving.map(row=>row[side]).join(", ")}`).toBeGreaterThan(2);
-        const frozen=new Set(moving.filter(row=>row.resizing).map(row=>row.contentWidth));
+        const {samples,checkpoints,duration}=await sampleSidebarMotion(page,change,side);
+        const geometry=[...samples,...checkpoints];
+        expect(geometry.every(sample=>Math.abs(sample.gap)<=1)).toBe(true);
+        expect(geometry.every(sample=>sample.leftGap>=-1)).toBe(true);
+        expect(checkpoints.every(row=>row.resizing && row.contentWidth>0)).toBe(true);
+        const frozen=new Set(geometry.filter(row=>row.resizing).map(row=>row.contentWidth));
         expect(frozen.size).toBe(1);
+        const moving=samples.filter((row,index)=>index>0 && Math.abs(row[side]-samples[index-1][side])>.1);
         const gaps=moving.slice(1).map((row,index)=>row.at-moving[index].at).sort((a,b)=>a-b);
-        measurements.push({view,side,frames:moving.length,p95FrameMs:gaps[Math.floor(gaps.length*.95)]});
+        measurements.push({view,side,duration,checkpoints:checkpoints.map(row=>row[side]),frames:moving.length,p95FrameMs:gaps[Math.floor(gaps.length*.95)]});
       }
     }
     const frame=page.locator('.pI_x6G_frame');

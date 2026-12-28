@@ -33,12 +33,20 @@ export function installLiquidGlass() {
   const resizingFrame=()=>document.querySelector(movingFrame);
   const motion=matchMedia('(prefers-reduced-motion: reduce)'),transparency=matchMedia('(prefers-reduced-transparency: reduce)');
   const supported=CSS.supports('backdrop-filter','url("#cm-optical-support")');
-  let serial=0,scanFrame=0,scanTimer=0,pointerFrame=0,pointer=null,hovered=null,disposed=false,baseline=false,previewTimer=0,fixture=null,textureFailure=null;
-  const stats={mapsGenerated:0,pendingMaps:0,maxWorkMs:0,maxWorkPhase:'',scans:0,pointerFrames:0};
+  let serial=0,scanFrame=0,pendingPreview=null,pointerFrame=0,pointer=null,hovered=null,disposed=false,baseline=false,previewTimer=0,fixture=null,textureFailure=null;
+  const stats={mapsGenerated:0,pendingMaps:0,maxWorkMs:0,maxWorkPhase:'',phaseMaxMs:{},scans:0,pointerFrames:0};
   const svg=document.createElementNS(SVG,'svg'),defs=document.createElementNS(SVG,'defs');
   svg.setAttribute('data-cm-optical-defs','');svg.setAttribute('aria-hidden','true');
   svg.style.cssText='position:fixed;width:0;height:0;pointer-events:none;overflow:hidden';svg.append(defs);document.body.append(svg);
-  const measure=(fn,phase='scan')=>{const start=performance.now();const value=fn(),elapsed=performance.now()-start;if(elapsed>stats.maxWorkMs){stats.maxWorkMs=elapsed;stats.maxWorkPhase=phase;}return value;};
+  const measure=(fn,phase='scan')=>{
+    const start=performance.now();
+    try{return fn();}
+    finally{
+      const elapsed=performance.now()-start;
+      stats.phaseMaxMs[phase]=Math.max(stats.phaseMaxMs[phase]||0,elapsed);
+      if(elapsed>stats.maxWorkMs){stats.maxWorkMs=elapsed;stats.maxWorkPhase=phase;}
+    }
+  };
   const enabled=()=>!baseline&&document.body.dataset.edaAppearance&&document.body.dataset.edaAppearance!=='classic'&&!document.body.hasAttribute('data-eda-reduce-transparency')&&!transparency.matches;
   const element=(tag,attrs)=>{const node=document.createElementNS(SVG,tag);for(const [k,v] of Object.entries(attrs))node.setAttribute(k,String(v));return node;};
   const texture=(width,height,radius,band)=>{
@@ -65,7 +73,7 @@ export function installLiquidGlass() {
     return value;
   };
   const resize=record=>measure(()=>{
-    const {width,height,radius:measuredRadius}=record.size || {width:record.node.offsetWidth,height:record.node.offsetHeight,radius:parseFloat(getComputedStyle(record.node).borderTopLeftRadius)};
+    const {width,height,radius:measuredRadius}=record.size;
     if(width<2||height<2)return;
     const radius=Math.min(measuredRadius||12,width/2,height/2);
     if(record.kind==='primary')return;
@@ -73,11 +81,13 @@ export function installLiquidGlass() {
     const key=[width,height,radius,band].join(':');if(key===record.key)return;record.key=key;
     record.filter.setAttribute('width',width);record.filter.setAttribute('height',height);
     record.image.setAttribute('width',width);record.image.setAttribute('height',height);
-    record.displacement.setAttribute('scale',0);record.strength=strength;
+    record.displacement.setAttribute('scale',0);
     if(!supported||textureFailure)return;
     void texture(width,height,radius,band).then(url=>{
       if(!url||disposed||!records.has(record.node)||record.key!==key)return;
-      record.image.setAttribute('href',url);record.displacement.setAttribute('scale',record.refraction?strength*2:0);
+      if(record.kind==='calibration')record.map=url;
+      record.image.setAttribute('href',record.refraction?url:NEUTRAL_MAP);
+      record.displacement.setAttribute('scale',strength*2);
     });
     record.node.style.setProperty('--cm-optical-radius',radius+'px');
   },'surface-resize');
@@ -89,9 +99,20 @@ export function installLiquidGlass() {
     record.node.style.setProperty('--cm-press-scale',state==='pressed'&&!motion.matches&&['primary','selection'].includes(record.kind)?'.985':'1');
   };
   const resizeObserver=new ResizeObserver(entries=>{
-    for(const entry of entries){const record=records.get(entry.target);if(record)record.dirty=true;}
-    schedule();
+    for(const entry of entries){
+      const record=records.get(entry.target),box=entry.borderBoxSize[0];
+      if(!record)continue;
+      // The first notification usually reports exactly the size just read.
+      if(box && record.size?.width===Math.round(box.inlineSize) && record.size?.height===Math.round(box.blockSize))continue;
+      schedule();
+      break;
+    }
   });
+  const setSize=(record,size)=>{
+    const previous=record.size;
+    if(!previous||previous.width!==size.width||previous.height!==size.height||previous.radius!==size.radius)record.dirty=true;
+    record.size=size;
+  };
   const attach=(node,kind)=>{
     let record=records.get(node);if(record)return record;
     const id=`cm-lens-${++serial}`;
@@ -102,7 +123,7 @@ export function installLiquidGlass() {
     node.dataset.cmLiquid=kind;node.style.setProperty('--cm-refraction',supported?`url("#${id}")`:'none');
     let backing=null;
     if(kind==='dialog'||kind==='menu'){backing=document.createElement('span');backing.className='cm-liquid-reading-backing';backing.setAttribute('aria-hidden','true');node.append(backing);}
-    record={node,kind,filter,image,displacement,backing,key:null,dirty:true,refraction:true};records.set(node,record);resizeObserver.observe(node);setState(record,'idle');return record;
+    record={node,kind,filter,image,displacement,backing,key:null,dirty:true,refraction:true};records.set(node,record);resizeObserver.observe(node,{box:'border-box'});setState(record,'idle');return record;
   };
   const detach=record=>{
     resizeObserver.unobserve(record.node);record.filter.remove();record.backing?.remove();records.delete(record.node);
@@ -130,15 +151,42 @@ export function installLiquidGlass() {
         ],{duration:200,easing:'cubic-bezier(.2,.8,.2,1)'});
       }
     }
-    const record=records.get(group.lens);
-    if(record.size?.width!==Math.round(width)||record.size?.height!==Math.round(height)||record.size?.radius!==radius)record.dirty=true;
-    record.size={width:Math.round(width),height:Math.round(height),radius};
+    setSize(records.get(group.lens),{width:Math.round(width),height:Math.round(height),radius});
   };
   const removeGroup=(nav,group)=>{
     group.animation?.cancel();
     if(group.selected)delete group.selected.dataset.cmSelectionAnchor;
     const record=records.get(group.lens);if(record)detach(record);
     group.lens.remove();delete nav.dataset.cmSelectionGroup;groups.delete(nav);
+  };
+  const surfaceSize=node=>({width:node.offsetWidth,height:node.offsetHeight,radius:parseFloat(getComputedStyle(node).borderTopLeftRadius)});
+  const readGeometry=()=>{
+    const candidates=[];
+    for(const [kind,selector] of Object.entries(targets)){
+      for(const node of document.querySelectorAll(selector)){
+        // Inputs and buttons inside a glass sheet are thin controls on that
+        // same material; a second refracting backdrop would double the cost.
+        if(node.parentElement?.closest(surfaceSelector))continue;
+        const box=node.getClientRects()[0];
+        if(!box||box.bottom<0||box.top>innerHeight||box.right<0||box.left>innerWidth)continue;
+        candidates.push({node,kind,size:surfaceSize(node)});
+      }
+    }
+    if(fixture){
+      const {lens}=fixture;
+      fixture.bounds=lens.getBoundingClientRect();
+      candidates.push({node:lens,kind:'calibration',size:surfaceSize(lens)});
+    }
+    const navs=new Set(),groupGeometry=[];
+    for(const nav of document.querySelectorAll('.eda-workbench-tabs')){
+      const selected=nav.querySelector('[role="tab"][aria-selected="true"]');
+      if(!selected?.getClientRects().length)continue;
+      navs.add(nav);
+      const group=groups.get(nav),box=selected.getBoundingClientRect();
+      const previous=group?.selected!==selected ? group?.lens.getBoundingClientRect() : null;
+      groupGeometry.push({nav,selected,box,previous,radius:parseFloat(getComputedStyle(selected).borderTopLeftRadius)});
+    }
+    return {candidates,navs,groupGeometry};
   };
   const scan=()=>measure(()=>{
     if(disposed)return;stats.scans++;
@@ -150,58 +198,47 @@ export function installLiquidGlass() {
       for(const [nav,group] of groups)removeGroup(nav,group);
       return;
     }
-    const present=new Set(),candidates=[];
-    for(const [kind,selector] of Object.entries(targets)){
-      for(const node of document.querySelectorAll(selector)){
-        const box=node.getBoundingClientRect();
-        if(!node.getClientRects().length||box.bottom<0||box.top>innerHeight||box.right<0||box.left>innerWidth)continue;
-        // Inputs and buttons inside a glass sheet are thin controls on that
-        // same material; a second refracting backdrop would double the cost.
-        if(node.parentElement?.closest(surfaceSelector))continue;
-        candidates.push({node,kind,size:{width:node.offsetWidth,height:node.offsetHeight,radius:parseFloat(getComputedStyle(node).borderTopLeftRadius)}});
-      }
-    }
-    // Read the complete geometry before attaching layers or changing styles.
-    // Interleaving these reads and writes forces repeated full-app layouts.
-    const navs=new Set(),groupGeometry=[];
-    for(const nav of document.querySelectorAll('.eda-workbench-tabs')){
-      const selected=nav.querySelector('[role="tab"][aria-selected="true"]');
-      if(!selected?.getClientRects().length)continue;
-      navs.add(nav);
-      const group=groups.get(nav),box=selected.getBoundingClientRect();
-      const previous=group?.selected!==selected ? group?.lens.getBoundingClientRect() : null;
-      groupGeometry.push({nav,selected,box,previous,radius:parseFloat(getComputedStyle(selected).borderTopLeftRadius)});
-    }
+    // Keep the whole scan timed, including geometry and all layer updates.
+    const {candidates,navs,groupGeometry}=measure(readGeometry,'geometry');
+    const present=new Set();
     if(document.body.dataset.cmLiquidMode!==mode)document.body.dataset.cmLiquidMode=mode;
 
     // A visible modal owns the optical focus. Its background is still visible
     // through the scrim, but need not be sampled a second time.
     document.body.toggleAttribute('data-cm-overlay-open',candidates.some(item=>item.kind==='dialog'));
-    for(const {node,kind,size} of candidates){present.add(node);const record=attach(node,kind);record.size=size;}
+    for(const {node,kind,size} of candidates){present.add(node);setSize(attach(node,kind),size);}
     for(const geometry of groupGeometry)updateGroup(geometry);
     for(const [nav,group] of groups){
       if(!navs.has(nav))removeGroup(nav,group);
       else present.add(group.lens);
     }
-    if(fixture){present.add(fixture.lens);attach(fixture.lens,'calibration');}
     for(const record of [...records.values()]){
       if(!present.has(record.node)||!record.node.isConnected){detach(record);continue;}
       if(record.dirty){record.dirty=false;resize(record);}
     }
   });
+  // A timer after requestAnimationFrame can run after another panel has
+  // mutated the DOM. A one-shot root resize observation runs after layout,
+  // so reading all surfaces (including previews) needs no forced reflow.
+  const afterLayout=new ResizeObserver(()=>{
+    afterLayout.disconnect();
+    scanFrame=0;
+    if(disposed||resizingFrame())return;
+    const pending=pendingPreview;
+    pendingPreview=null;
+    try{scan();pending?.resolve();}
+    catch(error){if(!pending)throw error;pending.reject(error);}
+  });
   function schedule(){
     if(disposed||resizingFrame())return;
-    // Let the browser lay out new panels before reading their geometry.
-    // Coalesce DOM, resize and scroll events across that rendering step.
-    if(!scanFrame&&!scanTimer)scanFrame=requestAnimationFrame(()=>{
-      scanFrame=0;
-      scanTimer=setTimeout(()=>{
-        scanTimer=0;
-        if(!disposed&&!resizingFrame())scan();
-      },0);
-    });
+    if(!scanFrame)scanFrame=requestAnimationFrame(()=>afterLayout.observe(document.documentElement));
     for(const pump of deferredMaps)setTimeout(pump,0);
     deferredMaps.clear();
+  }
+  function scanForPreview(){
+    pendingPreview??=Promise.withResolvers();
+    schedule();
+    return pendingPreview.promise;
   }
   const recordAt=node=>{
     if(!(node instanceof Element))return null;
@@ -211,10 +248,10 @@ export function installLiquidGlass() {
   const applyPointer=()=>measure(()=>{
     pointerFrame=0;if(!pointer)return;stats.pointerFrames++;
     const {record,x,y,state}=pointer;pointer=null;
+    const box=record?.node.isConnected && !record.node.closest(movingFrame) && record.node.getBoundingClientRect();
     if(hovered&&hovered!==record)setState(hovered,'idle');hovered=record;
-    if(!record||!record.node.isConnected||record.node.closest(movingFrame))return;
-    const box=record.node.getBoundingClientRect();setState(record,state,Math.max(0,Math.min(1,(x-box.left)/box.width)),Math.max(0,Math.min(1,(y-box.top)/box.height)));
-  });
+    if(box)setState(record,state,Math.max(0,Math.min(1,(x-box.left)/box.width)),Math.max(0,Math.min(1,(y-box.top)/box.height)));
+  },'pointer');
   const onPointer=event=>{
     if(motion.matches)return;
     pointer={record:recordAt(event.target),x:event.clientX,y:event.clientY,state:event.type==='pointerdown'?'pressed':event.buttons?'pressed':'hover'};
@@ -231,12 +268,12 @@ export function installLiquidGlass() {
   document.addEventListener('scroll',schedule,{capture:true,passive:true});
   const removeFixture=()=>{if(fixture){const record=records.get(fixture.lens);if(record)detach(record);fixture.root.remove();fixture=null;}};
   const snapshot=()=>({backend:baseline?'baseline':!enabled()?'opaque-or-classic':supported&&!textureFailure?'svg-refraction':'frosted-fallback',fallbackReason:textureFailure||(!supported?'SVG backdrop filters unsupported':null),reducedMotion:motion.matches,surfaces:records.size,mapCache:textures.size,...stats});
-  const preview=({surface,state='idle',x=.5,y=.5,refraction=true})=>{
+  const preview=async({surface,state='idle',x=.5,y=.5,refraction=true})=>{
     if(state==='baseline'&&surface!=='all')throw Error('Baseline preview requires all surfaces');
     if(state==='dismiss'&&surface!=='calibration')throw Error('Dismiss requires the calibration surface');
     clearTimeout(previewTimer);
     if(surface==='all'){
-      baseline=state==='baseline';removeFixture();scan();
+      baseline=state==='baseline';removeFixture();await scanForPreview();
       previewTimer=setTimeout(()=>{baseline=false;schedule();},30000);return snapshot();
     }
     if(surface==='calibration'){
@@ -245,19 +282,25 @@ export function installLiquidGlass() {
         const root=document.createElement('div');root.className='cm-optical-calibration';root.setAttribute('data-cm-calibration','');
         root.innerHTML='<div class="cm-calibration-pattern"></div><div class="cm-calibration-lens"><strong><img alt="ChipGO"> 0123456789</strong><span>材质校验 / Material check</span></div>';
         root.querySelector('img').src=calibrationWordmark;
-        document.body.append(root);fixture={root,lens:root.querySelector('.cm-calibration-lens')};scan();
+        document.body.append(root);fixture={root,lens:root.querySelector('.cm-calibration-lens')};
       }
-      const record=records.get(fixture.lens);if(!record)throw Error('Optical appearance must be enabled');
-      record.refraction=refraction;record.displacement.setAttribute('scale',refraction?optics.calibration.strength*2:0);setState(record,state,x,y);
-      const rect=fixture.lens.getBoundingClientRect();return {...snapshot(),bounds:{x:rect.x,y:rect.y,width:rect.width,height:rect.height}};
+      await scanForPreview();
+      const record=records.get(fixture?.lens);if(!record)throw Error('Optical appearance must be enabled');
+      // Switching to zero scale can shift pixels on Retina displays. Compare
+      // the neutral and refracting maps through the same filter instead.
+      record.refraction=refraction;
+      if(record.map)record.image.setAttribute('href',refraction?record.map:NEUTRAL_MAP);
+      setState(record,state,x,y);
+      const {x:left,y:top,width,height}=fixture.bounds;return {...snapshot(),bounds:{x:left,y:top,width,height}};
     }
-    scan();const kind=surface==='tabs'?'selection':surface;
+    await scanForPreview();const kind=surface==='tabs'?'selection':surface;
     const record=[...records.values()].find(item=>item.kind===kind);if(!record)throw Error('Material surface is not visible');
     setState(record,state,x,y);previewTimer=setTimeout(()=>setState(record,'idle'),2000);return snapshot();
   };
   activeController={snapshot,preview};schedule();
   return ()=>{
-    disposed=true;cancelAnimationFrame(scanFrame);clearTimeout(scanTimer);cancelAnimationFrame(pointerFrame);clearTimeout(previewTimer);
+    disposed=true;cancelAnimationFrame(scanFrame);afterLayout.disconnect();cancelAnimationFrame(pointerFrame);clearTimeout(previewTimer);
+    pendingPreview?.reject(Error('Liquid Glass controller closed'));
     for(const pump of deferredMaps)pump();
     deferredMaps.clear();
     mutation.disconnect();resizeObserver.disconnect();motion.removeEventListener('change',clearPointer);transparency.removeEventListener('change',schedule);window.removeEventListener('resize',schedule);

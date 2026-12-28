@@ -16,28 +16,45 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
   let observer;
   try {
     const page = await app.firstWindow();
+    // Observe progress in the renderer. A busy host can miss the entire
+    // final fade between two Playwright round trips.
+    const drain = () => page.evaluate(() => {
+      if (!window.__bootSamples) {
+        const pending = [];
+        window.__bootSamples = pending;
+        const snapshot = () => {
+          const card = document.getElementById('eda-boot-card');
+          const meter = document.getElementById('eda-boot-progress');
+          if (!card || !meter) return;
+          const rect = card.getBoundingClientRect();
+          pending.push({url:location.protocol, progress:Number(meter.getAttribute('aria-valuenow')),
+            language:document.documentElement.lang, stage:document.getElementById('eda-boot-stage')?.textContent,
+            fill:getComputedStyle(document.getElementById('eda-progress-bar') || document.getElementById('eda-boot-progress-bar')).backgroundImage,
+            breathing:getComputedStyle(meter, '::before').animationName,
+            reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,
+            width:rect.width, height:rect.height, x:rect.x, y:rect.y,
+            wafer:document.querySelector('#eda-boot-overlay > canvas.eda-boot-wafer')?.dataset.renderer,
+            hasHint:!!document.getElementById('eda-boot-hint'),
+            background:getComputedStyle(card).backgroundColor,
+            border:getComputedStyle(card).borderTopWidth,
+            shadow:getComputedStyle(card).boxShadow,
+            ready:!!document.querySelector('[data-phase=hero] [contenteditable=true]')});
+        };
+        const overlay = document.getElementById('eda-boot-overlay');
+        if (!overlay) {
+          delete window.__bootSamples;
+          return [];
+        }
+        const observer = new MutationObserver(snapshot);
+        observer.observe(overlay,{subtree:true,childList:true,attributes:true,attributeFilter:['aria-valuenow','data-renderer']});
+        snapshot();
+      }
+      return window.__bootSamples.splice(0);
+    });
     observer = (async () => {
       while (observing) {
         try {
-          const snapshot = await page.evaluate(() => {
-            const card = document.getElementById('eda-boot-card');
-            const meter = document.getElementById('eda-boot-progress');
-            if (!card || !meter) return null;
-            const rect = card.getBoundingClientRect();
-            return {url:location.protocol, progress:Number(meter.getAttribute('aria-valuenow')),
-              language:document.documentElement.lang, stage:document.getElementById('eda-boot-stage')?.textContent,
-              fill:getComputedStyle(document.getElementById('eda-progress-bar') || document.getElementById('eda-boot-progress-bar')).backgroundImage,
-              breathing:getComputedStyle(meter, '::before').animationName,
-              reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,
-              width:rect.width, height:rect.height, x:rect.x, y:rect.y,
-              wafer:document.querySelector('#eda-boot-overlay > canvas.eda-boot-wafer')?.dataset.renderer,
-              hasHint:!!document.getElementById('eda-boot-hint'),
-              background:getComputedStyle(card).backgroundColor,
-              border:getComputedStyle(card).borderTopWidth,
-              shadow:getComputedStyle(card).boxShadow,
-              ready:!!document.querySelector('[data-phase=hero] [contenteditable=true]')};
-          });
-          if (snapshot) samples.push(snapshot);
+          samples.push(...await drain());
         } catch { /* The document can change while observing. */ }
         await new Promise(resolve => setTimeout(resolve, 20));
       }
@@ -46,6 +63,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
     await expect(page.locator('#eda-boot-overlay')).toHaveCount(0,{timeout:10000});
     observing = false;
     await observer;
+    samples.push(...await drain());
     fs.writeFileSync(path.join(data,'launch.json'),JSON.stringify(samples,null,2));
     const splash = samples.filter(s=>s.url==='file:');
     const host = samples.filter(s=>s.url==='http:');
@@ -86,7 +104,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
       const [stage, message, percent] = {
         glacier: locale==='zh' ? ['online-files','正在下载并校验工具链文件','8%']
           : ['docker-install','Installing Docker Desktop','4%'],
-        jade: ['images','正在加载 EDA 容器镜像','61%'],
+        jade: ['images','正在检查 Python 和本地 EDA 镜像','52%'],
         amber: ['verify','Checking the installed EDA tools','72%'],
         iris: ['interface',locale==='zh'?'正在加载 ChipGO 界面':'Loading the ChipGO interface','86%'],
       }[theme];

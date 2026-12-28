@@ -1267,13 +1267,17 @@ test('physical signoff stages and scope in both languages',async()=>{
     const writeJson=(file,value)=>fs.writeFileSync(file,JSON.stringify(value));
     fs.mkdirSync(runDir,{recursive:true});
     fs.mkdirSync(path.join(attempt,'verification-01'),{recursive:true});
-    const now=new Date().toISOString();
+    // Model an in-flight run without relying on the filesystem clock matching Date.now().
+    const sampledAt=new Date();
+    const now=new Date(sampledAt.getTime()-1000).toISOString();
     writeJson(path.join(stateDir,'session.json'),{sessionId:owner,workspace:root,cwd:project,currentRunId:runId,updatedAt:now});
     writeJson(path.join(runDir,'run.json'),{runId,tag,sessionId:owner,workspace:root,cwd:project,createdAt:now});
     writeJson(path.join(runDir,'heartbeat.json'),{pid:app.process().pid,at:Date.now()});
     writeJson(path.join(runDir,'state.json'),{status:'running',action:'verify',actionStarted:now,updatedAt:now,
       engineState:{attempt:1,verificationPolicy:'physical-signoff'}});
-    writeJson(path.join(attempt,'verification-progress.json'),{stage:'drc',status:'running',receipt});
+    const progressFile=path.join(attempt,'verification-progress.json');
+    writeJson(progressFile,{stage:'drc',status:'running',receipt});
+    fs.utimesSync(progressFile,sampledAt,sampledAt);
     writeJson(path.join(attempt,receipt),{checks:{drc:{status:'running'}}});
     fs.writeFileSync(path.join(runRoot,logPath),'SYNTHETIC: independent DRC started\n');
     try {
@@ -1482,7 +1486,7 @@ test('physical signoff stages and scope in both languages',async()=>{
         await expect(details).toBeHidden();
       }
       await expect(card.locator('[data-eda-gate=klayout-drc] .eda-stage-record-detail')).toHaveText(locale==='zh'?'最终版图 DRC 报告':'Final layout DRC report');
-      await expect(card.locator('[data-eda-gate=lvs] .eda-stage-record-detail')).toHaveText(locale==='zh'?'最终版图与参考网表比对':'Final layout compared with reference netlist');
+      await expect(card.locator('[data-eda-gate=lvs] .eda-stage-record-detail')).toHaveText(locale==='zh'?'最终版图与参考网表比对':'Final layout vs. reference netlist');
       const gateStatus=card.locator('[data-eda-badge-state=pass]');
       await expect(card.locator('[data-eda-badge-state=pass].is-pill')).toHaveCount(7);
       await expect(gateStatus.first()).toHaveCSS('font-weight','600');

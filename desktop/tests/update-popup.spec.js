@@ -103,9 +103,13 @@ test('the next public version exposes signed updates for all three platforms thr
       await native('set-locale',{locale});
       await native('set-appearance',{theme:'glacier',colorScheme:locale==='zh'?'light':'dark'});
       await native('set-window',{width,height:920,zoomFactor:locale==='zh'?1:1.25});
-      // The compact workspace drawer also has a dialog role. Close it before opening the update.
+      // ResizeObserver switches to a drawer on the next frame. A closing drawer
+      // can still be visible during its transition, so only toggle an open one.
       const drawer=page.locator('[role=dialog][data-shortcut-modal=sidebar]');
-      if(await drawer.isVisible())await native('sidebar-toggle');
+      if(locale==='en' && !await page.locator('html[data-windows-titlebar]').count()){
+        await expect(drawer).toHaveCount(1);
+        if(await drawer.getAttribute('aria-modal')==='true')await native('sidebar-toggle');
+      }
       await expect(drawer).toBeHidden();
       await native('update-action',{action:'show'});
       const dialog=page.locator('[data-eda-update-dialog]');

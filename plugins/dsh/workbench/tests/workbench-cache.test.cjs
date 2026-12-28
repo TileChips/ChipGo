@@ -12,6 +12,36 @@ test('conversation prefetch shares foreground I/O and explicit refresh sees new 
   assert.equal(load.peek(s).revision,1);assert.equal((await load(s,{preferCache:true})).revision,1);assert.equal(calls,1);
   assert.equal((await load(s)).revision,2);assert.equal(calls,2);
 });
+test('explicit refresh during a scan reads the new run before returning',async()=>{
+  const {createWorkbenchCache}=await import(modulePath);
+  const first=deferred(), selection={sessionId:'a'};
+  let reads=0;
+  const load=createWorkbenchCache(options(async s=>++reads===1?first.promise:{...s,selectedRunId:'new'}));
+  const opening=load(selection);
+  await Promise.resolve();
+  const refreshed=load(selection,{refresh:true});
+  const subscriber=load(selection);
+  first.resolve({...selection,selectedRunId:'old'});
+  assert.equal((await opening).selectedRunId,'old');
+  assert.equal((await refreshed).selectedRunId,'new');
+  assert.equal((await subscriber).selectedRunId,'new');
+  assert.equal(load.peek(selection).selectedRunId,'new');
+  assert.equal(reads,2);
+});
+test('a queued refresh cannot start after its project changes',async()=>{
+  const {createWorkbenchCache}=await import(modulePath);
+  const first=deferred(), selection={sessionId:'a'};
+  let project='old',reads=0;
+  const load=createWorkbenchCache({...options(()=>{reads++;return first.promise;}),keyOf:()=>project});
+  const warm=load.prefetch(selection);
+  await Promise.resolve();
+  const refreshed=load(selection,{refresh:true});
+  project='new';
+  first.resolve(selection);
+  assert.equal(await warm,null);
+  await assert.rejects(refreshed,{code:'WORKBENCH_SELECTION_CHANGED'});
+  assert.equal(reads,1);
+});
 test('snapshots isolate conversations, run choices and project paths',async()=>{
   const {createWorkbenchCache}=await import(modulePath);const load=createWorkbenchCache(options(async s=>s));
   await load.prefetch({sessionId:'a',runId:'r1',cwd:'/old'});

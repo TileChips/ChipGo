@@ -1,4 +1,5 @@
-// App operations use the built-in API. Playwright only reads layout geometry.
+// App operations use the built-in API. The motion probe checks the browser's
+// grid interpolation and the geometry of normal playback separately.
 const {test,expect,_electron:electron}=require('@playwright/test');
 const fs=require('node:fs'),path=require('node:path');
 const desktop=path.resolve(__dirname,'..');
@@ -6,10 +7,12 @@ const desktop=path.resolve(__dirname,'..');
 const sampleSidebarMotion=require('./helpers/sidebar-motion.cjs');
 
 async function observeSidebarTransition(page, toggle, side) {
-  const frames = (await sampleSidebarMotion(page,toggle)).slice(1);
-  expect(frames.length).toBeGreaterThan(2);
-  expect(new Set(frames.map(frame => frame[side])).size).toBeGreaterThan(2);
-  expect(frames.every(frame => frame.resizing && frame.filter === 'none')).toBe(true);
+  const {samples,checkpoints} = await sampleSidebarMotion(page,toggle,side);
+  for(const frames of [samples.slice(1),checkpoints]){
+    expect(frames.length).toBeGreaterThan(2);
+    expect(new Set(frames.map(frame => frame[side])).size).toBeGreaterThan(2);
+    expect(frames.every(frame => frame.resizing && frame.filter === 'none')).toBe(true);
+  }
   await expect.poll(() => page.locator('.pI_x6G_sidebarCol[data-cm-liquid]').evaluate(
     element => getComputedStyle(element,'::before').backdropFilter)).not.toBe('none');
 }

@@ -47,6 +47,12 @@ export function createSurfaceNavigation(ctx) {
         check();
       });
     }
+    // A Host session/create reply can precede its live event in this renderer.
+    // Reconcile missing identities once, never opening a session to discover it.
+    const catalog = ctx.sessions.list.getSnapshot();
+    if (!Object.keys(catalog.byId || {}).some(key => sameSessionId(key, id))) {
+      await ctx.sessions.refresh();
+    }
     const row = visibleSession(id);
     if (!row) throw Error('Session is not visible');
     return row.id;

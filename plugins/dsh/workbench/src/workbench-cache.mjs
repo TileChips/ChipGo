@@ -18,15 +18,22 @@ export function createWorkbenchCache({read, keyOf, valid, now=Date.now, maxAge=3
     snapshots.delete(key);snapshots.set(key,entry);
     return entry.value;
   };
-  const load=(selection={}, {preferCache=false}={})=>{
+  const load=(selection={}, {preferCache=false,refresh=false}={})=>{
     if(preferCache){const value=peek(selection,true);if(value)return Promise.resolve(value);}
     const key=keyOf(selection);
     if(!key)return Promise.resolve().then(()=>read(selection));
-    if(inflight.has(key))return inflight.get(key);
-    const pending=Promise.resolve().then(()=>read(selection)).then(value=>{
+    const previous=inflight.get(key);
+    if(previous && !refresh)return previous;
+    const checkSelection=()=>{
+      if(keyOf(selection)!==key)throw Object.assign(selectionChanged(),{code:'WORKBENCH_SELECTION_CHANGED'});
+    };
+    // A scan already in progress can predate the change that triggered an
+    // explicit refresh. Queue a new read after it, even if that scan failed.
+    const ready=previous ? previous.then(checkSelection,checkSelection) : Promise.resolve();
+    const pending=ready.then(()=>read(selection)).then(value=>{
       // A deleted/archived session or changed project must not be repopulated
       // by a late background response. It also cannot supply foreground data.
-      if(keyOf(selection)!==key)throw Object.assign(selectionChanged(),{code:'WORKBENCH_SELECTION_CHANGED'});
+      checkSelection();
       if(valid(value,selection)){
         snapshots.delete(key);snapshots.set(key,{at:now(),value});
         while(snapshots.size>capacity)snapshots.delete(snapshots.keys().next().value);

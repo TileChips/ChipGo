@@ -15,8 +15,14 @@ test('navigation waits for both initial catalogs and resolves only visible sessi
   const sessions=store(),workspaces=store(),selection=store(),panelInfo=store();
   selection.publish({sessionId:'session-kept'});
   panelInfo.publish({activePanelId:null});
+  let refreshes=0;
+  const refresh=async()=>{
+    refreshes++;
+    await Promise.resolve();
+    sessions.publish({byId:{...sessions.getSnapshot().byId,fresh:{id:'fresh'},hidden:{id:'hidden',archived:true}}});
+  };
   const navigation=createSurfaceNavigation({
-    sessions:{list:sessions},workspaces:{list:workspaces},uiWorkspace:{selection},layout:{panelInfo},
+    sessions:{list:sessions,refresh},workspaces:{list:workspaces},uiWorkspace:{selection},layout:{panelInfo},
     slots:{hostFace:()=>({scope:()=>null}),entriesOfSlot:()=>[]},locale:{bind:()=>key=>key},
   });
   const stop=navigation.start();
@@ -35,7 +41,14 @@ test('navigation waits for both initial catalogs and resolves only visible sessi
   assert.ok(navigation.getRevision()>initial);
   await hidden;
   await assert.rejects(navigation.resolveSessionId('removed'),/not visible/);
+  assert.equal(refreshes,0);
+  // session/create returned, but its live event hasn't reached the ready catalog.
+  assert.equal(await navigation.resolveSessionId('session-fresh'),'fresh');
+  assert.equal(refreshes,1);
+  await assert.rejects(navigation.resolveSessionId('hidden'),/not visible/);
+  assert.equal(refreshes,1);
   await assert.rejects(navigation.resolveSessionId('unknown'),/not visible/);
+  assert.equal(refreshes,2);
   stop();
   assert.equal(sessions.size()+workspaces.size(),0);
 });
