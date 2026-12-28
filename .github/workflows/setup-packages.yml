@@ -110,6 +110,7 @@ jobs:
       - run: >-
           python -m pip download --require-hashes --no-deps --only-binary=:all:
           -r parser-requirements.txt --dest .runtime/parser-deps
+      - run: npm run build:eda-client
       - run: node --test tests/toolchain-setup.test.js tests/release.test.js
       - run: node scripts/check-machine-paths.mjs
       - name: Retry file opens during the macOS signing scan
