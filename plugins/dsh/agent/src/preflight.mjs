@@ -291,12 +291,20 @@ export async function sshResources(target,requiredMiB){
   return {admission:{ready:availableMiB!==null && availableMiB>=requiredMiB,availableMiB,requiredMiB,
     status:match?'remote-memory':'ssh-unavailable',target:target.id,...(!match?{reason:clip(commandFailure(result))}:{})}};
 }
+// Registered scripts use container paths on Docker Desktop, even when the
+// host runs the built-in ORFS entry points with its own Python interpreter.
+async function scriptProbe(workspace,distro,flow,action,input,...args){
+  const script=path.join(engineDirectory(workspace),'script_flow.py');
+  if(['native','ssh'].includes(flow.runtime))
+    return {executable:transport.nativePython(),args:['-X','utf8',script,action,input,...args]};
+  const argv=['python3',await linuxPath(script,distro,{container:true}),action,
+    await linuxPath(input,distro,{container:true}),...args];
+  return transport.environmentCommand(argv,distro,process.platform,
+    {...process.env,EDA_WORKSPACE:workspace},{registered:true});
+}
+
 export async function inspectCheckpoints(workspace,distro,profile,job,ordinal,stage){
-  const native=['native','ssh'].includes(profile.runtime);
-  const script=path.join(engineDirectory(workspace), 'script_flow.py');
-  const argv=native?[transport.nativePython(),'-X','utf8',script,'--checkpoints',job,String(ordinal),stage]:
-    ['python3',await linuxPath(script,distro,{container:true}),'--checkpoints',await linuxPath(job,distro,{container:true}),String(ordinal),stage];
-  const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
+  const cmd=await scriptProbe(workspace,distro,profile,'--checkpoints',job,String(ordinal),stage);
   const result=await runCommand(cmd.executable,cmd.args,{timeoutMs:900000});
   if(result.code!==0)throw Error(commandFailure(result));
   return JSON.parse(result.stdout);
@@ -308,11 +316,7 @@ async function profilePreflight({workspace,sessionDir,distro,flow,exec,now}){
   atomicJsonWrite(profile,flow);
   let checks, failure_category, retryAfterEpoch, sharedReceipt, probe;
   try{
-    const native=['native','ssh'].includes(flow.runtime);
-    const script=path.join(engineDirectory(workspace), 'script_flow.py');
-    const argv=native?[transport.nativePython(),'-X','utf8',script,'--preflight',profile]:
-      ['python3',await linuxPath(script,distro,{container:true}),'--preflight',await linuxPath(profile,distro,{container:true})];
-    const cmd=native?{executable:argv[0],args:argv.slice(1)}:transport.environmentCommand(argv,distro);
+    const cmd=await scriptProbe(workspace,distro,flow,'--preflight',profile);
     const result=await exec(cmd.executable,cmd.args,{timeoutMs:105000});
     if(result.code!==0)throw Error(commandFailure(result));
     const identity=JSON.parse(fs.readFileSync(path.join(directory,'identity.json'),'utf8'));
