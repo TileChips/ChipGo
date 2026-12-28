@@ -6,7 +6,7 @@ Enable Linux containers in Docker. On first launch, pull the pinned toolchain fr
 
 Check Docker and the active image in General → Execution environment. Finish active jobs before changing the job limit, memory reserve or image source. Save, restart the app and run the full environment check.
 
-The Workbench refreshes to the latest run unless you selected a specific one. If a new conversation is missing from the session list, ChipGO refreshes the list before opening it.
+The Workbench refreshes to the latest run unless you selected a specific one. If a new conversation is missing from the session list, ChipGO refreshes the list before opening it. Keyboard focus and selections stay on the same timeline events as earlier conversation history loads.
 
 On Windows, PDF imports now keep the extracted text separate from Docker status messages. ORFS snapshots preserve Linux paths inside the container. Renamed conversations retain their titles after you archive and restore them.
 

@@ -167,6 +167,16 @@ async function verifySurfaceHeaders(page,native,api,data,sessionId) {
   expect(exported.content).toContain('session/title');
 }
 
+async function loadTrajectoryHistory(native) {
+  // Focusing the start of a range can page in older rows and renumber every
+  // record. Finish loading the fixture before checking numeric positions.
+  const page = action => native('trajectory-action', {target: 'page', action});
+  await expect.poll(async () => (await page('older')).loaded, {timeout: 15000}).toBe(false);
+  const state = await page('state');
+  expect(state.hasOlderHistory).toBe(false);
+  return state;
+}
+
 async function verifyTimelineKeyboard(page, native, api, data, sessionId) {
   const timeline = page.locator('[data-chipgo-trajectory-keyboard]');
   for (const locale of ['en', 'zh']) {
@@ -176,15 +186,27 @@ async function verifyTimelineKeyboard(page, native, api, data, sessionId) {
     await expect(timeline).toHaveAccessibleName(locale === 'zh' ? '时间线概览' : 'Timeline overview');
     await expect(timeline).toHaveAccessibleDescription(locale === 'zh' ? /左右方向键/ : /Left and Right/);
     await timeline.focus();
-    // Check the intended span after React commits the keystroke. The previous
-    // cursor can still be in the DOM when the keyboard event returns.
     const spans = timeline.locator('[data-timeline-record-index]');
+    const selection = timeline.locator('[data-selected="true"]');
+    // Prepending history renumbers the rows. Both the keyboard cursor and
+    // the Shift selection must stay on the same events across that change.
+    await page.keyboard.press('End');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Shift+ArrowRight');
+    await expect(selection).toHaveCount(2);
+    await loadTrajectoryHistory(native);
+    await expect(spans.last()).toHaveAttribute('data-keyboard-current', 'true');
+    await expect(spans.last()).toHaveAttribute('data-selected', 'true');
+    await expect(selection).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(selection).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(spans.last()).toHaveAttribute('data-current', 'true');
     await page.keyboard.press('Home');
     await expect(spans.first()).toHaveAttribute('data-keyboard-current', 'true');
     await page.keyboard.press('ArrowRight');
     await expect(spans.nth(1)).toHaveAttribute('data-keyboard-current', 'true');
     await page.keyboard.press('Shift+ArrowRight');
-    const selection = timeline.locator('[data-selected="true"]');
     await expect.poll(() => selection.count()).toBeGreaterThan(1);
     const shot = await api.native('capture');
     fs.writeFileSync(path.join(data, `timeline-keyboard-${locale}.png`), Buffer.from(shot.data, 'base64'));
@@ -2547,11 +2569,7 @@ test('Native API operates trajectory, project file reader and settings',async()=
       await trajectory('page','search',{query:'SYNTHETIC'});
       await expect.poll(async()=> (await trajectory('page','state')).matches).toBeGreaterThan(0);
       await trajectory('page','mode',{mode:'sequence'});
-      // Focusing the start of a range can page in older rows and renumber every
-      // record. Finish loading the fixture before capturing numeric indexes.
-      await expect.poll(async()=> (await trajectory('page','older')).loaded,{timeout:15000}).toBe(false);
-      const {turns,hasOlderHistory}=await trajectory('page','state');
-      expect(hasOlderHistory).toBe(false);
+      const {turns}=await loadTrajectoryHistory(native);
       const turn=turns.find(item=>!item.collapsed).turn;
       await trajectory('page','turn',{turn,collapsed:true});
       expect((await trajectory('page','state')).turns).toContainEqual({turn,collapsed:true});

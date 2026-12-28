@@ -124,25 +124,23 @@ export function compileTrajectoryKeyboard(desktopDir) {
   bundle=replaceOne(bundle,'onSearchQueryChange: setSearchQuery,\n\t\t\t\t\t\tt\n\t\t\t\t\t}),',
     'onSearchQueryChange: setSearchQuery, t })]}),');
   bundle = replaceOne(bundle, 'const TrajectoryTimeline =', `${handler.trim()}\n\t\tconst TrajectoryTimeline =`);
-  bundle = replaceOne(bundle, 'const trackRef = (0, react.useRef)(null);', `const trackRef = (0, react.useRef)(null);
-      const keyboardCursor = (0, react.useRef)({index: null, anchor: null});
-      const [keyboardIndex, setKeyboardIndex] = (0, react.useState)(null);`);
+  bundle = replaceOne(bundle, 'const [draft, setDraft] = (0, react.useState)(null);', `const [pointerDraft, setDraft] = (0, react.useState)(null);
+      const [keyboardCursor, setKeyboardCursor] = (0, react.useState)(null);
+      const keyboardSelection = resolveTimelineCursor(model, keyboardCursor);
+      const keyboardIndex = keyboardSelection?.focus.index ?? null;
+      const draft = keyboardSelection?.range ?? pointerDraft;`);
   bundle = replaceOne(bundle, `const onKeyDown = (event) => {
 \t\t\t\tif (event.key !== "Escape" || range === null) return;
 \t\t\t\tevent.preventDefault();
 \t\t\t\tonRangeChange(null);
 \t\t\t};`, `const onKeyDown = event => handleTimelineKey(event, {
-        cursor: keyboardCursor.current, model, selectedIndex, draft, range, domainStart, domainDuration, fullDuration,
+        cursor: keyboardSelection, model, selectedIndex, range, domainStart, domainDuration, fullDuration,
         minimumDuration: mode === 'sequence' ? MINIMUM_ZOOM_OPERATIONS : 20,
-        setDraft, setCursor: setKeyboardIndex,
+        setCursor: setKeyboardCursor,
         setViewport: next => { setAnimateViewport(false); setViewport(next); },
         onRangeChange, onRecordSelect,
       });
-      const clearKeyboardCursor = () => {
-        if (keyboardCursor.current.anchor !== null) setDraft(null);
-        keyboardCursor.current = {index: null, anchor: null};
-        setKeyboardIndex(null);
-      };`);
+      const clearKeyboardCursor = () => setKeyboardCursor(null);`);
   bundle = replaceOne(bundle, `"aria-label": t("timeline.overviewAria"),
 \t\t\t\t\t\ttabIndex: 0,
 \t\t\t\t\t\tonKeyDown,
@@ -177,9 +175,9 @@ export function compileTrajectoryKeyboard(desktopDir) {
     `(0, react_jsx_runtime.jsx)("span", { children: t("column.tools") }),
           (0, react_jsx_runtime.jsx)("span", {"data-eda-trajectory-stage-label": true, children: t("column.stage")})`);
   bundle = replaceOne(bundle, 'end: spans.length + offset + 1,', `end: spans.length + offset + 1,
-          realStart: cell.startedAt, realEnd: cellRange(cell)?.end, callId: cell.callId,`);
+          realStart: cell.startedAt, realEnd: cellRange(cell)?.end, callId: cell.callId, recordId: trajectoryRecordId(cell),`);
   bundle = replaceOne(bundle, '...range,\n\t\t\t\t\t\tindex: cell.index,', `...range,
-            realStart: range.start, realEnd: range.end, callId: cell.callId,
+            realStart: range.start, realEnd: range.end, callId: cell.callId, recordId: trajectoryRecordId(cell),
             index: cell.index,`);
   bundle = replaceOne(bundle, '(0, react_jsx_runtime.jsx)("div", {\n\t\t\t\t\t\t\t\tclassName: TrajectoryTimeline_module_css_default.turnBoundaries,', `renderStageBands?.({model, mode, domainStyle:projectedDomainStyle, animate:animateViewport}),
               (0, react_jsx_runtime.jsx)("div", {
