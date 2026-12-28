@@ -27,3 +27,20 @@ test('report identifiers and command logs belong to results, separate from plann
     path: 'test.log',
   });
 });
+
+test('command tails keep tool JSON separate from LF and CRLF runner records', async () => {
+  const {commandTail} = await import('../../runner/command-outcome.mjs');
+  const result = {text: '中文 PDF\nEDA_RESOURCES=inline text'};
+  const json = JSON.stringify(result);
+  for (const eol of ['\n', '\r\n']) {
+    for (const toolEol of ['\n', '\r\n']) {
+      const raw = 'launcher' + eol + 'EDA_COMMAND_PID=87' + eol +
+        'EDA_RESOURCES={"cpus":2}' + eol + json + toolEol +
+        'EDA_CONTAINER_STATE={"exitCode":0}' + eol;
+      assert.equal(commandTail(raw), json + toolEol);
+      assert.deepEqual(JSON.parse(commandTail(raw)), result);
+    }
+    const diagnostics = 'note: EDA_RESOURCES=real text' + eol + 'EDA_CONTAINER_STATE=partial';
+    assert.equal(commandTail(diagnostics), diagnostics);
+  }
+});

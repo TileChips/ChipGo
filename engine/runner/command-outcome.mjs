@@ -11,3 +11,10 @@ export function commandOutcome(output, returncode, expectedFailure) {
     diagnosticCompleted:expected,
     nextActions:failureLines.length&&!expected?['Inspect the inner failure and retain its exit status']:[]};
 }
+
+// Host-side Python can emit CRLF alongside LF from a Linux container.
+export function commandTail(output) {
+  return output
+    .replace(/^.*?EDA_COMMAND_PID=\d+\r?\n/s, '')
+    .replace(/^EDA_(?:RESOURCES|CONTAINER_STATE)=[^\r\n]*\r?\n/gm, '');
+}

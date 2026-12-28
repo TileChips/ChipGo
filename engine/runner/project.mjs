@@ -12,7 +12,7 @@ import {capture,recordCommandChanges} from './command-changes.mjs';
 import {exclusion, digestFile as digest} from './inputs.mjs';
 import {readFileWithin} from './file-bytes.cjs';
 import {protectedRtl} from '@chipgo/core/policy/execution-policy';
-import {commandOutcome} from './command-outcome.mjs';
+import {commandOutcome, commandTail} from './command-outcome.mjs';
 import {costConfig} from '@chipgo/core/policy/cost-budget';
 export {digest};
 const MAX_TEXT_BYTES = 8 * 1024 * 1024;
@@ -295,9 +295,7 @@ export class ProjectTools{
           preparationSeconds,
           transportReused: !!staged?.reused,
           log: path.basename(log),
-          tail: output
-            .replace(/^.*?EDA_COMMAND_PID=\d+\r?\n/s, '')
-            .replace(/^EDA_(?:RESOURCES|CONTAINER_STATE)=.*\n/gm, ''),
+          tail: commandTail(output),
           error: limited ? 'Stopped after 16 MB of output. Reduce logging or fix the loop.' : error,
         };
         try {
