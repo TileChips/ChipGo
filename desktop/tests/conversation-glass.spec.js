@@ -1606,6 +1606,7 @@ test('Flow details use one time scale, pill actions and a single decision divide
   test.setTimeout(120000);
   await withConversationFixture(async ({page,native,data,sessionId,runId,sessionDir})=>{
     const reply=path.join(sessionDir,'runs',runId,'responses/req-5.json');
+    const eventId='req-5/0';
     const response=JSON.parse(fs.readFileSync(reply,'utf8'));
     response.result.evidence=[{path:'attempt-01/route-probe.log'}];
     fs.writeFileSync(reply,JSON.stringify(response));
@@ -1633,7 +1634,10 @@ test('Flow details use one time scale, pill actions and a single decision divide
         ? ['运行操作','逻辑综合','平面规划','布局','时钟树综合','布线','寄生提取后静态时序分析','签核']
         : ['Run activity','Logic synthesis','Floorplan','Placement','Clock tree synthesis','Routing','Post-extraction static timing analysis','Signoff']);
       expect(await labels.evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true);
-      const inspection=timeline.locator('[data-eda-execution-inspection="req-5/0"]');
+      // Resizing can put a different event under the pointer. Inspect the
+      // routing probe explicitly before checking its report and call actions.
+      await timeline.locator(`button[data-eda-execution-event="${eventId}"]`).hover();
+      const inspection=timeline.locator(`[data-eda-execution-inspection="${eventId}"]`);
       await expect(inspection.locator('[data-eda-badge-state="pass"].is-pill')).toHaveText(locale==='zh'?'通过':'Pass');
       const buttons=inspection.locator('.eda-execution-call-actions button');
       await expect(buttons).toHaveText(locale==='zh'?['打开报告','定位工具调用']:['Open report','Locate tool call']);
@@ -1651,11 +1655,11 @@ test('Flow details use one time scale, pill actions and a single decision divide
       await expect(flow.locator('[data-eda-flow] > [role=alert]')).toBeVisible();
       await native('workbench-action',{action:'flow-cancel-stop'});
     }
-    const evidence=await native('workbench-action',{action:'execution-event-open',eventId:'req-5/0',destination:'evidence'});
+    const evidence=await native('workbench-action',{action:'execution-event-open',eventId,destination:'evidence'});
     expect(evidence.event.evidencePath).toBe('attempt-01/route-probe.log');
     await expect.poll(async()=> (await native('view-state')).workbench.report?.status).toBe('ok');
     await native('workbench-action',{action:'report-close'});
-    await native('workbench-action',{action:'execution-event-open',eventId:'req-5/0',destination:'call'});
+    await native('workbench-action',{action:'execution-event-open',eventId,destination:'call'});
     await expect.poll(async()=> (await native('view-state')).view).toBe('trajectory');
   },{execution:true});
 });
