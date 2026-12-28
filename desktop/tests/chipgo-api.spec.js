@@ -1414,6 +1414,9 @@ test('physical signoff stages and scope in both languages',async()=>{
         const {nodeId}=await cdp.send('DOM.querySelector',{nodeId:root.nodeId,selector:'[data-eda-pipeline] [data-eda-stage="synthesis"]'});
         await cdp.send('CSS.forcePseudoState',{nodeId,forcedPseudoClasses:['hover']});
         await expect.poll(()=>first.evaluate(row=>getComputedStyle(row).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)');
+        // The grid keeps the wider workbench clipped during the sidebar transition.
+        // Hit-test the directory at its final position after restoring 100% zoom.
+        await expect(page.locator('[data-eda-frame-resizing]')).toHaveCount(0);
         expect(await first.evaluate(row=>{
           const rect=row.getBoundingClientRect();
           return document.elementFromPoint(rect.right-10,rect.top+rect.height/2)?.matches('.eda-stage-directory');
