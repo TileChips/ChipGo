@@ -97,6 +97,19 @@ test('installer manifest measures all six components and rejects changes after f
     assert.throws(verify,/INCOMPATIBLE/);
     fs.unlinkSync(file(name));
   }
+  // The native helper writes this diagnostic beside its executable after the
+  // first window opens. It must never be a packaged or downloadable component.
+  const log = helper.replace(/\.exe$/, '.log');
+  write(log, 'Startup PID=1234');
+  assert.deepEqual(verify(), manifest);
+  fs.appendFileSync(file(log), '\nStartup PID=1235');
+  assert.deepEqual(verify(), manifest);
+  assert.throws(() => buildComponentSet(resources, options), /INCOMPATIBLE/);
+  for (const name of [log + '.js', log.replace('windows.log', 'other.log'), log.replace('win-x64', 'x64')]) {
+    write(name, 'unexpected');
+    assert.throws(verify, /INCOMPATIBLE/, name);
+    fs.unlinkSync(file(name));
+  }
   for (const name of ['chipgo-workbench/lib/client.js', helper, 'app.asar', 'eda-setup/toolchain-linux-x64.json']) {
     const before = fs.readFileSync(file(name));
     write(name,'x'.repeat(before.length));
@@ -106,6 +119,16 @@ test('installer manifest measures all six components and rejects changes after f
     fs.writeFileSync(file(name),before);
   }
   assert.deepEqual(verify(),manifest);
+  fs.unlinkSync(file(log));
+  fs.linkSync(file(helper), file(log));
+  assert.throws(verify, /INCOMPATIBLE/);
+  fs.unlinkSync(file(log));
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(file(helper), file(log));
+    assert.throws(verify, /INCOMPATIBLE/);
+    fs.unlinkSync(file(log));
+  }
+  assert.deepEqual(verify(), manifest);
   // Rebuilding just one component never changes the measured identities of its peers.
   for (const [component,name] of [['client','chipgo-workbench/lib/client.js'],
     ['runtime',helper],['engine','eda-engine/desktop/eda/platforms/test/lock.json']]) {

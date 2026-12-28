@@ -135,6 +135,7 @@ async function boot(build, root, sessionId, mode = 'start') {
     assert.equal(activation.active, build.record.id);
     assert.equal(activation.phase, 'idle');
     await page.locator('.eda-hero-brand').first().waitFor({state: 'attached', timeout: 60000});
+    await page.locator('#eda-boot-overlay').waitFor({state: 'detached', timeout: 60000});
     if (!sessionId) {
       const created = await request(profile, '/v1/sessions', {cwd: path.join(root, 'project')});
       sessionId = created.id;
@@ -163,6 +164,8 @@ export async function testUpgrade(baseline, candidate, component) {
       stage(after, root);
     }
     const restart = await boot(after || before, root, first.sessionId, after ? 'upgrade' : 'start');
+    // Check the actual installation after native helpers have run and exited.
+    assert.equal(installation(installed).record.id, (after || before).record.id);
     if (after) {
       fs.renameSync(installed, path.join(root, 'candidate'));
       fs.renameSync(saved, installed);

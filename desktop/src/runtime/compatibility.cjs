@@ -235,11 +235,21 @@ function digestComponent(root) {
   return {...digestFiles(root, files), files};
 }
 
-function measureBundledSet(resources, {target, channel}) {
+// The Windows helper writes beside its executable after the desktop opens.
+// This is runtime output only. Build inventories and component feeds stay strict.
+const windowsHelperLog =
+  'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.log';
+
+function measureBundledSet(resources, {target, channel}, {installed = false} = {}) {
   check(targets.includes(target), 'target');
   const files = Object.fromEntries(names.map((name) => [name, []]));
   for (const file of listFiles(resources)) {
     if (file === 'component-set.json') continue;
+    if (installed && target === 'win32-x64' && file === windowsHelperLog) {
+      const stat = fs.lstatSync(path.join(resources, file));
+      check(stat.isFile() && stat.nlink === 1, file);
+      continue;
+    }
     files[componentOwner(file, target)].push(file);
   }
   const bytes = (name) => fs.readFileSync(path.join(resources, name));
@@ -296,7 +306,7 @@ function verifyBundledSet(resources, options) {
     const stat = fs.lstatSync(file);
     check(stat.isFile() && stat.size < 64 * 1024, 'manifest');
     const approved = validateComponentSet(JSON.parse(fs.readFileSync(file, 'utf8')), options);
-    matchSet(approved, measureBundledSet(resources, options));
+    matchSet(approved, measureBundledSet(resources, options, {installed: true}));
     return approved;
   } catch (error) {
     if (error.message.startsWith('INCOMPATIBLE')) throw error;
