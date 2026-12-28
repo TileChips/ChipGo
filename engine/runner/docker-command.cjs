@@ -23,7 +23,7 @@ function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
   if (!/^linux\/(amd64|arm64)$/.test(env.CHIPGO_EDA_PLATFORM))
     throw Error('Invalid EDA worker platform or image');
   const args = ['run','--rm','-i','--pull=never','--platform='+env.CHIPGO_EDA_PLATFORM,'--network=none',
-    '--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,nosuid,size=512m'];
+    '--read-only','--cap-drop=ALL','--security-opt=no-new-privileges','--tmpfs','/tmp:rw,nosuid,mode=1777,size=512m'];
   const bind = (source, readonly = false) => {
     if (!native.isAbsolute(source) || /[\0\r\n]/.test(source)) throw Error('Invalid Docker bind path');
     args.push('-v',source+':'+containerPath(source,platform)+(readonly ? ':ro' : ':rw'));
@@ -38,7 +38,9 @@ function dockerCommand(argv, platform, env, {project, isolated = false} = {}) {
     bind(engine,true);
     const runtime=native.join(env.EDA_WORKSPACE, 'desktop', 'eda', '.runtime');
     bind(runtime);
-    args.push('-e','TMPDIR='+containerPath(runtime,platform));
+    // Script probes need a writable, container-local home, including for
+    // numeric users with no passwd entry. Keep the image root read-only.
+    args.push('-e','HOME=/tmp','-e','TMPDIR='+containerPath(runtime,platform));
   }
   if (project) {
     const directory = fs.realpathSync(project);

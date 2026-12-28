@@ -92,6 +92,11 @@ test('isolate project commands on all platforms',()=>{
     assert.equal(executable,env.CHIPGO_DOCKER_CLI);
     assert.deepEqual(args.slice(-5),[image,...argv]);
     assert.ok(args.includes('--network=none') && args.includes('--read-only'));
+    assert.equal(args[args.indexOf('--tmpfs')+1],'/tmp:rw,nosuid,mode=1777,size=512m');
+    assert.ok(args.includes('HOME=/tmp'));
+    const user=environmentCommand(argv,'Ubuntu',platform,{...env,CHIPGO_DOCKER_USER:'1001:1002'}).args;
+    assert.equal(user[user.indexOf('--user')+1],'1001:1002');
+    assert.ok(user.includes('HOME=/tmp') && user.includes('--read-only'));
     assert.ok(!args.join(' ').includes('forbidden'));
     assert.ok(!args.some(value=>value.includes('docker.sock')));
     assert.ok(!transport(['bash'],{isolated:true}).args.some(value=>value.includes('docker.sock')));
