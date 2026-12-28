@@ -1,4 +1,4 @@
-## ChipGO v0.1.1
+## ChipGO v0.1.0
 
 Enable Linux containers in Docker. On first launch, pull the pinned toolchain from Docker Hub or build it locally with the bundled Dockerfile. ChipGO reuses the image after it passes verification.
 

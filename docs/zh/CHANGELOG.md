@@ -1,9 +1,9 @@
 # 版本变更
 
-## ChipGO v0.1.1
+## ChipGO v0.1.0
 
 - 本机实现、仿真和物理检查共用一个 EDA 镜像。桌面安装包内置 Python，支持按摘要拉取镜像或从 Dockerfile 构建。
 - 在通用设置中查看 Docker 资源、核对镜像身份、调整并行任务数与预留内存，或预约下次启动时切换镜像来源。
 - 启动窗口在组件校验期间显示进度。校验通过后启动 Host。首页动画在空闲时暂停。
 
-[发行说明](RELEASE_NOTES.md) · [验证范围](VALIDATION-0.1.1.md)
+[发行说明](RELEASE_NOTES.md) · [验证范围](VALIDATION-0.1.0.md)

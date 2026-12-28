@@ -119,7 +119,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 ## 路线图
 
-**目前只有 RTL → GDSII 流程经过端到端测试。** 使用时请准备好 RTL 设计和时序约束。你可以先运行[内置 PicoRV32 示例](#运行内置示例)，或查看[验证范围](docs/zh/VALIDATION-0.1.1.md)。
+**目前只有 RTL → GDSII 流程经过端到端测试。** 使用时请准备好 RTL 设计和时序约束。你可以先运行[内置 PicoRV32 示例](#运行内置示例)，或查看[验证范围](docs/zh/VALIDATION-0.1.0.md)。
 
 - [x] **RTL → GDSII** — 从 RTL 开始，完成综合、布局布线、时序与版图检查，导出 GDSII。
 - [ ] **Spec → RTL** — 根据设计规格确定微架构，生成可综合的 RTL，并对照规格验证功能。

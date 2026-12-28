@@ -1,4 +1,4 @@
-# ChipGO v0.1.1 validation scope
+# ChipGO v0.1.0 validation scope
 
 <!-- chipgo-channel: public -->
 

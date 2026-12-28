@@ -1,4 +1,4 @@
-# ChipGO v0.1.1 验证范围
+# ChipGO v0.1.0 验证范围
 
 <!-- chipgo-channel: public -->
 

@@ -10,7 +10,7 @@
 | [本地 Agent API](zh/AGENT_API.md) | [Local Agent API](en/AGENT_API.md) |
 | [工艺与流程适配](zh/FLOW_ADAPTERS.md) | [Technologies and flow adapters](en/FLOW_ADAPTERS.md) |
 | [安装包校验、升级与发布](zh/RELEASING.md) | [Installer verification, upgrades and releases](en/RELEASING.md) |
-| [发行说明](zh/RELEASE_NOTES.md) · [验证范围](zh/VALIDATION-0.1.1.md) | [Release notes](en/RELEASE_NOTES.md) · [Validation scope](en/VALIDATION-0.1.1.md) |
+| [发行说明](zh/RELEASE_NOTES.md) · [验证范围](zh/VALIDATION-0.1.0.md) | [Release notes](en/RELEASE_NOTES.md) · [Validation scope](en/VALIDATION-0.1.0.md) |
 
 ## 开发与维护 / Development
 

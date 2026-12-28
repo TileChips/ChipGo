@@ -1,4 +1,4 @@
-## ChipGO v0.1.1
+## ChipGO v0.1.0
 
 首次启动时，在 Docker 中启用 Linux 容器。选择从 Docker Hub 拉取经过锁定的工具链，或用内置 Dockerfile 本地构建。通过自检后，ChipGO 会复用该镜像。
 

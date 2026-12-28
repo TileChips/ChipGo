@@ -119,7 +119,7 @@ Start in Overview with the independent verdict, timing, physical checks and powe
 
 ## Roadmap
 
-**RTL → GDSII is the only workflow tested end to end.** Start with an existing RTL design and timing constraints. You can try the [bundled PicoRV32 project](#run-the-bundled-example) or review the [validation scope](docs/en/VALIDATION-0.1.1.md).
+**RTL → GDSII is the only workflow tested end to end.** Start with an existing RTL design and timing constraints. You can try the [bundled PicoRV32 project](#run-the-bundled-example) or review the [validation scope](docs/en/VALIDATION-0.1.0.md).
 
 - [x] **RTL → GDSII** — Synthesize RTL, place and route the design, check timing and layout, and export GDSII.
 - [ ] **Spec → RTL** — Turn a design specification into a microarchitecture and synthesizable RTL, then verify behavior against the specification.

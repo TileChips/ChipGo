@@ -1,6 +1,6 @@
 {
   "name": "eda-agent-studio",
-  "version": "0.1.1",
+  "version": "0.1.0",
   "description": "Local Spec/RTL-to-GDSII agent desktop, design cockpit and evidence workspace",
   "author": "ChipGO contributors",
   "private": true,
