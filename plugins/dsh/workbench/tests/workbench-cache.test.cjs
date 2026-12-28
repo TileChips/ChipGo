@@ -105,3 +105,28 @@ test('rapid conversation switches keep one background read and the latest queued
   first.resolve();await new Promise(r=>setTimeout(r,10));assert.deepEqual(calls,['a','c']);
   queue.select({sessionId:'d'},'d');queue.dispose();await new Promise(r=>setTimeout(r,10));assert.deepEqual(calls,['a','c']);
 });
+
+test('opening a workbench survives a locale switch without following a new project', async () => {
+  const {createWorkbenchLoader} = await import('../src/data/loader.mjs');
+  const row = {id:'session-a',cwd:'/first'};
+  let locale = 'zh', active = row.id;
+  const load = createWorkbenchLoader({
+    locale:{getLocale:()=>({active:locale})},
+    sessions:{list:{getSnapshot:()=>({byId:{[row.id]:row}})}},
+  },()=>active);
+  const opening = load();
+  locale = 'en';
+  active = 'session-b';
+  const result = await opening;
+  assert.equal(result.sessionId,row.id);
+  assert.equal(result.sessionCwd,'/first');
+
+  const changed = load({sessionId:row.id});
+  row.cwd = '/second';
+  locale = 'zh';
+  await assert.rejects(changed,{code:'WORKBENCH_SELECTION_CHANGED'});
+  const removed = load({sessionId:row.id});
+  row.archived = true;
+  locale = 'en';
+  await assert.rejects(removed,{code:'WORKBENCH_SELECTION_CHANGED'});
+});

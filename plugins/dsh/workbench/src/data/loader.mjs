@@ -325,9 +325,9 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
     const rows=visible();
     return requested ? rows.find(row=>sameSessionId(row.id,requested)) : null;
   };
-  const keyOf=(selection={})=>{
+  const keyOf=(selection={},locale=ctx.locale.getLocale().active)=>{
     const row=scope(selection);
-    return row ? workbenchSelectionKey(row,selection.runId,getSessionProject(row.id),ctx.locale.getLocale().active) : null;
+    return row ? workbenchSelectionKey(row,selection.runId,getSessionProject(row.id),locale) : null;
   };
   const cache=createWorkbenchCache({read,keyOf,selectionChanged:()=>Error(lz('对话或项目已变化，请重试。','The conversation or project changed. Please retry.')),valid:(value,selection)=>{
     const row=scope(selection);
@@ -336,7 +336,20 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
   // Freeze the requested conversation before async reads; an implicit active
   // selection must never drift to the next conversation while awaiting I/O.
   const resolve=(selection={})=>({...selection,sessionId:selection.sessionId === undefined ? scope(selection)?.id || null : selection.sessionId});
-  const load=(selection={},options)=>cache(resolve(selection),options);
+  const load=async (selection={},options)=>{
+    const request=resolve(selection);
+    const locale=ctx.locale.getLocale().active;
+    const key=keyOf(request,locale);
+    try {
+      return await cache(request,options);
+    } catch(error) {
+      // Re-read once if only the language changed. Never follow another
+      // project, a removed session, or a new implicit selection across I/O.
+      if(error?.code!=='WORKBENCH_SELECTION_CHANGED' || !key ||
+         ctx.locale.getLocale().active===locale || keyOf(request,locale)!==key)throw error;
+      return cache(request,options);
+    }
+  };
   load.peek=(selection={})=>{
     const value=cache.peek(resolve(selection));
     if(!value)return null;
