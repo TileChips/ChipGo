@@ -45,7 +45,9 @@
     "AOI211_X1",
     "OAI211_X1"
   ],
-  "defPinGeometry": null,
+  "streamOverrides": {
+    "produce-placement-blockages": ["true", "false"]
+  },
   "followAssetLinks": false,
   "makeVariables": {},
   "drc": {},

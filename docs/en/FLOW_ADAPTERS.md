@@ -144,6 +144,18 @@ lassign [dict get $r reportFiles] timingReport powerReport
 
 Supply arrays of config-relative paths for `ADDITIONAL_LEFS`, `ADDITIONAL_LIBS`, `ADDITIONAL_GDS`, and `ADDITIONAL_CDL`. When supplying GDS views, include a matching GDS cell for each LEF cell used by the design. Use unique subcircuit names across the LVS reference libraries. Macro views freeze with the inputs and changes require readmission.
 
+For physical signoff with native `orfs.json`, pass its path in `design.config`. Retries retain the existing testbench or frozen workload. For gate activity power, provide `preflight.workload` in `project_prepare` and set `definition.execution.require_power_workload=true` in `task_propose`. Vectorless estimates cannot establish a workload power improvement.
+
+Set `LVS_MODE` in `orfs.json` to choose the verification scope. ChipGO selects it from frozen inputs before comparison. A full LVS failure never triggers a black-box retry.
+
+| Value | Scope |
+| --- | --- |
+| `auto` (default) | Run full LVS for standard-cell designs or projects with macro CDL. On Nangate45, use macro black boxes when LEF, Liberty and GDS views are supplied without macro CDL. |
+| `full` | Run full LVS. Macro GDS requires the corresponding macro CDL. |
+| `macro_blackbox` | Check standard cells, top-level nets and macro pin connections on Nangate45. All three macro views are required. Declared CDL cannot be discarded. |
+
+Black-box LVS excludes transistors inside macros. When all required checks pass, the verdict records `PASS_WITH_LIMITATIONS`, `lvs_mode` and `lvs_verification.macro_internals_verified=false`. Timing, antenna, DRC and all other independent checks still apply.
+
 In a source environment, use the command below to compare a flattened SRAM layout with its reference and inspect `lvs.json`. Omit `--normalize` for already flat inputs. Qualify the full project through the complete acceptance flow.
 
 Set `MACRO`, `GDS`, `CDL` and `OUTPUT_DIR` to the macro name, layout path, reference netlist path and a new output directory. Run from the repository root.

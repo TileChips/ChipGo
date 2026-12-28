@@ -323,7 +323,7 @@ export class EdaSession {
       const backend = intent !== 'adapter' && (intent === 'backend' || preflight || (!intent && pending?.source === source));
       if (backend && !task?.requirements) {
         const input = task?.workFolder || source;
-        if (needsPowerPreflight(input)) {
+        if (needsPowerPreflight(input, {requireWorkload: Boolean(preflight?.workload)})) {
           atomicJsonWrite(marker, {cwd:this.cwd, relative:selected, source});
           if (!preflight) throw Error('PROJECT_PREFLIGHT_REQUIRED: Inspect the design and call project_prepare with intent="backend" and a preflight plan for RTL, SDC and a representative power TB.');
           if (task) {

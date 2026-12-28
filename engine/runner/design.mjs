@@ -9,8 +9,8 @@ import {coverageDeclaration} from './implementation-results.mjs';
 import {PDK_PLATFORMS, platformId} from './platforms.mjs';
 import {assertOracleIdentity, oracleFiles} from './oracle-identity.mjs';
 import {adaptSdc,renderSdc} from './sdc.mjs';
-import {resolveDesignPaths} from './design-paths.mjs';
-import {verificationDependencies} from './verification-dependencies.mjs';
+import {isGeneratedInput,resolveDesignPaths} from './design-paths.mjs';
+import {collectRtlDependencies,verificationDependencies} from './verification-dependencies.mjs';
 import {admitPowerWorkload} from './power-workload.mjs';
 export function prepareDesign(spec,design){
   const dest=path.join(spec.traceDir,'design-input');
@@ -89,7 +89,7 @@ function collectPhysicalData(design, root, files, add) {
     for (const [relative, source] of Object.entries(design.data_files)) {
       const target = relative.replaceAll('\\','/');
       if (!target || /^[A-Za-z]:|^\//.test(target) || target.split('/').some(part => !part || part === '.' || part === '..' || blocked(part))
-          || ['config.json','task-requirements.json','benchmark-spec.json','input-paths.json','implementation-intent.json','power-policy.json'].includes(target))
+          || isGeneratedInput(target))
         throw Error('Invalid design.data_files destination: '+relative);
       const file = confined(root,source);
       if (files.has(target) && digest(files.get(target)) !== digest(file))
@@ -129,7 +129,7 @@ function admitDesign(spec,input){
   let pathResolution=[];
   if(design.config){const p=confined(root,design.config);
     if (path.extname(p).toLowerCase()!=='.json') throw Error('design.config requires a project JSON file.' + (spec.technology ? '' : ' ChipGO generates the ORFS Make configuration.'));
-    const resolved=resolveDesignPaths(root,p,JSON.parse(fs.readFileSync(p,'utf8')),{registered:Boolean(spec.technology)});
+    const resolved=resolveDesignPaths(root,p,JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,'')),{registered:Boolean(spec.technology)});
     config=resolved.config;pathResolution=resolved.records;
     for(const [rel,file] of resolved.files)add(file,rel);
     addProjectFile(design.config);
@@ -168,6 +168,7 @@ function admitDesign(spec,input){
   if (physical) collectPhysicalData(design, root, files, add);
   const powerPolicy = spec.requireWorkload ? admitPowerWorkload(root, spec.previousPowerInput, files, add) : null;
   const platform = validatePlatformInputs(spec, config);
+  if(physical && !spec.technology) collectRtlDependencies(root, config, files);
   fs.mkdirSync(dest,{recursive:true});for(const [rel,p]of files){const out=path.join(dest,rel);fs.mkdirSync(path.dirname(out),{recursive:true});fs.copyFileSync(p,out);}
   if(pathResolution.length)fs.writeFileSync(path.join(dest,'input-paths.json'),JSON.stringify(pathResolution,null,2));
   if(!config.SIGNOFF_SDC_FILE && config.PNR_SDC_FILE)config.SIGNOFF_SDC_FILE=config.PNR_SDC_FILE;

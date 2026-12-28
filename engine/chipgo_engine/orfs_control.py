@@ -13,7 +13,7 @@ from routing_progress import compare_congestion
 from config_probe import memory_preflight
 from repair_policy import parameter_schema, validate_changes, change_plan
 from electrical import repair_observation
-from optimization.repair import automatic_repair as automatic_repair
+from optimization.repair import automatic_repair as automatic_repair, library_readmission
 import orfs_exploration
 
 
@@ -45,7 +45,9 @@ def placement_probe_observed(bridge):
 
 def repair_options(bridge, args, supervised):
     e = bridge.engine
-    candidate=bridge.automatic_repair(bridge.stage_failure())
+    failure=bridge.stage_failure()
+    candidate=bridge.automatic_repair(failure)
+    readmission=library_readmission(e,bridge.verdict) if supervised and not failure else None
     if candidate:
         candidate={**candidate, 'expected_benefit':candidate['reason'],
                    'risk':'May regress timing, area or another physical check; independent reacceptance required',
@@ -55,7 +57,6 @@ def repair_options(bridge, args, supervised):
     gaps=[]
     if (lvs.get('well_tie_evidence') or {}).get('missing_contact_geometry'):
         gaps.append('No verified compatible well-contact master or insertion/export control is available; density changes cannot create missing geometry')
-    failure=bridge.stage_failure()
     probes=sorted(e.work.glob('route-probes/*/receipt.json'))
     probe_results=[read(file) for file in probes]
     probe_options=None
@@ -67,7 +68,8 @@ def repair_options(bridge, args, supervised):
                                adjustments=[e.config.get('ROUTING_LAYER_ADJUSTMENT'),.25,.15],
                                remaining=orfs_exploration.remaining_slots(e.work),
                                timeout_seconds=min(600,e.timeout),iterations=5)
-    return dict(checkpoint_options=checkpoints.available(e,args.get('changes',{})),
+    return dict(**({'readmission_repair':readmission} if readmission else {}),
+                checkpoint_options=checkpoints.available(e,args.get('changes',{})),
                 exploration=orfs_exploration.options(e, supervised, args.get('changes', {})),
                 candidate=candidate,route_probe=probe_options,
                 probe_receipts=[{key:row[key] for key in ('receipt','status','adjustment','checkpoint_sha256','comparisons')}

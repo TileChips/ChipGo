@@ -11,6 +11,7 @@ from tempfile import TemporaryDirectory
 from toolchain import LOCK, ENVIRONMENT, safe_path, FINISH_REPORT, ROUTE_REPORT
 from common import HERE, LOCAL_IMAGE, ORFS_LOCK_FILES, ORFS_ROOT, PINS, PLATFORM as PDK, STREAM_TECH_NAME, TECHNOLOGY, read, save, sha
 from floorplan_constraints import HOOKS, STAGE_REPORTS, TCL_HELPER
+from lvs_blackbox import BLACKBOX_LVS_SCRIPTS
 from repair_policy import CONTRACT
 from project_stage_records import atomic_copy, metrics_for, reference_large
 
@@ -231,7 +232,7 @@ def index_stage(work, config, stage, *, project=None, status=None, result=None, 
                 copy('scripts',impl/filename)
     if stage=='extracted_sta':
         copy('scripts',tools/'util/def2stream.py')
-        if TECHNOLOGY['defPinGeometry']:
+        if TECHNOLOGY['streamOverrides']:
             copy('scripts',impl/STREAM_TECH_NAME)
     if prefix:
         for kind in ('results','reports','logs'):
@@ -250,7 +251,7 @@ def index_stage(work, config, stage, *, project=None, status=None, result=None, 
         copy('outputs',final/'metrics.json','final/metrics.json')
         for file in ('write_macro_lef.tcl','verify.py','klayout_stream_check.py','lvs_check.py',
                      'parallel_drc.py','well_geometry.py','workload_sim.py','workload_power.py','workload-power.tcl',
-                     'lvs/write_reference.tcl','lvs/read_report.py',*ORFS_LOCK_FILES,*LVS['integrity']):
+                     'lvs/write_reference.tcl','lvs/read_report.py',*BLACKBOX_LVS_SCRIPTS,*ORFS_LOCK_FILES,*LVS['integrity']):
             copy('scripts',HERE/file,file)
         if BUNDLE:
             copy('scripts',HERE/BUNDLE['file'],BUNDLE['file'])

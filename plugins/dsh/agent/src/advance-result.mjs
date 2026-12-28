@@ -14,9 +14,12 @@ export function compactAdvanceResult(response, runId, tag) {
     evidence:s.evidence,current_verdict:s.current_verdict?defined({passed:s.current_verdict.passed,result_status:s.current_verdict.result_status,acceptance_id:s.current_verdict.acceptance_id,failures:s.current_verdict.failures,checkCoverage:s.current_verdict.checkCoverage,repair_hints:s.current_verdict.repair_hints,electrical_diagnosis:s.current_verdict.electrical_diagnosis,
       electrical_checks:s.current_verdict.electrical_checks,measured_repairs:s.current_verdict.measured_repairs,
       lvs_diagnosis:s.current_verdict.lvs_diagnosis,
+      lvs_mode:s.current_verdict.lvs_mode, lvs_pass:s.current_verdict.lvs_pass,
+      macro_internals_verified:s.current_verdict.lvs_verification?.macro_internals_verified,
       physical_checks:s.current_verdict.physical_checks && Object.fromEntries(Object.entries(s.current_verdict.physical_checks)
         .map(([name,{status,returncode,seconds}])=>[name,{status,returncode,seconds}]))}):null,
   }),result:defined({passed:r.acceptance_pending ? undefined : r.passed,execution_passed:r.execution_passed,
+    lvs_mode:r.lvs_mode,lvs_pass:r.lvs_pass,
     acceptance_pending:r.acceptance_pending,deferred:r.deferred,reason:r.reason,tool_returncode:r.tool_returncode,admission:r.admission,returncode:r.returncode,status:r.status,result_status:r.result_status,
     synthesis_reuse:r.synthesis_reuse,checkpoint_reuse:r.checkpoint_reuse,
     diagnostic:r.diagnostic,budget:r.budget,error:r.error,failure_category:r.failure_category,blocked:r.blocked,next_action:r.next_action,observed_checks:r.observed_checks,coverage_evidence:r.coverage_evidence,

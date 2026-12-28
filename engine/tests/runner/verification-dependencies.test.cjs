@@ -94,3 +94,55 @@ test('comments do not introduce dependencies and include cycles terminate', asyn
   fs.writeFileSync(path.join(f.task.workFolder, 'nested.vh'), '`include "checks.vh"\n');
   assert.deepEqual(Object.keys(scan(f.task.workFolder, 'tb.v', {})), ['checks.vh', 'nested.vh']);
 });
+
+test('physical RTL can reference nested headers and MEM data only inside the project', async (t) => {
+  const {prepareDesign} = await import('../../runner/design.mjs');
+  const {root, task} = await fixture(t);
+  const projectFolder = task.workFolder;
+  const write = (relative, text) => {
+    const file = path.join(projectFolder, relative);
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, text);
+  };
+  let attempt = 0;
+  const admit = (text) => {
+    write('rtl/entry.v', text);
+    return prepareDesign(
+      {
+        projectFolder,
+        traceDir: path.join(root, 'physical-' + attempt++),
+        verificationPolicy: 'physical-signoff',
+      },
+      {sources: ['rtl/entry.v'], top: 'core', clock: 'clk', period: 10},
+    );
+  };
+  write('rtl/data.mem', '1011');
+  write('include/header.svh', '`include "header.svh"\n');
+  const ok = admit(
+    [
+      '`include "../include/header.svh"',
+      'initial $readmemb("data.mem",words);',
+      '/* `include "missing.vh" */ // $readmemh("unused.hex",words);',
+    ].join('\n'),
+  );
+  assert.deepEqual(Object.keys(ok.source_hashes).sort(), [
+    'include/header.svh',
+    'rtl/data.mem',
+    'rtl/entry.v',
+  ]);
+  assert.equal(fs.readFileSync(path.join(ok.dir, 'rtl/data.mem'), 'utf8'), '1011');
+  write('data.mem', '0001');
+  assert.throws(() => admit('$readmemh("data.mem",words);'), /Ambiguous RTL dependency/);
+  assert.throws(() => admit('`include "../../other.vh"'), /DESIGN_INPUT_MISSING/);
+  assert.throws(() => admit('$readmemh("missing.mem",words);'), /DESIGN_INPUT_MISSING/);
+  assert.throws(() => admit('`include "../.env"'), /restricted RTL/);
+  assert.throws(() => admit('$readmemh("power-policy.json",words);'), /Reserved RTL/);
+  const external = path.win32.join('Q:' + path.win32.sep, 'outside.vh');
+  assert.throws(() => admit('`include "' + external + '"'), /restricted RTL/);
+  fs.symlinkSync(
+    path.join(projectFolder, 'include'),
+    path.join(projectFolder, 'linked'),
+    process.platform === 'win32' ? 'junction' : 'dir',
+  );
+  assert.throws(() => admit('`include "../linked/header.svh"'), /symlink/i);
+});

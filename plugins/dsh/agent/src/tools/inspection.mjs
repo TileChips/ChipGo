@@ -11,7 +11,7 @@ import {CLIENT_STATE_RELATIVE, attemptRowsForTag} from '../read-model.mjs';
 import {attemptVerdictForTag} from '../results/verdict.mjs';
 import {runPort} from '../run-port.mjs';
 import {inspectResources} from '../services/resources.mjs';
-import {sshDelivery, isSshOrfsRun} from '../ssh-delivery.mjs';
+import {ensureSshReport, isSshOrfsRun} from '../ssh-delivery.mjs';
 import {registerExternal} from '../external.mjs';
 import {physicalOverhead} from '../../../../../engine/runner/api/results.mjs';
 import {toolAvailability} from '../confirmation.mjs';
@@ -157,26 +157,16 @@ function registerRunReports({store, register}) {
     const runsRoot = path.join(store.workspace, `${EDA_RUNTIME_RELATIVE}/runs`);
     const runDir = confined(runsRoot, tag);
     let relative = args.path;
-    let file = confined(runDir, relative, true);
-    if (!TEXT_REPORT.test(file))
+    const requested = confined(runDir, relative, true);
+    if (!TEXT_REPORT.test(requested))
       throw Error('Text reports only. Use eda_evidence for structured results.');
-    if (!fs.existsSync(file) && isSshOrfsRun(owned?.run)) {
-      const index = readJson(path.join(runDir,'ssh-artifacts.json'),{})?.files || [];
-      const attempt = owned.state?.engineState?.attempt;
-      if (!/^attempt-\d+\//.test(relative) && Number.isInteger(attempt)) {
-        relative = `attempt-${String(attempt).padStart(2,'0')}/${relative}`;
-        file = confined(runDir,relative,true);
-      }
-      if (!fs.existsSync(file)) {
-        const remote = index.find(row=>row.path===relative);
-        if (!remote || remote.bytes > 1024*1024)
-          return {available:false,remoteBytes:remote?.bytes??null,path:relative,
-            next_action:{name:'eda_ssh_evidence',arguments:remote?{run:runId,action:'download',path:relative}:
-              {run:runId,action:'list',query:path.basename(relative)}}};
-        await sshDelivery(store.workspace,owned.run,{action:'download',path:relative});
-      }
+    if (!fs.existsSync(requested) && isSshOrfsRun(owned?.run)) {
+      const report = await ensureSshReport(store.workspace,owned,relative);
+      if (!report?.available) return report ?? {available:false,remoteBytes:null,path:relative,
+        next_action:{name:'eda_ssh_evidence',arguments:{run:runId,action:'list',query:path.basename(relative)}}};
+      relative = report.path;
     }
-    confined(runDir,relative);
+    const file = confined(runDir,relative);
     if (!fs.statSync(file).isFile()) throw Error('Select a file');
     return {run:tag,runId,tag,path:path.relative(runDir,file).split(path.sep).join('/'),sha256:digest(file),...reportText(file,args)};
   });

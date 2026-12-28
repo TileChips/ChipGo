@@ -37,7 +37,7 @@
   "defaultExclusions": [
     "*_1"
   ],
-  "defPinGeometry": null,
+  "streamOverrides": {},
   "followAssetLinks": false,
   "makeVariables": {
     "TRACK_OPTION": "9t",

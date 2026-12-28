@@ -1182,7 +1182,7 @@ app.whenReady().then(async () => {
           const {stage,step,steps,fraction}=progress;
           if (stage==='image-pull' || stage==='image-build') {
             const detail=stage==='image-pull'
-              ? require('./setup/image-progress.cjs').progressLabel(progress,uiLanguage()!=='zh')
+              ? require('./setup/image-progress.cjs').progressDetail(progress)
               : uiText('正在构建镜像 · 步骤 ','Building image · Step ') + step + '/' + steps;
             void startupProgress(stage,bootProgress,detail);
           } else if (Number.isFinite(fraction)) void startupProgress('online-files',toolchainFilePercent(fraction));

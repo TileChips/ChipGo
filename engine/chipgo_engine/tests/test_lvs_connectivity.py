@@ -13,13 +13,61 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from common import HERE, ORFS_PLATFORMS, PLATFORM_DIR, sha
+from common import HERE, ORFS_PLATFORMS, PLATFORM_DIR, STREAM_TECH_NAME, TECHNOLOGY, sha
+from lvs_blackbox import blackbox_views, prepare_blackboxes, validate_blackbox_evidence
 from lvs_check import extraction_failure, diagnose_lvs, check_lvs
 from lvs_sram import compare_sram_hierarchy, matching_sram_views, merge_macro_libraries
+from orfs_flow import materialize_stream_tech
 from physical_checks import PhysicalChecks
 
 
 class LvsClassificationTests(unittest.TestCase):
+    def test_macro_receipt_cannot_imply_full_coverage_or_hide_missing_instances(self):
+        catalogue = dict(top='top', masters={'unit':dict(instances=2, pins={'d':[]})})
+        counts = dict(instances=2, matched_instances=2, pins=1, connected_terminals=2)
+        record = dict(top='top', passed=True, top_matched=True, failed_circuits=[], mode='macro_blackbox',
+                      method='macro_blackbox', macro_internals_verified=False, macro_masters={'unit':counts})
+        validate_blackbox_evidence(catalogue, record)
+        for changed in (dict(mode='full'), dict(macro_internals_verified=True), dict(macro_masters={}),
+                        dict(macro_masters={'unit':dict(counts, matched_instances=1)}),
+                        dict(top_matched=False), dict(extraction_issues=['short'])):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                validate_blackbox_evidence(catalogue, dict(record, **changed))
+        failure = extraction_failure('CHIPGO_LVS_MACRO_INTERFACE: Missing macro pin metal')
+        self.assertFalse(failure['transient'])
+        self.assertEqual(failure['failure_class'], 'macro_view_mismatch')
+
+    def test_macro_scope_requires_matching_frozen_and_physical_interfaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = dict(ADDITIONAL_LEFS=['cell.lef'], ADDITIONAL_LIBS=['cell.lib'], ADDITIONAL_GDS=['cell.gds'])
+            (root/'cell.lef').write_text('MACRO unit\n CLASS BLOCK ;\n PIN d\n END d\nEND unit\n')
+            (root/'cell.lib').write_text('cell (other) {}\n')
+            (root/'cell.gds').touch()
+            with self.assertRaisesRegex(ValueError, 'matching BLOCK'):
+                blackbox_views(config, root)
+            (root/'cell.lib').write_text('cell ("unit") {}\n')
+            views = blackbox_views(config, root)
+            self.assertEqual(views['ports'], {'unit':['d']})
+            self.assertEqual(views['hashes']['/input/cell.gds'], sha(root/'cell.gds'))
+            with self.assertRaisesRegex(ValueError, 'Duplicate'):
+                blackbox_views(dict(config, ADDITIONAL_GDS=['cell.gds','dir::cell.gds']), root)
+            deck = HERE/'platforms/nangate45/FreePDK45.lvs'
+            interfaces, reference = root/'ports', root/'reference.cdl'
+            definition = '.SUBCKT unit d\n.ENDS unit\n'
+            reference.write_text(definition)
+            for row, reason in [('BLOCK unit 1\nx 1 metal3 0 0 4 4', 'pins differ'),
+                                ('BLOCK unit 1\nd 1 metal3 0 0 0 4', 'Empty'),
+                                ('BLOCK top 1', 'conflicting'), ('BLOCK other 1', 'conflicting'),
+                                ('BLOCK unit 0', 'conflicting'), ('', 'Missing')]:
+                interfaces.write_text('1000\n' + row)
+                with self.subTest(row=row), self.assertRaisesRegex(ValueError, reason):
+                    prepare_blackboxes(views, interfaces, reference, deck, 'top', root)
+            interfaces.write_text('1000\nBLOCK unit 1\nd 1 metal3 0 0 4 4\n')
+            reference.write_text(definition * 2)
+            with self.assertRaisesRegex(ValueError, 'conflicting'):
+                prepare_blackboxes(views, interfaces, reference, deck, 'top', root)
+
     def test_execution_receipt_and_error_both_identify_connectivity_failure(self):
         class Checks:
             receipts={}
@@ -171,6 +219,98 @@ def sram_reference(cdl, master):
 @unittest.skipUnless(os.environ.get('CHIPGO_LVS_INTEGRATION')=='1',
                      'Set CHIPGO_LVS_INTEGRATION=1 inside the EDA image')
 class LvsPhysicalTests(unittest.TestCase):
+    def test_openroad_rejects_floating_macro_supplies(self):
+        from toolchain import OPENROAD
+        with tempfile.TemporaryDirectory(prefix='chipgo-lvs-power-') as tmp:
+            root = Path(tmp)
+            (root/'pins.def').write_text('VERSION 5.8 ;\nDESIGN probe ;\nUNITS DISTANCE MICRONS 2000 ;\n'
+                'DIEAREA ( 0 0 ) ( 6000 6000 ) ;\nCOMPONENTS 1 ;\n'
+                '- u unit + FIXED ( 0 0 ) N ;\nEND COMPONENTS\nEND DESIGN\n')
+            (root/'check.tcl').write_text(f'read_lef {{{PLATFORM_DIR/TECHNOLOGY["files"]["techLef"]}}}\n'
+                f'read_lef pins.lef\nread_def pins.def\nsource {{{HERE/"lvs/blackbox.tcl"}}}\n')
+            for kind in ('POWER','GROUND'):
+                with self.subTest(kind=kind):
+                    (root/'pins.lef').write_text('VERSION 5.7 ;\nMACRO unit\n CLASS BLOCK ;\n SIZE 1 BY 1 ;\n'
+                        f' PIN rail\n  DIRECTION INOUT ;\n  USE {kind} ;\n  PORT\n   LAYER metal3 ;\n'
+                        '   RECT 0 0 0.1 0.2 ;\n  END\n END rail\nEND unit\nEND LIBRARY\n')
+                    result = subprocess.run([OPENROAD, '-exit', 'check.tcl'], cwd=root,
+                                            capture_output=True, text=True, timeout=30)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(f'CHIPGO_LVS_MACRO_SUPPLY: u/rail requires a connected {kind} net',
+                                  result.stdout + result.stderr)
+
+    def test_def_export_excludes_placement_markers_and_preserves_real_vias(self):
+        from toolchain import KLAYOUT
+        with tempfile.TemporaryDirectory(prefix='chipgo-stream-') as tmp:
+            root = Path(tmp)
+            source = TECHNOLOGY['files']['streamTech']
+            frozen = root/'stage-toolchain/platforms/nangate45'/source
+            frozen.parent.mkdir(parents=True)
+            shutil.copyfile(PLATFORM_DIR/source, frozen)
+            folder = root/'implementation'
+            folder.mkdir()
+            materialize_stream_tech(folder)
+            rendered = folder/STREAM_TECH_NAME
+            process = subprocess.run([KLAYOUT, '-b', '-r', str(HERE/'tests/fixtures/stream_placement_probe.py'),
+                                      '-rd', 'root_dir='+tmp, '-rd', 'source_tech='+str(frozen),
+                                      '-rd', 'output_tech='+str(rendered),
+                                      '-rd', 'tech_lef='+str(PLATFORM_DIR/TECHNOLOGY['files']['techLef'])],
+                                     capture_output=True, text=True, timeout=60)
+            self.assertEqual(process.returncode, 0, process.stderr)
+            rendered.write_text(frozen.read_text())
+            with self.assertRaisesRegex(ValueError, 'Frozen KLayout technology changed'):
+                materialize_stream_tech(folder)
+            frozen.write_text('changed')
+            with self.assertRaisesRegex(ValueError, 'Unexpected KLayout technology'):
+                materialize_stream_tech(folder)
+
+    def test_blackbox_compares_multishape_terminals_and_rejects_opens_swaps_and_missing_metal(self):
+        from toolchain import KLAYOUT
+        with tempfile.TemporaryDirectory(prefix='chipgo-lvs-pins-') as tmp:
+            root = Path(tmp)
+            def run(script, **parameters):
+                args = [arg for key, value in parameters.items() for arg in ('-rd', f'{key}={value}')]
+                return subprocess.run([KLAYOUT, '-b', '-r', str(script), *args], timeout=60,
+                                      capture_output=True, text=True)
+            fixture = run(HERE/'tests/fixtures/macro_pin_probe.py', root_dir=tmp)
+            self.assertEqual(fixture.returncode, 0, fixture.stderr)
+            pins = ['d[0]', 'd[1]', 'VDD', 'VSS', 'q']
+            interfaces, reference = root/'ports', root/'reference.cdl'
+            interfaces.write_text('1000\nBLOCK unit 1\nSUPPLY VDD\nSUPPLY VSS\n' + ''.join(
+                f'{pin} 1 metal3 {x} 0 {x + 100} 200\n' for pin, x in zip(pins+['VDD'], range(0,2400,400))))
+            reference.write_text('* terminal test\n.SUBCKT unit d[0] d[1] VDD VSS q\n.ENDS unit\n'
+                                 '.SUBCKT TOP T0 T1 T2 T3\nX1 T0 T1 T2 T3 _unconnected_0 unit\n.ENDS TOP\n')
+            views = dict(ports={'unit':pins}, layouts=[str(root/'pins.gds')], hashes={})
+            catalogue, deck = prepare_blackboxes(views, interfaces, reference,
+                HERE/'platforms/nangate45/FreePDK45.lvs', 'TOP', root)
+            for case in ('connected','open','swapped','short','missing'):
+                with self.subTest(case=case):
+                    report, receipt = root/(case+'.lvsdb'), root/(case+'.json')
+                    comparison = run(deck, input=root/(case+'.gds'), schematic=reference,
+                                     lvs_report=report, macro_catalogue=catalogue)
+                    if case == 'missing':
+                        self.assertNotEqual(comparison.returncode, 0)
+                        self.assertIn('Missing macro pin metal', comparison.stderr)
+                        continue
+                    self.assertEqual(comparison.returncode, 0, comparison.stderr)
+                    review = run(HERE/'lvs/read_report.py', expected_top='TOP', lvs_report=report,
+                                 receipt=receipt, macro_catalogue=catalogue)
+                    self.assertEqual(review.returncode, 0, review.stderr)
+                    record = json.loads(receipt.read_text())
+                    self.assertEqual(record['passed'], case == 'connected', record)
+                    self.assertIs(record['macro_internals_verified'], False)
+                    if record['passed']:
+                        self.assertEqual(record['macro_masters']['unit']['connected_terminals'], 4)
+                        # The unused fifth terminal is legal as a signal only.
+                        changed = json.loads(catalogue.read_text())
+                        changed['masters']['unit']['supplies'].append('Q')
+                        supply = root/'supply.json'
+                        supply.write_text(json.dumps(changed))
+                        verdict = run(HERE/'lvs/read_report.py', expected_top='TOP', lvs_report=report,
+                                      receipt=receipt, macro_catalogue=supply)
+                        self.assertEqual(verdict.returncode, 0, verdict.stderr)
+                        self.assertFalse(json.loads(receipt.read_text())['passed'])
+
     def sram_views(self, *, pair):
         root = Path(os.environ['CHIPGO_LVS_SRAM_VIEWS']).resolve(strict=True)
         catalog = json.loads((root/'catalog.json').read_text(encoding='utf-8'))

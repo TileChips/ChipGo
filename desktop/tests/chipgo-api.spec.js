@@ -1542,6 +1542,19 @@ test('physical signoff stages and scope in both languages',async()=>{
       await native('workbench-action',{action:'focus-section',section:'metrics'});
       const metricsShot=await native('capture');
       fs.writeFileSync(path.join(data,'overview-metrics-'+locale+'.png'),Buffer.from(metricsShot.data,'base64'));
+      for (const [lvsMode,zh,en] of [['full','完整 LVS','Full LVS'],['macro_blackbox','宏黑盒 LVS','Macro black-box LVS']]) {
+        await seed({...base,state:'completed',verdictPassed:true,currentStage:'verify',resultStatus:'PASS',
+          acceptanceMetrics:{...acceptanceMetrics,lvsMode},lvsMode});
+        await native('workbench-action',{action:'refresh'});
+        await native('workbench-action',{action:'focus-section',section:'acceptance'});
+        const lvs=card.locator('[data-eda-gate=lvs]');
+        await expect(lvs.locator('.eda-stage-record-name')).toHaveText(locale==='zh'?zh:en);
+        await expect(lvs).toHaveAttribute('data-eda-gate-state','pass');
+        if (lvsMode==='macro_blackbox') await expect(lvs).toContainText(locale==='zh'?'不比对内部电路':'internals excluded');
+        expect(await lvs.evaluate(row=>[...row.children].every(cell=>cell.scrollWidth<=cell.clientWidth+1))).toBe(true);
+        const capture=await native('capture');
+        fs.writeFileSync(path.join(data,'physical-lvs-'+lvsMode+'-'+locale+'.png'),Buffer.from(capture.data,'base64'));
+      }
     }
     console.log('Physical signoff API visual evidence:',data);
   }finally{await app.close();}

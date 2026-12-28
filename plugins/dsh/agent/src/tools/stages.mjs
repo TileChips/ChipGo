@@ -12,7 +12,7 @@ import {flowStages, orfsCommandArgs, orfsProfileForPdk, environmentCommand, linu
 import {readJson} from '../state.mjs';
 import {sendRunRequest, canResumeRun, engineRunDir} from '../runs.mjs';
 import {runPort} from '../run-port.mjs';
-import {sshDelivery} from '../ssh-delivery.mjs';
+import {ensureSshReport, sshDelivery} from '../ssh-delivery.mjs';
 import {reviewStoppedFailure} from '../stopped-review.mjs';
 import {apiOperationContext} from '../api-context.mjs';
 import {artifactReference, readSessionArtifact, resolveSessionArtifact, presentArtifacts, PRESENT_FILES_DESCRIPTION} from '../session-artifacts.mjs';
@@ -54,17 +54,18 @@ function registerStageReports({reportAttempt, store, register}) {
       evidence_query:{run:recovered.runId}};
   });
 
-  register({
-    name: 'eda_read',
-    description: 'Read current-session preparation or run reports. Optional run selects an owned run by ID or tag. JSON defaults to its head; logs default to their tail. Follow nextOffset to read the complete report. Binary artifacts support metadata/bytes modes.',
-    parameters: {run:{type:'string'}, path: {type: 'string'},evidence_id:{type:'string'}, mode: {type: 'string', enum: ['text', 'metadata', 'bytes']},offset:{type:'integer'},limit:{type:'integer'}},
-    isConcurrencySafe: true,
-  }, (args, {session}) => {
+  // Both text and artifact requests can refer to a cloud-only report.
+  async function readOwnedReport(args, {session}) {
     try{return readSessionArtifact(session,args);}catch(error){
       if(!error.message.startsWith('EVIDENCE_NOT_FOUND:'))throw error;
       const run=error.tag??args.run,requested=error.evidencePath??args.path;
       const active=run?runPort(session).readRun(run):runPort(session).currentRun();
       if(!active || (args.path && path.isAbsolute(args.path)))throw error;
+      if (error.tag || args.path && !args.path.startsWith('ev1-')) {
+        const report=await ensureSshReport(store.workspace,active,requested);
+        if (report?.available) return readSessionArtifact(session,{...args,evidence_id:undefined,run:active.runId,path:report.path});
+        if (report) return {blocked:true,failure_category:'remote_evidence_deferred',...report};
+      }
       const ordinal=/^attempt-(\d+)[\\/]/.exec(requested??'');
       const attempt=ordinal?Number(ordinal[1]):active.state?.engineState?.attempt;
       const sources=diagnosticSources(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt,requested);
@@ -72,7 +73,14 @@ function registerStageReports({reportAttempt, store, register}) {
         receipts:apiOperationContext.getStore()?attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt):sources,
         next_action:sources[0]?.read??{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
     }
-  });
+  }
+
+  register({
+    name: 'eda_read',
+    description: 'Read current-session preparation or run reports. Optional run selects an owned run by ID or tag. Indexed SSH text reports up to 1 MiB download on demand. JSON defaults to its head; logs default to their tail. Follow nextOffset to read the complete report. Binary artifacts support metadata/bytes modes.',
+    parameters: {run:{type:'string'}, path: {type: 'string'},evidence_id:{type:'string'}, mode: {type: 'string', enum: ['text', 'metadata', 'bytes']},offset:{type:'integer'},limit:{type:'integer'}},
+    isConcurrencySafe: true,
+  }, readOwnedReport);
 
   register({
     name:'eda_export_lef',
@@ -115,7 +123,7 @@ function registerStageReports({reportAttempt, store, register}) {
     description: 'Return bounded metadata or base64 bytes for a current-run artifact. Use metadata for GDS/ODB/DEF/SPEF delivery evidence; bytes are capped at 4 MiB and never interpreted as text.',
     parameters: {run:{type:'string'}, path: {type: 'string', required: true}, mode: {type: 'string', enum: ['metadata', 'bytes']}},
     isConcurrencySafe: true,
-  }, (args, {session}) => readSessionArtifact(session,{...args,mode:args.mode||'metadata'}));
+  }, (args, ctx) => readOwnedReport({...args,mode:args.mode||'metadata'},ctx));
 
   register({name:'eda_present',description:'Present metadata and paths of files owned by this session; no publication or cross-session access.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},isConcurrencySafe:true},(args,{session})=>presentArtifacts(session,args.files));
 
@@ -124,7 +132,7 @@ function registerStageReports({reportAttempt, store, register}) {
 function registerStageReview({store, register}) {
   register({
     name: 'eda_review',
-    description: 'Record an evidence-backed decision. A model stage decision submits that stage. Check stageExecution for its own operation ID and status before reporting progress. Put 1–6 current-attempt evidence IDs or run-relative paths in the top-level evidence_refs array. Use phase failure after a failed stage. Cross-run changes use eda_compare.',
+    description: 'Record an evidence-backed decision. A model stage decision submits that stage. Check stageExecution for its own operation ID and status before reporting progress. Put 1–6 current-attempt evidence IDs or run-relative paths in the top-level evidence_refs array. Prefer the exact stageReceipt.evidence.path from eda_evidence. The local ssh-live.log tail is for monitoring only. Use phase failure after a failed stage. Cross-run changes use eda_compare.',
     parameters: {phase: {type: 'string', enum: ['input',...flowStages,'verify','failure'], required: true}, findings: {type: 'string'}, decision:{type:'json',description:'Choose {action:"stage"|"power"|"verify"|"restart"|"route_probe"|"inspect"|"finish"|"terminate",stage?:implementation stage,reason:your evidence-backed reasoning, target?:observed pin/net/rule, observation?:measurement, counterevidence?:contrary observation, capability_gap?:specific reason a measurement or repair is unavailable}. For a signoff ECO restart, supply candidate_id and cite the candidate evidence. A fresh model review is required after every execution.'}, evidence_refs: {type: 'array', items: {type: 'string'}}, metric_ids:{type:'array',items:{type:'string'}}, claims:{type:'json',description:'Exact current-attempt measured values with their timing corner.'}},
   }, async (args, {exec, session}) => {
     const active = runPort(session).currentRun();
@@ -148,6 +156,10 @@ function registerStageReview({store, register}) {
     }) : args.evidence_refs};
     if(active.run.begin?.model_supervised && Number.isInteger(attempt) && Array.isArray(reviewArgs.evidence_refs)){
       const prefix=`attempt-${String(attempt).padStart(2,'0')}/`;
+      if (reviewArgs.evidence_refs.some(ref => typeof ref === 'string' && path.basename(ref.replaceAll('\\','/')) === 'ssh-live.log'))
+        return {blocked:true,failure_category:'transient_review_evidence',attempt,
+          instruction:'ssh-live.log is a local progress tail. Cite the current stageReceipt.evidence or another saved report from eda_evidence.',
+          next_action:{name:'eda_evidence',arguments:{run:active.runId,attempt}}};
       if(reviewArgs.evidence_refs.some(ref=>typeof ref!=='string'||!ref.replaceAll('\\','/').startsWith(prefix)))
         return {blocked:true,failure_category:'stale_review_evidence',attempt,
           receipts:attemptResults(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt),

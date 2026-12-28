@@ -254,12 +254,20 @@ export function installLiquidGlass() {
   },'pointer');
   const onPointer=event=>{
     if(motion.matches)return;
-    pointer={record:recordAt(event.target),x:event.clientX,y:event.clientY,state:event.type==='pointerdown'?'pressed':event.buttons?'pressed':'hover'};
+    const record=recordAt(event.target);
+    // Clicking a child control must not tint the entire sidebar or header.
+    const pressed=(event.type==='pointerdown'||event.buttons) && record?.kind!=='sidebar' && record?.kind!=='header';
+    pointer={record,x:event.clientX,y:event.clientY,state:pressed?'pressed':'hover'};
     if(!pointerFrame)pointerFrame=requestAnimationFrame(applyPointer);
   };
-  const clearPointer=()=>{if(hovered)setState(hovered,'idle');hovered=null;};
+  const clearPointer=()=>{
+    cancelAnimationFrame(pointerFrame);pointerFrame=0;pointer=null;
+    if(hovered)setState(hovered,'idle');
+    hovered=null;
+  };
   for(const name of ['pointermove','pointerdown','pointerup'])document.addEventListener(name,onPointer,{passive:true});
-  document.addEventListener('pointerleave',clearPointer);window.addEventListener('blur',clearPointer);
+  for(const name of ['pointerleave','pointercancel'])document.addEventListener(name,clearPointer);
+  window.addEventListener('blur',clearPointer);
   const mutation=new MutationObserver(changes=>{
     if(changes.some(change=>!svg.contains(change.target)))schedule();
   });
@@ -306,7 +314,8 @@ export function installLiquidGlass() {
     mutation.disconnect();resizeObserver.disconnect();motion.removeEventListener('change',clearPointer);transparency.removeEventListener('change',schedule);window.removeEventListener('resize',schedule);
     document.removeEventListener('scroll',schedule,true);
     for(const name of ['pointermove','pointerdown','pointerup'])document.removeEventListener(name,onPointer);
-    document.removeEventListener('pointerleave',clearPointer);window.removeEventListener('blur',clearPointer);
+    for(const name of ['pointerleave','pointercancel'])document.removeEventListener(name,clearPointer);
+    window.removeEventListener('blur',clearPointer);
     removeFixture();for(const record of [...records.values()])detach(record);for(const [nav,group] of groups)removeGroup(nav,group);
     svg.remove();delete document.body.dataset.cmLiquidMode;document.body.removeAttribute('data-cm-overlay-open');activeController=null;
   };

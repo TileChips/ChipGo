@@ -11,7 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {preparePowerProject} from './power-preflight.mjs';
-import {inventory, digestFile} from './inputs.mjs';
+import {copyInputSnapshot, inventory, digestFile} from './inputs.mjs';
 import {verificationDependencies} from './verification-dependencies.mjs';
 import {physicalDefinition, enforcePhysical} from './implementation-results.mjs';
 import {buildBenchmarkSpec, writeBenchmarkSpec, expectedChecks} from './benchmark-spec.mjs';
@@ -81,20 +81,7 @@ const save = (p, v) => {
   }
 };
 export function copyInputs(source, dest) {
-  const scan = inventory(source),
-    manifest = {};
-  fs.mkdirSync(dest, {recursive: true});
-  for (const f of scan.files) {
-    const before = digestFile(f.absolute),
-      out = path.join(dest, f.path);
-    fs.mkdirSync(path.dirname(out), {recursive: true});
-    fs.copyFileSync(f.absolute, out);
-    if (digestFile(out) !== before || digestFile(f.absolute) !== before)
-      throw Error('Input changed during copy: ' + f.path);
-    manifest[f.path] = before;
-  }
-  Object.defineProperty(manifest, 'coverage', {value: scan.coverage});
-  return manifest;
+  return copyInputSnapshot(source, dest).hashes;
 }
 export function taskState(root) {
   return read(path.join(root, 'task.json'));
@@ -161,12 +148,9 @@ export function createVersion(
       inputSource = path.join(dir, 'prepared-input');
       adapted = preparePowerProject(nativeInput, inputSource, preflight);
     }
-    const copiedHashes = copyInputs(inputSource, work),
-      sourceHashes =
-        old?.sourceHashes ||
-        (preflight
-          ? Object.fromEntries(inventory(source).files.map((f) => [f.path, digestFile(f.absolute)]))
-          : copiedHashes);
+    const copied = copyInputSnapshot(inputSource, work),
+      original = adapted?.snapshot ?? copied,
+      sourceHashes = old?.sourceHashes ?? original.hashes;
     let workSourceHashes = old?.workSourceHashes;
     if (adapted) {
       const originals = workSourceHashes ?? sourceHashes;
@@ -175,8 +159,9 @@ export function createVersion(
           .filter(([, from]) => Object.hasOwn(originals, from))
           .map(([dest, from]) => [dest, originals[from]]),
       );
-      if (!adapted.copiedFrom['tests/power/capture.svh'])
-        workSourceHashes['tests/power/capture.svh'] = adapted.captureHash;
+      for (const name of ['tests/power/capture.svh', 'tests/power/workload.json']) {
+        if (!adapted.copiedFrom[name]) workSourceHashes[name] = copied.hashes[name];
+      }
     }
     const profile = definition.flowProfile
       ? old?.definition?.flowProfile === definition.flowProfile &&
@@ -225,7 +210,7 @@ export function createVersion(
       changedRequirements: version > 1,
       sourceHashes,
       ...(workSourceHashes ? {workSourceHashes} : {}),
-      inputCoverage: copiedHashes.coverage,
+      inputCoverage: old?.inputCoverage ?? original.coverage,
       requirementsStatus: preflight && old ? old.requirementsStatus : 'confirmed',
       previousVersion: old?.version || null,
     };

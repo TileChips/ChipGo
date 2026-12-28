@@ -11,7 +11,7 @@ const stages = {
   'ubuntu-dependencies': {percent:40, zh:'正在安装 Ubuntu 系统依赖', text:'Installing Ubuntu system dependencies'},
   images: {percent:52, zh:'正在检查 Python 和本地 EDA 镜像', text:'Checking Python and the local EDA image'},
   'image-build': {percent:61, zh:'正在本地构建 EDA 镜像，首次构建需要较长时间', text:'Building the EDA image locally. The first build may take a while.'},
-  'image-pull': {percent:61, zh:'正在下载 EDA 镜像，首次下载可能需要几分钟', text:'Downloading the EDA image. The first download may take several minutes.'},
+  'image-pull': {percent:61, zh:'正在准备 EDA 镜像', text:'Preparing the EDA image'},
   'image-check': {percent:69, zh:'正在核对镜像标识和平台', text:'Verifying image identity and platform'},
   verify: {percent:72, zh:'正在检查已安装的 EDA 工具', text:'Checking the installed EDA tools'},
   host: {percent:80, zh:'正在启动 ChipGO 工作区', text:'Starting the ChipGO workspace'},

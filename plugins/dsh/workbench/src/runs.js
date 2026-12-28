@@ -72,7 +72,8 @@ function pickProjected(live) {
   const out = {};
   for (const key of ['state', 'stale', 'benchmark', 'currentStage', 'attempts', 'verdictPassed', 'resultStatus', 'metrics', 'physicalDetails', 'gdsPath', 'layoutPath', 'layoutRevision', 'layoutMetadata', 'layoutGdsRevision', 'engineering', 'summary', 'power', 'artifacts', 'tag', 'source', 'evidenceDir', 'sessionId', 'sessionStateDir', 'live', 'heartbeatAt', 'lastError', 'updatedAt', 'title',
     'attemptRows', 'actions', 'activity', 'lifecycleNote', 'startedAt', 'completedAt', 'reportFiles', 'logTailPath', 'latestLogPath', 'logTail', 'externalVerdict',
-    'verificationPolicy', 'implementationPlatform', 'lvsPass', 'tokenUsage', 'modelCalls', 'overviewMetrics', 'stageDirectories', 'sshHostUsage','remoteExecution']) {
+    'verificationPolicy', 'implementationPlatform', 'acceptanceProtocol', 'acceptanceMetrics', 'lvsMode', 'lvsPass',
+    'tokenUsage', 'modelCalls', 'overviewMetrics', 'stageDirectories', 'sshHostUsage','remoteExecution']) {
     if (live[key] !== undefined) out[key] = live[key];
   }
   return out;

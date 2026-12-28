@@ -5,7 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const {saveSettings, loadPrefs, takeImageRequest} = require('../src/profile.cjs');
 const {runtimeStatus, readOptions, resourceEnv, validate} = require('../src/setup/runtime-options.cjs');
-const {downloadMeter, progressLabel, pullImage} = require('../src/setup/image-progress.cjs');
+const {downloadMeter, progressLabel, progressDetail, engineSocket, pullImage} = require('../src/setup/image-progress.cjs');
 const {prepareImage} = require('../src/setup/eda-image.cjs');
 
 const id = 'sha256:' + 'a'.repeat(64);
@@ -77,6 +77,37 @@ test('parallel pull updates use cumulative layer bytes and ignore cached layers 
   assert.match(progressLabel(samples.at(-1),false),/1 秒/);
 });
 
+test('image progress waits for unknown layer sizes and flushes completion without counting extraction',()=>{
+  const samples=[];
+  let now=0;
+  const update=downloadMeter(sample=>samples.push(sample),()=>now);
+  update({status:'Pulling fs layer',id:'a'});
+  update({status:'Waiting',id:'b'});
+  update({status:'Downloading',id:'a',progressDetail:{current:2**30,total:2**31}});
+  const unknown=progressDetail(samples.at(-1));
+  assert.equal(unknown.percent,null);
+  assert.equal(unknown.en,'1.00 GiB');
+  assert.equal(samples.at(-1).remaining,null);
+  now=1000;
+  update({status:'Already exists',id:'b'});
+  assert.equal(progressDetail(samples.at(-1)).percent,50);
+  update({status:'Download complete',id:'a'});
+  update({status:'Pull complete',id:'a'});
+  assert.equal(samples.length,3);
+  assert.deepEqual(progressDetail(samples.at(-1)),{percent:100,en:'2.00 / 2.00 GiB',zh:'2.00 / 2.00 GiB'});
+  update({status:'Downloading',id:'c',progressDetail:{current:1024}});
+  assert.equal(progressDetail(samples.at(-1)).percent,null);
+});
+
+test('Docker streams use only local Unix sockets or Windows named pipes',()=>{
+  const endpoint='npipe:////./pipe/dockerDesktopLinuxEngine';
+  assert.equal(engineSocket(endpoint,'win32'),path.win32.join('//.','pipe','dockerDesktopLinuxEngine'));
+  assert.equal(engineSocket(endpoint,'darwin'),undefined);
+  for (const remote of ['npipe:////server/pipe/docker_engine','npipe:////./pipe/../other','tcp://host:1234']) {
+    assert.equal(engineSocket(remote,'win32'),undefined);
+  }
+});
+
 test('private mirrors and unsupported transports retain the authenticated CLI',async()=>{
   const ref='docker.io/other/toolchain@'+id;
   for (const endpoint of ['unix:///test','npipe:////./pipe/docker_engine']) {
@@ -95,10 +126,11 @@ test('a verified local build is inspected exactly once and never contacts a regi
   assert.deepEqual(calls.map(args=>args.slice(0,3)),[['image','inspect',id]]);
 });
 
-test('an empty image store downloads through the local socket and an offline retry never activates an image',
-    {skip:process.platform === 'win32'}, async t=>{
+test('an empty image store downloads through the local socket and an offline retry never activates an image',async t=>{
   const root=profile(t);
-  const socket=path.join(root,'d.sock');
+  const endpoint=process.platform==='win32' ? 'npipe:////./pipe/chipgo-download-'+require('node:crypto').randomUUID()
+    : 'unix://'+path.join(root,'d.sock');
+  const socket=engineSocket(endpoint);
   const lock=require('../../engine/chipgo_engine/orfs-lock.json');
   const config=require('../../engine/chipgo_engine/docker-identities.json')[lock.image_id].config;
   const progress=[], requests=[];
@@ -115,7 +147,7 @@ test('an empty image store downloads through the local socket and an offline ret
   t.after(()=>server.close());
   const options={
     architecture:'arm64',lock,pull:'missing',interpreter:()=>'/python',
-    download:(ref,target)=>pullImage('unix://'+socket,ref,target,p=>progress.push(p),assert.fail),
+    download:(ref,target)=>pullImage(endpoint,ref,target,p=>progress.push(p),assert.fail),
   };
   const cli=async args=>{
     assert.equal(args[0],'image');
@@ -124,6 +156,7 @@ test('an empty image store downloads through the local socket and an offline ret
   };
   const result=await prepareImage(cli,undefined,{},options);
   assert.equal(progress[0].bytes,500);
+  assert.equal(progress.at(-1).bytes,1000);
   assert.equal(result.id,config);
   assert.equal(requests[0][0],'POST');
   assert.equal(requests[0][1].pathname,'/images/create');

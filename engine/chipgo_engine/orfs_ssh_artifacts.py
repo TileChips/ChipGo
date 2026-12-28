@@ -20,7 +20,7 @@ ATTEMPT_RECEIPTS = frozenset((
     'model-decision.json', 'analysis-evidence.json', 'acceptance.json', 'progress.json', 'workbench-evidence.json', 'design-graph.json.gz',
 ))
 CHECK_SUMMARIES = frozenset(('verdict.json', 'stream.json', 'lvs.json', 'physical-checks.json','drc-groups.json','well-geometry.json','well-review.json','well-unsplit.lyrdb',
-                             'lvs-sram.json','lvs-sram-normalization.json','topology.json'))
+                             'macro-blackboxes.json','lvs-sram.json','lvs-sram-normalization.json','topology.json'))
 IDENTITY = re.compile(r'attempt-\d+')
 
 

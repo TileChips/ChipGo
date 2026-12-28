@@ -2,13 +2,67 @@
 // conditional branches: changing a macro must not silently select an unfrozen test.
 import fs from 'node:fs';
 import path from 'node:path';
-import {confined, digest} from './project.mjs';
+import {blocked, confined, digest} from './project.mjs';
+import {inputLimits} from './inputs.mjs';
+import {readFileWithin} from './file-bytes.cjs';
+import {isGeneratedInput} from './design-paths.mjs';
 
 function withoutComments(text) {
   // Preserve quoted strings (including // inside paths) and line boundaries.
   return text.replace(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (token) =>
     token.startsWith('"') ? token : token.replace(/[^\r\n]/g, ' '),
   );
+}
+
+// ORFS reads literal RTL includes and memory initialization files independently
+// of the power testbench. Keep their project paths in the immutable input. Do
+// not evaluate HDL expressions, expand environment variables or run Tcl here.
+export function collectRtlDependencies(root, config, files) {
+  const patterns = config.VERILOG_FILES.map((value) => value.slice(5));
+  const directories = (config.VERILOG_INCLUDE_DIRS ?? []).map((value) => value.slice(5));
+  const sources = new Set(
+    [...files.keys()].filter((name) => patterns.some((pattern) => path.matchesGlob(name, pattern))),
+  );
+  let bytes = 0;
+  for (const name of sources) {
+    const data = readFileWithin(files.get(name), inputLimits.fileBytes);
+    if (!data || (bytes += data.length) > inputLimits.bytes || sources.size > inputLimits.files)
+      throw Error('Input limit exceeded while reading RTL dependencies at ' + name);
+    if (!data.includes('`include') && !data.includes('$readmem')) continue;
+    const text = withoutComments(data.toString('utf8'));
+    const literals =
+      /"(?:\\.|[^"\\])*"|`include\s+"([^"\r\n]+)"|\$readmem[hb]\s*\(\s*"([^"\r\n]+)"/g;
+    for (const match of text.matchAll(literals)) {
+      if (!match[1] && !match[2]) continue;
+      const reference = (match[1] || match[2]).replaceAll('\\', '/');
+      if (/^\/|[:\0]/.test(reference) || reference.split('/').some(blocked))
+        throw Error('Invalid or restricted RTL dependency: ' + reference);
+      const candidates = new Map();
+      const bases = new Set([path.posix.dirname(name), '.', ...(match[1] ? directories : [])]);
+      for (const dir of bases) {
+        const relative = path.posix.join(dir, reference);
+        if (relative === '..' || relative.startsWith('../')) continue;
+        if (isGeneratedInput(relative)) throw Error('Reserved RTL dependency: ' + relative);
+        const file = files.get(relative) ?? confined(root, relative, true);
+        const stat = fs.statSync(file, {throwIfNoEntry: false});
+        if (!stat?.isFile()) continue;
+        if (stat.size > inputLimits.fileBytes) throw Error('Input limit exceeded at ' + relative);
+        if (match[2] && !files.has(relative) && (bytes += stat.size) > inputLimits.bytes)
+          throw Error('Input limit exceeded at ' + relative);
+        candidates.set(relative, file);
+      }
+      if (!candidates.size)
+        throw Error('DESIGN_INPUT_MISSING: ' + name + ' references ' + reference);
+      if (candidates.size > 1 && new Set([...candidates.values()].map(digest)).size > 1)
+        throw Error('Ambiguous RTL dependency: ' + name + ' references ' + reference);
+      for (const [relative, file] of candidates) {
+        if (files.size >= inputLimits.files && !files.has(relative))
+          throw Error('Input limit exceeded at ' + relative);
+        files.set(relative, file);
+        if (match[1]) sources.add(relative);
+      }
+    }
+  }
 }
 
 export function verificationDependencies(root, testbench, config) {

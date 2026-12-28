@@ -45,6 +45,7 @@ export function optimizationRows(runs, activeRunId) {
       const fmax=latestMetric(attempt,'fmax')?.value ?? (current ? run.overviewMetrics?.fmaxHz : null);
       unique.set(identity,{
         ...attempt, runId:run.id, id:JSON.stringify([run.id,attempt.n]), ordinal:runs.length-runIndex, runIndex,
+        lvsMode:attempt.lvsMode ?? (current ? run.lvsMode ?? null : null),
         title:runDisplayName(run,lz(`设计运行 ${runs.length-runIndex}`,`Design run ${runs.length-runIndex}`)),
         state:attempt.state ?? (Object.values(attempt.optimization?.stages ?? {}).some(stage=>stage.status==='failed') ? 'failed' : current ? run.state : null),
         verdictPassed:attempt.verdictPassed ?? (current ? run.verdictPassed ?? null : null),

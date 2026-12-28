@@ -64,9 +64,12 @@ export class AgentCore {
   task() {
     return this.ports.confirmedTask();
   }
-  graph(s) {
-    if (this.cached?.snapshot !== s.id) this.cached = this.ports.graph(s);
-    return this.cached;
+  async graph(s, analysis) {
+    if (this.cached?.snapshot === s.id) return this.cached;
+    const graph = await this.ports.graph(s, {analysis});
+    // A deferred artifact may become available without a new snapshot.
+    if (graph.cacheable !== false) this.cached = graph;
+    return graph;
   }
   budget() {
     return this.ports.budget(this.task());
@@ -374,17 +377,17 @@ export class AgentCore {
       const source = find(v.snapshot, q.base);
       if (!source) throw Error('Unknown origin snapshot');
       this.ports.validate(source);
-      const graph = this.graph(s),
+      const graph = await this.graph(s, analysis),
         object = graph.nodes.get(q.object);
       if (!object) throw Error('Unknown graph object');
-      const base = this.ports.graph(source);
+      const base = await this.ports.graph(source, {analysis});
       return {
         ...graph.query(name, q),
         base: q.base,
         alignment: mappings([object], base.nodes.values())[0],
       };
     }
-    if (/^(graph_|layout_|analyze_)/.test(name)) return this.graph(s).query(name, q);
+    if (/^(graph_|layout_|analyze_)/.test(name)) return (await this.graph(s, analysis)).query(name, q);
     if (name === 'experiment_compare') {
       const before = find(v.snapshot, q.base ?? p.reference);
       if (!before) throw Error('Select an existing base');
@@ -480,7 +483,7 @@ export class AgentCore {
           : q.evidence;
       const h = propose(
         {...q, evidence: referenceIds},
-        {...s, objects: q.target && q.target !== 'design' ? [...this.graph(s).nodes.keys()] : []},
+        {...s, objects: q.target && q.target !== 'design' ? [...(await this.graph(s, analysis)).nodes.keys()] : []},
         task,
         this.scope.owner,
         profile,

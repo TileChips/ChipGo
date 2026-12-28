@@ -4,9 +4,9 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from common import IMAGE, PINS, read, save, sha
+from common import IMAGE, PINS, TECHNOLOGY, read, save, sha
 from orfs_adapter import OrfsAdapter
-from orfs_flow import ARTIFACTS, METRICS_SCHEMA, clock_matches, config_text, read_flow_metrics, grt_margin_commands, output_path, verified_inputs
+from orfs_flow import ARTIFACTS, METRICS_SCHEMA, clock_matches, config_text, lvs_mode, read_flow_metrics, grt_margin_commands, output_path, verified_inputs
 from verify import audit, report_count
 from repair_policy import validate_changes
 from electrical import repair_observation
@@ -68,6 +68,59 @@ def signoff_fixture(root, antenna_fields, fanout_fields, schema):
 
 
 class Nangate45Tests(unittest.TestCase):
+    def test_macro_lvs_scope_is_frozen_and_cannot_discard_cdl(self):
+        macro = dict(ADDITIONAL_LEFS=['macro.lef'], ADDITIONAL_GDS=['macro.gds'], ADDITIONAL_LIBS=['macro.lib'])
+        full = dict(macro, ADDITIONAL_CDL=['macro.cdl'])
+        self.assertEqual(lvs_mode({}), 'full')
+        self.assertEqual(lvs_mode(macro), 'macro_blackbox')
+        self.assertEqual(lvs_mode(dict(macro, LVS_MODE='macro_blackbox')), 'macro_blackbox')
+        self.assertEqual(lvs_mode(full), 'full')
+        self.assertEqual(lvs_mode(dict(full, LVS_MODE='full')), 'full')
+        with self.assertRaisesRegex(ValueError, 'ADDITIONAL_CDL'):
+            lvs_mode(dict(macro, LVS_MODE='full'))
+        with self.assertRaisesRegex(ValueError, 'cannot discard'):
+            lvs_mode(dict(full, LVS_MODE='macro_blackbox'))
+        with self.assertRaisesRegex(ValueError, 'FROZEN_TASK_PARAMETER'):
+            validate_changes({'LVS_MODE':'macro_blackbox'})
+        with patch('orfs_flow.PLATFORM','sky130hd'):
+            self.assertEqual(lvs_mode(macro), 'full')
+            with self.assertRaisesRegex(ValueError, 'Nangate45'):
+                lvs_mode(dict(macro, LVS_MODE='macro_blackbox'))
+        with tempfile.TemporaryDirectory() as folder:
+            work, config = fixture(Path(folder))
+            root = work/'input'
+            for values in macro.values():
+                (root/values[0]).touch()
+            with self.assertRaisesRegex(ValueError, 'LVS_MODE'):
+                config_text(dict(config, LVS_MODE='skip'), root)
+            with self.assertRaisesRegex(ValueError, 'requires ADDITIONAL_CDL'):
+                config_text(dict(config, **macro, LVS_MODE='full'), root)
+            with self.assertRaisesRegex(ValueError, 'missing: macro.cdl'):
+                config_text(dict(config, **full), root)
+            self.assertNotIn('LVS_MODE', config_text(dict(config, **macro, LVS_MODE='macro_blackbox'), root))
+
+    def test_macro_blackbox_qualification_survives_independent_acceptance(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work, _, artifacts = signoff_fixture(Path(folder), {'nets':0,'pins':0},
+                                                  {'max_fanout':0,'max_fanout_limit':0}, METRICS_SCHEMA)
+            file = work/'input/config.json'
+            save(file, dict(read(file), ADDITIONAL_LEFS=['m.lef'], ADDITIONAL_LIBS=['m.lib'], ADDITIONAL_GDS=['m.gds']))
+            lock = work/'input-lock.json'
+            save(lock, {**read(lock), 'config.json':sha(file)})
+            mode = 'macro_blackbox'
+            comparison = dict(passed=True, failed_circuits=[], mode=mode, method=mode, macro_internals_verified=False,
+                              gds_sha256=artifacts['gds']['sha256'], odb_sha256=artifacts['odb']['sha256'])
+            with patch('verify.layout_verification', return_value=dict(
+                    violations=0, gds_sha256=artifacts['gds']['sha256'], stream={})), patch(
+                    'verify.check_lvs', return_value=comparison):
+                result = audit(work)
+            self.assertTrue(result['lvs_pass'])
+            self.assertEqual(result['result_status'], 'PASS_WITH_LIMITATIONS')
+            self.assertEqual(result['lvs_mode'], mode)
+            self.assertEqual(result['verification_scope']['lvs_mode'], mode)
+            self.assertTrue(any('internals' in note for note in result['verification_scope']['limitations']))
+            self.assertIs(read(work/'verdict.json')['lvs_verification']['macro_internals_verified'], False)
+
     def test_signoff_requires_antenna_and_fanout_evidence(self):
         clean_antenna={'nets':0,'pins':0}
         clean_fanout={'max_fanout':0,'max_fanout_limit':0}
@@ -123,19 +176,46 @@ class Nangate45Tests(unittest.TestCase):
             work, _ = fixture(Path(folder))
             layout = work/'final.def'
             layout.write_text(' - _22242_ AOI222_X1 + PLACED ( 0 0 ) N ;\n'
+                              ' - load_driver NOR3_X2 + PLACED ( 0 0 ) N ;\n'
+                              ' - unsupported NAND4_X2 + PLACED ( 0 0 ) N ;\n'
                               ' - at_maximum AOI22_X4 + PLACED ( 1 0 ) N ;\n'
                               'END COMPONENTS\n')
             report = work/'implementation/reports/nangate45/top/base/6_finish.rpt'
             report.parent.mkdir(parents=True)
             report.write_text('max capacitance\n'
                               '_22242_/ZN 13.01 14.14 -1.13 (VIOLATED)\n'
+                              'load_driver/ZN 20 21 -1 (VIOLATED)\n'
+                              'unsupported/ZN 20 21 -1 (VIOLATED)\n'
                               'at_maximum/ZN 40 41 -1 (VIOLATED)\n')
             verdict = {'artifacts': {'def': {'path': 'final.def', 'sha256': sha(layout)}},
                        'electrical_checks': {'max_cap': {'status': 'violations'}}}
-            repair = measured_repairs(work, verdict, 'top')
+            self.assertEqual(measured_repairs(work, verdict, 'top'), {})
+            platform = work/'stage-toolchain/platforms/nangate45'
+            cells = ['AOI222_X1', 'AOI222_X2', 'NOR3_X2', 'NOR3_X4', 'NAND4_X2']
+            assets = dict(cellLef=''.join(f'MACRO {name}\nEND {name}\n' for name in cells),
+                          liberty=''.join(f'cell ({name}) {{\n  pin (A) {{ direction : input; }}\n'
+                                          '  pin (ZN) { direction : output; function : "!A"; }\n}\n'
+                                          for name in cells))
+            hashes = {}
+            for key, contents in assets.items():
+                name = TECHNOLOGY['files'][key]
+                target = platform/name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(contents)
+                hashes[name] = sha(target)
+            with patch.dict(TECHNOLOGY['assetHashes'], hashes):
+                repair = measured_repairs(work, verdict, 'top')
+                with patch.dict(TECHNOLOGY, defaultExclusions=['NOR3_X4']):
+                    filtered = measured_repairs(work, verdict, 'top')
+                    self.assertEqual([r['instance'] for r in filtered['ELECTRICAL_UPSIZE']], ['_22242_'])
+                    with self.assertRaisesRegex(ValueError, 'ELECTRICAL_UPSIZE'):
+                        validate_changes(repair)
             self.assertEqual(repair, {'ELECTRICAL_UPSIZE': [
-                {'instance': '_22242_', 'from': 'AOI222_X1', 'to': 'AOI222_X2'}]})
+                {'instance': '_22242_', 'from': 'AOI222_X1', 'to': 'AOI222_X2'},
+                {'instance': 'load_driver', 'from': 'NOR3_X2', 'to': 'NOR3_X4'}]})
             validate_changes(repair)
+            with self.assertRaisesRegex(ValueError, 'ELECTRICAL_UPSIZE'):
+                validate_changes(repair, {'ADDITIONAL_DONT_USE_CELLS':['NOR3_X4']})
             with self.assertRaisesRegex(ValueError, 'ELECTRICAL_UPSIZE'):
                 validate_changes({'ELECTRICAL_UPSIZE': [
                     {'instance': '_22242_', 'from': 'AOI222_X1', 'to': 'AOI22_X2'}]})

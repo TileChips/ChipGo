@@ -5,6 +5,8 @@ import crypto from 'node:crypto';
 import {exclusion} from './input-policy.cjs';
 export {exclusion};
 
+export const inputLimits = Object.freeze({fileBytes: 64 * 1024 * 1024, bytes: 256 * 1024 * 1024, files: 10000});
+
 export function inventory(root){
   const files=[],excluded=[];let bytes=0;
   const walk=(dir,rel='')=>{for(const e of fs.readdirSync(dir,{withFileTypes:true})){
@@ -14,7 +16,7 @@ export function inventory(root){
     if(e.isDirectory()){walk(p,r);continue;}
     if(!e.isFile())throw Error(`Unsupported input type: ${r}`);
     const size=fs.statSync(p).size;
-    if(size>64*1024*1024||(bytes+=size)>256*1024*1024||files.length>=10000)throw Error(`Input limit exceeded at ${r} (64 MB/file, 256 MB/task or 10000 files). Select a smaller scope. No files were truncated.`);
+    if(size>inputLimits.fileBytes||(bytes+=size)>inputLimits.bytes||files.length>=inputLimits.files)throw Error(`Input limit exceeded at ${r} (64 MB/file, 256 MB/task or 10000 files). Select a smaller scope. No files were truncated.`);
     files.push({path:r,absolute:p,bytes:size});
   }};walk(root);
   return {files,coverage:{policy:'all-regular-files-v2',scope:'Regular files including binaries, excluding credentials, dependencies and runtime caches',files:files.length,bytes,excluded,completeWithinScope:true}};
@@ -38,4 +40,20 @@ export function digestFile(file) {
   } finally {
     fs.closeSync(fd);
   }
+}
+
+export function copyInputSnapshot(source, dest) {
+  const scan = inventory(source),
+    entries = [];
+  fs.mkdirSync(dest, {recursive: true});
+  for (const f of scan.files) {
+    const before = digestFile(f.absolute),
+      out = path.join(dest, f.path);
+    fs.mkdirSync(path.dirname(out), {recursive: true});
+    fs.copyFileSync(f.absolute, out, fs.constants.COPYFILE_EXCL);
+    if (digestFile(out) !== before || digestFile(f.absolute) !== before)
+      throw Error('Input changed during copy: ' + f.path);
+    entries.push([f.path, before]);
+  }
+  return {hashes: Object.fromEntries(entries), coverage: scan.coverage};
 }

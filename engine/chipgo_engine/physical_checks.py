@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 
 from common import HERE, ORFS_LOCK_FILES, TECHNOLOGY, command, read, save, sha
+from lvs_blackbox import BLACKBOX_LVS_SCRIPTS
 from lvs_sram import SRAM_LVS_SCRIPTS
 
 LEGACY_OUTER_SECONDS = 900
@@ -22,9 +23,10 @@ def signoff_budget(manifest):
 
 def verifier_identity():
     digest = hashlib.sha256()
-    for file in ('verify.py','physical_checks.py','lvs_check.py','parallel_drc.py','well_geometry.py','constraint_checks.py','sta-coverage.tcl',
+    for file in ('verify.py','physical_checks.py','lvs_check.py','orfs_flow.py','benchmark_spec.py','spice_inputs.py',
+                 'parallel_drc.py','well_geometry.py','constraint_checks.py','sta-coverage.tcl',
                  *ORFS_LOCK_FILES,*rule_dependencies('drc'),*TECHNOLOGY['lvs']['integrity'],
-                 'lvs/read_report.py','lvs/write_reference.tcl',*SRAM_LVS_SCRIPTS):
+                 'lvs/read_report.py','lvs/write_reference.tcl',*BLACKBOX_LVS_SCRIPTS,*SRAM_LVS_SCRIPTS):
         digest.update(bytes.fromhex(sha(HERE/file)))
     return digest.hexdigest()
 
@@ -93,7 +95,7 @@ class PhysicalChecks:
                  'lvs_report':('lvs/read_report.py',)}.get(stage,('verify.py',))+ORFS_LOCK_FILES
         scripts+=rule_dependencies(stage)
         if stage.startswith('lvs_'):
-            scripts+=tuple(TECHNOLOGY['lvs']['integrity'])
+            scripts+=tuple(TECHNOLOGY['lvs']['integrity'])+BLACKBOX_LVS_SCRIPTS
         if stage == 'lvs_reference':
             scripts += ('lvs_sram.py', 'lvs_check.py')
         if stage.startswith('lvs_sram_'):

@@ -121,6 +121,68 @@ test('Standard leaves RTL-only work alone and adapts an existing draft from its 
   assert.equal(f.store.forExec({agent:f.agent}).task().requirementsStatus,'draft');
 });
 
+test('native ORFS intake preserves the project and all physical inputs with or without a power workload', async t => {
+  const {hasNativeOrfs,hasPowerInputs,needsPowerPreflight,projectSnapshot,taskSource} =
+    await import('../../engine/runner/api/tasks.mjs');
+  const {prepareDesign}=await import('../../engine/runner/design.mjs');
+  const f=await fixture(t);
+  f.store.agentModeOf=()=> 'standard';
+  const source=path.join(f.root,'physical');
+  const sdc='create_clock -name clk -period 10 [get_ports clk]\n';
+  const config={DESIGN_NAME:'core',CLOCK_PORT:'clk',CLOCK_PERIOD:10,
+    VERILOG_FILES:['dir::rtl/*.v','dir::macro/stub.v'],VERILOG_INCLUDE_DIRS:['dir::rtl/include'],
+    PNR_SDC_FILE:'dir::constraints/clock.sdc',SIGNOFF_SDC_FILE:'dir::constraints/signoff.sdc',
+    ADDITIONAL_LEFS:['dir::macro/unit.lef'],ADDITIONAL_LIBS:['macro/unit.lib'],
+    ADDITIONAL_GDS:['dir::macro/unit.gds'],ADDITIONAL_CDL:['dir::macro/unit.cdl'],
+    MACRO_PLACEMENT_TCL:'scripts/place.tcl'};
+  const physical={'rtl/core.v':[
+    '`include "defs.vh"', 'module core(input clk);',
+    'initial $readmemh("rom/init.mem",words);', '// $readmemb("unused.mem",words);', 'endmodule',
+  ].join('\n'),'rtl/include/defs.vh':'`include "../../shared/width.svh"',
+    'shared/width.svh':'// nested include','rom/init.mem':'3f\n','scripts/place.tcl':'# placement',
+    'macro/stub.v':'// black box','macro/unit.lef':'LEF','macro/unit.lib':'LIB',
+    'macro/unit.gds':Buffer.from([0,255,13,10,7]),'macro/unit.cdl':'CDL',
+    'constraints/clock.sdc':sdc,'constraints/signoff.sdc':sdc,'orfs.json':JSON.stringify(config,null,2)};
+  const original={...physical,'README.md':'original instructions','rom/unused.mem':'00\n',
+    'chipgo-input.json':JSON.stringify({design:{config:'orfs.json'},verification_policy:'physical-signoff'}),
+    'chipgo-evaluation-input.json':JSON.stringify({top:'core',provenance:'support/provenance.json'}),
+    'support/provenance.json':'{"original":true}','support/integration.json':'{}'};
+  for(const [name,value] of Object.entries({...original,'.env':'excluded'})){
+    const file=path.join(source,name);
+    fs.mkdirSync(path.dirname(file),{recursive:true});
+    fs.writeFileSync(file,value);
+  }
+  const snapshot=projectSnapshot(source);
+  assert.equal(hasNativeOrfs(source),true);
+  assert.equal(hasPowerInputs(source),false);
+  assert.equal(needsPowerPreflight(source),false);
+  assert.equal(needsPowerPreflight(source,{requireWorkload:true}),true);
+  for(const power of [false,true]){
+    const owner={...f.agent,id:'native-'+power};
+    const preflight=power ? {workload:{description:'fixture',tb:'module tb; endmodule'}} : undefined;
+    const result=await f.call('project_prepare',{path:'physical',intent:'backend',preflight},owner);
+    assert.equal(result.isError,false,JSON.stringify(result.content));
+    const work=result.value.workFolder;
+    const task=f.store.forExec({agent:owner}).task();
+    assert.deepEqual(taskSource(task),{kind:'local-snapshot',...snapshot});
+    assert.equal(fs.existsSync(path.join(work,'.env')),false);
+    assert.equal(hasPowerInputs(work),power);
+    assert.equal(needsPowerPreflight(work),false);
+    for(const [name,value] of Object.entries(original))
+      assert.deepEqual(fs.readFileSync(path.join(work,name)),Buffer.from(value),name);
+    const admitted=prepareDesign({projectFolder:work,traceDir:path.join(f.root,'trace-'+power),
+      verificationPolicy:'physical-signoff',requireWorkload:power},{config:'orfs.json'});
+    assert.equal(fs.existsSync(path.join(admitted.dir,'power-policy.json')),power);
+    assert.equal(fs.existsSync(path.join(admitted.dir,'rom/unused.mem')),false);
+    for(const [name,value] of Object.entries(physical))
+      assert.deepEqual(fs.readFileSync(path.join(admitted.dir,name)),Buffer.from(value),name);
+    fs.writeFileSync(path.join(work,'constraints/clock.sdc'),'work copy edit');
+    assert.deepEqual(projectSnapshot(source),snapshot);
+  }
+  fs.unlinkSync(path.join(source,'macro/unit.gds'));
+  assert.throws(()=>needsPowerPreflight(source),/DESIGN_INPUT_MISSING.*unit\.gds/);
+});
+
 test('real host guard denies all execution routes before confirmation, including nested dispatch', async t => {
   const f = await fixture(t);
   const {confirmationReason} = await import('../../plugins/dsh/agent/src/confirmation.mjs');

@@ -37,12 +37,12 @@
   ],
   "appendExclusions": true,
   "defaultExclusions": [],
-  "defPinGeometry": {
-    "suffix": [
+  "streamOverrides": {
+    "special-pins-suffix-string": [
       ".pin",
       ".drawing"
     ],
-    "datatype": [
+    "special-pins-datatype-string": [
       "16",
       "20"
     ]

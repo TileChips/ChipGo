@@ -1,5 +1,5 @@
 // Display and task preparation only. Acceptance always comes from the verifier.
-import {metricUnit, runLabel as presentationRunLabel} from './format.mjs';
+import {lvsModeLabel, metricUnit, runLabel as presentationRunLabel} from './format.mjs';
 import {executionError} from '../../shared/result-state.mjs';
 import {tr, lz} from './i18n.js';
 import {zhMission} from './locales-mission.js';
@@ -43,7 +43,7 @@ export function runLabel(run) {
   return presentationRunLabel(run);
 }
 
-const violationLabel = key => (VIOLATION_KEYS[key] ? text(VIOLATION_KEYS[key]) : key);
+const violationLabel = (key, run) => (key==='lvs' && lvsModeLabel(run.lvsMode)) || text(VIOLATION_KEYS[key]);
 
 export function issuesFor(run) {
   if (!run) return [];
@@ -60,7 +60,7 @@ export function issuesFor(run) {
   const detail=run.physicalDetails||{};
   const violationDetail=text('mission.issue.violation.detail');
   for (const key of Object.keys(VIOLATION_KEYS)) {
-    if (finite(detail[key]) && detail[key] > 0) add(key,fill(text('mission.issue.violation.title'),{label:violationLabel(key),count:detail[key]}),'error',violationDetail);
+    if (finite(detail[key]) && detail[key] > 0) add(key,fill(text('mission.issue.violation.title'),{label:violationLabel(key,run),count:detail[key]}),'error',violationDetail);
   }
   if (!Object.values(detail).some(v=>finite(v)&&v>0) && finite(m.violations) && m.violations>0) add('physical',fill(text('mission.issue.physical.title'),{count:m.violations}),'error',text('mission.issue.physical.detail'));
   if (run.summary?.physicalPass===false && !issues.some(i=>['physical','routeDrc','magicDrc','klayoutDrc','lvs','antenna','xor'].includes(i.id))) add('physical-check',text('mission.issue.physicalCheck.title'),'error',text('mission.issue.physicalCheck.detail'));

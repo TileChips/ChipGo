@@ -8,9 +8,9 @@ export const identity =
 const routing =
   'Identify the deliverable in the latest request before acting. For an explanation or status question, answer from the relevant evidence and stop. For an RTL or testbench edit, inspect the specification, confirm the requested change, implement it in the work copy and run its functional checks.';
 const budgetGuidance =
-  'When probing before proposal, use eda_preflight.execution_target for the requested location. For task confirmation, pass task_propose.execution_target with mode local or ssh and the requested SSH alias. The probe and task confirmation bind this task to that environment. Use limits explicitly requested for this implementation. Set execution.max_attempts and execution.autopilot_actions in the task proposal when specified. Convert a specified per-stage time limit to seconds and pass it as timeout when starting the run. Leave unspecified limits to the confirmed task or backend defaults.';
+  'When probing before proposal, use eda_preflight.execution_target for the requested location. Pass execution_target:{mode:"ssh",host:"<alias>"} at the top level of task_propose for SSH. Use definition.execution.mode="physical-only" for frozen RTL. Put only max_area in definition.limits. Reserve timeout and minimum_memory_mib for run admission. The probe and task confirmation bind this task to that environment. Use limits explicitly requested for this implementation. Set execution.max_attempts and execution.autopilot_actions in the task proposal when specified. Convert a specified per-stage time limit to seconds and pass it as timeout when starting the run. Leave unspecified limits to the confirmed task or backend defaults.';
 const intake =
-  'For built-in ORFS, inspect the design read-only and call project_prepare with intent="backend" before creating the implementation work copy. Reuse a ready Benchmark layout. On PROJECT_PREFLIGHT_REQUIRED, submit the ordered RTL, project clock and constraints, and a representative power testbench derived from the specification. Record workload assumptions. Use task_source for a local snapshot, preserve the requested PDK and clock policy, and obtain task confirmation before implementation.';
+  'For built-in ORFS, inspect the design read-only and call project_prepare with intent="backend" before creating the implementation work copy. For native orfs.json use design.config="orfs.json" throughout. Preserve the supplied SDC, macro views, pin groups and die/core areas. Native physical signoff without a workload uses vectorless estimation. For requested workload power or power optimization, supply preflight.workload and set definition.execution.require_power_workload=true. On PROJECT_PREFLIGHT_REQUIRED, submit the ordered RTL, project clock and constraints, and a representative power testbench derived from the specification. Record workload assumptions. Use task_source for a local snapshot, preserve the requested PDK and clock policy, and obtain task confirmation before implementation.';
 const frontend =
   'Use the project work copy for RTL, assertions, and testbenches. Check reset, interface timing and expected outputs with scoped simulation or formal checks. Deliver the edited files, observed results, and remaining coverage gaps.';
 const comparison =
@@ -86,11 +86,11 @@ function stageAdvice(state, scripted, skill) {
       ? 'Compare the hotspot with macro and I/O pin locations. If they explain the local bottleneck, query MACRO_PLACEMENTS or IO_PIN_GROUPS with eda_repair_policy(parameters=[...]). Pass the proposed change as repair_changes to check rollback, then use eda_restart to test one change against the baseline. '
       : '';
     return (
-      'Review the failed check using its receipt and evidence IDs. ' +
+      'Review the failed check using its receipt and run-relative evidence paths. ' +
       skill(topic) +
       layoutRepair +
       probe +
-      'Inspect eda_repair_policy for measured candidates. Check design_summary(input={section:"relatedExperiments"}) before repeating a repair. ' +
+      'Inspect eda_repair_policy for measured candidates. If it returns readmission_repair, review the proposed config merge before a checkpoint-only retry. Check design_summary(input={section:"relatedExperiments"}) before repeating a repair. ' +
       (topic === 'timing-closure' ? 'Check analyze_critical_path for the dominant data arcs and graph_trace_origin for source evidence. Keep fixed RTL unchanged. ' : '') +
       'Select a compatible checkpoint for a justified repair, or record residual violations and the capability gap.'
     );
@@ -101,7 +101,7 @@ function stageAdvice(state, scripted, skill) {
     return (
       'Review the signoff receipt and choose verify for complete physical acceptance. ' +
       skill('power-analysis') +
-      'eda_verify calculates any missing gate VCD power before running independent checks in the same action. Inspect the VCD annotation and sampling window in the receipt. Choose eda_power separately for a power-only request.'
+      'eda_verify calculates power and runs independent checks. Check VCD annotation and sampling window for gate activity. Label vectorless estimates explicitly. Report LVS mode and excluded macro interiors when applicable. Choose eda_power separately for a power-only request.'
     );
   }
   if (stage === 'input')
@@ -118,7 +118,7 @@ function stageAdvice(state, scripted, skill) {
         ? ' For competing changes, check eda_repair_policy(repair_changes={}). If exploration is available, check matching_candidates before repeating work. Review the exact checkpoint and exploration plan before eda_route_probe. Use only comparable measurements. Rerun the chosen settings formally and verify independently.' : '') +
       ' Select the next authorized action from the completion snapshot.'
     );
-  return 'Read the current decision snapshot with eda_status(decision_snapshot=true). Use its phase, next actions and evidence IDs to select the next step.';
+  return 'Read the current decision snapshot with eda_status(decision_snapshot=true). Use its phase, next actions and evidence paths to select the next step.';
 }
 
 export function taskGuidance({
@@ -194,7 +194,7 @@ export function taskGuidance({
     lead +
     next +
     (run ? '' : ' ' + budgetGuidance) +
-    ' Use the last receipt to review each completed phase with eda_review. A model review selecting a stage or independent verify submits that action. Report a background start only when stageExecution confirms it is running. Preserve project inputs and mark missing evidence as unreported. ' +
+    ' In eda_review, copy the run-relative stageReceipt.evidence.path from eda_evidence exactly. Use a fresh idempotency key after correcting arguments. Keep ssh-live.log for monitoring. A model review selecting a stage or independent verify submits that action. Report a background start only when stageExecution confirms it is running. Preserve project inputs and mark missing evidence as unreported. ' +
     clock +
     (optimize ? ' ' + comparison : '')
   );

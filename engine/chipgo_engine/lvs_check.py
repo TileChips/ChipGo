@@ -3,8 +3,9 @@ import re
 import uuid
 from toolchain import OPENROAD, KLAYOUT
 from common import HERE, IMAGE, PINS, PLATFORM_DIR, TECHNOLOGY, docker, read, sha
+from lvs_blackbox import blackbox_views, prepare_blackboxes, validate_blackbox_evidence
 from lvs_sram import compare_sram_hierarchy, matching_sram_views, merge_macro_libraries
-from orfs_flow import macro_view_paths
+from orfs_flow import lvs_mode, macro_view_paths
 from platform_assets import rule_bundle
 from spice_inputs import validate_reference
 
@@ -33,6 +34,8 @@ def extraction_failure(text):
                     extraction_issues=issues[:20],transient=False)
     if 'CHIPMIND_LVS_RESERVED_LAYER' in text or 'CHIPGO_LVS_RESERVED_LAYER' in text:
         return dict(status='invalid_input',failure_class='extraction_layer_collision',transient=False)
+    if 'CHIPGO_LVS_MACRO_INTERFACE' in text:
+        return dict(status='invalid_input',failure_class='macro_view_mismatch',transient=False)
     if "Can't find a schematic counterpart for the top cell" in text:
         return dict(status='reference_error',failure_class='reference_mismatch',transient=False)
     return None
@@ -89,6 +92,16 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
     inputs = work/'input'
     config = read(inputs/'config.json')
     macro_cdls = macro_view_paths(config, inputs, 'ADDITIONAL_CDL', '.cdl')
+    mode = lvs_mode(config)
+    views = blackbox_views(config, inputs) if mode == 'macro_blackbox' else None
+    cache, reference_reports = {}, [files['reference_cdl']]
+    if views:
+        arguments.update(macro_interfaces=container_path(out/'macro-interfaces.txt'),
+                         abstract_library=container_path(out/'macro-abstract.cdl'))
+        reference_reports.extend((out/'macro-interfaces.txt', out/'macro-abstract.cdl'))
+        cache['cache_inputs'] = views['hashes']
+    elif macro_cdls:
+        cache['cache_inputs'] = {path: sha(work/path.lstrip('/')) for path in macro_cdls}
     masters = [standard_cdl, *('/work'+path for path in macro_cdls)]
     if TECHNOLOGY['capabilities']['sramComparison'] and len(macro_cdls) > 1:
         merged = out/'macro-library.cdl'
@@ -108,8 +121,19 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
         args = docker(work, 'chipgo-lvs-'+uuid.uuid4().hex)
         args[-1:-1] = ['-v',f'{RULES}:{scripts.rstrip("/")}:ro', *mounts]
         return args
-    checks.run('lvs_reference',base()+[OPENROAD,IMAGE,'-exit',container_path(wrapper)],
-               out/'lvs-cdl.log',(files['reference_cdl'],),120)
+    reference_log = out/'lvs-cdl.log'
+    try:
+        checks.run('lvs_reference',base()+[OPENROAD,IMAGE,'-exit',container_path(wrapper)],
+                   reference_log,tuple(reference_reports),120,**cache)
+    except ValueError as error:
+        if views and reference_log.is_file():
+            issue = next((line.strip() for line in reference_log.read_text(errors='replace').splitlines()
+                          if 'CHIPGO_LVS_MACRO_SUPPLY:' in line), None)
+            if issue:
+                checks.outcome('lvs_reference','connectivity_error',failure_class='macro_supply_mismatch',
+                               extraction_issues=[issue], transient=False)
+                raise ValueError(issue) from error
+        raise
     report, receipt = out/'layout.lvsdb', out/'lvs.json'
     lvs=TECHNOLOGY['lvs']
     if lvs.get('referenceSupplies'):
@@ -134,9 +158,16 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
                 report=container_path(report),extracted=container_path(out/'extracted.cir'))
     deck_args=[part for option,role in lvs['arguments'].items() for part in ('-rd',option+'='+values[role])]
     deck_args += [part for option,value in lvs.get('options',{}).items() for part in ('-rd',option+'='+value)]
+    macro_args, catalogue = [], None
+    if views:
+        catalogue, comparison = prepare_blackboxes(views, out/'macro-interfaces.txt', files['reference_cdl'],
+                                                   HERE/lvs['deck'], top, out)
+        deck_arg = container_path(comparison)
+        macro_args = ['-rd', 'macro_catalogue=' + container_path(catalogue)]
+        cache['cache_inputs'] = dict(views['hashes'], catalogue=sha(catalogue), comparison=sha(comparison))
     log = out/'klayout-lvs.log'
     try:
-        checks.run('lvs_compare',klayout+verbose+['-r',deck_arg,*deck_args],log,(report,),600)
+        checks.run('lvs_compare',klayout+verbose+['-r',deck_arg,*deck_args,*macro_args],log,(report,),600,**cache)
     except ValueError as error:
         # Verbose extraction may generate a long progress log. These are the
         # latest measured milestones and remain separate from the LVS verdict.
@@ -159,24 +190,28 @@ def check_lvs(work, out, gds, odb, top, checks, rules=None):
                  '-rd','receipt='+container_path(receipt)]
     if lvs['wellGeometry']:
         report_args+=['-rd','input_gds='+container_path(gds)]
-    checks.run('lvs_report',klayout+report_args,out/'lvs-report.log',(receipt,),120)
-    result = lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb)
-    views = matching_sram_views(config, inputs, result) if TECHNOLOGY['capabilities']['sramComparison'] else None
-    if views is None:
-        return result
+    checks.run('lvs_report',klayout+report_args+macro_args,out/'lvs-report.log',(receipt,),120,**cache)
+    result = lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb, catalogue=catalogue)
+    if views:
+        return dict(result, mode=mode, macro_catalogue_sha256=sha(catalogue), comparison_sha256=sha(comparison))
+    sram_views = matching_sram_views(config, inputs, result) if TECHNOLOGY['capabilities']['sramComparison'] else None
+    if sram_views is None:
+        return dict(result, mode=mode)
     receipt, report, evidence = compare_sram_hierarchy(out, checks, klayout, HERE/lvs['deck'], top, gds,
-                                                       files['reference_cdl'], views, work=work)
+                                                       files['reference_cdl'], sram_views, work=work)
     verified = lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb, stage='lvs_sram_report')
-    return dict(verified, **evidence, hierarchical_comparison=dict(
+    return dict(verified, **evidence, mode=mode, hierarchical_comparison=dict(
         passed=result['passed'], top_matched=result['top_matched'], failed_circuits=result['failed_circuits'],
         report=result['report'], report_sha256=result['report_sha256']))
 
 
-def lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb, *, stage='lvs_report'):
+def lvs_result(receipt, report, files, checks, deck_digest, tool, gds, odb, *, stage='lvs_report', catalogue=None):
     with checks.parse_report(stage):
         result = read(receipt)
         if type(result.get('passed')) is not bool or not isinstance(result.get('failed_circuits'),list):
             raise ValueError('LVS comparison receipt has an invalid status')
+        if catalogue:
+            validate_blackbox_evidence(read(catalogue), result)
     checks.outcome(stage,'passed' if result.get('passed') is True else 'mismatch')
     return dict(result, **tool, deck_sha256=deck_digest, gds_sha256=sha(gds), odb_sha256=sha(odb),
                 reference_sha256=sha(files['reference_cdl']), report_sha256=sha(report),

@@ -29,6 +29,55 @@ test('adapted power manifests and capture helpers use the same DUT hierarchy',as
    assert.equal(meta.rtl_sha256['rtl/chip.v'],require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(source,'rtl/chip.v'))).digest('hex'));
  } finally {fs.rmSync(temp,{recursive:true,force:true});}
 });
+
+test('backend adaptation preserves original constraints, support files and incomplete workload contracts',async t=>{
+ const {preparePowerProject,hasNativeOrfs,hasPowerInputs,needsPowerPreflight}=await import('../../engine/runner/power-preflight.mjs');
+ const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-intake-'));
+ t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+ const source=path.join(tmp,'source');
+ const write=(relative,value)=>{
+   const file=path.join(source,relative);
+   fs.mkdirSync(path.dirname(file),{recursive:true});
+   fs.writeFileSync(file,value);
+ };
+ const sdc='create_clock -period 10 [get_ports clk]\n';
+ write('core.v','module core(input clk); endmodule');
+ write('inputs/custom.sdc',sdc);
+ write('views/ram.gds',Buffer.from([0,255,42]));
+ write('README.md','original');
+ write('coverage','original input');
+ write('tests/power/README.md','documentation only');
+ write('.env','excluded');
+ const plan={top:'core',clock:'clk',period:10,sources:['core.v'],config:{ADDITIONAL_GDS:['dir::views/ram.gds']},
+   workload:{tb:'module tb; endmodule',description:'fixture'}};
+ const staging=path.join(tmp,'prepared');
+ assert.equal(hasPowerInputs(source),false);
+ assert.equal(hasPowerInputs(source,{'tests/power/tb.sv':'frozen'}),true);
+ const {snapshot,copiedFrom}=preparePowerProject(source,staging,plan);
+ assert.equal(copiedFrom['constraints/pnr.sdc'],'inputs/custom.sdc');
+ assert.equal(snapshot.hashes.coverage.length,64);
+ assert.equal(fs.readFileSync(path.join(staging,'constraints/pnr.sdc'),'utf8'),sdc);
+ assert.deepEqual(fs.readFileSync(path.join(staging,'views/ram.gds')),Buffer.from([0,255,42]));
+ assert.equal(fs.readFileSync(path.join(staging,'README.md'),'utf8'),'original');
+ assert.ok(!fs.existsSync(path.join(staging,'.env')));
+ assert.throws(()=>preparePowerProject(source,path.join(tmp,'restricted'),{...plan,support:{'.env':'core.v'}}),/Invalid preflight/);
+ assert.throws(()=>preparePowerProject(source,path.join(tmp,'conflict'),{...plan,support:{'inputs/custom.sdc':'core.v'}}),/cannot replace/);
+ write('inputs/other.sdc','different clock');
+ assert.throws(()=>preparePowerProject(source,path.join(tmp,'ambiguous'),plan),/Multiple project constraints/);
+ write('orfs.json',JSON.stringify({DESIGN_NAME:'core',CLOCK_PORT:'clk',CLOCK_PERIOD:10,
+   VERILOG_FILES:['core.v'],PNR_SDC_FILE:'inputs/custom.sdc'}));
+ assert.equal(hasNativeOrfs(source),true);
+ assert.equal(needsPowerPreflight(source),false);
+ const manifest='{"scope":"tb/core"}\n';
+ write('tests/power/workload.json',manifest);
+ assert.equal(hasPowerInputs(source),true);
+ assert.equal(needsPowerPreflight(source),true);
+ const supplemented=path.join(tmp,'supplemented');
+ preparePowerProject(source,supplemented,{workload:plan.workload});
+ assert.equal(fs.readFileSync(path.join(supplemented,'tests/power/workload.json'),'utf8'),manifest);
+ assert.match(fs.readFileSync(path.join(supplemented,'tests/power/capture.svh'),'utf8'),/tb\.core/);
+ assert.equal(needsPowerPreflight(supplemented),false);
+});
 test('engine snapshots and staged releases include the gate-VCD power runtime', () => {
  const files = new Set(engineFiles(path.join(__dirname, '../../engine/chipgo_engine')));
  for (const file of ['workload_power.py', 'power_activity.py', 'power_window.py', 'workload_sim.py', 'workload-power.tcl']) {

@@ -124,6 +124,24 @@ def macro_view_paths(config, root, field, suffix):
     return [input_path(root, path) for path in paths]
 
 
+def lvs_mode(config):
+    """Choose the scope from frozen inputs, never from a failed comparison."""
+    requested = config.get('LVS_MODE', 'auto')
+    if requested not in ('auto', 'full', 'macro_blackbox'):
+        raise ValueError('LVS_MODE must be auto, full or macro_blackbox')
+    if config.get('ADDITIONAL_CDL'):
+        if requested == 'macro_blackbox':
+            raise ValueError('LVS_MODE=macro_blackbox cannot discard declared ADDITIONAL_CDL')
+        return 'full'
+    if requested == 'full' and (config.get('ADDITIONAL_GDS') or config.get('ADDITIONAL_LEFS')):
+        raise ValueError('LVS_MODE=full requires ADDITIONAL_CDL for macro views')
+    supported = PLATFORM == 'nangate45' and all(config.get(key) for key in
+                                                ('ADDITIONAL_LEFS', 'ADDITIONAL_LIBS', 'ADDITIONAL_GDS'))
+    if requested == 'macro_blackbox' and not supported:
+        raise ValueError('Macro black-box LVS requires Nangate45 and macro LEF, Liberty and GDS views')
+    return 'macro_blackbox' if supported else 'full'
+
+
 def project_scripts(config, root, rows, folder):
     # SET_RC_TCL is listed in variables.yaml, but load.tcl only reads LAYER_PARASITICS_FILE.
     if 'SET_RC_TCL' in config and 'LAYER_PARASITICS_FILE' in config:
@@ -194,6 +212,7 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
     libs = macro_view_paths(config, root, 'ADDITIONAL_LIBS', '.lib')
     gds = macro_view_paths(config, root, 'ADDITIONAL_GDS', '.gds')
     macro_view_paths(config, root, 'ADDITIONAL_CDL', '.cdl')
+    lvs_mode(config)
     if lefs:
         rows['ADDITIONAL_LEFS'] = ' '.join(lefs)
     if libs:
@@ -243,7 +262,7 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
     project_scripts(config, root, rows, folder)
     result = ''.join(f'export {key} = {value}\n' for key, value in rows.items())
     result += ''.join(f'override export {key} := {value}\n' for key,value in TECHNOLOGY.get('makeVariables',{}).items() if key not in TCL_FIELDS.intersection(config))
-    if TECHNOLOGY['defPinGeometry']:
+    if TECHNOLOGY['streamOverrides']:
         result += f'override export KLAYOUT_TECH_FILE := /work/implementation/{STREAM_TECH_NAME}\n'
     if 'ADDITIONAL_DONT_USE_CELLS' in config:
         cells = config['ADDITIONAL_DONT_USE_CELLS']
@@ -281,8 +300,8 @@ def freeze_script(file, commands):
 
 
 def materialize_stream_tech(folder):
-    # DEF port rectangles are conductive. Stream them onto the drawing
-    # purpose so the top-level labels sit on metal checked by DRC and LVS.
+    # Keep the locked layer map. Sky130 needs conductive port rectangles,
+    # while unmapped Nangate45 placement obstructions can alias real via7.
     target = folder/STREAM_TECH_NAME
     source = TECHNOLOGY['files']['streamTech']
     frozen = folder.parent/'stage-toolchain'/'platforms'/PLATFORM/source
@@ -294,11 +313,10 @@ def materialize_stream_tech(folder):
     if hashlib.sha256(original).hexdigest() != TECHNOLOGY['assetHashes'][source]:
         raise ValueError(f'Unexpected KLayout technology for {PLATFORM}')
     text = original.decode('utf-8')
-    for name,(old,new) in TECHNOLOGY['defPinGeometry'].items():
-        element = f'special-pins-{name}-string'
+    for element,(old,new) in TECHNOLOGY['streamOverrides'].items():
         token = f'<{element}>{old}</{element}>'
         if text.count(token)!=1:
-            raise ValueError(f'Unexpected DEF pin mapping for {PLATFORM}')
+            raise ValueError(f'Unexpected KLayout option {element} for {PLATFORM}')
         text = text.replace(token,f'<{element}>{new}</{element}>')
     if target.is_file():
         if target.read_text(encoding='utf-8')!=text:
@@ -426,7 +444,7 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None,
     verified_inputs(work)
     folder = work/'implementation'
     folder.mkdir(exist_ok=True)
-    if TECHNOLOGY['defPinGeometry'] and stage == 'extracted_sta':
+    if TECHNOLOGY['streamOverrides'] and stage == 'extracted_sta':
         materialize_stream_tech(folder)
     cfg = folder/'config.mk'
     content = config_text(config, work/'input', folder=folder, probe=bool(probe_progress or probe_flow))

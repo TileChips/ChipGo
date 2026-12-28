@@ -814,6 +814,19 @@ test('the verifier can provide acceptance details without a separate summary or 
     antenna:null,drv:{passed:null,maxSlew:null,maxCap:null,maxFanout:null}});
 });
 
+test('LVS scope follows the verifier and stays unspecified for older results', async () => {
+  const workspace = makeWorkspace('lvs-scope');
+  const tag = 'harness-1700000005011-lvs-scope';
+  classicRun(workspace, tag, {summary:false});
+  const attempt = writeAttempt(workspace, tag, 1, {metrics:false});
+  for (const mode of ['macro_blackbox', 'full', undefined]) {
+    writeJson(path.join(attempt, 'verdict.json'), {passed:true, lvs_pass:true, lvs_verification:{mode}});
+    const row = (await build(workspace)).runs.find(item => item.id === tag);
+    assert.equal(row.lvsMode, mode);
+    assert.equal(row.acceptanceMetrics.lvsMode, mode);
+  }
+});
+
 test('physical acceptance projects the verifier DRV counts and the routing antenna receipt', async () => {
   const workspace = makeWorkspace('drv-verdict');
   const tag = 'harness-1700000005003-drv';

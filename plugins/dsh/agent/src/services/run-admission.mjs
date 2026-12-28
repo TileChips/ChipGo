@@ -4,6 +4,8 @@ import crypto from 'node:crypto';
 import {engineDirectory} from '../../../../../engine/runner/engine-directory.cjs';
 import {
   remember,
+  hasNativeOrfs,
+  hasPowerInputs,
   enforceRequirements,
   admitRtlRevision,
   constraintRecovery,
@@ -49,6 +51,21 @@ import {ownedTags, bindTag} from './session-tags.mjs';
 import {resolvePreviousRun} from './run-recovery.mjs';
 import {executionSummary} from './execution-summary.mjs';
 import {select} from '../select.mjs';
+
+// A native physical project can go straight to signoff without a simulation
+// package. Preserve the stronger contract once any workload has been supplied.
+export function powerWorkloadRequired({task, design, physical, previousPowerInput, previousState}) {
+  const objective = task?.definition?.optimization;
+  if (!physical || !task?.workFolder || !['orfs.json', './orfs.json'].includes(design?.config) ||
+      task.definition?.execution?.require_power_workload || ['power','pareto'].includes(objective?.mode) ||
+      objective?.max_power_pct !== undefined ||
+      objective?.weights?.power > 0) return true;
+  if (previousState?.stage_failure?.category === 'power_workload_preflight') return true;
+  const frozen = task.workSourceHashes ?? task.sourceHashes ?? {};
+  return hasPowerInputs(task.workFolder, frozen) ||
+    Boolean(previousPowerInput && hasPowerInputs(previousPowerInput)) ||
+    !hasNativeOrfs(task.workFolder);
+}
 
 function preparePhysicalInputs({physical, session, task, admitted}) {
   if (physical) {
@@ -440,7 +457,9 @@ export function createRunAdmission({
         ...session.spec(),
         technology: scripted ? flow.technology : null,
         targetPdk: flow.technology.pdk,
-        requireWorkload: !scripted,
+        requireWorkload: !scripted && powerWorkloadRequired({
+          task, design: args.design, physical, previousPowerInput, previousState,
+        }),
         previousPowerInput,
         traceDir: admissionDir,
         verificationPolicy,

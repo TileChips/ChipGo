@@ -31,7 +31,22 @@ const wordmarkUrl = appearance => 'data:image/svg+xml,' + encodeURIComponent(ren
 const COPY = {
   zh: '启动进度',
   en: 'Startup progress',
+  layers: {zh:'正在下载镜像分层', en:'Downloading image layers'},
+  download: {zh:'下载', en:'Download'},
 };
+
+// Image bytes describe only the layers Docker has announced. Keep their
+// progress separate from the checkpoint for the entire application launch.
+function localizeDownload(node, english, copy) {
+  const lang = english ? 'en' : 'zh';
+  const title = copy.layers[lang];
+  const value = node.getAttribute('data-' + lang);
+  const percent = node.getAttribute('aria-valuenow');
+  const text = value ? copy.download[lang] + ' ' + (percent === null ? '' : percent + '% · ') + value : title;
+  node.setAttribute('aria-label', title);
+  node.setAttribute('aria-valuetext', text);
+  if (node.textContent !== text) node.textContent = text;
+}
 
 // The Host can finish loading the language preference after the overlay
 // has been painted. Update the visible caption and its accessible equivalent
@@ -41,6 +56,8 @@ function syncBootLanguage(doc) {
   if (!meter) return;
   const english = doc.documentElement.lang.toLowerCase().startsWith('en');
   meter.setAttribute('aria-label', english ? COPY.en : COPY.zh);
+  const download = doc.getElementById('eda-boot-download');
+  if (download && !download.hidden) localizeDownload(download, english, COPY);
   const label = doc.getElementById('eda-boot-stage');
   const key = label?.getAttribute('data-stage');
   if (!key || !Object.hasOwn(stages, key)) return;
@@ -74,12 +91,14 @@ function clampPercent(percent) {
  */
 function startupProgressScript(percent, stage, detail = '') {
   const value = clampPercent(percent);
+  const transfer = stage === 'image-pull' && typeof detail === 'object' ? detail : null;
+  const customText = typeof detail === 'string' ? detail : '';
   return `(() => {
   'use strict';
   const requested = ${value};
   const checkpoint = ${JSON.stringify(stages[stage] ?? null)};
   const en = String(document.documentElement.lang || '').toLowerCase().startsWith('en');
-  const message = checkpoint && (${JSON.stringify(detail)} || (en ? checkpoint.text : checkpoint.zh));
+  const message = checkpoint && (${JSON.stringify(customText)} || (en ? checkpoint.text : checkpoint.zh));
   const previous = Math.max(Number(document.getElementById('eda-boot-progress')?.getAttribute('aria-valuenow')) || 0,
     Number(document.getElementById('eda-progress')?.getAttribute('aria-valuenow')) || 0);
   const value = Math.max(requested, previous);
@@ -100,12 +119,28 @@ function startupProgressScript(percent, stage, detail = '') {
     for (const id of ['eda-startup-stage', 'eda-boot-stage']) {
       const stageLabel = document.getElementById(id);
       if (stageLabel !== null) {
-        stageLabel.setAttribute('data-stage', ${JSON.stringify(detail ? '' : stage)});
+        stageLabel.setAttribute('data-stage', ${JSON.stringify(customText ? '' : stage)});
         if (stageLabel.textContent !== message) stageLabel.textContent = message;
       }
     }
     if (meter !== null) meter.setAttribute('aria-valuetext', message + ', ' + value + '%');
     if (bootMeter !== null) bootMeter.setAttribute('aria-valuetext', message + ', ' + value + '%');
+    const download = document.getElementById('eda-boot-download');
+    if (download) {
+      download.hidden = ${stage !== 'image-pull'};
+      if (!download.hidden) {
+        const sample = ${JSON.stringify(transfer)};
+        if (Number.isFinite(sample?.percent)) {
+          download.setAttribute('aria-valuenow', String(sample.percent));
+          download.style.setProperty('--download-fill', sample.percent + '%');
+        } else {
+          download.removeAttribute('aria-valuenow');
+          download.style.removeProperty('--download-fill');
+        }
+        for (const lang of ['en','zh']) download.setAttribute('data-' + lang, sample?.[lang] || '');
+        (${localizeDownload.toString()})(download, en, ${JSON.stringify(COPY)});
+      }
+    }
   }
   return value;
 })();`;
@@ -175,7 +210,7 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
     `font-family:${sansFont};font-size:14px;font-weight:400;line-height:1.5;letter-spacing:normal;text-transform:none;`);
   // Preserve the element id for loading-state/API compatibility; it has no
   // card surface, border, backdrop or enclosing shadow.
-  const card = element('div', 'eda-boot-card', 'display:flex;flex-direction:column;align-items:center;width:360px;max-width:calc(100vw - 48px);padding:24px 0;text-align:center;border:0;border-radius:0;background:transparent;backdrop-filter:none;box-shadow:none;box-sizing:border-box;');
+  const card = element('div', 'eda-boot-card', 'position:relative;display:flex;flex-direction:column;align-items:center;width:360px;max-width:calc(100vw - 48px);padding:24px 0;text-align:center;border:0;border-radius:0;background:transparent;backdrop-filter:none;box-shadow:none;box-sizing:border-box;');
   const mark = element('img', 'eda-boot-mark', `display:block;width:72px;height:72px;margin-bottom:24px;filter:drop-shadow(0 8px 14px hsl(${hue} 35% 20% / ${dark ? '.24' : '.1'}));`);
   mark.setAttribute('src', brandMark);
   mark.setAttribute('alt', '');
@@ -207,6 +242,12 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
   card.appendChild(wordmark);
   card.appendChild(meter);
   card.appendChild(caption);
+  const downloadLabel = english() ? copyTable.layers.en : copyTable.layers.zh;
+  const download = element('div', 'eda-boot-download', '', downloadLabel);
+  download.hidden = appearance.stage !== 'image-pull';
+  download.setAttribute('role', 'progressbar');
+  download.setAttribute('aria-label', downloadLabel);
+  card.appendChild(download);
   root.appendChild(element('style', '', '', `
     #eda-boot-overlay > .eda-boot-wafer {
       position:absolute; inset:0; width:100%; height:100%; z-index:-1;
@@ -215,12 +256,27 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
       mask-image:radial-gradient(ellipse min(280px,40vw) 170px at center,
         rgb(0 0 0 / .14) 35%,rgb(0 0 0 / .32) 66%,black 100%);
     }
+    #eda-boot-download:not([hidden]) {
+      position:absolute;top:calc(100% - 12px);display:flex;align-items:center;gap:8px;
+      box-sizing:border-box;width:max-content;max-width:calc(100vw - 48px);padding:6px 12px;border-radius:18px;
+      text-wrap:balance;
+      font-size:12px;line-height:18px;font-variant-numeric:tabular-nums;
+      color:${ink};background:${rail};border:1px solid ${line};
+      backdrop-filter:${reduceTransparency ? 'none' : 'blur(12px) saturate(1.15)'};
+    }
+    #eda-boot-download::before {
+      content:"";flex:none;width:15px;height:15px;border-radius:50%;
+      background:conic-gradient(${dark ? '#71c5ff' : '#2377ed'}, ${dark ? '#b39aff' : '#7241dc'} var(--download-fill, 32%), ${line} 0);
+      mask:radial-gradient(circle closest-side, transparent 64%, black 72%);
+    }
     @media (prefers-reduced-motion: no-preference) {
+      #eda-boot-download:not([aria-valuenow])::before { animation: eda-download-spin 1s linear infinite; }
       #eda-boot-progress:not([aria-valuenow="100"])::before {
         content: ""; position: absolute; inset: 0; background: ${progressFill};
         animation: eda-startup-breathe 1.8s ease-in-out infinite;
       }
     }
+    @keyframes eda-download-spin { to { transform:rotate(1turn); } }
     @keyframes eda-startup-breathe { 0%, 100% { opacity: .06; } 50% { opacity: .34; } }
   `));
   root.appendChild(card);

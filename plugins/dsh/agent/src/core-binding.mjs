@@ -52,7 +52,7 @@ function bind(session, scope) {
     validate: (snapshot) => {
       validate(session, snapshot);
     },
-    graph: (snapshot) => graphFor(session, snapshot),
+    graph: (snapshot, options) => graphFor(session, snapshot, options),
     deliveryReceipt: (view) => deliveryReceipt(session, view),
     checkpointChoices: (s, changes, profile) =>
       checkpointChoices(s, changes, validate(session, s), profile),
@@ -166,6 +166,8 @@ export function installCore({register, ctx, store, probeResources, pluginSha}) {
           analysis,
           dispatch: (params) => fork({...params, exec, session, ctx}, probeResources, pluginSha),
         });
+        const next = result?.meta?.markerEvidence?.next_action;
+        if (next) return {...result, next_action: next};
         if (name === 'hypothesis_propose' || name === 'experiment_fork') await core.project();
         return result;
       },

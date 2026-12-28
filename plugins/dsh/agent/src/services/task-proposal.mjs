@@ -4,6 +4,7 @@ import projectFiles from '../../../shared/project-files.cjs';
 import {
   benchmarkDefinition,
   taskAcceptance,
+  taskSource,
   validateDefinition,
   publicTask,
   confirmRequirements,
@@ -20,6 +21,42 @@ import {readJson} from '../state.mjs';
 import {proposalExecution} from '@chipgo/core/policy/execution-policy';
 import {draftTarget, projectSelection, proposalTarget} from './flow-selection.mjs';
 
+function frozenEvaluation(task) {
+  const hashes = task?.sourceHashes;
+  if (!hashes || !task.workFolder) return {};
+  const name = projectMetadataName('evaluation-input', file => Object.hasOwn(hashes, file));
+  const metadataSha256 = hashes[name];
+  if (!metadataSha256) return {name};
+  const file = confined(task.workFolder, name, true);
+  const metadata = fs.existsSync(file) && digest(file) === metadataSha256 ? readJson(file, null) : null;
+  return {name, metadataSha256, metadata};
+}
+
+// Only a matching frozen evaluation can supply the default physical scope.
+// Verify both the source inventory and the files in the editable work copy.
+function applyEvaluationDefaults(task, definition, input) {
+  if (definition.acceptance !== PHYSICAL_POLICY || input?.verification_policy !== PHYSICAL_POLICY ||
+      input.design?.config !== 'orfs.json' || !input.rtl_sha256 || !input.sdc_sha256) return;
+  const matches = ([name, hash]) => {
+    if (!Object.hasOwn(task.sourceHashes, name) || task.sourceHashes[name] !== hash) return false;
+    const file = confined(task.workFolder, name, true);
+    return fs.existsSync(file) && digest(file) === hash;
+  };
+  if (!matches(['orfs.json', input.config_sha256])) return;
+  for (const group of [input.rtl_sha256, input.sdc_sha256, input.macro_sha256 ?? {}]) {
+    if (!group || typeof group !== 'object' || Array.isArray(group) || !Object.entries(group).every(matches)) return;
+  }
+  if (!Object.keys(input.rtl_sha256).length || !Object.keys(input.sdc_sha256).length) return;
+  if (definition.benchmark === undefined) {
+    const {kind, sha256} = taskSource(task);
+    definition.benchmark = {kind, sha256};
+  }
+  if (definition.benchmark?.kind !== 'local-snapshot') return;
+  definition.sdcPolicy ??= 'fixed';
+  definition.execution ??= {};
+  definition.execution.mode ??= 'physical-only';
+}
+
 export async function prepareProposal({
   definition,
   task,
@@ -30,6 +67,10 @@ export async function prepareProposal({
   launcherPdk,
   probeExecutionTarget,
 }) {
+  if (['ssh', 'local'].includes(definition.execution?.mode))
+    throw Error('Pass execution_target at the top level of task_propose. definition.execution.mode accepts physical-only or rtl-and-physical.');
+  if (definition.limits?.minimum_memory_mib !== undefined || definition.limits?.timeout !== undefined)
+    throw Error('Pass minimum_memory_mib and timeout to eda_begin. definition.limits accepts only max_area.');
   const {flowProfile, toolchain} = projectSelection(task);
   if (flowProfile !== undefined) definition.flowProfile ??= flowProfile;
   const savedSpec = projectFiles.readSpecFile({cwd: task.sourceFolder});
@@ -69,23 +110,15 @@ export async function prepareProposal({
     Object.hasOwn(definition.acceptance, 'policy')
   )
     definition.acceptance = definition.acceptance.policy;
+  if (definition.acceptance === undefined) definition.acceptance = PHYSICAL_POLICY;
+  const {name:metadataName, metadata, metadataSha256} = frozenEvaluation(task);
+  if (isBuiltinOrfs(selectedFlow.id)) applyEvaluationDefaults(task, definition, metadata);
   let benchmarkOrigin;
   if (
     definition.benchmark?.kind === 'local-snapshot' &&
     (Object.hasOwn(definition.benchmark, 'source') ||
       Object.hasOwn(definition.benchmark, 'revision'))
   ) {
-    const metadataName = projectMetadataName('evaluation-input', (file) =>
-      Object.hasOwn(task.sourceHashes, file),
-    );
-    const metadataFile = path.join(task.workFolder, metadataName);
-    const metadataSha256 = task.sourceHashes[metadataName];
-    const metadata =
-      metadataSha256 &&
-      fs.existsSync(metadataFile) &&
-      digest(confined(task.workFolder, metadataName)) === metadataSha256
-        ? readJson(metadataFile, null)
-        : null;
     const {source, revision, ...snapshot} = definition.benchmark;
     if (
       !metadata ||
@@ -107,27 +140,13 @@ export async function prepareProposal({
     definition.acceptance === PHYSICAL_POLICY &&
     definition.benchmark?.kind === 'local-snapshot'
   ) {
-    const name = projectMetadataName('evaluation-input', (file) =>
-      Object.hasOwn(task.sourceHashes, file),
-    );
-    const file = confined(task.workFolder, name, true);
-    if (
-      task.sourceHashes[name] &&
-      fs.existsSync(file) &&
-      digest(file) === task.sourceHashes[name]
-    ) {
-      const input = readJson(file, {});
-      if (
-        input.verification_policy === PHYSICAL_POLICY &&
-        /^[A-Za-z_][\w$]*$/.test(input.top ?? '') &&
-        (!definition.top || definition.top === input.top)
-      ) {
-        definition.functionalSpec = `Preserve the behavior, parameters and ports of ${input.top} in the frozen RTL.`;
-      }
+    if (metadata?.verification_policy === PHYSICAL_POLICY &&
+        /^[A-Za-z_][\w$]*$/.test(metadata.top ?? '') &&
+        (!definition.top || definition.top === metadata.top)) {
+      definition.functionalSpec = `Preserve the behavior, parameters and ports of ${metadata.top} in the frozen RTL.`;
     }
   }
   validateDefinition(definition);
-  definition.acceptance ??= PHYSICAL_POLICY;
   if (definition.benchmark !== undefined)
     definition.benchmark = benchmarkDefinition(definition.benchmark, task.sourceHashes);
   const contract = taskAcceptance({definition});

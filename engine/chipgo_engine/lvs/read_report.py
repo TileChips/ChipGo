@@ -4,6 +4,55 @@ from collections import Counter
 import pya
 
 
+def macro_evidence(xref, top, catalogue, failures):
+    """Check terminal identity as well as topology, including unused bus bits."""
+    with open(str(catalogue), encoding='utf-8') as stream:
+        masters = json.load(stream)['masters']
+    circuits = {pair.first().name: pair for pair in xref.each_circuit_pair() if pair.first()}
+    instances = {name: [] for name in masters}
+    if top in circuits:
+        for pair in xref.each_subcircuit_pair(circuits[top]):
+            left, right = pair.first(), pair.second()
+            name = left.circuit_ref().name if left else None
+            if (name in masters and right and right.circuit_ref().name == name.upper()
+                    and str(pair.status()) == 'Match'):
+                instances[name].append((left, right))
+    evidence = {}
+    for name, spec in masters.items():
+        pair = circuits.get(name)
+        expected = {pin.upper() for pin in spec['pins']}
+        found = set()
+        valid = len(instances[name]) == spec['instances']
+        connected = 0
+        if pair and pair.second() and pair.second().name == name.upper() and str(pair.status()) == 'Match':
+            for pins in xref.each_pin_pair(pair):
+                left, right = pins.first(), pins.second()
+                if (not right or str(pins.status()) != 'Match' or right.name() in found
+                        or (left and left.name().upper() != right.name())):
+                    valid = False
+                    continue
+                found.add(right.name())
+                for layout, schematic in instances[name]:
+                    net = schematic.net_for_pin(right.id())
+                    extracted = layout.net_for_pin(left.id()) if left else None
+                    if extracted:
+                        connected += 1
+                        # pya returns a new Python wrapper for each underlying net.
+                        mapped = xref.other_net_for(net) if net else None
+                        if not mapped or mapped.cluster_id != extracted.cluster_id:
+                            valid = False
+                    elif right.name() in spec['supplies'] or (net and
+                            (net.pin_count() or net.terminal_count() or net.subcircuit_pin_count() != 1)):
+                        # Only an unused signal may have no external connection.
+                        valid = False
+        if not valid or found != expected or not connected:
+            failures.append(dict(layout=name, reference=name.upper(), status='MacroInterfaceMismatch'))
+        evidence[name] = dict(instances=spec['instances'], matched_instances=len(instances[name]),
+                              pins=len(expected), connected_terminals=connected)
+    return dict(mode='macro_blackbox', method='macro_blackbox', macro_masters=evidence,
+                macro_internals_verified=False)
+
+
 database = pya.LayoutVsSchematic()
 database.read(str(lvs_report))
 extraction_issues=[]
@@ -51,6 +100,7 @@ for pair in cross_reference.each_circuit_pair():
     matched.append(layout_name)
 
 top_matched = str(expected_top) in matched and top_pins > 0
+scope = macro_evidence(cross_reference, str(expected_top), macro_catalogue, failed) if 'macro_catalogue' in globals() else {}
 well_tie_evidence=None
 if 'input_gds' in globals():
     layout=pya.Layout()
@@ -83,4 +133,4 @@ with open(str(receipt), 'w', encoding='utf-8') as stream:
     json.dump(dict(top=str(expected_top), top_matched=top_matched, top_pins=top_pins, unmatched_ports=sorted(unmatched_ports),
                    matched_circuits=sorted(matched), failed_circuits=failed, net_warnings=warnings,
                    extraction_issues=extraction_issues,well_tie_evidence=well_tie_evidence,
-                   passed=bool(top_matched and not failed and not extraction_issues)), stream)
+                   passed=bool(top_matched and not failed and not extraction_issues), **scope), stream)

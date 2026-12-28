@@ -5,7 +5,7 @@ import {IconChevronDown, IconClose, IconFile, IconFlow, IconOverview, IconSpec, 
 import {ColumnLabel, NoResults, MetricTile, ScrollRegion, StatusBadge, TableRegion} from './surfaces.jsx';
 import {DetailButton, closeWorkbenchDetail} from './details.jsx';
 import {lz} from './i18n.js';
-import {finite, fmtByUnit, metricUnit, runBadgeState, statusBadgeLabel, violatesMetric} from './format.mjs';
+import {finite, fmtByUnit, lvsModeLabel, metricUnit, runBadgeState, statusBadgeLabel, violatesMetric} from './format.mjs';
 import {analysisKeyLabel} from './analysis-conditions.jsx';
 import {baseName, errorMessage, optimizationStage} from './bridge.js';
 import {OptimizationParameters} from './optimization-parameters.jsx';
@@ -46,7 +46,7 @@ function Targets({row, run, targets}) {
     ['area',lz('实例面积','Instance area'),row?.area,'um2',targets.area],
     ['power',lz('功耗','Power'),row?.powerW,'W',targets.powerW],
     ['drc',lz('版图 DRC','Layout DRC'),drc,'count',undefined,violatesMetric('routingDrc',drc) ? 'bad' : undefined],
-    ['lvs',lz('版图 LVS','Layout LVS'),lvs,'boolean',undefined,lvs === false ? 'bad' : undefined],
+    ['lvs',lvsModeLabel(row?.lvsMode) ?? lz('版图 LVS','Layout LVS'),lvs,'boolean',undefined,lvs === false ? 'bad' : undefined],
   ];
   return <Card className="eda-opt-section" title={lz('目标与余量','Targets and margins')} icon={IconOverview} data-eda-opt-targets>
     <div className="eda-kpi-grid">
@@ -210,6 +210,8 @@ function Matrix({baseline,candidate,activeStage,onOpen,onStage,areaLimit,childre
       <button type="button" className="eda-opt-link eda-opt-stage-action" disabled={!candidate?.n} title={optimizationStageLabel(stage)} aria-label={optimizationStageLabel(stage)} aria-expanded={activeStage === stage} onClick={event => onStage(candidate,stage,event.currentTarget)}>{flowStage(stage).short}{candidate?.n && <IconChevronDown size={12}/>}</button>
       {(candidate?.optimization?.stages?.[stage]?.status === 'reused' || baseline?.optimization?.stages?.[stage]?.status === 'reused') && <small>{lz('复用','Reused')}</small>}
     </th>)}</tr></thead><tbody>{(showEmpty?Object.entries(labels):metricRows).map(([metric,label]) => {
+      const beforeLabel = metric==='klayout_lvs_match' ? lvsModeLabel(baseline?.lvsMode) ?? label : label;
+      const afterLabel = metric==='klayout_lvs_match' ? lvsModeLabel(candidate?.lvsMode) ?? label : label;
       const matched = conditions?.matched && (metric !== 'total_power' || conditions.matchedPower);
       const data = stages.map(stage => {
         const before=get(baseline,stage,metric), after=get(candidate,stage,metric);
@@ -217,10 +219,11 @@ function Matrix({baseline,candidate,activeStage,onOpen,onStage,areaLimit,childre
       });
       const first = data.find(item => item.regressed)?.stage;
       const unit = data.find(item=>item.after || item.before);
-      return <tr key={metric} data-eda-opt-metric={metric}><th scope="row"><ColumnLabel unit={(unit?.after ?? unit?.before)?.unit}>{label}</ColumnLabel></th>{data.map(({stage,before,after,delta,comparable,regressed}) => {
+      const metricLabel = !baseline || beforeLabel===afterLabel ? afterLabel : label;
+      return <tr key={metric} data-eda-opt-metric={metric}><th scope="row"><ColumnLabel unit={(unit?.after ?? unit?.before)?.unit}>{metricLabel}</ColumnLabel></th>{data.map(({stage,before,after,delta,comparable,regressed}) => {
         const tip={title:attemptLabel(candidate)+' · '+optimizationStageLabel(stage),lines:[
-          lz('基线','Baseline')+' '+label+' '+valueText(before?.value,before?.unit),
-          lz('候选','Candidate')+' '+label+' '+valueText(after?.value,after?.unit),
+          lz('基线','Baseline')+' '+beforeLabel+' '+valueText(before?.value,before?.unit),
+          lz('候选','Candidate')+' '+afterLabel+' '+valueText(after?.value,after?.unit),
           ...(!comparable && finite(delta)?[lz('条件不同或数据不完整，显示算术差','Arithmetic difference with different or incomplete conditions')]:[]),
         ]};
         const improved=comparable && regressionDirection[metric] && finite(delta) && Math.abs(delta)>1e-9 && !regressed;
@@ -236,7 +239,7 @@ function Matrix({baseline,candidate,activeStage,onOpen,onStage,areaLimit,childre
                   aria-label={lz('查看基线报告','Open baseline report')} onClick={()=>onOpen(baseline,before.source)}><IconFile size={11}/></button>}
               </small>
             </div>
-          </ChartHint> : cell(after,candidate,label,metric)}
+          </ChartHint> : cell(after,candidate,afterLabel,metric)}
         </td>;
       })}</tr>;
     })}</tbody></table></TableRegion>

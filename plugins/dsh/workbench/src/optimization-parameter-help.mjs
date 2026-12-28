@@ -40,6 +40,7 @@ export const parameterHelp = {
   ADDITIONAL_LEFS:['附加物理抽象文件（LEF）','Additional physical abstracts (LEF)'],
   ADDITIONAL_LIBS:['附加单元特性库（Liberty）','Additional cell libraries (Liberty)'],
   ADDITIONAL_GDS:['附加版图文件（GDS）','Additional layout files (GDS)'],
+  LVS_MODE:['版图与原理图比对范围','Layout versus schematic scope',null,'auto'],
   ADDITIONAL_CDL:['附加电路网表（CDL）','Additional circuit netlists (CDL)'],
   PNR_SDC_FILE:['布局布线使用的时序约束文件','Timing constraint file for place and route'],
   SIGNOFF_SDC_FILE:['签核分析使用的时序约束文件','Timing constraint file for signoff'],

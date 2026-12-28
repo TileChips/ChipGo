@@ -300,6 +300,11 @@ function projectAcceptanceSummary(summary) {
   } : null;
 }
 
+function verifiedLvsMode(verdict) {
+  const mode = verdict?.lvs_verification?.mode ?? verdict?.lvs_mode;
+  return mode === 'macro_blackbox' || mode === 'full' ? {lvsMode:mode} : {};
+}
+
 function projectAcceptanceMetrics(verdict, profile) {
   if (!verdict) return null;
   // Read only the independent verifier's checks. Flow KPIs can be from an earlier stage.
@@ -346,6 +351,7 @@ function projectAcceptanceMetrics(verdict, profile) {
       separation:finiteNumber(review.geometry?.separation)}} : {}),
     layoutDrc: finiteNumber(verdict.layout_verification?.violations ?? verdict.physical_metrics?.klayout__drc_error__count),
     lvsPass: recordedBoolean(verdict.lvs_pass),
+    ...verifiedLvsMode(verdict),
   };
 }
 
@@ -600,6 +606,7 @@ function attemptRow(jobDir, attempt, includeOptimization) {
     metrics: normalizeAttemptMetrics(metrics),
     violations: finiteNumber(violations),
     physicalDetails: normalizePhysicalDetails(physicalDetails),
+    ...verifiedLvsMode(verdict),
     power: powerRow,
   };
 }
@@ -972,6 +979,7 @@ function classicRunRow(workspace, titles, tag, source = 'classic', includeOptimi
     verdictPassed,
     verdictRecorded: hasAuthoritativeVerdict,
     acceptanceMetrics: projectAcceptanceMetrics(verdict,manifest.flowProfile),
+    ...verifiedLvsMode(verdict),
     summary: projectAcceptanceSummary(summary),
     resultStatus: typeof verdict?.result_status === 'string' ? verdict.result_status : (typeof summary?.result_status === 'string' ? summary.result_status : null),
     metrics: {...metrics, violations},
@@ -1054,6 +1062,7 @@ function durableResults({run, state, tag, includeDetails}, engineDir, attempt, p
     implementationPlatform: scripted ? profile.technology?.pdk ?? null
       : manifest?.tool_identity?.platform ?? null,
     lvsPass: typeof verdict?.lvs_pass==='boolean' ? verdict.lvs_pass : null,
+    ...verifiedLvsMode(verdict),
     verificationPolicy: verdict?.verification_policy ?? engineState.verificationPolicy ?? run.begin?.verificationPolicy ?? null,
     functionalStatus: verdict?.verification_scope?.functional_status ?? null,
     checkpoint: engineState.checkpoint ?? null,

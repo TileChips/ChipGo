@@ -13,7 +13,8 @@
     "CLOCK_PORT",
     "CLOCK_PERIOD",
     "PDK",
-    "STD_CELL_LIBRARY"
+    "STD_CELL_LIBRARY",
+    "LVS_MODE"
   ],
   "readmission": [
     "VERILOG_FILES",
@@ -193,7 +194,8 @@
     },
     "ELECTRICAL_UPSIZE": {
       "stage": "route",
-      "type": "driver-list"
+      "type": "driver-list",
+      "families": ["INV", "BUF", "NAND2", "NOR2", "NAND3", "NOR3", "NAND4", "NOR4", "OAI21", "AOI22", "AOI222"]
     },
     "GRT_DESIGN_REPAIR_MAX_CAP_PCT": {
       "stage": "route",

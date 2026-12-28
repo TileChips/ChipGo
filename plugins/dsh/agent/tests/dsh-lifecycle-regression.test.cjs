@@ -534,6 +534,46 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
   }
 });
 
+test('reviewed cell exclusions re-admit the original config without a checkpoint', async (t) => {
+  const f = await fixture(t);
+  await f.start({begin: {tag: 'fixture', model_supervised: true}});
+  const {remember} = await import('../../../../engine/runner/task.mjs');
+  const {registerOptimization} = await import('../src/tools/optimization.mjs');
+  const design = {config: 'settings/implementation.json'};
+  const evidence = [{run: 'fixture', path: 'manifest.json'}];
+  remember(f.session.taskDir, {kind: 'implementation', run: 'fixture', design, evidence});
+  remember(f.session.taskDir, {
+    kind: 'implementation',
+    run: 'other',
+    design: {config: 'other.json'},
+    evidence,
+  });
+  const policy = await f.call('eda_repair_policy', {repair_changes: {}});
+  const proposal = policy.readmission_repair;
+  assert.deepEqual(proposal.restart_after_review, {
+    name: 'eda_restart',
+    arguments: {design, reason: proposal.reason},
+  });
+  let restart, admission;
+  registerOptimization({
+    register(tool, run) {
+      if (tool.name === 'eda_restart') restart = run;
+    },
+    async beginRun(args) {
+      admission = args;
+      return {started: true};
+    },
+  });
+  const result = await restart(proposal.restart_after_review.arguments, {
+    exec: f.exec,
+    session: f.session,
+  });
+  assert.equal(result.mode, 're-admission');
+  assert.deepEqual(admission.design, design);
+  assert.equal(admission.recovery_checkpoint, undefined);
+  assert.equal(admission.recovery_reason, proposal.reason);
+});
+
 test('parameter catalog and readmission enforce an explicitly fixed timing contract', async (t) => {
   const f = await fixture(t);
   await f.session.prepareWorkspace();
@@ -563,6 +603,20 @@ test('parameter catalog and readmission enforce an explicitly fixed timing contr
     '../../../../engine/runner/implementation-changes.mjs'
   );
   const base = {CLOCK_PERIOD: 10, PDK: 'nangate45', PLACE_DENSITY: 0.55};
+  const upsize = {ELECTRICAL_UPSIZE: [{instance: 'driver', from: 'NOR3_X2', to: 'NOR3_X4'}]};
+  assert.equal(validateImplementationPatch(base, upsize).earliestStage, 'route');
+  assert.deepEqual(readmissionConfig(base, {...base, ...upsize}), {...base, ...upsize});
+  assert.throws(
+    () => validateImplementationPatch({...base, ADDITIONAL_DONT_USE_CELLS: ['NOR3_X4']}, upsize),
+    /INVALID_IMPLEMENTATION_VALUE/,
+  );
+  assert.throws(
+    () =>
+      validateImplementationPatch(base, {
+        ELECTRICAL_UPSIZE: [{instance: 'driver', from: 'NOR3_X2', to: 'NAND3_X4'}],
+      }),
+    /INVALID_IMPLEMENTATION_VALUE/,
+  );
   assert.equal(validateImplementationPatch(base, {PLACE_DENSITY: 0.6}).earliestStage, 'placement');
   assert.equal(
     validateImplementationPatch(base, {IO_PIN_MIN_DISTANCE_TRACKS: 1}).earliestStage,
@@ -1013,6 +1067,123 @@ test('initial admission correction preserves contracts with unknown prior execut
   const corrected = await f.call('task_correct_admission', args);
   assert.equal(corrected.corrected, true);
   assert.equal(corrected.task.version, task.version + 1);
+});
+
+test('eda_read resolves deferred SSH reports by owned path and evidence ID, keeping large or binary files deferred', async (t) => {
+  const f = await fixture(t);
+  await f.session.prepareWorkspace();
+  const {confirmRequirements} = await import('../../../../engine/runner/task.mjs');
+  confirmRequirements(f.session.taskDir, {functionalSpec: 'Review SSH reports.', period: 10});
+  const id = 'run-ssh-reports',
+    tag = 'ssh-reports';
+  const paths = f.runs.runPaths(f.session, id);
+  const job = f.runs.engineRunDir(f.root, tag);
+  const engine = path.join(f.root, 'desktop', 'eda');
+  const write = (file, value) => {
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
+  };
+  write(paths.runFile, {runId: id, tag, begin: {flowProfile: {runtime: 'ssh'}}});
+  write(paths.stateFile, {status: 'completed', engineState: {attempt: 1}});
+  write(path.join(job, 'status.json'), {attempt: 1});
+  // Exercise the real diagnostic launcher with a local stand-in, no network.
+  for (const name of require('../../../../engine/runner/engine-inventory.json'))
+    write(path.join(engine, name), '');
+  write(
+    path.join(engine, 'orfs_ssh_bridge.py'),
+    [
+      'import json, sys',
+      'from pathlib import Path',
+      'action, profile, inventory, tag, relative = sys.argv[1:]',
+      'assert action == "--artifact" and tag == "ssh-reports"',
+      'file = Path(__file__).parent / ".runtime" / "runs" / tag / relative',
+      'file.parent.mkdir(parents=True,exist_ok=True)',
+      'with file.open("x") as stream: stream.write("verified text")',
+      'print(json.dumps({"path":relative}))',
+    ].join('\n'),
+  );
+  const prefix = 'attempt-01/stages/01-synthesis/outputs/';
+  const report = prefix + 'reports/synth_check.txt',
+    stats = prefix + 'reports/synth_stat.txt',
+    log = prefix + 'logs/1_2_yosys.log';
+  const large = 'attempt-01/route.log',
+    binary = 'attempt-01/layout.odb',
+    final = 'attempt-01/input/runs/flow/final/gds/design.gds';
+  write(path.join(job, 'ssh-artifacts.json'), {
+    files: [
+      ...[report, stats, log, binary].map((path) => ({path, bytes: 13})),
+      {path: large, bytes: 1024 * 1024 + 1},
+    ],
+    deferredFinal: [{path: final, bytes: 32 * 1024 * 1024}],
+  });
+  const {artifactReference} = await import('../src/session-artifacts.mjs');
+  const first = await f.call('eda_read', {run: id, path: report, offset: 0, limit: 8});
+  assert.equal(first.text, 'verified');
+  assert.equal(first.evidenceId, artifactReference(report, tag).evidenceId);
+  assert.equal(
+    (await f.call('eda_read', {evidence_id: first.evidenceId, offset: first.nextOffset})).text,
+    ' text',
+  );
+  assert.equal(
+    (await f.call('eda_read', {evidence_id: artifactReference(stats, tag).evidenceId})).text,
+    'verified text',
+  );
+  assert.equal(
+    (await f.call('eda_run_report', {run: tag, path: log.slice('attempt-01/'.length)})).text,
+    'verified text',
+  );
+  const metadata = await f.call('eda_artifact', {run: id, path: final});
+  assert.equal(metadata.failure_category, 'remote_evidence_deferred');
+  assert.equal(metadata.next_action.arguments.path, final);
+  for (const file of [large, binary, final]) {
+    const deferred = await f.call('eda_read', {run: id, path: file});
+    assert.deepEqual(deferred.next_action, {
+      name: 'eda_ssh_evidence',
+      arguments: {run: id, action: 'download', path: file},
+    });
+    assert.ok(!fs.existsSync(path.join(job, file)));
+  }
+  assert.equal(
+    (await f.call('eda_read', {run: id, path: prefix + 'missing.txt'})).failure_category,
+    'evidence_not_found',
+  );
+  await assert.rejects(
+    f.call('eda_read', {run: 'unowned', path: report}),
+    /SESSION_ISOLATION_REQUIRED/,
+  );
+});
+
+test('a local SSH log tail cannot serve as durable remote review evidence', async (t) => {
+  const f = await fixture(t);
+  await f.start({
+    begin: {tag: 'fixture', model_supervised: true, flowProfile: {id: 'orfs'}},
+  });
+  const job = f.runs.engineRunDir(f.root, 'fixture');
+  fs.mkdirSync(path.join(job, 'attempt-01'), {recursive: true});
+  fs.writeFileSync(path.join(job, 'attempt-01/ssh-live.log'), 'synthesis.log\nprogress only');
+  const live = await f.call('eda_read', {
+    run: 'fixture',
+    path: 'attempt-01/ssh-live.log',
+    limit: 13,
+  });
+  assert.equal(live.text, 'progress only');
+  assert.equal(live.transient, true);
+  assert.equal(live.reviewEligible, false);
+  assert.equal(live.evidenceId, undefined);
+  assert.match(live.instruction, /eda_review\.evidence_refs.*stageReceipt\.evidence/);
+  assert.deepEqual(live.next_action, {
+    name: 'eda_evidence',
+    arguments: {run: 'fixture', attempt: 1, stage: 'synthesis'},
+  });
+  const result = await f.call('eda_review', {
+    phase: 'input',
+    findings: 'Review the transient tail',
+    evidence_refs: ['attempt-01/ssh-live.log'],
+    decision: {action: 'inspect', reason: 'Check inputs'},
+  });
+  assert.equal(result.failure_category, 'transient_review_evidence');
+  assert.equal(result.next_action.name, 'eda_evidence');
+  assert.equal(result.stageExecution, undefined);
 });
 
 test('model stage review submits one durable action even when the model ends its turn', async (t) => {

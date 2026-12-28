@@ -1,7 +1,7 @@
 export {acceptanceReadiness} from '../acceptance-readiness.mjs';
 export {correctUnexecutedAdmission} from '../admission-correction.mjs';
 export {constraintRecovery} from '../constraint-recovery.mjs';
-export {needsPowerPreflight} from '../power-preflight.mjs';
+export {hasNativeOrfs, hasPowerInputs, needsPowerPreflight} from '../power-preflight.mjs';
 export {prepareReference, registerReference} from '../reference-workflow.mjs';
 export {admitRtlRevision} from '../rtl-feedback.mjs';
 export {SDC_OPTIONS_DESCRIPTION, prepareSdc} from '../sdc.mjs';

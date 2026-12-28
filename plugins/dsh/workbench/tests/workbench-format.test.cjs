@@ -267,6 +267,50 @@ test('Nangate45 physical acceptance rows follow the independent verifier order',
   ]);
 });
 
+test('LVS scope stays separate from the verdict and follows the current language', async t => {
+  const {overviewAcceptanceChecks,violationGroups} = await load();
+  const {setEdaTranslator}=await import('../src/i18n.js');
+  t.after(()=>setEdaTranslator(null));
+  const base={verificationPolicy:'physical-signoff',implementationPlatform:'nangate45'};
+  const lvs=fields=>overviewAcceptanceChecks({...base,...fields}).find(row=>row.id==='lvs');
+  for (const [locale,full,blackBox,legacy] of [
+    ['zh','完整 LVS','宏黑盒 LVS','版图 LVS'],['en','Full LVS','Macro black-box LVS','Layout LVS'],
+  ]) {
+    setEdaTranslator(key=>key==='__lang'?locale:key);
+    const row=lvs({acceptanceMetrics:{lvsMode:'macro_blackbox',lvsPass:true}});
+    assert.equal(row.label,blackBox);
+    assert.equal(row.state,'pass');
+    assert.match(row.detail,/不比对内部电路|internals excluded/);
+    assert.equal(lvs({lvsMode:'full'}).label,full);
+    assert.equal(lvs({lvsMode:'full'}).state,'unknown');
+    assert.equal(lvs({lvsMode:'macro_blackbox',acceptanceMetrics:{lvsPass:false}}).state,'fail');
+    assert.equal(lvs({}).label,legacy);
+    assert.equal(lvs({lvsMode:'unrecognized'}).label,legacy);
+    const [issue]=violationGroups({lvsMode:'macro_blackbox',physicalDetails:{lvs:1}});
+    assert.equal(issue.label,blackBox);
+    assert.equal(issue.count,1);
+  }
+});
+
+test('the workspace file projection keeps the verifier scope, verdict and matching attempts',async()=>{
+  const {readRunSummary,CLIENT_STATE_PATH}=await import('../src/runs.js');
+  const fields={lvsMode:'macro_blackbox',acceptanceMetrics:{lvsMode:'macro_blackbox',lvsPass:true},
+    attemptRows:[{n:1,lvsMode:'full'},{n:2,lvsMode:'macro_blackbox'}]};
+  const projection={schemaVersion:1,projection:true,runs:[{id:'r',...fields}]};
+  const remote={workspaceFiles:{read:async(_,path)=>({ok:true,value:{eof:true,
+    text:JSON.stringify(path.endsWith(CLIENT_STATE_PATH)?projection:{r:{title:'Run'}})}})}};
+  const {rows:[row]}=await readRunSummary(remote,'session','/workspace');
+  assert.equal(row.lvsMode,fields.lvsMode);
+  assert.deepEqual(row.acceptanceMetrics,fields.acceptanceMetrics);
+  assert.deepEqual(row.attemptRows,fields.attemptRows);
+});
+
+test('optimization history preserves the LVS scope of each attempt',async()=>{
+  const {optimizationRows}=await import('../src/optimization-model.mjs');
+  const runs=[{id:'run',attempts:3,lvsMode:'full',attemptRows:[{n:1},{n:2,lvsMode:'macro_blackbox'},{n:3}]}];
+  assert.deepEqual(optimizationRows(runs,'run').map(row=>row.lvsMode),['full','macro_blackbox',null]);
+});
+
 const cleanDrv = {passed:true,maxSlew:{status:'passed',count:0},maxCap:{status:'passed',count:0},
   maxFanout:{status:'not_applicable',count:0}};
 

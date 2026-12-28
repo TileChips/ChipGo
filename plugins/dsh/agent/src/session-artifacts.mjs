@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {confined,digest} from '../../../../engine/runner/api/projects.mjs';
+import {flowStages} from '../../../../engine/runner/api/execution.mjs';
 import {readJson} from './state.mjs';
 import {currentRun,engineRunDir,readRun} from './runs.mjs';
 import {reportText,TEXT_REPORT} from './report-text.mjs';
@@ -23,14 +24,16 @@ export function artifactRoots(session) {
   return roots.filter(r=>r.root&&fs.existsSync(r.root));
 }
 
+const invalidEvidenceId = () => Error('Invalid evidence ID. Use the exact run-relative path from eda_evidence, such as stageReceipt.evidence.path, or copy the complete evidenceId.');
+
 export function decodeArtifactId(id) {
-    if (typeof id!=='string' || !/^ev1-[A-Za-z0-9_-]{1,4096}$/.test(id)) throw Error('Invalid evidence ID');
+    if (typeof id!=='string' || !/^ev1-[A-Za-z0-9_-]{1,4096}$/.test(id)) throw invalidEvidenceId();
     let decoded;
     try { decoded=JSON.parse(Buffer.from(id.slice(4),'base64url').toString('utf8')); }
-    catch { throw Error('Invalid evidence ID'); }
+    catch { throw invalidEvidenceId(); }
     if (!Array.isArray(decoded) || decoded.length!==2 || typeof decoded[1]!=='string' ||
         (decoded[0]!==null && !/^[A-Za-z0-9_-]{1,60}$/.test(decoded[0])))
-      throw Error('Invalid evidence ID');
+      throw invalidEvidenceId();
     return decoded;
 }
 
@@ -87,6 +90,17 @@ export function readSessionArtifact(session,args) {
   if(stat.isDirectory())return {...identity,path:file,scope,directory:true,entries:fs.readdirSync(file,{withFileTypes:true}).filter(e=>!e.isSymbolicLink()).slice(0,200).map(e=>({name:e.name,path:path.join(file,e.name),directory:e.isDirectory()}))};
   const isText=TEXT_REPORT.test(file);
   const metadata={...identity,path:reference,absolutePath:file,scope,bytes:stat.size,sha256:digest(file),binary:!isText};
+  const live=identity.tag && /^attempt-(\d+)\/ssh-live\.log$/.exec(reference);
+  if (live) {
+    // The bridge prefixes the rolling tail with its source filename. It is
+    // local to the client and never an immutable report in the remote run.
+    const source=reportText(file,{offset:0,limit:128}).text.split('\n',1)[0];
+    const stage=flowStages.find(key=>source===key+'.log');
+    delete metadata.evidenceId;
+    Object.assign(metadata,{transient:true,reviewEligible:false,
+      instruction:'Do not cite ssh-live.log in eda_review.evidence_refs. Call eda_evidence for the stage under review and cite stageReceipt.evidence.path.',
+      next_action:{name:'eda_evidence',arguments:{run:identity.tag,attempt:Number(live[1]),stage}}});
+  }
   if(args.mode==='metadata')return metadata;
   if(args.mode==='bytes'){
     if(stat.size>4*1024*1024)throw Error('Artifact too large for inline bytes; use metadata');

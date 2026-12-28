@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import {canonical} from '../../../../../engine/runner/api/tasks.mjs';
+import {canonical, memory} from '../../../../../engine/runner/api/tasks.mjs';
 import {confirmedFlow, flowCapabilities, isBuiltinOrfs} from '../../../../../engine/runner/api/execution.mjs';
 import {sendRunRequest, canResumeRun, engineRunDir} from '../runs.mjs';
 import {runPort} from '../run-port.mjs';
@@ -25,7 +25,7 @@ import {ownedTags, flowState, requireLiveRun} from './support.mjs';
 export function registerControl({ctx, store, register, autopilot}) {
   register({
     name:'eda_repair_policy',
-    description:'Read task-wide repair policy and consumed attempts. After an execution failure, call with repair_changes:{} to get current evidence-led repair and compatible checkpoints. Supply parameters (empty for the full catalog) to see supported values. For built-in ORFS, query MACRO_PLACEMENTS for exact macro locations and orientations or IO_PIN_GROUPS for pin groups on a die edge interval. Budget changes require user confirmation.',
+    description:'Read task-wide repair policy and consumed attempts. After an execution or signoff failure, call with repair_changes:{} for measured repairs and checkpoints. Review readmission_repair before a parameter retry. It requires a reviewed working-copy config edit and eda_restart(design, reason). Supply parameters (empty for the full catalog) to see supported values. For built-in ORFS, query MACRO_PLACEMENTS for exact macro locations and orientations or IO_PIN_GROUPS for pin groups on a die edge interval. Budget changes require user confirmation.',
     parameters:{design:{type:'json',description:'For ORFS, preview edited project Tcl and settings with {config:"orfs.json"}. Detects same-path changes. Use the same design in eda_restart.'},detail:{type:'boolean',description:'Include full engine state'},changes:{type:'json'},parameters:{type:'array',items:{type:'string'}},repair_changes:{type:'json',description:'Proposed implementation values or edited Tcl keys with project paths, including unchanged paths whose bytes changed. Inspect first_use and choices, then select a compatible baseline and checkpoint. Tcl edits require eda_restart(design, checkpoint, reason).'}},
   },async(args,{exec,session})=>{
     const task=session.task(),jobs=[...ownedTags(session)].map(tag=>engineRunDir(store.workspace,tag));
@@ -62,6 +62,13 @@ export function registerControl({ctx, store, register, autopilot}) {
       const untried=options.route_probe?[...new Set(options.route_probe.adjustments)].filter(value=>!measured.some(row=>row.adjustment===value)):undefined;
       const compact=!args.detail&&!apiOperationContext.getStore();
       const {probe_receipts,...plan}=options;
+      if(plan.readmission_repair && task){
+        const original=memory(session.taskDir).findLast(row=>row.kind==='implementation' &&
+          row.run===active.run.tag && row.taskVersion===task.version)?.design;
+        if(typeof original?.config==='string' && original.config)
+          plan.readmission_repair.restart_after_review={name:'eda_restart',
+            arguments:{design:{config:original.config},reason:plan.readmission_repair.reason}};
+      }
       if(plan.exploration)plan.exploration={...plan.exploration,
         results:plan.exploration.results.map(row=>probeSummary(row,active.run.tag))};
       return {...before,...plan,...(args.design?{project_changes:args.repair_changes}:{}),...(!compact?{probe_receipts}:{}),...(compact?{state:select(options.state,['phase','attempt','next_actions','result_status']),
@@ -84,6 +91,7 @@ export function registerControl({ctx, store, register, autopilot}) {
     if(!task)return {...before,taskConfirmed:false,changed:false,next_actions:['task_propose'],instruction:'Defaults only; set execution in the new task proposal'};
     if(!args.changes)return before;
     validateExecution(args.changes);
+    if(Object.hasOwn(args.changes,'require_power_workload'))return {changed:false,next_actions:['task_revise'],reason:'Workload requirements belong to the confirmed task version'};
     if(Object.hasOwn(args.changes,'cost_budget'))throw Error('Cost limits belong to the confirmed task version');
     if(Object.hasOwn(args.changes,'mode')||Object.hasOwn(args.changes,'physical_locks'))return {changed:false,next_actions:['task_revise'],reason:'RTL editing permission is a task scope change'};
     const policy={...before.policy,...args.changes};

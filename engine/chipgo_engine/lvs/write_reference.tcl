@@ -1,5 +1,6 @@
 # Arguments are passed through a generated, confined wrapper.
 read_db $odb
+if {[info exists macro_interfaces]} {source /eda/lvs/blackbox.tcl}
 set options [list -masters $masters]
 if {[info exists include_fillers] && $include_fillers} {
   lappend options -include_fillers

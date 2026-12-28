@@ -273,6 +273,8 @@ function reportViolations(verdict, folder, read, ref) {
   timing:(verdict?.failed_timing ?? []).slice(0,12),physical:(verdict?.failed_physical ?? []).slice(0,12),
   electrical:verdict?.electrical_checks ?? null,
   lvs:verdict?.lvs_diagnosis ?? null,
+  ...(verdict?.lvs_mode ? {lvsMode:verdict.lvs_mode, lvsPass:verdict.lvs_pass,
+    macroInternalsVerified:verdict.lvs_verification?.macro_internals_verified} : {}),
   measuredRepairs:verdict?.measured_repairs ?? null,
   checks:Object.fromEntries(Object.entries(verdict?.physical_checks??checkReceipts?.checks??{}).map(([name,row])=>
     [name,{status:row.status,returncode:row.returncode??null,seconds:row.seconds??null,

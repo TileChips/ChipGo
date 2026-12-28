@@ -2,6 +2,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {confined, blocked} from './project.mjs';
 
+const generatedInputs = new Set([
+  'config.json','task-requirements.json','benchmark-spec.json','input-paths.json',
+  'implementation-intent.json','implementation-policy.json','power-policy.json',
+  'sdc-compatibility.json','verification-contract.json',
+]);
+export const isGeneratedInput = name => generatedInputs.has(name.toLowerCase());
+
 const localFields = /^config\.(?:(?:VERILOG_FILES|VERILOG_INCLUDE_DIRS|ADDITIONAL_LEFS|ADDITIONAL_LIBS|ADDITIONAL_GDS|ADDITIONAL_CDL)\[\d+\]|(?:PNR|SIGNOFF)_SDC_FILE)$/;
 
 // Normalize config-local references into project-relative snapshot paths.

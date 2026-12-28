@@ -1,8 +1,64 @@
 """Rank legal physical repairs using measured stage failures and signoff results."""
 
 import re
+import xml.etree.ElementTree as ET
 
+from orfs_flow import verified_inputs
+from physical_repair import internal_drc_cells, valid_repair
 from tool_runtime import read
+
+
+def library_readmission(e, verdict):
+    """Propose a reviewed re-map, never a mutable implementation patch."""
+    if (
+        not getattr(e, "physical_only", False)
+        or not verdict
+        or verdict.get("passed") is not False
+        or not verdict.get("rtl2gds_complete")
+        or "route_or_klayout_drc" not in verdict.get("failed_physical", [])
+        or (e.max_attempts is not None and e.attempt >= e.max_attempts)
+    ):
+        return None
+    key = "ADDITIONAL_DONT_USE_CELLS"
+    ports = "ANTENNA_BUFFER_PORTS"
+    try:
+        cells = internal_drc_cells(e.work, verdict, e.config)
+        if not cells:
+            return None
+        inputs = e.work / "input"
+        verified_inputs(e.work)
+        if read(inputs / "config.json") != e.config:
+            return None
+        task = read(inputs / "task-requirements.json")
+        locks = task.get("executionPolicy", {}).get("physical_locks", {})
+        if key in locks or read(inputs / "implementation-intent.json").get("source") != "selected-config":
+            return None
+        exclusions = [*e.config.get(key, []), *(row["cell"] for row in cells)]
+        if len(exclusions) > 16:
+            return None
+        patch = {key: exclusions}
+        previous = e.config.get(ports, [])
+        measured = (verdict.get("measured_repairs") or {}).get(ports, [])
+        if ports not in locks and (previous or measured):
+            combined = list(dict.fromkeys([*previous, *measured]))
+            if valid_repair(ports, combined):
+                patch[ports] = combined
+            elif previous:
+                patch[ports] = previous
+        return dict(
+            authority="suggestion-only; model review required",
+            cells=cells,
+            config_merge=patch,
+            evidence_refs=[
+                f"{e.work.name}/verdict.json",
+                f"{e.work.name}/{verdict['layout_verification']['report']}",
+            ],
+            reason="KLayout markers match internal edges of placed standard cells. Re-synthesize without those masters and rerun independent timing, DRC and LVS.",
+            instruction="Review this before a port-only retry. Read the original design.config in the authorized work copy. Merge these lists with existing values, preserving all user constraints and platform defaults. Never edit frozen inputs. After failure review and checking the edit, use eda_restart(design, reason) with the same config path, no changes or checkpoint.",
+        )
+    except (OSError, KeyError, TypeError, ValueError, IndexError, ET.ParseError):
+        # Missing or inconsistent evidence must not block ordinary repair options.
+        return None
 
 
 def _stage_repair(e, failure, locks):

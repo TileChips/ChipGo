@@ -556,6 +556,7 @@ export function attemptList(run) {
           : Object.values(details).reduce((sum, value) => sum + (finite(value) ? value : 0), 0);
       return {
         n: row.n,
+        lvsMode: row.lvsMode ?? null,
         optimization: row.optimization ?? null,
         targets: row.targets ?? null,
         analysis: row.analysis || null,
@@ -580,6 +581,7 @@ export function attemptList(run) {
     const details = run.physicalDetails && typeof run.physicalDetails === 'object' ? run.physicalDetails : {};
     return [{
       n: run.attempts,
+      lvsMode: run.lvsMode ?? null,
       state: normalizeRunState(run) === 'failed' ? 'failed' : run.verdictPassed === true ? 'passed' : null,
       verdictPassed: run.verdictPassed === true ? true : run.verdictPassed === false ? false : null,
       seconds: finite(run.summary?.seconds) ? run.summary.seconds : null,
@@ -623,6 +625,14 @@ export function comparisonBasis(baseline,candidate) {
   return analysisComparison(baseline.analysis,candidate.analysis).basis;
 }
 
+// Only name a verification scope recorded by the verifier. Historical rows
+// without a mode cannot be assumed to have checked the inside of every macro.
+export function lvsModeLabel(mode) {
+  if (mode === 'macro_blackbox') return lz('宏黑盒 LVS','Macro black-box LVS');
+  if (mode === 'full') return lz('完整 LVS','Full LVS');
+  return null;
+}
+
 // Per-check violation categories. `label` is a getter for the localized copy so the
 // tables below stay correct after a live language switch (see the module header).
 const VIOLATION_LABELS = [
@@ -640,7 +650,7 @@ export function violationGroups(run) {
   const details = run.physicalDetails && typeof run.physicalDetails === 'object' ? run.physicalDetails : {};
   const groups = VIOLATION_LABELS.map(({id, label}) => ({
     id,
-    label,
+    label:id==='lvs' ? lvsModeLabel(run.lvsMode) ?? label : label,
     count: asViolationCount(details[id]),
     reportPath: findReportPath(run, id),
   }));
@@ -755,7 +765,8 @@ export function gateChecks(run) {
     const raw = gate.source(run);
     const state = raw === true ? 'pass' : raw === false ? 'fail' : run.verdictPassed === true && gate.id === 'acceptance' ? 'pass' : 'unknown';
     const label=gate.id==='timing' && run.flowCorners?.length ? `${lz('时序','Timing')} (${run.flowCorners.join(', ')})` : gate.label;
-    return {id: gate.id, label, state, source: raw};
+    const scope = gate.id==='physical' && lvsModeLabel(run.lvsMode);
+    return {id: gate.id, label, state, source: raw, ...(scope ? {detail:scope} : {})};
   });
 }
 
@@ -779,7 +790,11 @@ export function overviewAcceptanceChecks(run) {
   const combine = rows => rows.some(row => row.result === false) ? false
     : rows.every(row => row.result === true) ? true : null;
   const missing = lz('未核验','Unverified');
-  const lvsBasis = lz('最终版图与参考网表比对','Final layout vs. reference netlist');
+  const lvsMode = metrics.lvsMode ?? run.lvsMode;
+  const lvsLabel = lvsModeLabel(lvsMode) ?? lz('版图 LVS','Layout LVS');
+  const lvsBasis = lvsMode==='macro_blackbox'
+    ? lz('宏只核对引脚连接，不比对内部电路','Macro pins checked, internals excluded')
+    : lz('最终版图与参考网表比对','Final layout vs. reference netlist');
   const registered=run.acceptanceProtocol==='registered';
   const timing = [['Setup','setup'],['Hold','hold']].map(([label,key]) => {
     const value=registered ? metrics.checks?.[key]?.slack : metrics[key];
@@ -800,7 +815,7 @@ export function overviewAcceptanceChecks(run) {
       measured('electrical',lz('电气约束 DRV','DRV'),lz('独立验证器的电气规则检查','Independent electrical rule checks')),
       measured('antenna',lz('天线效应','Antenna'),lz('天线规则违例数','Antenna rule violations')),
       measured('drc',lz('版图 DRC','Layout DRC'),lz('最终版图设计规则','Final layout design rules')),
-      measured('lvs',lz('版图 LVS','Layout LVS'),lvsBasis),
+      measured('lvs',lvsLabel,lvsBasis),
       gates.find(gate=>gate.id==='acceptance'),
     ];
   }
@@ -846,7 +861,7 @@ export function overviewAcceptanceChecks(run) {
     check('drv',lz('电气约束 DRV','DRV'),lz('最大转换时间、最大电容与最大扇出','Maximum slew, capacitance and fanout'),
       electrical === true && drv?.passed === false ? false : electrical,rules),
     check('klayout-drc',lz('版图 DRC','Layout DRC'),lz('最终版图 DRC 报告','Final layout DRC report'),violations(metrics.layoutDrc),layoutResults),
-    check('lvs',lz('版图 LVS','Layout LVS'),lvsBasis,metrics.lvsPass),
+    check('lvs',lvsLabel,lvsBasis,metrics.lvsPass),
     gates.find(gate => gate.id === 'acceptance'),
   ];
 }

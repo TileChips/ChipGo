@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 from acceptance import publish_acceptance
+from benchmark_spec import status as result_status
 from toolchain import OPENROAD, KLAYOUT, ROUTE_REPORT
 from common import HERE, IMAGE, LIBRARY, PLATFORM, PLATFORM_DIR, PINS, TECHNOLOGY, capture_stage_commands, command, docker, read, save, sha
 from constraint_checks import primary_clock_matches
@@ -25,7 +26,7 @@ from physical_checks import (
     PhysicalChecks, antenna_check, electrical_checks, repeated_verification, signoff_budget, verifier_identity,
 )
 from physical_repair import measured_repairs
-from orfs_flow import ARTIFACTS, METRICS_SCHEMA, check_image, read_flow_metrics, macro_view_paths, output_path, verified_inputs, verified_lef
+from orfs_flow import ARTIFACTS, METRICS_SCHEMA, check_image, read_flow_metrics, lvs_mode, macro_view_paths, output_path, verified_inputs, verified_lef
 from verification_admission import physical_only
 
 
@@ -305,6 +306,7 @@ def audit(work, *, diagnostic=False, reverify=False):
     metrics={}
     layout=None
     lvs=None
+    mode=None
     timing=False
     route=False
     functional=None
@@ -319,6 +321,7 @@ def audit(work, *, diagnostic=False, reverify=False):
     electrical=electrical_checks({}, {})
     try:
         manifest = _verify_frozen_inputs(work, config)
+        mode = lvs_mode(config)
         implementation=read(work/'physical-evidence.json')
         sources=output_path(work,config,'results')
         _verify_artifacts(work, sources, implementation, top, artifacts)
@@ -351,9 +354,12 @@ def audit(work, *, diagnostic=False, reverify=False):
             problems.append(str(error))
         try:
             lvs=check_lvs(work,out,work/artifacts['gds']['path'],work/artifacts['odb']['path'],top,checks,rules)
+            if lvs.get('mode','full') != mode:
+                raise ValueError('LVS result differs from the frozen comparison scope')
             if lvs['gds_sha256']!=artifacts['gds']['sha256'] or lvs['odb_sha256']!=artifacts['odb']['sha256']:
                 raise ValueError('LVS inputs differ from the verified final GDS or ODB')
         except (OSError,ValueError,KeyError,TypeError,RuntimeError,ET.ParseError) as error:
+            lvs=None
             problems.append(str(error))
         if not physical:
             from orfs_flow import gate_models
@@ -375,7 +381,10 @@ def audit(work, *, diagnostic=False, reverify=False):
     rule_name=TECHNOLOGY['ruleLabel']
     scope.update(platform=PLATFORM,timing_corners=[TECHNOLOGY['corner']],layout_check=f'{rule_name} KLayout DRC and LVS',
                  benchmark=identity.get('benchmark'),lvs='passed' if lvs_pass else 'failed' if lvs is not None else 'unverified',
-                 manufacturing_signoff=None)
+                 lvs_mode=mode,manufacturing_signoff=None)
+    if mode == 'macro_blackbox':
+        scope['limitations'].append('LVS compares chip wiring, macro terminal connectivity and standard cells. '
+                                    'Hard macro internals are not verified without CDL.')
     scope['limitations'].append(f'{rule_name} research rules; foundry signoff is unverified')
     verdict=dict(acceptance_id=str(uuid.uuid4()),verification_policy=policy,acceptance_schema=2,
                  verifier_identity=code_identity,verifier_sha256=code_hash,
@@ -384,11 +393,12 @@ def audit(work, *, diagnostic=False, reverify=False):
                  electrical_pass=electrical_pass,electrical_checks=electrical,
                  physical_checks=checks.receipts if checks else {},
                  verification_seconds=round(time.monotonic()-started,3),
-                 passed=passed,result_status='PASS' if passed else 'FAIL' if complete else 'INCOMPLETE',
+                 passed=passed,result_status=result_status(passed=passed, incomplete=not complete,
+                                                          limitations=mode == 'macro_blackbox'),
                  rtl2gds_complete=complete,physical_pass=physical_pass,timing_pass=timing,functional_pass=functional,
                  failed_timing=[] if timing else ['typical_setup_or_hold'],failed_physical=physical_failures,
                  verification_scope=scope,physical_contract=boundary,
-                 manufacturing_signoff=None, lvs_pass=lvs_pass,
+                 manufacturing_signoff=None, lvs_pass=lvs_pass,lvs_mode=mode,
                  lvs_diagnosis=diagnose_lvs(checks.receipts if checks else {},lvs),
                  artifacts=artifacts,metrics=metrics,
                  problems=problems,layout_verification=layout,lvs_verification=lvs,rtl=rtl,gate=gate,constraint_report=constraint_report,
@@ -401,6 +411,8 @@ def audit(work, *, diagnostic=False, reverify=False):
     report_files=[out/name for name in ('drc.lyrdb','drc-reviewed.lyrdb',*WELL_REPORTS,'stream.json','layout.lvsdb','lvs.json','reference.cdl','physical-checks.json')]
     if lvs is not None and lvs.get('method')=='sram_transistor_topology':
         report_files.extend(out/name for name in ('layout-sram.lvsdb','lvs-sram.json','lvs-sram-normalization.json','topology.json'))
+    if mode == 'macro_blackbox':
+        report_files.extend(out/name for name in ('macro-blackboxes.json','macro-abstract.cdl','compare-macro-blackboxes.lvs'))
     if constraint_report:
         report_files.append(work/constraint_report)
     verdict['evidence']=[dict(path=p.relative_to(work).as_posix(),sha256=sha(p)) for p in report_files if p.is_file()]

@@ -97,6 +97,10 @@ function execute(action, args, respond) {
       return;
     }
     case 'state': after(snapshot()); return;
+    case 'repair_options':
+      after({state:snapshot(),checkpoint_options:{checkpoints:[]},
+        readmission_repair:{reason:'Confirmed internal cell geometry',config_merge:{ADDITIONAL_DONT_USE_CELLS:['LOGIC_X2']}}});
+      return;
     case 'plan':
       state.plan = args.steps;
       after({steps: args.steps, attempt: state.attempt});

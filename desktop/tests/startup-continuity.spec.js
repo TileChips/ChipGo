@@ -104,8 +104,8 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
       const [stage, message, percent] = {
         glacier: locale==='zh' ? ['online-files','正在下载并校验工具链文件','8%']
           : ['docker-install','Installing Docker Desktop','4%'],
-        jade: ['images','正在检查 Python 和本地 EDA 镜像','52%'],
-        amber: ['verify','Checking the installed EDA tools','72%'],
+        jade: colorScheme==='dark' ? ['image-pull','正在准备 EDA 镜像','61%'] : ['images','正在检查 Python 和本地 EDA 镜像','52%'],
+        amber: colorScheme==='light' ? ['image-pull','Preparing the EDA image','61%'] : ['verify','Checking the installed EDA tools','72%'],
         iris: ['interface',locale==='zh'?'正在加载 ChipGO 界面':'Loading the ChipGO interface','86%'],
       }[theme];
       await expect(page.locator('html')).toHaveAttribute('lang',locale==='zh'?'zh-CN':'en');
@@ -115,6 +115,15 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
       await expect(page.locator('#eda-boot-stage')).toHaveText(message);
       await expect(page.locator('#eda-boot-progress')).toHaveAttribute('aria-valuetext',message+', '+percent);
       await expect(page.locator('#eda-boot-progress-label')).toHaveText(percent);
+      const download = page.locator('#eda-boot-download');
+      if (stage==='image-pull') {
+        await expect(download).toBeVisible();
+        await expect(download).toHaveAccessibleName(locale==='zh'?'正在下载镜像分层':'Downloading image layers');
+        await expect(download).not.toHaveAttribute('aria-valuenow',/.+/);
+        expect(await download.evaluate(e=>getComputedStyle(e,'::before').animationName)).toBe('eda-download-spin');
+        const text = await page.locator('#eda-boot-stage').boundingBox();
+        expect((await download.boundingBox()).y).toBeGreaterThan(text.y+text.height);
+      } else await expect(download).toBeHidden();
       const caption = await page.locator('#eda-boot-stage').evaluate(stage => {
         const text = stage.getBoundingClientRect();
         const percent = stage.nextElementSibling.getBoundingClientRect();
@@ -159,7 +168,9 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
     }
     await api.native('set-appearance',{reduceTransparency:true});
     await page.emulateMedia({reducedMotion:'reduce'});
-    await api.native('loading-preview',{visible:true});
+    await api.native('loading-preview',{visible:true,stage:'image-pull'});
+    expect(await page.locator('#eda-boot-download').evaluate(e=>getComputedStyle(e,'::before').animationName)).toBe('none');
+    expect(await page.locator('#eda-boot-download').evaluate(e=>getComputedStyle(e).backdropFilter)).toBe('none');
     expect(await page.locator('#eda-boot-progress').evaluate(e=>getComputedStyle(e).backdropFilter)).toBe('none');
     expect(await page.locator('#eda-boot-progress').evaluate(e=>getComputedStyle(e, '::before').animationName)).toBe('none');
     expect(await page.locator('#eda-boot-progress-bar').evaluate(e=>getComputedStyle(e).transitionDuration)).toBe('0s');

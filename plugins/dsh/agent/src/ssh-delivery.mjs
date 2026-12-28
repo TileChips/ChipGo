@@ -5,11 +5,45 @@ import {confined, digest} from '../../../../engine/runner/api/projects.mjs';
 import {engineRunDir} from './runs.mjs';
 import {readJson} from './state.mjs';
 import {runOrfsSshDiagnostic} from './preflight.mjs';
+import {TEXT_REPORT} from './report-text.mjs';
 import desktopContract from '../../shared/desktop-contract.cjs';
 
 export function isSshOrfsRun(run) {
   const flow = run?.begin?.flowProfile;
   return flow?.runtime === 'ssh' && !flow.adapters;
+}
+
+// The stage README lists cloud paths, including files intentionally deferred
+// by the SSH bridge. Resolve only the exact file in this owned run's catalog.
+export async function ensureSshReport(workspace, owned, relative, {allowDownload=true, expectedSha256}={}) {
+  const {run,runId,state} = owned;
+  if (!isSshOrfsRun(run) || typeof relative!=='string') return null;
+  const root = engineRunDir(workspace,run.tag);
+  if (!fs.existsSync(root)) return null;
+  const attempt = state?.engineState?.attempt;
+  relative = relative.replaceAll('\\','/');
+  if (!/^attempt-\d+\//.test(relative) && Number.isInteger(attempt)) {
+    relative = 'attempt-'+String(attempt).padStart(2,'0')+'/'+relative;
+  }
+  if (!/^attempt-\d+\//.test(relative) || relative.split('/').some(part=>!part || part.startsWith('.'))) return null;
+  if (fs.existsSync(confined(root,relative,true))) return {available:true,path:relative};
+  const index = readJson(path.join(root,'ssh-artifacts.json'),{});
+  const remote = index?.files?.find(row=>row.path===relative) ?? index?.deferredFinal?.find(row=>row.path===relative);
+  if (!remote) return null;
+  if (expectedSha256 && remote.sha256 && remote.sha256!==expectedSha256)
+    return {available:false,path:relative,reason:'SSH catalog differs from the verified artifact',
+      next_action:{name:'eda_ssh_evidence',arguments:{run:runId,action:'list',refresh:true,query:relative}}};
+  const deferred = {available:false,remoteBytes:remote.bytes,path:relative,
+    next_action:{name:'eda_ssh_evidence',arguments:{run:runId,action:'download',path:relative}}};
+  if (!allowDownload || !TEXT_REPORT.test(relative) || !Number.isSafeInteger(remote.bytes) || remote.bytes<0 || remote.bytes>1024*1024)
+    return deferred;
+  try {
+    await sshDelivery(workspace,run,{action:'download',path:relative});
+  } catch (error) {
+    if (!expectedSha256) throw error;
+    return {...deferred,reason:'Automatic SSH transfer failed. Retry the indexed download explicitly.'};
+  }
+  return {available:true,path:relative,remoteBytes:remote.bytes};
 }
 
 export async function sshDelivery(workspace, run, request, execute = runOrfsSshDiagnostic) {

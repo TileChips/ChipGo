@@ -8,7 +8,7 @@ Use one Linux account on the execution host. Configure an OpenSSH alias on the c
 2. In the Workbench environment check, select the SSH server, enter the alias and absolute path (for example `/srv/eda/chipgo`), test and save. You can also name the host in chat. If the directory is omitted, ChipGO uses the saved path or `chipgo` under the remote home.
 3. Verify the target at confirmation. Switching targets affects new tasks. Moving an existing task requires confirmation of the new execution settings.
 
-All seven stages, independent DRC/LVS and gate-level vector power run remotely. ChipGO uploads the frozen inputs, syncs status, metrics and checkpoint indices, and fetches registered final deliverables after acceptance. Fetch intermediate databases, full logs and waveforms through **Flow → SSH remote files** or `eda_ssh_evidence`. Interrupted transfers can resume. ChipGO checks the size and SHA-256 of downloaded files.
+All seven stages, independent DRC/LVS and power analysis run remotely. With a workload, ChipGO measures gate-level activity. A native physical project without a workload uses a vectorless estimate. ChipGO uploads the frozen inputs, syncs status, metrics and checkpoint indices, and fetches registered final deliverables after acceptance. Fetch intermediate databases, full logs and waveforms through **Flow → SSH remote files** or `eda_ssh_evidence`. Interrupted transfers can resume. ChipGO checks the size and SHA-256 of downloaded files.
 
 On shared hosts, set per-job limits in `resource-policy.json` in the remote workspace, for example `{"maxCpus":16,"reservedMemoryMiB":4096}`.
 

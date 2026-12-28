@@ -5,6 +5,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const overlay = require('../src/startup-overlay.cjs');
+const {progressDetail} = require('../src/setup/image-progress.cjs');
 const {renderBrandMark} = require('../assets/brand-mark.cjs');
 
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'src', 'startup.html'), 'utf8');
@@ -39,7 +40,10 @@ class FakeNode {
     this.id = '';
     this.children = [];
     this.parentNode = null;
-    this.style = {};
+    this.style = {
+      setProperty(key,value) {this[key] = value;},
+      removeProperty(key) {delete this[key];},
+    };
     this.attributes = {};
     this.events = [];
     this.textContent = '';
@@ -142,6 +146,37 @@ test('startup overlay module exposes the documented interface', () => {
   assert.match(overlay.HIDE_OFFICIAL_LOADING_CSS, /\[data-dsh-boot\]/);
   assert.match(overlay.HIDE_OFFICIAL_LOADING_CSS, /#root > div\[class\*="_boot_"\]/);
   assert.match(overlay.HIDE_OFFICIAL_LOADING_CSS, /display: none !important/);
+});
+
+test('download bytes and startup checkpoints are localised, independent and cleared after the pull', () => {
+  const doc = new FakeDocument('zh-CN');
+  runScript(overlay.bootOverlayScript({stage:'images',progress:52}),doc);
+  const download = doc.getElementById('eda-boot-download');
+  assert.equal(download.hidden,true);
+  const update = sample => runScript(overlay.startupProgressScript(61,'image-pull',sample),doc);
+  update();
+  assert.equal(download.hidden,false);
+  assert.equal(download.getAttribute('aria-valuenow'),null);
+  assert.equal(download.textContent,'正在下载镜像分层');
+  const sample = progressDetail({bytes:1048576,size:2097152,speed:1048576,remaining:1});
+  update(sample);
+  assert.equal(download.getAttribute('aria-valuenow'),'50');
+  assert.equal(download.style['--download-fill'],'50%');
+  assert.equal(download.textContent,'下载 50% · ' + sample.zh);
+  assert.equal(doc.getElementById('eda-boot-progress-label').textContent,'61%');
+  doc.documentElement.lang='en';
+  overlay.syncBootLanguage(doc);
+  assert.equal(download.textContent,'Download 50% · ' + sample.en);
+  assert.equal(download.getAttribute('aria-valuetext'),download.textContent);
+  assert.equal(doc.getElementById('eda-boot-stage').textContent,'Preparing the EDA image');
+  update(progressDetail({bytes:2097152,size:null,speed:0,remaining:null}));
+  assert.equal(download.getAttribute('aria-valuenow'),null);
+  assert.equal(download.style['--download-fill'],undefined);
+  assert.equal(download.textContent,'Download 2.0 MiB');
+  runScript(overlay.startupProgressScript(69,'image-check'),doc);
+  update(sample);
+  assert.equal(download.hidden,true);
+  assert.equal(doc.getElementById('eda-boot-progress-label').textContent,'69%');
 });
 
 test('generated scripts are self-contained IIFEs for executeJavaScript', () => {

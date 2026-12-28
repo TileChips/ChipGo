@@ -144,6 +144,18 @@ lassign [dict get $r reportFiles] timingReport powerReport
 
 在工程配置中用 `ADDITIONAL_LEFS`、`ADDITIONAL_LIBS`、`ADDITIONAL_GDS` 和 `ADDITIONAL_CDL` 传入相对路径数组。显式提供 GDS 时，为设计使用的每个 LEF 单元提供对应 GDS。LVS 参考库的子电路名应唯一。宏视图随输入冻结，更换后重新准入。
 
+使用原生 `orfs.json` 做物理验收时，可以直接提交 `design.config`。有功耗测试台或已冻结的负载时，重试必须保留该负载。要求门级活动功耗时，在 `project_prepare` 提供 `preflight.workload`，并在 `task_propose` 设置 `definition.execution.require_power_workload=true`。无向量估算不能用于证明负载功耗改善。
+
+在 `orfs.json` 中通过 `LVS_MODE` 选择验收范围。选择在比对前由冻结的输入决定，完整 LVS 失败后不会自动转入黑盒模式。
+
+| 取值 | 验收范围 |
+| --- | --- |
+| `auto`（默认） | 有宏 CDL 或无宏时执行完整 LVS。Nangate45 工程提供宏 LEF、Liberty、GDS 且未声明宏 CDL 时使用宏黑盒。 |
+| `full` | 执行完整 LVS。提供宏 GDS 时要求相应的宏 CDL。 |
+| `macro_blackbox` | 在 Nangate45 上检查标准单元、顶层连线和宏引脚连接。需要上述三种宏视图，不允许丢弃已声明的 CDL。 |
+
+黑盒模式不验证宏内部晶体管。所有必要检查通过后，结果为 `PASS_WITH_LIMITATIONS`，并在验收记录中写入 `lvs_mode` 和 `lvs_verification.macro_internals_verified=false`。时序、天线、DRC 和其他独立检查仍然有效。
+
 在源码环境中，可用以下命令核对单个 SRAM 宏的展平版图与参考网表，查看 `lvs.json`。已有展平输入时可省略 `--normalize`。工程仍需完成全流程验收。
 
 将 `MACRO`、`GDS`、`CDL` 和 `OUTPUT_DIR` 分别设为宏名、版图路径、参考网表路径和新的输出目录。在仓库根目录运行。

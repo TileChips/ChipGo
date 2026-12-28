@@ -6,7 +6,7 @@ const read=(p,fallback={})=>fs.existsSync(p)?JSON.parse(fs.readFileSync(p,'utf8'
 export const DEFAULT_STAGE_TIMEOUT_SECONDS = 2 * 60 * 60;
 export const DEFAULT_REPAIR_POLICY=Object.freeze({mode:'rtl-and-physical',max_attempts:10,autopilot_actions:100,protocol_retries:2,protocol_retries_per_turn:6});
 export const EXECUTION_BOUNDS=Object.freeze({max_attempts:[1,1000],autopilot_actions:[1,1000],protocol_retries:[0,5],protocol_retries_per_turn:[0,20]});
-export const EXECUTION_OPTIONS_DESCRIPTION='execution: mode, physical_locks, confirm_physical_reruns, '+Object.keys(EXECUTION_BOUNDS).join(', ')+', cost_budget:{limits,reserve?,usdPerMillionTokens?}. Dimensions: wallSeconds, edaCoreHours, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, costUsd. reserve is available for acceptance and delivery. Set max_attempts and autopilot_actions when the user specifies those limits. Omit unspecified fields for defaults of '+DEFAULT_REPAIR_POLICY.max_attempts+' total attempts including the first and '+DEFAULT_REPAIR_POLICY.autopilot_actions+' automatic actions. Per-stage timeout belongs to eda_begin.';
+export const EXECUTION_OPTIONS_DESCRIPTION='execution: mode, physical_locks, confirm_physical_reruns, require_power_workload (true for requested gate activity), '+Object.keys(EXECUTION_BOUNDS).join(', ')+', cost_budget:{limits,reserve?,usdPerMillionTokens?}. Dimensions: wallSeconds, edaCoreHours, inputTokens, cacheReadTokens, cacheWriteTokens, outputTokens, costUsd. reserve is available for acceptance and delivery. Set max_attempts and autopilot_actions when the user specifies those limits. Omit unspecified fields for defaults of '+DEFAULT_REPAIR_POLICY.max_attempts+' total attempts including the first and '+DEFAULT_REPAIR_POLICY.autopilot_actions+' automatic actions. Per-stage timeout belongs to eda_begin.';
 export function validateExecution(value={}){
   if(!value||typeof value!=='object'||Array.isArray(value))throw Error('execution must be an object');
   for(const [k,v] of Object.entries(value)){
@@ -16,10 +16,15 @@ export function validateExecution(value={}){
       if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).some(x=>!keys.includes(x)))throw Error('Invalid physical_locks');
       continue;
     }
-    if(k==='mode'){if(!['physical-only','rtl-and-physical'].includes(v))throw Error('Invalid implementation mode');continue;}
-    if(k==='confirm_physical_reruns'){if(typeof v!=='boolean')throw Error('confirm_physical_reruns must be a boolean');continue;}
-    const bounds=EXECUTION_BOUNDS[k];
-    if(!bounds||!Number.isInteger(v)||v<bounds[0]||v>bounds[1])throw Error('Invalid execution policy: '+k+(['minimum_memory_mib','timeout','functional_timeout'].includes(k)?'; pass this value directly to eda_begin':'. Allowed fields are mode, max_attempts, autopilot_actions, protocol_retries, protocol_retries_per_turn and physical_locks'));
+    if(k==='mode'){if(!['physical-only','rtl-and-physical'].includes(v))throw Error('Invalid implementation mode: use physical-only or rtl-and-physical. Put local or ssh in task_propose.execution_target.mode.');continue;}
+    if(k==='confirm_physical_reruns'||k==='require_power_workload'){if(typeof v!=='boolean')throw Error(k+' must be a boolean');continue;}
+    if(!Object.hasOwn(EXECUTION_BOUNDS,k)){
+      const hint=['minimum_memory_mib','timeout','functional_timeout'].includes(k)
+        ? 'Pass this value directly to eda_begin.' : EXECUTION_OPTIONS_DESCRIPTION;
+      throw Error('Invalid execution policy: '+k+'. '+hint);
+    }
+    const [min,max]=EXECUTION_BOUNDS[k];
+    if(!Number.isInteger(v)||v<min||v>max)throw Error('Invalid execution policy: '+k+' must be an integer from '+min+' to '+max+'.');
   }
   return value;
 }
@@ -55,6 +60,7 @@ export function executionPolicy(task,taskDir){
   delete budget.physical_locks;
   delete budget.cost_budget;
   delete budget.confirm_physical_reruns;
+  delete budget.require_power_workload;
   return {...DEFAULT_REPAIR_POLICY,...validateExecution(task?.definition?.execution||{}),...budget};
 }
 export function attemptBudget(task,taskDir,jobs){

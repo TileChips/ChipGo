@@ -3,6 +3,7 @@ import path from 'node:path';
 import {confined,digest} from './project.mjs';
 import {resolveDesignPaths} from './design-paths.mjs';
 import {canonical} from './task.mjs';
+import {PDK_PLATFORMS, recordedOrfsPdk} from './platforms.mjs';
 
 let cachedContract;
 export function orfsParameters(){
@@ -119,8 +120,11 @@ export function validateImplementationPatch(base,changes,{locks={}}={}){
       throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
     if(spec.type==='driver-list' && (!Array.isArray(value) || value.length<1 || value.length>16 ||
         new Set(value.map(row=>row?.instance)).size!==value.length || value.some(row=>{
-          const master=typeof row?.from==='string' && /^(NOR2|NAND2|INV|BUF)_X([12])$/.exec(row.from);
-          return !master || Object.keys(row).length!==3 || typeof row.instance!=='string' ||
+          const master=typeof row?.from==='string' && /^([A-Z0-9]+)_X([12])$/.exec(row.from);
+          const technology=PDK_PLATFORMS[recordedOrfsPdk(base.PDK)];
+          return !master || !spec.families.includes(master[1]) || !technology?.cellRepairs.includes(key) ||
+            technology.defaultExclusions.includes(row.to) || base.ADDITIONAL_DONT_USE_CELLS?.includes(row.to) ||
+            Object.keys(row).length!==3 || typeof row.instance!=='string' ||
             !/^[A-Za-z0-9_.$/\[\]-]+$/.test(row.instance) || row.to!==master[1]+'_X'+Number(master[2])*2;
         }))) throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
   }
