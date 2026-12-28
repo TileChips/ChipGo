@@ -1,27 +1,34 @@
-<h1 align="center">ChipGO</h1>
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/chipgo/chipgo-lockup-dark.svg">
-    <img src="docs/brand/chipgo/chipgo-lockup.svg" width="360" alt="ChipGO">
-  </picture>
-</p>
-
-<p align="center"><strong>Every chip starts with a goal.</strong></p>
-
-<p align="center">
-  [ <a href="README.zh.md">简体中文</a>｜<strong>English</strong> ]
+  <a href="https://chipgo.ac.cn/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/chipgo/chipgo-lockup-dark.svg">
+      <img src="docs/brand/chipgo/chipgo-lockup.svg" width="330" alt="ChipGO">
+    </picture>
+  </a>
+  <br>
+  <strong>Every chip starts with a goal.</strong>
+  <br>
+  <a href="README.zh.md">简体中文</a> · <strong>English</strong>
 </p>
 
 <p align="center">
-  <a href="https://english.cas.cn/"><img src="https://img.shields.io/badge/CAS-Chinese%20Academy%20of%20Sciences-005BAC?style=flat-square" alt="Chinese Academy of Sciences (CAS)"></a>
-  <a href="#ubuntu-2604-lts-desktop-x64"><img src="https://img.shields.io/badge/Ubuntu%2026.04%20LTS-x64-E95420?style=flat-square&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS Desktop x64"></a>
-  <a href="#macos-apple-silicon"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-455064?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="macOS Apple Silicon"></a>
-  <a href="#windows-11-x64"><img src="https://img.shields.io/badge/Windows%2011-x64-1672CB?style=flat-square" alt="Windows 11 x64"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-237B52?style=flat-square" alt="MIT License"></a>
+  <a href="https://chipgo.ac.cn/"><img src="docs/brand/chipgo/readme/nav/website-en.svg" height="33" alt="Website"></a>
+  <a href="#installation"><img src="docs/brand/chipgo/readme/nav/install-en.svg" height="33" alt="Install"></a>
+  <a href="#architecture"><img src="docs/brand/chipgo/readme/nav/architecture-en.svg" height="33" alt="Architecture"></a>
+  <a href="#run-the-bundled-example"><img src="docs/brand/chipgo/readme/nav/example-en.svg" height="33" alt="Example"></a>
+  <a href="#workbench"><img src="docs/brand/chipgo/readme/nav/workbench-en.svg" height="33" alt="Workbench"></a>
+  <a href="#roadmap"><img src="docs/brand/chipgo/readme/nav/roadmap-en.svg" height="33" alt="Roadmap"></a>
+  <a href="#run-the-desktop-application-from-source"><img src="docs/brand/chipgo/readme/nav/source-en.svg" height="33" alt="Source"></a>
+  <a href="docs/README.md"><img src="docs/brand/chipgo/readme/nav/docs-en.svg" height="33" alt="Docs"></a>
 </p>
 
-[Architecture](#architecture) · [Install](#installation) · [Run an example](#run-the-bundled-example) · [Roadmap](#roadmap) · [Build from source](#run-the-desktop-application-from-source) · [Docs](docs/README.md)
+<p align="center">
+  <a href="https://english.cas.cn/"><img src="docs/brand/chipgo/readme/badges/cas-en.svg" height="25" alt="Chinese Academy of Sciences (CAS)"></a>
+  <a href="#ubuntu-2604-lts-desktop-x64"><img src="docs/brand/chipgo/readme/badges/ubuntu.svg" height="25" alt="Ubuntu 26.04 LTS Desktop x64"></a>
+  <a href="#macos-apple-silicon"><img src="docs/brand/chipgo/readme/badges/macos.svg" height="25" alt="macOS Apple Silicon"></a>
+  <a href="#windows-11-x64"><img src="docs/brand/chipgo/readme/badges/windows.svg" height="25" alt="Windows 11 x64"></a>
+  <a href="LICENSE"><img src="docs/brand/chipgo/readme/badges/license.svg" height="25" alt="MIT License"></a>
+</p>
 
 <p align="center">
   <img src="docs/images/chipgo-highlights-en.gif" width="600" alt="A 28-second ChipGO demo covering constraints, an implementation retry, the 3D layout, routing congestion and physical verification">
@@ -35,7 +42,7 @@ For the **RTL → GDSII** workflow, open an RTL project and confirm the process,
 
 Each attempt keeps its logs, reports, and layout checkpoints. Compare timing and area across runs, trace a critical path on the layout, and retrieve the GDSII, netlist, and verification reports.
 
-## Architecture
+## <img src="docs/brand/chipgo/readme/icons/architecture.svg" width="32" align="absmiddle" alt="">Architecture
 
 ![ChipGO Desktop uses DeepSeek Harness to connect the Workbench and Agent plugins. The Agent and Runner use ChipGO Core policies. The Python engine runs EDA tools locally or over SSH and verifies the results.](docs/images/chipgo-architecture.svg)
 
@@ -45,13 +52,13 @@ When a timing path misses its target, the lead agent can ask read-only specialis
 
 [Source map and data flow](ARCHITECTURE.md) · [EDA engine](engine/README.md) · [Toolchain](toolchain/README.md)
 
-## Installation
+## <img src="docs/brand/chipgo/readme/icons/install.svg" width="32" align="absmiddle" alt="">Installation
 
 **ChipGO Desktop** is the recommended installation. It manages its own DeepSeek Harness (DSH), plugins and data directory. The [Community plugins](plugins/dsh/README.md) run in an existing DSH profile. Third-party plugins and custom settings can conflict, so Community compatibility and reliability are best effort.
 
 The commands below install or update the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Manual downloads use the [published installers](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0). To run this checkout, [start from source](#run-the-desktop-application-from-source).
 
-### Ubuntu 26.04 LTS Desktop x64
+### <img src="docs/brand/chipgo/readme/icons/ubuntu.svg" width="28" align="absmiddle" alt="">Ubuntu 26.04 LTS Desktop x64
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
@@ -59,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 
 [Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
 
-### macOS Apple Silicon
+### <img src="docs/brand/chipgo/readme/icons/macos.svg" width="28" align="absmiddle" alt="">macOS Apple Silicon
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
@@ -67,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 
 [Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
 
-### Windows 11 x64
+### <img src="docs/brand/chipgo/readme/icons/windows.svg" width="28" align="absmiddle" alt="">Windows 11 x64
 
 ```powershell
 irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
@@ -77,7 +84,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 Keep the computer online during initial setup. Complete the Docker prompts, run the environment check and configure your model provider and credentials. Finish active tasks and back up projects, sessions and reports before upgrading. [Verify the installer](docs/en/RELEASING.md#verify-downloads) · [Local setup](docs/en/EDA_ENVIRONMENT.md) · [SSH execution](docs/en/SSH_BACKEND.md)
 
-## Run the bundled example
+## <img src="docs/brand/chipgo/readme/icons/example.svg" width="32" align="absmiddle" alt="">Run the bundled example
 
 Start a conversation in the bundled [PicoRV32 project](desktop/examples/projects/PicoRV32/) and send this request.
 
@@ -91,35 +98,46 @@ Review the top module `picorv32`, clock `clk`, period `2 ns`, and `Nangate45 typ
 
 This example uses the Nangate45 standard-cell library and FreePDK45 rules for research. Manufacturing signoff requires a foundry-approved process and flow. [Timing constraints](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [Power workload](desktop/examples/projects/PicoRV32/tests/power/README.md)
 
-## Workbench
+## <img src="docs/brand/chipgo/readme/icons/workbench.svg" width="32" align="absmiddle" alt="">Workbench
 
 Start in Overview with the independent verdict, timing, physical checks and power. Use Flow to inspect attempts and Optimization to compare stages.
 
 ![PicoRV32 run overview and timing metrics](docs/images/chipgo-pico-overview-en.png)
 
-<details>
-<summary>Flow, design quality and verification</summary>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-flow-en.png"><img src="docs/images/chipgo-pico-flow-en.png" alt="Execution timeline for two implementation attempts" width="100%"></a><br>
+      <strong>Flow timeline</strong>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-stage-qor-en.png"><img src="docs/images/chipgo-pico-stage-qor-en.png" alt="Timing, area and DRC by stage" width="100%"></a><br>
+      <strong>Quality by stage</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-pipeline-en.png"><img src="docs/images/chipgo-pico-pipeline-en.png" alt="PicoRV32 pipeline and physical verification checks" width="100%"></a><br>
+      <strong>Physical verification</strong>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-critical-path-en.png"><img src="docs/images/chipgo-pico-critical-path-en.png" alt="Critical timing path highlighted on the layout" width="100%"></a><br>
+      <strong>Critical path</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-layout-en.png"><img src="docs/images/chipgo-pico-layout-en.png" alt="Interactive routing and metal layer inspection" width="100%"></a><br>
+      <strong>Routing layers</strong>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-congestion-en.png"><img src="docs/images/chipgo-pico-congestion-en.png" alt="Routing congestion heatmap and scale" width="100%"></a><br>
+      <strong>Congestion map</strong>
+    </td>
+  </tr>
+</table>
 
-![Execution timeline for two implementation attempts](docs/images/chipgo-pico-flow-en.png)
-
-![Timing, area and DRC by stage](docs/images/chipgo-pico-stage-qor-en.png)
-
-![PicoRV32 pipeline and physical verification checks](docs/images/chipgo-pico-pipeline-en.png)
-
-</details>
-
-<details>
-<summary>Critical paths, routing layers and congestion</summary>
-
-![Critical timing path highlighted on the layout](docs/images/chipgo-pico-critical-path-en.png)
-
-![Interactive routing and metal layer inspection](docs/images/chipgo-pico-layout-en.png)
-
-![Routing congestion heatmap and scale](docs/images/chipgo-pico-congestion-en.png)
-
-</details>
-
-## Roadmap
+## <img src="docs/brand/chipgo/readme/icons/roadmap.svg" width="32" align="absmiddle" alt="">Roadmap
 
 **RTL → GDSII is the only workflow tested end to end.** Start with an existing RTL design and timing constraints. You can try the [bundled PicoRV32 project](#run-the-bundled-example) or review the [validation scope](docs/en/VALIDATION-0.1.0.md).
 
@@ -127,31 +145,31 @@ Start in Overview with the independent verdict, timing, physical checks and powe
 - [ ] **Spec → RTL** — Turn a design specification into a microarchitecture and synthesizable RTL, then verify behavior against the specification.
 - [ ] **Spec → GDSII** — Generate and verify RTL from a design specification, then complete physical implementation, check the layout, and export GDSII.
 
-## Open-source tools
+## <img src="docs/brand/chipgo/readme/icons/tools.svg" width="32" align="absmiddle" alt="">Open-source tools
 
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://www.electronjs.org/"><img src="https://avatars.githubusercontent.com/u/13409222?v=4" alt="Electron" height="38" align="middle"></a>&nbsp;&nbsp;<a href="https://react.dev/"><img src="https://react.dev/images/brand/logo_dark.svg" alt="React" height="38" align="middle"></a></p>
+      <p><a href="https://www.electronjs.org/"><img src="https://avatars.githubusercontent.com/u/13409222?v=4" alt="Electron" height="34" align="middle"></a>&nbsp;<a href="https://react.dev/"><img src="https://react.dev/images/brand/logo_dark.svg" alt="React" height="34" align="middle"></a></p>
       <strong><a href="https://www.electronjs.org/">Electron</a> · <a href="https://react.dev/">React</a></strong><br>
       Electron hosts the desktop app. React renders the chat and workbench.
     </td>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/741a7ae1a55f760398cf93ae3fd9dbd97cb07e90/website/public/favicon.svg" alt="DeepSeek Harness" height="38" align="middle"></a></p>
+      <p><a href="https://github.com/deepseek-ai/deepseek-harness"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/apps/desktop/resources/icon.svg"><img src="https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/apps/web/public/favicon.svg" alt="DeepSeek Harness" height="38" align="middle"></picture></a></p>
       <strong><a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></strong><br>
-      Manages conversation context, calls tools, and records the execution trace.
+      Keeps chat context, calls tools, and logs each step.
     </td>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://github.com/YosysHQ/yosys"><img src="https://raw.githubusercontent.com/YosysHQ/yosys/f67048a5fb06a16f3cbfe5aa84924cdd9cc68f0d/docs/source/_static/logo.png" alt="Yosys" height="38" align="middle"></a></p>
+      <p><a href="https://github.com/YosysHQ/yosys"><img src="https://raw.githubusercontent.com/YosysHQ/yosys/f67048a5fb06a16f3cbfe5aa84924cdd9cc68f0d/docs/source/_static/logo.png" alt="Yosys" width="173" align="middle"></a></p>
       <strong><a href="https://github.com/YosysHQ/yosys">Yosys</a></strong><br>
-      Synthesizes RTL into a gate-level netlist mapped to the target standard cells.
+      Maps RTL to a gate-level netlist using the target cell library.
     </td>
   </tr>
   <tr>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://github.com/steveicarus/iverilog"><img src="docs/images/icarus-verilog.png" alt="Icarus Verilog" height="38" align="middle"></a>&nbsp;&nbsp;<a href="https://github.com/verilator/verilator"><img src="https://raw.githubusercontent.com/verilator/verilator/e8d4dfa6191842a2c89a16e320bc43e41f66d54e/docs/_static/verilator_logo.png" alt="Verilator" height="38" align="middle"></a></p>
+      <p><a href="https://github.com/steveicarus/iverilog"><img src="docs/images/icarus-verilog.png" alt="Icarus Verilog" height="34" align="middle"></a>&nbsp;<a href="https://github.com/verilator/verilator"><img src="https://raw.githubusercontent.com/verilator/verilator/e8d4dfa6191842a2c89a16e320bc43e41f66d54e/docs/_static/verilator_logo.png" alt="Verilator" height="34" align="middle"></a></p>
       <strong><a href="https://github.com/steveicarus/iverilog">Icarus Verilog</a> · <a href="https://github.com/verilator/verilator">Verilator</a></strong><br>
-      Run testbenches and capture VCD waveforms for power analysis.
+      Run test benches and record VCD traces for power analysis.
     </td>
     <td width="33%" align="center" valign="top">
       <p><a href="https://github.com/The-OpenROAD-Project/OpenROAD"><img src="https://avatars.githubusercontent.com/u/42419825?v=4" alt="OpenROAD" height="38" align="middle"></a></p>
@@ -168,7 +186,7 @@ Start in Overview with the independent verdict, timing, physical checks and powe
 
 Built-in flows support Nangate45, SKY130HD, and GF180MCU-C. [Flow profiles](docs/en/FLOW_ADAPTERS.md) · [Verification and repair](docs/en/REPAIR_POLICY.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md)
 
-## Run the desktop application from source
+## <img src="docs/brand/chipgo/readme/icons/source.svg" width="32" align="absmiddle" alt="">Run the desktop application from source
 
 Install Git, Node.js 24.24.0 and Python 3.11+ with pip. Start Docker in Linux container mode. Run these commands at the repository root.
 
@@ -182,7 +200,7 @@ Setup reuses the selected image or pulls the pinned image from [Docker Hub](http
 
 [Documentation](docs/README.md) · [Architecture](ARCHITECTURE.md) · [Local API](docs/en/AGENT_API.md) · [Development and tests](docs/CONTRIBUTING.md) · [Release notes](docs/en/RELEASE_NOTES.md)
 
-## Publications
+## <img src="docs/brand/chipgo/readme/icons/publications.svg" width="32" align="absmiddle" alt="">Publications
 
 **Paper** · [Agentic Chip Design: A Survey of Architectures, Design Methodologies, and Evaluation](https://www.preprints.org/manuscript/202611.0766)
 
@@ -203,18 +221,18 @@ Setup reuses the selected image or pulls the pinned image from [Docker Hub](http
 }
 ```
 
-## Contact
+## <img src="docs/brand/chipgo/readme/icons/contact.svg" width="32" align="absmiddle" alt="">Contact
 
 - **Questions and feedback** · Open a [GitHub issue](https://github.com/TileChips/ChipGO/issues). For bugs, include the app version, operating system, and steps to reproduce.
 - **Collaboration** · Reach out to [@EricYXZ](https://github.com/EricYXZ) or see the [contributing guide](docs/CONTRIBUTING.md) to get started.
 - **Security** · Follow the [security policy](docs/SECURITY.md) to report vulnerabilities privately. Keep credentials, proprietary RTL, and unredacted logs out of public issues.
 
-## Acknowledgments
+## <img src="docs/brand/chipgo/readme/icons/thanks.svg" width="32" align="absmiddle" alt="">Acknowledgments
 
 Thank you to the [DeepSeek Harness (DSH)](https://github.com/deepseek-ai/deepseek-harness) team and contributors for building and maintaining the open-source agent runtime that powers ChipGO.
 
 **ChipGO’s agent framework requires DSH** for conversation state, model calls, tool dispatch and plugin loading. Desktop bundles a [pinned DSH runtime](desktop/runtime/dsh/package.json), so you can use it without installing DSH separately. The [Community plugins](plugins/dsh/README.md) use your own DSH installation.
 
-## License
+## <img src="docs/brand/chipgo/readme/icons/license.svg" width="32" align="absmiddle" alt="">License
 
 ChipGO is available under the [MIT license](LICENSE). Third-party tools, process libraries, and example RTL have [their own licenses](docs/THIRD_PARTY_NOTICES.md).

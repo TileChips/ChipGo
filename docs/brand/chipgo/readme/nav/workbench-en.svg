@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="36" viewBox="0 0 124 36">
+  <title>Workbench</title>
+  <style>@media (prefers-color-scheme: dark) { svg > rect { fill:#191f34;stroke:#3d496e } g { stroke:#95afff } text { fill:#edf2ff } }</style>
+  <rect x="1" y="1" width="122" height="34" rx="11" fill="#F9FAFF" stroke="#CAD5F2" stroke-width="1.25"/>
+  <g transform="translate(12 9) scale(.75)" fill="none" stroke="#425FE4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="17.5" rx="2.8"/><path d="M2 8.5h20M9 8.5v12M12.5 16l2-2.5 1.8 1.5 2.4-3"/></g>
+  <text x="74" y="23" text-anchor="middle" fill="#1A2850" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">Workbench</text>
+</svg>

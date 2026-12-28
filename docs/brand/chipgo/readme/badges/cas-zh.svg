@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="99" height="26" viewBox="0 0 99 26">
+  <title>中国科学院</title>
+  <style>@media (prefers-color-scheme: dark) { svg > rect { fill:#21283b } text { fill:#d5deef } g { stroke:#9bb2ff } }</style>
+  <rect x="1" y="1" width="97" height="24" rx="12" fill="#EEF2FC"/>
+  <g transform="translate(10 6) scale(.58333)" fill="none" stroke="#3B59C7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 8 10-5 10 5v1H2Zm3 4v6m4.6-6v6m4.8-6v6m4.6-6v6M2 21h20"/></g>
+  <text x="60" y="17.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="600" fill="#374663">中国科学院</text>
+</svg>

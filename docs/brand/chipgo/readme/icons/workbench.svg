@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="24" viewBox="0 0 32 24">
+  <style>@media (prefers-color-scheme: dark) { stop:nth-child(1) { stop-color:#46D9FF } stop:nth-child(2) { stop-color:#738FFF } stop:nth-child(3) { stop-color:#BE84FF } }</style><defs><linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22"><stop stop-color="#059BEB"/><stop offset=".48" stop-color="#3C63F5"/><stop offset="1" stop-color="#9850F3"/></linearGradient></defs>
+  <g fill="none" stroke="url(#ink)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="17.5" rx="2.8"/><path d="M2 8.5h20M9 8.5v12M12.5 16l2-2.5 1.8 1.5 2.4-3"/></g>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="36" viewBox="0 0 102 36">
+  <title>Website</title>
+  <defs><linearGradient id="primary" x2="1" y2=".4"><stop stop-color="#1267ED"/><stop offset=".56" stop-color="#3E50EB"/><stop offset="1" stop-color="#7338DE"/></linearGradient></defs>
+  <rect x="1" y="1" width="100" height="34" rx="11" fill="url(#primary)" stroke="none" stroke-width="1.25"/>
+  <g transform="translate(12 9) scale(.75)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c-5.5 4.8-5.5 14.2 0 19 5.5-4.8 5.5-14.2 0-19Z"/></g>
+  <text x="63" y="23" text-anchor="middle" fill="white" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="14" font-weight="600">Website</text>
+</svg>

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="109" height="26" viewBox="0 0 109 26">
+  <title>MIT License</title>
+  <style>@media (prefers-color-scheme: dark) { svg > rect { fill:#21283b } text { fill:#d5deef } g { stroke:#bb9dff } }</style>
+  <rect x="1" y="1" width="107" height="24" rx="12" fill="#EEF2FC"/>
+  <g transform="translate(10 6) scale(.58333)" fill="none" stroke="#7445CF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 3.5 5v6c0 5.5 4.2 9 8.5 11 4.3-2 8.5-5.5 8.5-11V5ZM8 11.5l2.8 2.8 5.4-5.5"/></g>
+  <text x="65" y="17.25" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica Neue, Arial, PingFang SC, Microsoft YaHei, sans-serif" font-size="12" font-weight="600" fill="#374663">MIT License</text>
+</svg>

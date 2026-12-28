@@ -1,27 +1,34 @@
-<h1 align="center">ChipGO</h1>
-
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/chipgo/chipgo-lockup-dark.svg">
-    <img src="docs/brand/chipgo/chipgo-lockup.svg" width="360" alt="ChipGO">
-  </picture>
-</p>
-
-<p align="center"><strong>每一颗芯片，都始于一个目标。</strong></p>
-
-<p align="center">
-  [ <strong>简体中文</strong>｜<a href="README.md">English</a> ]
+  <a href="https://chipgo.ac.cn/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="docs/brand/chipgo/chipgo-lockup-dark.svg">
+      <img src="docs/brand/chipgo/chipgo-lockup.svg" width="330" alt="ChipGO">
+    </picture>
+  </a>
+  <br>
+  <strong>每一颗芯片，都始于一个目标。</strong>
+  <br>
+  <strong>简体中文</strong> · <a href="README.md">English</a>
 </p>
 
 <p align="center">
-  <a href="https://www.cas.cn/"><img src="https://img.shields.io/badge/CAS-%E4%B8%AD%E5%9B%BD%E7%A7%91%E5%AD%A6%E9%99%A2-005BAC?style=flat-square" alt="中国科学院 (CAS)"></a>
-  <a href="#ubuntu-2604-lts-desktop-x64"><img src="https://img.shields.io/badge/Ubuntu%2026.04%20LTS-x64-E95420?style=flat-square&amp;logo=ubuntu&amp;logoColor=white" alt="Ubuntu 26.04 LTS Desktop x64"></a>
-  <a href="#macos-apple-silicon"><img src="https://img.shields.io/badge/macOS-Apple%20Silicon-455064?style=flat-square&amp;logo=apple&amp;logoColor=white" alt="macOS Apple Silicon"></a>
-  <a href="#windows-11-x64"><img src="https://img.shields.io/badge/Windows%2011-x64-1672CB?style=flat-square" alt="Windows 11 x64"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-237B52?style=flat-square" alt="MIT License"></a>
+  <a href="https://chipgo.ac.cn/"><img src="docs/brand/chipgo/readme/nav/website-zh.svg" height="33" alt="官网"></a>
+  <a href="#安装"><img src="docs/brand/chipgo/readme/nav/install-zh.svg" height="33" alt="安装"></a>
+  <a href="#系统架构"><img src="docs/brand/chipgo/readme/nav/architecture-zh.svg" height="33" alt="系统架构"></a>
+  <a href="#运行内置示例"><img src="docs/brand/chipgo/readme/nav/example-zh.svg" height="33" alt="运行示例"></a>
+  <a href="#工作台"><img src="docs/brand/chipgo/readme/nav/workbench-zh.svg" height="33" alt="工作台"></a>
+  <a href="#路线图"><img src="docs/brand/chipgo/readme/nav/roadmap-zh.svg" height="33" alt="路线图"></a>
+  <a href="#从源码启动桌面应用"><img src="docs/brand/chipgo/readme/nav/source-zh.svg" height="33" alt="源码启动"></a>
+  <a href="docs/README.md"><img src="docs/brand/chipgo/readme/nav/docs-zh.svg" height="33" alt="文档"></a>
 </p>
 
-[系统架构](#系统架构) · [安装](#安装) · [运行示例](#运行内置示例) · [路线图](#路线图) · [源码启动](#从源码启动桌面应用) · [文档](docs/README.md)
+<p align="center">
+  <a href="https://www.cas.cn/"><img src="docs/brand/chipgo/readme/badges/cas-zh.svg" height="25" alt="中国科学院 (CAS)"></a>
+  <a href="#ubuntu-2604-lts-desktop-x64"><img src="docs/brand/chipgo/readme/badges/ubuntu.svg" height="25" alt="Ubuntu 26.04 LTS Desktop x64"></a>
+  <a href="#macos-apple-silicon"><img src="docs/brand/chipgo/readme/badges/macos.svg" height="25" alt="macOS Apple Silicon"></a>
+  <a href="#windows-11-x64"><img src="docs/brand/chipgo/readme/badges/windows.svg" height="25" alt="Windows 11 x64"></a>
+  <a href="LICENSE"><img src="docs/brand/chipgo/readme/badges/license.svg" height="25" alt="MIT 许可证"></a>
+</p>
 
 <p align="center">
   <img src="docs/images/chipgo-highlights-zh.gif" width="600" alt="ChipGO 从设计约束到物理验收的 28 秒演示，包含流程回溯、三维版图和布线拥塞热力图">
@@ -35,7 +42,7 @@
 
 每次尝试都保留日志、报告和版图检查点。你可以对比各轮实现的时序和面积，在版图上追踪关键路径，最后取回 GDSII、网表和验收报告。
 
-## 系统架构
+## <img src="docs/brand/chipgo/readme/icons/architecture.svg" width="32" align="absmiddle" alt="">系统架构
 
 ![ChipGO Desktop 通过 DeepSeek Harness 连接工作台和 Agent 插件。Agent 与 Runner 使用 ChipGO Core 的策略，Python 引擎调度本地或远端 EDA 工具并独立验收。](docs/images/chipgo-architecture.svg)
 
@@ -45,13 +52,13 @@ Workbench 展示工程和运行结果。Agent 根据 ChipGO Core 的策略核对
 
 [源码地图与数据流](ARCHITECTURE.md#系统架构) · [EDA 引擎](engine/README.md#引擎与验收) · [工具链](toolchain/README.md)
 
-## 安装
+## <img src="docs/brand/chipgo/readme/icons/install.svg" width="32" align="absmiddle" alt="">安装
 
 推荐使用 **ChipGO Desktop**。独立桌面版管理自己的 DeepSeek Harness（DSH）、插件和数据目录。已有 DSH 的用户也可以安装[社区插件](plugins/dsh/README.md#社区版安装)。第三方插件或自定义配置可能发生冲突，社区版不保证兼容性和可靠性。
 
 以下命令安装或更新 [GitHub 最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。手动下载链接对应[已发布的安装包](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0)。要运行当前源码，请使用[源码启动](#从源码启动桌面应用)。
 
-### Ubuntu 26.04 LTS Desktop x64
+### <img src="docs/brand/chipgo/readme/icons/ubuntu.svg" width="28" align="absmiddle" alt="">Ubuntu 26.04 LTS Desktop x64
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
@@ -59,7 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 
 [下载 DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb)，校验后在下载目录运行 `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb`，从应用程序菜单打开应用。
 
-### macOS Apple Silicon
+### <img src="docs/brand/chipgo/readme/icons/macos.svg" width="28" align="absmiddle" alt="">macOS Apple Silicon
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
@@ -67,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 
 [下载 DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg)，校验后打开，将 ChipGO 拖入「应用程序」，再从那里启动。
 
-### Windows 11 x64
+### <img src="docs/brand/chipgo/readme/icons/windows.svg" width="28" align="absmiddle" alt="">Windows 11 x64
 
 ```powershell
 irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
@@ -77,7 +84,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 首次启动请保持联网，完成 Docker 配置和环境自检。在模型设置中填写服务地址和凭据。升级前结束运行中的任务并备份工程、会话和报告。[校验安装包](docs/zh/RELEASING.md#verify-downloads) · [本机环境](docs/zh/EDA_ENVIRONMENT.md) · [SSH 远程执行](docs/zh/SSH_BACKEND.md)
 
-## 运行内置示例
+## <img src="docs/brand/chipgo/readme/icons/example.svg" width="32" align="absmiddle" alt="">运行内置示例
 
 打开内置 [PicoRV32 工程](desktop/examples/projects/PicoRV32/)，新建对话并发送以下请求。
 
@@ -91,35 +98,46 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 示例采用 Nangate45 标准单元库和 FreePDK45 规则，适用于研究验证。制造签核需要晶圆厂认可的工艺和流程。[查看约束](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [查看功耗测试](desktop/examples/projects/PicoRV32/tests/power/README.md)
 
-## 工作台
+## <img src="docs/brand/chipgo/readme/icons/workbench.svg" width="32" align="absmiddle" alt="">工作台
 
 在总览中查看独立验收结论，核对时序、物理违例与功耗。在流程中查看尝试记录，在优化页对比不同阶段的结果。
 
 ![PicoRV32 运行总览与时序指标](docs/images/chipgo-pico-overview-zh.png)
 
-<details>
-<summary>流程、设计质量与验收</summary>
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-flow-zh.png"><img src="docs/images/chipgo-pico-flow-zh.png" alt="两轮实现的流程时间轴" width="100%"></a><br>
+      <strong>流程记录</strong>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-stage-qor-zh.png"><img src="docs/images/chipgo-pico-stage-qor-zh.png" alt="各阶段的时序、面积与设计规则检查结果" width="100%"></a><br>
+      <strong>阶段对比</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-pipeline-zh.png"><img src="docs/images/chipgo-pico-pipeline-zh.png" alt="PicoRV32 设计流水线与物理验收结果" width="100%"></a><br>
+      <strong>物理验收</strong>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-critical-path-zh.png"><img src="docs/images/chipgo-pico-critical-path-zh.png" alt="关键路径在版图上的高亮位置" width="100%"></a><br>
+      <strong>关键路径</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-layout-zh.png"><img src="docs/images/chipgo-pico-layout-zh.png" alt="交互版图中的布线与金属层" width="100%"></a><br>
+      <strong>布线图层</strong>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <a href="docs/images/chipgo-pico-congestion-zh.png"><img src="docs/images/chipgo-pico-congestion-zh.png" alt="布线拥塞热力图与色标" width="100%"></a><br>
+      <strong>拥塞热图</strong>
+    </td>
+  </tr>
+</table>
 
-![两轮实现的流程时间轴](docs/images/chipgo-pico-flow-zh.png)
-
-![各阶段的时序、面积与设计规则检查结果](docs/images/chipgo-pico-stage-qor-zh.png)
-
-![PicoRV32 设计流水线与物理验收结果](docs/images/chipgo-pico-pipeline-zh.png)
-
-</details>
-
-<details>
-<summary>关键路径、布线图层与拥塞</summary>
-
-![关键路径在版图上的高亮位置](docs/images/chipgo-pico-critical-path-zh.png)
-
-![交互版图中的布线与金属层](docs/images/chipgo-pico-layout-zh.png)
-
-![布线拥塞热力图与色标](docs/images/chipgo-pico-congestion-zh.png)
-
-</details>
-
-## 路线图
+## <img src="docs/brand/chipgo/readme/icons/roadmap.svg" width="32" align="absmiddle" alt="">路线图
 
 **目前只有 RTL → GDSII 流程经过端到端测试。** 使用时请准备好 RTL 设计和时序约束。你可以先运行[内置 PicoRV32 示例](#运行内置示例)，或查看[验证范围](docs/zh/VALIDATION-0.1.0.md)。
 
@@ -127,29 +145,29 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 - [ ] **Spec → RTL** — 根据设计规格确定微架构，生成可综合的 RTL，并对照规格验证功能。
 - [ ] **Spec → GDSII** — 从设计规格生成并验证 RTL，再完成物理实现、版图检查和 GDSII 导出。
 
-## 开源工具
+## <img src="docs/brand/chipgo/readme/icons/tools.svg" width="32" align="absmiddle" alt="">开源工具
 
 <table>
   <tr>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://www.electronjs.org/"><img src="https://avatars.githubusercontent.com/u/13409222?v=4" alt="Electron" height="38" align="middle"></a>&nbsp;&nbsp;<a href="https://react.dev/"><img src="https://react.dev/images/brand/logo_dark.svg" alt="React" height="38" align="middle"></a></p>
+      <p><a href="https://www.electronjs.org/"><img src="https://avatars.githubusercontent.com/u/13409222?v=4" alt="Electron" height="34" align="middle"></a>&nbsp;<a href="https://react.dev/"><img src="https://react.dev/images/brand/logo_dark.svg" alt="React" height="34" align="middle"></a></p>
       <strong><a href="https://www.electronjs.org/">Electron</a> · <a href="https://react.dev/">React</a></strong><br>
       Electron 提供跨平台桌面环境，React 渲染对话与工作台。
     </td>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://github.com/deepseek-ai/deepseek-harness"><img src="https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/741a7ae1a55f760398cf93ae3fd9dbd97cb07e90/website/public/favicon.svg" alt="DeepSeek Harness" height="38" align="middle"></a></p>
+      <p><a href="https://github.com/deepseek-ai/deepseek-harness"><picture><source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/apps/desktop/resources/icon.svg"><img src="https://raw.githubusercontent.com/deepseek-ai/deepseek-harness/a27af8b2726eccfcbdbffc1c79b5100248bb81bc/apps/web/public/favicon.svg" alt="DeepSeek Harness" height="38" align="middle"></picture></a></p>
       <strong><a href="https://github.com/deepseek-ai/deepseek-harness">DeepSeek Harness</a></strong><br>
       管理对话上下文，调用工具并记录执行轨迹。
     </td>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://github.com/YosysHQ/yosys"><img src="https://raw.githubusercontent.com/YosysHQ/yosys/f67048a5fb06a16f3cbfe5aa84924cdd9cc68f0d/docs/source/_static/logo.png" alt="Yosys" height="38" align="middle"></a></p>
+      <p><a href="https://github.com/YosysHQ/yosys"><img src="https://raw.githubusercontent.com/YosysHQ/yosys/f67048a5fb06a16f3cbfe5aa84924cdd9cc68f0d/docs/source/_static/logo.png" alt="Yosys" width="173" align="middle"></a></p>
       <strong><a href="https://github.com/YosysHQ/yosys">Yosys</a></strong><br>
       将 RTL 综合为门级网表，映射到目标工艺的标准单元。
     </td>
   </tr>
   <tr>
     <td width="33%" align="center" valign="top">
-      <p><a href="https://github.com/steveicarus/iverilog"><img src="docs/images/icarus-verilog.png" alt="Icarus Verilog" height="38" align="middle"></a>&nbsp;&nbsp;<a href="https://github.com/verilator/verilator"><img src="https://raw.githubusercontent.com/verilator/verilator/e8d4dfa6191842a2c89a16e320bc43e41f66d54e/docs/_static/verilator_logo.png" alt="Verilator" height="38" align="middle"></a></p>
+      <p><a href="https://github.com/steveicarus/iverilog"><img src="docs/images/icarus-verilog.png" alt="Icarus Verilog" height="34" align="middle"></a>&nbsp;<a href="https://github.com/verilator/verilator"><img src="https://raw.githubusercontent.com/verilator/verilator/e8d4dfa6191842a2c89a16e320bc43e41f66d54e/docs/_static/verilator_logo.png" alt="Verilator" height="34" align="middle"></a></p>
       <strong><a href="https://github.com/steveicarus/iverilog">Icarus Verilog</a> · <a href="https://github.com/verilator/verilator">Verilator</a></strong><br>
       运行测试台，记录信号翻转并生成 VCD 波形。
     </td>
@@ -168,7 +186,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 内置流程支持 Nangate45、SKY130HD 和 GF180MCU-C。[工艺与流程适配](docs/zh/FLOW_ADAPTERS.md) · [验收与修复](docs/zh/REPAIR_POLICY.md) · [第三方声明](docs/THIRD_PARTY_NOTICES.md)
 
-## 从源码启动桌面应用
+## <img src="docs/brand/chipgo/readme/icons/source.svg" width="32" align="absmiddle" alt="">从源码启动桌面应用
 
 准备 Git、Node.js 24.24.0、Python 3.11 及以上版本和 pip。启动 Docker 并选择 Linux 容器。在仓库根目录运行以下命令。
 
@@ -182,7 +200,7 @@ npm run dev
 
 [全部文档](docs/README.md) · [架构与源码](ARCHITECTURE.md) · [本地 API](docs/zh/AGENT_API.md) · [开发与测试](docs/CONTRIBUTING.md) · [发行说明](docs/zh/RELEASE_NOTES.md)
 
-## 论文
+## <img src="docs/brand/chipgo/readme/icons/publications.svg" width="32" align="absmiddle" alt="">论文
 
 **论文** · [Agentic Chip Design: A Survey of Architectures, Design Methodologies, and Evaluation](https://www.preprints.org/manuscript/202611.0766)
 
@@ -203,18 +221,18 @@ npm run dev
 }
 ```
 
-## 联系我们
+## <img src="docs/brand/chipgo/readme/icons/contact.svg" width="32" align="absmiddle" alt="">联系我们
 
 - **问题与建议**　欢迎在 [GitHub Issues](https://github.com/TileChips/ChipGO/issues) 反馈。报告故障时，请附上应用版本、操作系统和复现步骤。
 - **交流与合作**　联系维护者 [@EricYXZ](https://github.com/EricYXZ)。参与开发请参阅[贡献指南](docs/CONTRIBUTING.md)。
 - **安全问题**　请按[安全策略（英文）](docs/SECURITY.md)私下报告漏洞，避免公开密钥、私有 RTL 或未脱敏的日志。
 
-## 致谢
+## <img src="docs/brand/chipgo/readme/icons/thanks.svg" width="32" align="absmiddle" alt="">致谢
 
 感谢 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness) 团队和社区贡献者提供并持续维护这一开源智能体运行时。
 
 **ChipGO 的智能体框架强依赖 DSH**，会话管理、模型调用、工具调度和插件加载都由 DSH 提供。桌面版已内置[固定版本的 DSH](desktop/runtime/dsh/package.json)，无需单独安装。[社区插件](plugins/dsh/README.md#社区版安装)则使用你自己安装的 DSH。
 
-## 许可证
+## <img src="docs/brand/chipgo/readme/icons/license.svg" width="32" align="absmiddle" alt="">许可证
 
 ChipGO 源码采用 [MIT 许可证](LICENSE)。第三方工具、工艺库和示例 RTL 遵循[各自的许可条款](docs/THIRD_PARTY_NOTICES.md)。
