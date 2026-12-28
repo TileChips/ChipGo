@@ -8,7 +8,7 @@ const overlay = require('../src/startup-overlay.cjs');
 const {renderBrandMark} = require('../assets/brand-mark.cjs');
 
 const HTML = fs.readFileSync(path.join(__dirname, '..', 'src', 'startup.html'), 'utf8');
-const API = ['HIDE_OFFICIAL_LOADING_CSS', 'bootOverlayScript', 'installBootOverlay', 'overlayProgressScript', 'removeOverlayScript', 'startupProgressScript'];
+const API = ['HIDE_OFFICIAL_LOADING_CSS', 'bootOverlayScript', 'installBootOverlay', 'overlayProgressScript', 'removeOverlayScript', 'startupProgressScript', 'syncBootLanguage'];
 const COPY_ZH = '启动进度';
 const COPY_EN = 'Startup progress';
 function wordmarkUrl(file) {
@@ -281,6 +281,29 @@ test('boot overlay copy follows html[lang] and can refresh after activation', ()
   english.documentElement.lang = 'zh-CN';
   runScript(overlay.overlayProgressScript(42), english);
   assert.equal(english.getElementById('eda-boot-progress').getAttribute('aria-label'), COPY_ZH);
+});
+
+test('a late locale update keeps the visible stage and screen reader progress aligned', () => {
+  const doc = new FakeDocument('zh-CN');
+  runScript(overlay.bootOverlayScript({stage:'docker-install',progress:4}),doc);
+  const meter = doc.getElementById('eda-boot-progress');
+  const label = doc.getElementById('eda-boot-stage');
+  doc.documentElement.lang='en';
+  overlay.syncBootLanguage(doc);
+  assert.equal(meter.getAttribute('aria-label'),COPY_EN);
+  assert.equal(label.textContent,'Installing Docker Desktop');
+  assert.equal(meter.getAttribute('aria-valuetext'),'Installing Docker Desktop, 4%');
+  runScript(overlay.startupProgressScript(8,'online-files'),doc);
+  doc.documentElement.lang='zh-CN';
+  overlay.syncBootLanguage(doc);
+  assert.equal(label.textContent,'正在下载并校验工具链文件');
+  assert.equal(meter.getAttribute('aria-valuetext'),label.textContent+', 8%');
+  assert.equal(label.parentNode.getAttribute('lang'),'zh-CN');
+  runScript(overlay.startupProgressScript(9,'online-files','Transfer 1/2'),doc);
+  doc.documentElement.lang='en';
+  overlay.syncBootLanguage(doc);
+  assert.equal(label.textContent,'Transfer 1/2');
+  assert.equal(meter.getAttribute('aria-valuetext'),'Transfer 1/2, 9%');
 });
 
 test('setup stage labels follow the locale and follow progress across the splash and Host', () => {

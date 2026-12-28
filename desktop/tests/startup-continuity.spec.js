@@ -108,10 +108,12 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
         amber: ['verify','Checking the installed EDA tools','72%'],
         iris: ['interface',locale==='zh'?'正在加载 ChipGO 界面':'Loading the ChipGO interface','86%'],
       }[theme];
+      await expect(page.locator('html')).toHaveAttribute('lang',locale==='zh'?'zh-CN':'en');
       await api.native('loading-preview',{visible:true,stage});
       await expect(page.locator('#eda-boot-hint')).toHaveCount(0);
       await expect(page.locator('#eda-boot-progress')).toHaveAccessibleName(locale==='zh'?'启动进度':'Startup progress');
       await expect(page.locator('#eda-boot-stage')).toHaveText(message);
+      await expect(page.locator('#eda-boot-progress')).toHaveAttribute('aria-valuetext',message+', '+percent);
       await expect(page.locator('#eda-boot-progress-label')).toHaveText(percent);
       const caption = await page.locator('#eda-boot-stage').evaluate(stage => {
         const text = stage.getBoundingClientRect();

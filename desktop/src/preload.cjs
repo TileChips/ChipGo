@@ -7,7 +7,7 @@
 // Only explicit, narrow native capabilities are exposed.
 const {contextBridge, ipcRenderer, webFrame} = require('electron');
 // Bundled into preload.bundle.cjs so the sandbox never needs a filesystem require.
-const {installBootOverlay, HIDE_OFFICIAL_LOADING_CSS} = require('./startup-overlay.cjs');
+const {installBootOverlay, syncBootLanguage, HIDE_OFFICIAL_LOADING_CSS} = require('./startup-overlay.cjs');
 
 // Host restarts use a new loopback origin. Seed DSH's owned selection before its
 // stores initialize, so reopening the app does not create an unsolicited blank.
@@ -92,6 +92,7 @@ function installTitleGuard() {
   try {
     const root = document.documentElement;
     const syncLanguage = () => {
+      syncBootLanguage(document);
       const language = root.lang.toLowerCase().split('-')[0];
       if (language === 'zh' || language === 'en') ipcRenderer.send('eda:workbench-language', language);
     };

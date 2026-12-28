@@ -33,6 +33,23 @@ const COPY = {
   en: 'Startup progress',
 };
 
+// The Host can finish loading the language preference after the overlay
+// has been painted. Update the visible caption and its accessible equivalent
+// together, without replacing the wafer or restarting the progress animation.
+function syncBootLanguage(doc) {
+  const meter = doc.getElementById('eda-boot-progress');
+  if (!meter) return;
+  const english = doc.documentElement.lang.toLowerCase().startsWith('en');
+  meter.setAttribute('aria-label', english ? COPY.en : COPY.zh);
+  const label = doc.getElementById('eda-boot-stage');
+  const key = label?.getAttribute('data-stage');
+  if (!key || !Object.hasOwn(stages, key)) return;
+  const message = english ? stages[key].text : stages[key].zh;
+  label.parentNode.setAttribute('lang', english ? 'en' : 'zh-CN');
+  label.textContent = message;
+  meter.setAttribute('aria-valuetext', message + ', ' + meter.getAttribute('aria-valuenow') + '%');
+}
+
 const PROGRESS_MIN = 0;
 const PROGRESS_MAX = 100;
 
@@ -82,7 +99,10 @@ function startupProgressScript(percent, stage, detail = '') {
   if (message !== null && requested >= previous) {
     for (const id of ['eda-startup-stage', 'eda-boot-stage']) {
       const stageLabel = document.getElementById(id);
-      if (stageLabel !== null && stageLabel.textContent !== message) stageLabel.textContent = message;
+      if (stageLabel !== null) {
+        stageLabel.setAttribute('data-stage', ${JSON.stringify(detail ? '' : stage)});
+        if (stageLabel.textContent !== message) stageLabel.textContent = message;
+      }
     }
     if (meter !== null) meter.setAttribute('aria-valuetext', message + ', ' + value + '%');
     if (bootMeter !== null) bootMeter.setAttribute('aria-valuetext', message + ', ' + value + '%');
@@ -178,6 +198,7 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
   caption.setAttribute('lang', english() ? 'en' : 'zh-CN');
   const stageLabel = element('span', 'eda-boot-stage', '', stage);
   stageLabel.setAttribute('role', 'status');
+  stageLabel.setAttribute('data-stage', appearance.stage || 'launch');
   const label = element('span', 'eda-boot-progress-label', `flex:none;color:${muted};font-variant-numeric:tabular-nums;`, progress + '%');
   label.setAttribute('aria-hidden', 'true');
   caption.appendChild(stageLabel);
@@ -304,6 +325,7 @@ const HIDE_OFFICIAL_LOADING_CSS = [
 ].join('\n');
 
 module.exports = {
+  syncBootLanguage,
   installBootOverlay: appearance => installBootOverlay(COPY, BRAND_MARK, appearance, wordmarkUrl(appearance), fontStack.sans, stages[appearance?.stage] ?? stages.launch),
   startupProgressScript,
   bootOverlayScript,
