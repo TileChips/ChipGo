@@ -262,8 +262,8 @@ async function withConversationFixture(run, {secondSession = false, execution = 
   // DSH strips the leading path separator before adding the project delimiters.
   const projectKey='--'+project.replace(/[:\\/]+/g,'-').replace(/^-+/,'')+'--';
   const dir=path.join(data,'dsh-home/sessions',projectKey,sessionId);fs.mkdirSync(dir,{recursive:true});
-  const time=Date.now(),events=[{type:'session',version:4,id:sessionId,createdAt:time,cwd:project,isSeeded:false,delegationDepth:0}];
-  const event=(type,value,extra={})=>events.push({type,seq:events.length-1,time:time+events.length*100,data:value,...extra});
+  const events=[{type:'session',version:4,id:sessionId,cwd:project,isSeeded:false,delegationDepth:0}];
+  const event=(type,value,extra={})=>events.push({type,seq:events.length-1,time:events.length*100,data:value,...extra});
   event('session/title',{title:'SYNTHETIC · 长对话布局 / Long conversation',messageSeqs:[],source:{kind:'user'}});
   const executionTools = [
     {name:'eda_advance',args:{}, action:'advance', stage:'placement', attempt:1, result:{state:{attempt:1},executed:{action:'stage',arguments:{name:'placement'}},result:{stage:'placement',returncode:0,wns_ns:-.42}}},
@@ -294,6 +294,12 @@ async function withConversationFixture(run, {secondSession = false, execution = 
     event('step/end',{turn,step});
     event('turn/end',{turn,reason:{kind:interrupted?'interrupted':'completed'}});
   }
+  // End the synthetic timeline before writing any progress receipts. A fast
+  // startup must not make the current stage appear newer than its own files.
+  const time=Date.now()-events.at(-1).time;
+  events[0].createdAt=time;
+  for(const row of events.slice(1))row.time+=time;
+  for(const item of observed){item.start+=time;item.end+=time;}
   const {sessionFormatCatalog}=await import('@deepseek-ai/dsh-session-format-catalog');
   const restored=sessionFormatCatalog.createRestore(events[0],{validation:'current'});
   for(const row of events.slice(1))restored.decodeRow(row);
@@ -2142,9 +2148,9 @@ test('Unfilled progress arcs breathe in phase with the header in the workbench',
       await native('set-appearance',{theme:'glacier',colorScheme});
       await native('set-window',{width,height:900,zoomFactor:1});
       await expect(arc).toHaveCSS('animation-duration','1.8s');
-      const percent=Number(await stage.getAttribute('aria-valuenow'));
-      expect(percent).toBeGreaterThan(0);
-      expect(percent).toBeLessThan(100);
+      // Three of four tool steps plus the final phase receipt.
+      const percent=60;
+      await expect(stage).toHaveAttribute('aria-valuenow',String(percent));
       await expect(arc).toHaveAttribute('stroke-dasharray',`${100-percent} 100`);
       await expect(arc).toHaveAttribute('stroke-dashoffset',String(-percent));
       await expect(stage.locator('.eda-stage-progress-fill')).toHaveCSS('animation-name','none');
