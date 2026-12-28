@@ -8,7 +8,7 @@
   <br>
   <strong>每一颗芯片，都始于一个目标。</strong>
   <br>
-  <strong>简体中文</strong> · <a href="README.md">English</a>
+  <a href="README.zh.md" title="简体中文"><img src="docs/brand/chipgo/readme/nav/lang-zh-active.svg" alt="简体中文" height="40"></a><a href="README.md" title="English"><img src="docs/brand/chipgo/readme/nav/lang-en.svg" alt="English" height="40"></a>
 </p>
 
 <p align="center">

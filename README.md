@@ -8,7 +8,7 @@
   <br>
   <strong>Every chip starts with a goal.</strong>
   <br>
-  <a href="README.zh.md">简体中文</a> · <strong>English</strong>
+  <a href="README.zh.md" title="简体中文"><img src="docs/brand/chipgo/readme/nav/lang-zh.svg" alt="简体中文" height="40"></a><a href="README.md" title="English"><img src="docs/brand/chipgo/readme/nav/lang-en-active.svg" alt="English" height="40"></a>
 </p>
 
 <p align="center">
