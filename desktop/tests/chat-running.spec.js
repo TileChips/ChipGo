@@ -64,8 +64,13 @@ test('running chat shows a rotating wafer with localized elapsed time',async ({}
     const selection=await call('session/selectModel',{sessionId,provider:'eda-gateway',model:'fixture'});
     expect(selection.selected.model).toBe('fixture');
     await native('navigate',{panel:'chat',sessionId});
-    await call('session/prompt',{sessionId,requestId:'running-indicator-fixture',mode:'queue',content:[{type:'text',text:'Check the running indicator.'}]});
-    await expect.poll(()=>pending.size).toBeGreaterThan(0);
+    const prompt='Check the running indicator.';
+    await call('session/prompt',{sessionId,requestId:'running-indicator-fixture',mode:'queue',content:[{type:'text',text:prompt}]});
+    // The queue acknowledges before the Host assembles the first model request.
+    // Wait for this turn at the gateway, independently of the UI assertions.
+    await expect.poll(()=>[...pending.values()].some(input=>input.messages?.some(
+      message=>message.role==='user' && JSON.stringify(message.content)?.includes(prompt)
+    )),{timeout:30000,message:'The model gateway must receive the queued user message'}).toBe(true);
     const status=page.locator('[data-chat-running]');
     for(const [locale,width,colorScheme,label,timed] of [
       ['zh',1440,'light','ChipGO 正在思考',/ChipGO 正在思考，用时\s*\d/],
