@@ -60,9 +60,11 @@ test('new chat templates fill the current draft in both languages', async () => 
     if(!await page.evaluate(()=>matchMedia('(prefers-reduced-motion: reduce)').matches)){
       const frame=async()=>(await wafer.screenshot()).toString('base64');
       const first=await frame();
-      await expect.poll(async()=>await frame()!==first).toBe(true);
-      const pulse=await native('material-preview',{surface:'wafer',state:'hover',x:.52,y:.36});
+      // After the opening animation the wafer rests until a pointer wakes it.
+      const pulse=await native('material-preview',{surface:'wafer',state:'hover',x:.5,y:.5});
       expect(pulse.waves).toBeGreaterThan(0);
+      await expect.poll(async()=>await frame()!==first).toBe(true);
+      await expect(wafer).toHaveAttribute('data-waves','0');
       const cadence=await wafer.evaluate(async el=>{
         const times=[];
         for(let i=0;i<51;i++)times.push(await new Promise(resolve=>requestAnimationFrame(resolve)));

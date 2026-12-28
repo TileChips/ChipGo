@@ -84,7 +84,7 @@ def environment(root, profile):
     scratch = root/'tmp'
     scratch.mkdir(exist_ok=True)
     env['TMPDIR'] = str(scratch)
-    if os.getuid():
+    if os.name == 'posix' and os.getuid():
         env['CHIPGO_DOCKER_USER'] = f'{os.getuid()}:{os.getgid()}'
     return env
 

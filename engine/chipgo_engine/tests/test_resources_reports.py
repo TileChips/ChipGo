@@ -107,6 +107,20 @@ class EvidenceTests(unittest.TestCase):
         self.assertIsNone(merge_resource_records({'OOMKilled':False},None)['OOMObserved'])
         self.assertFalse(merge_resource_records({'OOMKilled':False},{'after':{'oom_kill':0},'oomKillDelta':0})['OOMObserved'])
         self.assertTrue(merge_resource_records({'OOMKilled':False},{'after':{'oom_kill':1},'oomKillDelta':1})['OOMObserved'])
+    @patch.dict('os.environ', CHIPGO_DOCKER_USER='1001:1002')
+    def test_offline_orfs_preserves_docker_identity_and_pin(self):
+        original=['docker','run','--entrypoint','sh',IMAGE,'-c','true']
+        argv=prepare_docker_command(original)
+        self.assertEqual(argv[:8],['docker','run','--user','1001:1002','-e','HOME=/tmp',
+                                    '--pull=never','--platform='+PINS['architecture']])
+        self.assertIn(LOCAL_IMAGE,argv)
+        self.assertNotIn(IMAGE,argv)
+        explicit=prepare_docker_command([*original[:2],'--user','2001:2002',*original[2:]])
+        self.assertEqual(explicit.count('--user'),1)
+        self.assertEqual(explicit[explicit.index('--user')+1],'2001:2002')
+        self.assertIn('--pull=never',explicit)
+
+    @patch.dict('os.environ', CHIPGO_DOCKER_USER='')
     def test_offline_orfs_runs_by_pinned_image_id_without_a_pull(self):
         import json
         original=['docker','run','--entrypoint','sh',IMAGE,'-c','echo '+IMAGE]
