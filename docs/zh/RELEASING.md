@@ -25,6 +25,6 @@
 ## 发布要求
 
 1. 以 [Desktop 版本](../../desktop/package.json) 为准，同步锁文件、两种语言的版本变更、发行说明和验证范围。版本与通道必须通过[发布校验](../../desktop/scripts/release-source.mjs)。`publishedVersion` 与手动下载链接仅指向已验证可下载的安装包。[镜像版本](../../toolchain/README.md#maintain-the-release)独立维护。
-2. 公开源码必须与已批准并合并的审核提交具有相同的 Git 树。`CHIPGO_PRIVATE_REPOSITORY` 指向审核仓库。用 `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>` 从仓库根目录导出完整提交。发布标签必须指向待发布提交。
+2. 公开源码必须与已批准并合并的审核提交具有相同的 Git 树。`CHIPGO_PRIVATE_REPOSITORY` 指向审核仓库。构建协作者加密安装包时，请将它保存为同名的 Actions Secret，让 GitHub 在日志中隐藏仓库名。该密钥优先于仓库变量。用 `node desktop/scripts/export-reviewed-source.mjs <commit> <output.tar>` 从仓库根目录导出完整提交。发布标签必须指向待发布提交。
 3. 分别在目标平台验证安装、升级、组件组合、会话恢复和 EDA 自检。macOS 公开包在 Apple Silicon 签名主机上从 `desktop/` 执行 `npm run dist:macos:release`，需配置 `CSC_NAME` 和 Apple 公证凭据。`npm run dist:macos:arm64` 只用于本机测试。
 4. 通过[发布脚本](../../desktop/scripts/publish-local.mjs)校验安装包、签名清单和镜像仓库。公开与协作发行的附件均只包含 EXE、DEB 和 DMG，签名清单嵌入发行说明。内部测试报告和签名密钥留在发布环境。

@@ -87,7 +87,7 @@ jobs:
         if: inputs.collaborator_certificate != ''
         env:
           CERTIFICATE: ${{ inputs.collaborator_certificate }}
-          CHIPGO_PRIVATE_REPOSITORY: ${{ vars.CHIPGO_PRIVATE_REPOSITORY }}
+          CHIPGO_PRIVATE_REPOSITORY: ${{ secrets.CHIPGO_PRIVATE_REPOSITORY || vars.CHIPGO_PRIVATE_REPOSITORY }}
         run: |
           set -euo pipefail
           mkdir -p .runtime
