@@ -182,11 +182,16 @@ test('full UI API uses live Harness projects, sessions, events and native action
       put(published,'run.json',{run_id:runId,backend_run:tag});
       return [state,engine,published];
     }
-    await rpc('session/rename', {request: {sessionId, title: 'API conversation'}});
+    const title = await rpc('session/rename', {request: {sessionId, title: 'API conversation'}});
+    expect(title.title).toBe('API conversation');
     await rpc('workspace/archiveSession', {request: {sessionId}});
     expect((await req('sessions/' + sessionId)).archived).toBe(true);
     await rpc('workspace/unarchiveSession', {request: {sessionId}});
     expect((await req('sessions/' + sessionId)).archived).toBe(false);
+    const history = await req('sessions/' + sessionId + '/events?limit=200');
+    expect(history.events).toContainEqual(expect.objectContaining({
+      type: 'session/title', seq: title.seq, data: expect.objectContaining({title: title.title}),
+    }));
     const stream = await req('ui/streams', {endpoint: '$events'});
     let eventFrames;
     await expect

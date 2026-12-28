@@ -186,6 +186,12 @@ export function createUiApi({ctx, directory}) {
       return {multipart: parts};
     }
     const result = (await response.json()).result;
+    // A rename appends an event in memory. Persist it before a subsequent
+    // archive, export or reload can detach the session and reopen its log.
+    if (name === 'session/rename' && result.ok) {
+      const agent = ctx.agents.get(args.request.sessionId);
+      if (agent) await ctx.sessions.flush(agent.session);
+    }
     if (name === 'session/list' && result.ok && Array.isArray(result.value?.items))
       result.value.items = result.value.items.filter((item) => !isDeleted(item.sessionId));
     return result;
