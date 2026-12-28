@@ -18,6 +18,8 @@ The one-line installers verify the downloader, the Ed25519 signature on the mani
 
 Finish active tasks, back up projects, sessions and reports, and quit the app. Rerun the installer or replace the application at its existing location. Run the [full environment check](EDA_ENVIRONMENT.md) and open saved projects and sessions. Keep source and installed profiles separate.
 
+If a conversation belongs to an earlier EDA installation, the Workbench keeps its original run records available for viewing. Start a new conversation in the same project to run tools with the current engine. Keep the previous engine directory so ChipGO can verify those records.
+
 ## Release requirements
 
 1. Align the lockfile, changelog, release notes and validation record in both languages with the [Desktop version](../../desktop/package.json). The [release checks](../../desktop/scripts/release-source.mjs) enforce the version and channel. Keep `publishedVersion` and the manual links on verified public downloads. [Image releases](../../toolchain/README.md#maintain-the-release) have their own version.

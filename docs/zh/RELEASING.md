@@ -20,6 +20,8 @@
 
 结束活动任务，备份工程、会话与报告并退出应用。重新运行安装命令，或在原路径安装新版本。启动后执行[完整环境自检](EDA_ENVIRONMENT.md)，确认可以打开已有工程和会话。保留独立的源码版数据目录。
 
+如果对话绑定了旧版 EDA 引擎，仍可在工作台查看原始运行记录。要使用当前引擎运行工具，请在同一项目中新建对话。请保留旧引擎目录，供 ChipGO 校验历史记录。
+
 ## 发布要求
 
 1. 以 [Desktop 版本](../../desktop/package.json) 为准，同步锁文件、两种语言的版本变更、发行说明和验证范围。版本与通道必须通过[发布校验](../../desktop/scripts/release-source.mjs)。`publishedVersion` 与手动下载链接仅指向已验证可下载的安装包。[镜像版本](../../toolchain/README.md#maintain-the-release)独立维护。
