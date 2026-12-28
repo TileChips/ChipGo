@@ -7,7 +7,7 @@ import os from 'node:os';
 import {randomUUID} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {compatibility, feed} from '../tooling/components.mjs';
-import {fetchLocalApi, readConnection} from '../tooling/local.mjs';
+import {fetchLocalApi, readConnection, requestTimeoutMs} from '../tooling/local.mjs';
 
 const installationName = process.platform === 'darwin' ? 'ChipGO.app' : 'ChipGO';
 const target = process.platform + '-' + process.arch;
@@ -43,14 +43,23 @@ export function checkPair(before, after, component) {
 
 async function request(profile, route, body) {
   const connection = readConnection(path.join(profile, 'dsh-home/eda-agent-api/connection.json'));
-  const response = await fetchLocalApi(connection, route, {
-    method: body ? 'POST' : 'GET',
-    timeoutMs: 10000,
-    headers: {'Content-Type': 'application/json', 'Idempotency-Key': randomUUID()},
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  if (!response.ok) throw Error(route + ' HTTP ' + response.status);
-  const result = await response.json();
+  const method = body ? 'POST' : 'GET';
+  // Creating the first session initializes the agent on a cold installation.
+  // Match the CLI's write deadline without extending health or history reads.
+  const timeoutMs = body ? requestTimeoutMs : 10000;
+  let result;
+  try {
+    const response = await fetchLocalApi(connection, route, {
+      method,
+      timeoutMs,
+      headers: {'Content-Type': 'application/json', 'Idempotency-Key': randomUUID()},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!response.ok) throw Error('HTTP ' + response.status);
+    result = await response.json();
+  } catch (cause) {
+    throw Error(`${method} ${route} failed: ${cause.message}`, {cause});
+  }
   if (route === '/v1/health') assert.equal(result.hostPid, connection.connection.pid);
   return result;
 }
