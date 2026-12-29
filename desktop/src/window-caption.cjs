@@ -21,7 +21,8 @@ function installWindowCaption(appearance, onFullscreen, invokeMenu) {
     #chipgo-caption { display:none }
     html[data-chipgo-caption] { --caption-height: env(titlebar-area-height, 36px) }
     html[data-chipgo-caption] body > #root { box-sizing:border-box; padding-top:var(--caption-height) }
-    html[data-chipgo-caption] #eda-boot-overlay { top:var(--caption-height) !important }
+    /* Preserve the splash center across documents while keeping the title bar interactive. */
+    html[data-chipgo-caption] #eda-boot-overlay { z-index:2147483646 !important }
     html[data-chipgo-caption] #chipgo-caption {
       --paper:var(--cm-solid,#f3f6fa); --ink:var(--cm-ink,#192b3b);
       position:fixed; z-index:2147483647; inset:0 0 auto; box-sizing:border-box;
