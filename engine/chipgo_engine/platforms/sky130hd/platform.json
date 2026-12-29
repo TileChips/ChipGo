@@ -63,6 +63,8 @@
     "wellGeometry": false
   },
   "capabilities": {
+    "nativeLvs": true,
+    "antennaRepairMode": "diode",
     "drcRuleGroups": false,
     "sramComparison": false
   },

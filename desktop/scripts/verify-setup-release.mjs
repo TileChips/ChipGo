@@ -3,6 +3,7 @@ import {createReadStream} from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {manifest as toolchain, releaseSeries} from '../tooling/setup.mjs';
+import {PDK_PLATFORMS, isOrfsPdk} from '../../engine/runner/platforms.mjs';
 import {isNewerVersion} from '../../plugins/dsh/workbench/tooling.mjs';
 import {NATIVE_SETUP_SCHEMA, NATIVE_SETUP_TARGETS, SETUP_INTEGRITY, SETUP_MODES as MODES, isSetupVersion, setupInstallerName} from '../../plugins/dsh/shared/setup-release-contract.mjs';
 
@@ -176,11 +177,15 @@ export function validSetupQualificationRun(run, {installer, manifestFile, mode, 
       !isNewerVersion(version, run.upgrade.fromVersion) ||
       run.upgrade.hostReady !== true || run.upgrade.workbenchReady !== true ||
       run.upgrade.dataPreserved !== true)) return false;
+  const verdict = run?.verdict;
+  const lvsAccepted = verdict?.lvsMode==='skipped_non_native'
+    ? verdict.lvsPassed===null && isOrfsPdk(verdict.platform) && PDK_PLATFORMS[verdict.platform].capabilities.nativeLvs===false
+    : verdict?.lvsPassed===true && [undefined,'full','macro_blackbox'].includes(verdict.lvsMode);
   return run?.installerSha256 === installer.sha256 && run.toolchainManifestSha256 === manifestFile.sha256 &&
     freshInstall && run.network === (mode === 'offline' ? 'disconnected' : 'connected') &&
     run.hostReady === true && run.workbenchReady === true &&
     run.verdict?.passed === true && run.verdict?.verifierExit === 0 &&
-    run.verdict?.drcPassed === true && run.verdict?.lvsPassed === true &&
+    run.verdict?.drcPassed === true && lvsAccepted &&
     HASH.test(run.verdict?.gdsSha256 ?? '') && HASH.test(run.verdict?.reportSha256 ?? '');
 }
 

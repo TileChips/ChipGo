@@ -8,7 +8,7 @@ A flow profile binds the technology, tools, and independent verifier to a select
 | `orfs-sky130hd` | [`sky130hd`](../../engine/chipgo_engine/platforms/sky130hd/README.md) | `sky130_fd_sc_hd` | TT, 1.80 V, 25 °C |
 | `orfs-gf180` | [`gf180`](../../engine/chipgo_engine/platforms/gf180/README.md) | `gf180mcu_fd_sc_mcu9t5v0` | TC / TT, 5.0 V, 25 °C |
 
-Each built-in profile extracts and checks its technology's typical corner and requires finite, nonnegative setup and hold slack and passing KLayout DRC and LVS. GF180 uses GF180MCU-C / 5LM / 9K. Digital block acceptance includes the main DRC deck, LVS, and routed antenna checks. Full-chip density uses a separate runset. [GF180 rule sources](../../engine/chipgo_engine/platforms/gf180/README.md)
+All built-in profiles require finite, nonnegative setup and hold slack at the selected corner, clean routing and KLayout DRC, antenna checks and electrical checks. Consult `eda_flow_profiles` for `capabilities.nativeLvs` and `capabilities.antennaRepairMode`. GF180 uses GF180MCU-C / 5LM / 9K. Full-chip density uses a separate runset. [GF180 rule sources](../../engine/chipgo_engine/platforms/gf180/README.md)
 
 ## Register and run an example
 
@@ -146,15 +146,25 @@ Supply arrays of config-relative paths for `ADDITIONAL_LEFS`, `ADDITIONAL_LIBS`,
 
 For physical signoff with native `orfs.json`, pass its path in `design.config`. Retries retain the existing testbench or frozen workload. For gate activity power, provide `preflight.workload` in `project_prepare` and set `definition.execution.require_power_workload=true` in `task_propose`. Vectorless estimates cannot establish a workload power improvement.
 
-Set `LVS_MODE` in `orfs.json` to choose the verification scope. ChipGO selects it from frozen inputs before comparison. A full LVS failure never triggers a black-box retry.
+### Tuning a physical implementation
 
-| Value | Scope |
-| --- | --- |
-| `auto` (default) | Run full LVS for standard-cell designs or projects with macro CDL. On Nangate45, use macro black boxes when LEF, Liberty and GDS views are supplied without macro CDL. |
-| `full` | Run full LVS. Macro GDS requires the corresponding macro CDL. |
-| `macro_blackbox` | Check standard cells, top-level nets and macro pin connections on Nangate45. All three macro views are required. Declared CDL cannot be discarded. |
+Starting from project defaults sets the first attempt. After a failure, use `eda_repair_policy` to review the evidence, remaining budget, explicit locks and compatible checkpoints. After two consecutive failures of the same class, `strategy_change` identifies both attempts and suggests a different approach. Keep the RTL, timing constraints, fixed die and core boundaries, macro views and I/O windows unchanged.
 
-Black-box LVS excludes transistors inside macros. When all required checks pass, the verdict records `PASS_WITH_LIMITATIONS`, `lvs_mode` and `lvs_verification.macro_internals_verified=false`. Timing, antenna, DRC and all other independent checks still apply.
+* After PDN generation, inspect supply names, macro orientations and rail access for `PSM-0043` or `PSM-0069`. For Nangate45, ChipGO checks the macro pin geometry before selecting a direct metal4 to metal7 supply connection. A project `PDN_TCL` takes precedence. Repeated shorts call for a placement review before another grid edit.
+* `RTLMP_MIN_CHANNEL_SIZE` takes one width or an X/Y pair in micrometres for automatic macro placement. `MACRO_ROWS_HALO_X` and `MACRO_ROWS_HALO_Y` control row clearance. Use `ABC_AREA` for area-oriented mapping, `GPL_PLACE_IOS` for concurrent I/O placement and `MAX_ROUTING_LAYER` for the platform routing ceiling.
+* Isolation runs after clock tree synthesis and preserves all sinks. Use `CAP_MARGIN` and `SLEW_MARGIN` from 0 to 60 percent for repair headroom. The acceptance limits stay fixed. Apply `ELECTRICAL_UPSIZE` to the measured CTS checkpoint. Remeasure after rebuilding the netlist or the tree.
+* Admission rejects unsupported literal Tcl commands and conflicting PDN options. Dynamic Tcl still needs runtime validation.
+
+### Native LVS and antenna repair
+
+| Platform | LVS in independent acceptance | Antenna repair |
+| --- | --- | --- |
+| Nangate45 | No native deck. ChipGO records `lvs_mode=skipped_non_native` and `lvs_pass=null`. All required checks must still pass for `PASS`. | `buffer_isolation` |
+| SKY130HD and GF180 | A match is mandatory. If KLayout DRC finds violations, the attempt fails immediately with `lvs_mode=skipped_drc_failed`. A clean rerun must pass LVS. | `diode` |
+
+The platform controls the acceptance scope. `LVS_MODE` in `orfs.json` cannot override it. Existing `auto`, `full` and `macro_blackbox` configurations retain their input checks. Historical black-box receipts cover macro boundary wiring and exclude internal transistors. The local FreePDK45 comparison deck is available for standalone research.
+
+For Nangate45 inspect `verdict.json` → `antenna_sources` and `measured_repairs`. Use `ANTENNA_BUFFER_PORTS` for affected top-level inputs or `ANTENNA_BUFFER_MACRO_OUTPUTS` for macro pins named `instance/path/pin`. Each parameter takes a list of names or `["*"]` for all eligible sources. Verify both timing and electrical limits again after each change.
 
 In a source environment, use the command below to compare a flattened SRAM layout with its reference and inspect `lvs.json`. Omit `--normalize` for already flat inputs. Qualify the full project through the complete acceptance flow.
 

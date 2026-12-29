@@ -116,13 +116,19 @@ function targetObservation(job,tag,row,baseline) {
   const platform=recordedOrfsPdk(config?.PDK);
   if(!platform)return null;
   const log=location+'/implementation/logs/'+platform+'/'+top+'/base/5_1_grt.log';
-  let execution;
-  try{execution=fs.readFileSync(confined(job,log),'utf8');}catch{}
+  const markers=new Map();
+  if(changes?.length)try{
+    const lines=fs.readFileSync(confined(job,log),'utf8').split(/\r?\n/);
+    lines.forEach((line,index)=>{
+      const text=line.trim();
+      if(text.startsWith('CHIPGO_REPAIR_APPLIED ')&&!markers.has(text))markers.set(text,index+1);
+    });
+  }catch{ /* A remote log may not have been fetched. Keep each observation unverified. */ }
   const applied=changes?.map(change=>{
     const marker='CHIPGO_REPAIR_APPLIED '+[change.instance,change.from,change.to].join(' ');
-    const line=execution?.split(/\r?\n/).findIndex(s=>s.trim()===marker);
-    return {instance:change.instance,requested:change.to,status:line>=0?'observed':'unverified',
-      ...(line>=0?{line:line+1,source:artifactReference(log,tag)}:{})};
+    const line=markers.get(marker);
+    return {instance:change.instance,requested:change.to,status:line?'observed':'unverified',
+      ...(line?{line,source:artifactReference(log,tag)}:{})};
   });
   const check={capViolations:'max_cap',slewViolations:'max_slew',setupNs:'setup',holdNs:'hold'}[row.hypothesis?.expected?.metric];
   if(!check||!target||!baseline)return {applied:applied??[]};

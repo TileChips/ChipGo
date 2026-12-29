@@ -5,7 +5,7 @@ import {IconChevronDown, IconClose, IconFile, IconFlow, IconOverview, IconSpec, 
 import {ColumnLabel, NoResults, MetricTile, ScrollRegion, StatusBadge, TableRegion} from './surfaces.jsx';
 import {DetailButton, closeWorkbenchDetail} from './details.jsx';
 import {lz} from './i18n.js';
-import {finite, fmtByUnit, lvsModeLabel, metricUnit, runBadgeState, statusBadgeLabel, violatesMetric} from './format.mjs';
+import {finite, fmtByUnit, lvsModeLabel, lvsSkipLabel, metricUnit, runBadgeState, statusBadgeLabel, violatesMetric} from './format.mjs';
 import {analysisKeyLabel} from './analysis-conditions.jsx';
 import {baseName, errorMessage, optimizationStage} from './bridge.js';
 import {OptimizationParameters} from './optimization-parameters.jsx';
@@ -41,6 +41,7 @@ function Targets({row, run, targets}) {
   const fmax = latestMetric(row, 'fmax')?.value ?? (sameAttempt ? run?.overviewMetrics?.fmaxHz : null);
   const drc = latestMetric(row, 'klayout_drc_violations')?.value ?? row?.details?.klayoutDrc;
   const lvs = latestMetric(row, 'klayout_lvs_match')?.value ?? (sameAttempt ? run?.lvsPass : null);
+  const skipped = lvsSkipLabel(row?.lvsMode);
   const tiles = [
     ['period',lz('目标周期','Target period'),targets.periodNs,'ns'], ['fmax','Fmax',fmax,'Hz'],
     ['area',lz('实例面积','Instance area'),row?.area,'um2',targets.area],
@@ -51,7 +52,8 @@ function Targets({row, run, targets}) {
   return <Card className="eda-opt-section" title={lz('目标与余量','Targets and margins')} icon={IconOverview} data-eda-opt-targets>
     <div className="eda-kpi-grid">
       {tiles.map(([id,label,actual,unit,limit,tone]) => <MetricTile key={id} label={label}
-        value={valueText(actual,unit,false,false)} unit={finite(actual) ? metricUnit(unit) : undefined}
+        value={id==='lvs' && skipped ? <StatusBadge state="skipped" detail={skipped}/> : valueText(actual,unit,false,false)}
+        unit={finite(actual) ? metricUnit(unit) : undefined}
         tone={finite(limit) && finite(actual) && actual > limit ? 'bad' : tone}>
         {finite(limit) && <>
           <span>{lz('目标','Target')} ≤ {valueText(limit,unit)}</span>

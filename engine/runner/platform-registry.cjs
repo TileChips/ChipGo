@@ -15,6 +15,9 @@ for (const [id, profile] of Object.entries(providers.builtin)) {
     if (spec.profile !== profile || !lock.assetHashes?.[spec.files.liberty] ||
         Object.keys(lock).some(key => Object.hasOwn(spec,key)))
       throw Error('Invalid or duplicate platform profile: ' + id);
+    if (typeof spec.capabilities?.nativeLvs !== 'boolean' ||
+        !['buffer_isolation','diode'].includes(spec.capabilities.antennaRepairMode))
+      throw Error('Invalid platform capabilities: ' + id);
     return cached = {...spec, ...lock, default:id === index.default};
   }});
 }

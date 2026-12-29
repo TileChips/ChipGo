@@ -211,9 +211,14 @@ def index_stage(work, config, stage, *, project=None, status=None, result=None, 
         copy('scripts',tools/PLATFORM/file,Path('platform')/file)
     if stage=='synthesis':
         copy('scripts',HERE/'synth_netlist_compat.tcl')
+    if stage=='floorplan':
+        copy('scripts',HERE/'pdn_connectivity.tcl')
+        copy('scripts',impl/'MACRO_ROWS_HALO.tcl')
+    if stage=='placement':
+        copy('scripts',impl/'GPL_PLACE_IOS.tcl')
     if stage=='cts':
-        copy('scripts',impl/'ANTENNA_BUFFER_PORTS.tcl')
-        if 'ANTENNA_BUFFER_PORTS' in config:
+        copy('scripts',impl/'ANTENNA_REPAIR.tcl')
+        if 'ANTENNA_BUFFER_PORTS' in config or 'ANTENNA_BUFFER_MACRO_OUTPUTS' in config:
             copy('scripts',HERE/'port_antenna_repair.tcl')
         if 'CTS_REPAIR_MAX_BUFFER_PERCENT' in config or config.get('CTS_DEFER_HOLD_REPAIR'):
             copy('scripts',HERE/'cts_repair_budget.tcl')

@@ -4,7 +4,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
-from common import IMAGE, PINS, TECHNOLOGY, read, save, sha
+from common import IMAGE, ORFS_PLATFORMS, PINS, TECHNOLOGY, read, save, sha
 from orfs_adapter import OrfsAdapter
 from orfs_flow import ARTIFACTS, METRICS_SCHEMA, clock_matches, config_text, lvs_mode, read_flow_metrics, grt_margin_commands, output_path, verified_inputs
 from verify import audit, report_count
@@ -68,6 +68,89 @@ def signoff_fixture(root, antenna_fields, fanout_fields, schema):
 
 
 class Nangate45Tests(unittest.TestCase):
+    def test_builtin_signoff_capabilities(self):
+        for pdk in ('nangate45', 'sky130hd', 'gf180'):
+            capabilities = ORFS_PLATFORMS[pdk]['capabilities']
+            self.assertIs(capabilities['nativeLvs'], pdk != 'nangate45')
+            self.assertEqual(capabilities['antennaRepairMode'], 'buffer_isolation' if pdk == 'nangate45' else 'diode')
+
+    def test_non_native_lvs_is_skipped_without_fabricating_a_match(self):
+        for count, macro in ((0, {}), (4, {}), (0, dict(ADDITIONAL_LEFS=['m.lef'], ADDITIONAL_LIBS=['m.lib'],
+                                                        ADDITIONAL_GDS=['m.gds'], LVS_MODE='macro_blackbox'))):
+            with self.subTest(violations=count, macro=bool(macro)), tempfile.TemporaryDirectory() as folder:
+                work, _, artifacts = signoff_fixture(Path(folder), {'nets':0,'pins':0},
+                                                     {'max_fanout':0,'max_fanout_limit':0}, METRICS_SCHEMA)
+                if macro:
+                    config = work/'input/config.json'
+                    save(config, {**read(config), **macro})
+                    lock = work/'input-lock.json'
+                    save(lock, {**read(lock), 'config.json':sha(config)})
+                layout = dict(violations=count, gds_sha256=artifacts['gds']['sha256'], stream={})
+                with patch('verify.layout_verification', return_value=layout), patch('verify.check_lvs') as compare:
+                    result = audit(work)
+                compare.assert_not_called()
+                self.assertEqual(result, read(work/'verdict.json'))
+                self.assertIs(result['physical_pass'], count == 0)
+                self.assertIs(result['passed'], count == 0)
+                self.assertEqual(result['result_status'], 'FAIL' if count else 'PASS')
+                self.assertEqual(result['lvs_mode'], 'skipped_non_native')
+                self.assertIsNone(result['lvs_pass'])
+                self.assertIsNone(result['lvs_verification'])
+                self.assertNotIn('design__lvs_error__count', result['physical_metrics'])
+                self.assertEqual(result['verification_scope']['lvs'], 'skipped')
+                self.assertEqual(result['verification_scope']['antenna_repair_mode'], 'buffer_isolation')
+                self.assertNotIn('LVS', result['verification_scope']['layout_check'])
+                self.assertEqual(result['lvs_diagnosis'], {'status':'skipped', 'reason':'skipped_non_native'})
+                self.assertEqual(result['physical_checks']['lvs'], result['lvs_diagnosis'])
+                self.assertNotIn('klayout_lvs', result['failed_physical'])
+
+    def test_skipped_lvs_remains_explicit_when_publishing_summary_and_stage_metrics(self):
+        from acceptance import publish_acceptance
+        from project_stage_records import metrics_for
+        with tempfile.TemporaryDirectory() as folder:
+            work, _, artifacts = signoff_fixture(Path(folder), {'nets':0,'pins':0},
+                                                 {'max_fanout':0,'max_fanout_limit':0}, METRICS_SCHEMA)
+            layout = dict(violations=0, gds_sha256=artifacts['gds']['sha256'], stream={})
+            with patch('verify.layout_verification', return_value=layout):
+                result = audit(work)
+            publish_acceptance(work.parent, work, {**result,'verifier_exit':0})
+            summary = read(work.parent/'summary.json')
+            self.assertTrue(summary['passed'])
+            self.assertIsNone(summary['lvs_pass'])
+            self.assertEqual(summary['lvs_mode'], 'skipped_non_native')
+            metrics = metrics_for(work,'signoff','passed',['verdict.json'],{})
+            lvs, = [row for row in metrics['metrics'] if row['key']=='klayout_lvs_match']
+            self.assertEqual(lvs['status'], 'skipped')
+            self.assertEqual(lvs['reason'], summary['lvs_mode'])
+            self.assertIsNone(lvs['value'])
+
+    def test_native_lvs_is_mandatory_unless_drc_already_rejected_the_layout(self):
+        for pdk in ('sky130hd', 'gf180'):
+            for count, match in ((0, True), (0, False), (0, None), (2, None)):
+                with self.subTest(pdk=pdk, violations=count, match=match), tempfile.TemporaryDirectory() as folder:
+                    work, _, artifacts = signoff_fixture(Path(folder), {'nets':0,'pins':0},
+                                                         {'max_fanout':0,'max_fanout_limit':0}, METRICS_SCHEMA)
+                    layout = dict(violations=count, gds_sha256=artifacts['gds']['sha256'], stream={})
+                    comparison = dict(passed=match, failed_circuits=[] if match else ['top'],
+                                      gds_sha256=artifacts['gds']['sha256'], odb_sha256=artifacts['odb']['sha256'])
+                    with (patch('verify.TECHNOLOGY', ORFS_PLATFORMS[pdk]),
+                          patch('verify.layout_verification', return_value=layout),
+                          patch('verify.check_lvs', return_value=comparison) as compare):
+                        if match is None:
+                            compare.side_effect = RuntimeError('No LVS evidence')
+                        result = audit(work)
+                    self.assertEqual(compare.call_count, 0 if count else 1)
+                    self.assertIs(result['passed'], match is True)
+                    self.assertIs(result['physical_pass'], match is True)
+                    self.assertIs(result['lvs_pass'], match)
+                    self.assertEqual(result['lvs_mode'], 'skipped_drc_failed' if count else 'full')
+                    self.assertEqual(result['verification_scope']['antenna_repair_mode'], 'diode')
+                    if count:
+                        self.assertEqual(result['failed_physical'], ['route_or_klayout_drc'])
+                        self.assertEqual(result['problems'], [])
+                    elif match is not True:
+                        self.assertIn('klayout_lvs', result['failed_physical'])
+
     def test_macro_lvs_scope_is_frozen_and_cannot_discard_cdl(self):
         macro = dict(ADDITIONAL_LEFS=['macro.lef'], ADDITIONAL_GDS=['macro.gds'], ADDITIONAL_LIBS=['macro.lib'])
         full = dict(macro, ADDITIONAL_CDL=['macro.cdl'])
@@ -99,7 +182,7 @@ class Nangate45Tests(unittest.TestCase):
                 config_text(dict(config, **full), root)
             self.assertNotIn('LVS_MODE', config_text(dict(config, **macro, LVS_MODE='macro_blackbox'), root))
 
-    def test_macro_blackbox_qualification_survives_independent_acceptance(self):
+    def test_macro_blackbox_is_limited_when_comparison_is_enabled(self):
         with tempfile.TemporaryDirectory() as folder:
             work, _, artifacts = signoff_fixture(Path(folder), {'nets':0,'pins':0},
                                                   {'max_fanout':0,'max_fanout_limit':0}, METRICS_SCHEMA)
@@ -110,7 +193,7 @@ class Nangate45Tests(unittest.TestCase):
             mode = 'macro_blackbox'
             comparison = dict(passed=True, failed_circuits=[], mode=mode, method=mode, macro_internals_verified=False,
                               gds_sha256=artifacts['gds']['sha256'], odb_sha256=artifacts['odb']['sha256'])
-            with patch('verify.layout_verification', return_value=dict(
+            with patch.dict(TECHNOLOGY['capabilities'], nativeLvs=True), patch('verify.layout_verification', return_value=dict(
                     violations=0, gds_sha256=artifacts['gds']['sha256'], stream={})), patch(
                     'verify.check_lvs', return_value=comparison):
                 result = audit(work)

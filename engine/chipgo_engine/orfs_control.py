@@ -14,6 +14,7 @@ from config_probe import memory_preflight
 from repair_policy import parameter_schema, validate_changes, change_plan
 from electrical import repair_observation
 from optimization.repair import automatic_repair as automatic_repair, library_readmission
+from optimization.strategy import strategy_change
 import orfs_exploration
 
 
@@ -47,6 +48,7 @@ def repair_options(bridge, args, supervised):
     e = bridge.engine
     failure=bridge.stage_failure()
     candidate=bridge.automatic_repair(failure)
+    pivot = strategy_change(e, failure, bridge.verdict)
     readmission=library_readmission(e,bridge.verdict) if supervised and not failure else None
     if candidate:
         candidate={**candidate, 'expected_benefit':candidate['reason'],
@@ -69,6 +71,7 @@ def repair_options(bridge, args, supervised):
                                remaining=orfs_exploration.remaining_slots(e.work),
                                timeout_seconds=min(600,e.timeout),iterations=5)
     return dict(**({'readmission_repair':readmission} if readmission else {}),
+                **({'strategy_change':pivot} if pivot else {}),
                 checkpoint_options=checkpoints.available(e,args.get('changes',{})),
                 exploration=orfs_exploration.options(e, supervised, args.get('changes', {})),
                 candidate=candidate,route_probe=probe_options,
@@ -171,6 +174,22 @@ def _comparison_baseline(e, args, supervised, changes, comparison, base):
     return comparison, base
 
 
+def _stale_driver_batch(engine, verdict, proposed, checkpoint):
+    """Generated instance names can be recycled by a different synthesis run."""
+    batch = proposed.get('ELECTRICAL_UPSIZE')
+    if not batch:
+        return False
+    measured = (verdict or {}).get('measured_repairs') or {}
+    prior = {row['instance']: row for source in (engine.config, measured)
+             for row in source.get('ELECTRICAL_UPSIZE', [])}
+    if not any(prior.get(row['instance']) == row for row in batch):
+        return False
+    # An inherited or measured row is tied to its own pre-route database.
+    # Checkpoint restoration additionally verifies the ODB and input hashes.
+    return (not checkpoint or checkpoint.get('baseline_attempt') != engine.attempt
+            or checkpoint.get('checkpoint_stage') not in checkpoints.ORDER[checkpoints.ORDER.index('cts'):])
+
+
 def restart(bridge, args, supervised):
     e = bridge.engine
     action = 'restart'
@@ -223,6 +242,11 @@ def restart(bridge, args, supervised):
             return bridge.blocked('repair_no_change','eda_inspect')
         raise ValueError('Repair must change the effective configuration')
     proposed={**base, **changes}
+    if supervised and _stale_driver_batch(e, bridge.verdict, proposed, controlled):
+        return bridge.blocked('driver_checkpoint_required', 'eda_repair_policy',
+                              instruction='Apply measured ELECTRICAL_UPSIZE rows on their own CTS checkpoint. '
+                              'For upstream edits, re-admit the working config without stale instance rows, '
+                              'use repair margins and remeasure after routing.')
     previous_configs = list(e.job.glob('attempt-*/input/config.json'))
     if any(read(file)==proposed for file in previous_configs) or (not previous_configs and key in bridge.repairs):
         if getattr(e,'physical_only',False):

@@ -1191,8 +1191,8 @@ test('task contract and budget work through the Host API',async()=>{
       const receipt=await call('eda_read',{evidence_id:attempt.designBoundary.evidenceId},counter.id);
       expect(JSON.parse(receipt.text)).toMatchObject({passed:true,signal_pins:10,pins_by_role:{compute:8,debug:0,integration:2}});
       const verdict=JSON.parse(fs.readFileSync(path.join(job,'attempt-'+String(attempt.attempt).padStart(2,'0'),'verdict.json'),'utf8'));
-      expect(verdict).toMatchObject({passed:true,physical_pass:true,timing_pass:true,lvs_pass:true,
-        layout_verification:{tool:'KLayout',violations:0,stream:{top:'counter'}},lvs_verification:{top_matched:true,failed_circuits:[]}});
+      expect(verdict).toMatchObject({passed:true,physical_pass:true,timing_pass:true,lvs_pass:null,
+        layout_verification:{tool:'KLayout',violations:0,stream:{top:'counter'}},lvs_mode:'skipped_non_native',lvs_verification:null});
       expect(fs.readdirSync(path.join(job,'attempt-'+String(attempt.attempt).padStart(2,'0'),'input/runs/flow/final/gds')).some(file=>file.endsWith('.gds'))).toBe(true);
     }
   }finally{await app.close();}
@@ -1542,14 +1542,21 @@ test('physical signoff stages and scope in both languages',async()=>{
       await native('workbench-action',{action:'focus-section',section:'metrics'});
       const metricsShot=await native('capture');
       fs.writeFileSync(path.join(data,'overview-metrics-'+locale+'.png'),Buffer.from(metricsShot.data,'base64'));
-      for (const [lvsMode,zh,en] of [['full','完整 LVS','Full LVS'],['macro_blackbox','宏黑盒 LVS','Macro black-box LVS']]) {
+      for (const [lvsMode,zh,en] of [['full','完整 LVS','Full LVS'],['macro_blackbox','宏黑盒 LVS','Macro black-box LVS'],
+        ['skipped_non_native','版图 LVS','Layout LVS']]) {
+        const skipped=lvsMode==='skipped_non_native';
         await seed({...base,state:'completed',verdictPassed:true,currentStage:'verify',resultStatus:'PASS',
-          acceptanceMetrics:{...acceptanceMetrics,lvsMode},lvsMode});
+          acceptanceMetrics:{...acceptanceMetrics,lvsMode,lvsPass:skipped ? null : true},lvsMode});
         await native('workbench-action',{action:'refresh'});
         await native('workbench-action',{action:'focus-section',section:'acceptance'});
         const lvs=card.locator('[data-eda-gate=lvs]');
         await expect(lvs.locator('.eda-stage-record-name')).toHaveText(locale==='zh'?zh:en);
-        await expect(lvs).toHaveAttribute('data-eda-gate-state','pass');
+        await expect(lvs).toHaveAttribute('data-eda-gate-state',skipped?'skipped':'pass');
+        if (skipped) {
+          await expect(lvs.locator('[data-eda-badge-state=skipped]')).toHaveText(
+            locale==='zh'?'已跳过（无原生 LVS）':'Skipped (no native LVS)');
+          await expect(lvs.locator('svg')).toHaveCount(0);
+        }
         if (lvsMode==='macro_blackbox') await expect(lvs).toContainText(locale==='zh'?'不比对内部电路':'internals excluded');
         expect(await lvs.evaluate(row=>[...row.children].every(cell=>cell.scrollWidth<=cell.clientWidth+1))).toBe(true);
         const capture=await native('capture');

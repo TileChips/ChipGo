@@ -89,8 +89,30 @@ const rectangle=value=>{
 const physicalName=value=>typeof value==='string' && /^[A-Za-z0-9_.$/\\\[\]-]{1,512}$/.test(value);
 const hasFields=(row, fields)=>row && Object.keys(row).length===fields.length && fields.every(field=>Object.hasOwn(row,field));
 
+function validChannelSize(value, [low, high]) {
+  const widths = typeof value==='string' ? value.trim().split(/\s+/) : Array.isArray(value) ? value : [value];
+  if ((Array.isArray(value) && widths.length!==2) || widths.length>2) return false;
+  return widths.every(width=>{
+    if (typeof value==='string') {
+      if (!/^[0-9]+(?:\.[0-9]+)?$/.test(width)) return false;
+      width=Number(width);
+    }
+    return Number.isFinite(width) && width>=low && width<=high;
+  });
+}
+
+function validAntennaSources(type, names) {
+  if (!Array.isArray(names) || !names.length || new Set(names).size!==names.length) return false;
+  if (names.length===1 && names[0]==='*') return true;
+  const pattern=type==='port-list' ? /^[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])?$/ :
+    /^[A-Za-z0-9_.$/\[\]-]+\/[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])?$/;
+  return names.every(name=>typeof name==='string' && pattern.test(name));
+}
+
 export function validateImplementationPatch(base,changes,{locks={}}={}){
   const {implementation}=orfsParameters();
+  const pdk=recordedOrfsPdk(base.PDK);
+  const technology=PDK_PLATFORMS[pdk];
   const plan=implementationPlan(Object.keys(changes),locks,undefined,{...base,...changes});
   if(plan.frozen.length)throw Error('FROZEN_TASK_PARAMETER: '+plan.frozen.join(', '));
   if(plan.unsupported.length)throw Error('UNSUPPORTED_IMPLEMENTATION_PARAMETER: '+plan.unsupported.join(', '));
@@ -115,13 +137,18 @@ export function validateImplementationPatch(base,changes,{locks={}}={}){
       const pins=value.flatMap(row=>row.pins);
       if(new Set(pins).size!==pins.length)throw Error('DUPLICATE_IO_PIN');
     }
-    if(spec.type==='port-list' && (!Array.isArray(value) || value.length<1 || value.length>16 ||
-        new Set(value).size!==value.length || value.some(port=>typeof port!=='string'||!/^[A-Za-z_][A-Za-z0-9_]*(?:\[\d+\])?$/.test(port))))
+    if(spec.type==='routing-layer' && !spec.layers[pdk]?.includes(value))
       throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
-    if(spec.type==='driver-list' && (!Array.isArray(value) || value.length<1 || value.length>16 ||
+    if(spec.type==='channel-size' && !validChannelSize(value,spec.limits))
+      throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
+    if(['port-list','macro-output-list'].includes(spec.type) &&
+        (!technology?.cellRepairs.includes(key) || !validAntennaSources(spec.type,value)))
+      throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
+    if(spec.type==='macro-output-list' && base.ADDITIONAL_DONT_USE_CELLS?.includes('BUF_X4'))
+      throw Error('ANTENNA_BUFFER_MACRO_OUTPUTS needs BUF_X4, excluded by frozen library policy');
+    if(spec.type==='driver-list' && (!Array.isArray(value) || value.length<1 ||
         new Set(value.map(row=>row?.instance)).size!==value.length || value.some(row=>{
           const master=typeof row?.from==='string' && /^([A-Z0-9]+)_X([12])$/.exec(row.from);
-          const technology=PDK_PLATFORMS[recordedOrfsPdk(base.PDK)];
           return !master || !spec.families.includes(master[1]) || !technology?.cellRepairs.includes(key) ||
             technology.defaultExclusions.includes(row.to) || base.ADDITIONAL_DONT_USE_CELLS?.includes(row.to) ||
             Object.keys(row).length!==3 || typeof row.instance!=='string' ||

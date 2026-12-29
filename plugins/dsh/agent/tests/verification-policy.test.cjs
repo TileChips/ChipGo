@@ -65,8 +65,8 @@ test('unchanged budget stop is recognized before start and ignores changed verif
     const manifestFile=path.join(job,'manifest.json');
     const previous=fs.readFileSync(manifestFile);
     const manifest=JSON.parse(previous);
-    for(const file of ['implementation-parameters.json','flow-stages.json','flow-providers.json',
-      'cts_repair_budget.tcl','port_antenna_repair.tcl','synth_netlist_compat.tcl'])
+    for(const file of ['implementation-parameters.json','flow-stages.json','flow-providers.json','simulation-protocol.json',
+      'cts_repair_budget.tcl','port_antenna_repair.tcl','floorplan_constraints.tcl','pdn_connectivity.tcl','synth_netlist_compat.tcl'])
       manifest.controller[file]=digest(put('desktop/eda/'+file,'fixture'));
     const flow=manifest.flowProfile={technology:{pdk:'nangate45'},toolchain:{id:'lab',lock:{
       image:'other',image_id:'sha256:other',build:{repository:'lab'}}}};

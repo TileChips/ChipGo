@@ -4,6 +4,17 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
+test('built-in capability discovery exposes native LVS and antenna repair strategy', async () => {
+  const {flowCapabilities} = await import('../../engine/runner/flow-profiles.mjs');
+  for (const [profile, nativeLvs, strategy] of [
+    ['orfs', false, 'buffer_isolation'], ['orfs-sky130hd', true, 'diode'], ['orfs-gf180', true, 'diode'],
+  ]) {
+    const [row] = flowCapabilities(profile);
+    assert.equal(row.capabilities.nativeLvs, nativeLvs);
+    assert.equal(row.capabilities.antennaRepairMode, strategy);
+  }
+});
+
 test('registry rejects incompatible private formats and freezes script content', async (t) => {
   const {confirmedFlow, resolveFlow, flowCapabilities} = await import(
     '../../engine/runner/flow-profiles.mjs'

@@ -31,6 +31,10 @@ def load_platforms(root):
         if (not spec['profile'] or spec['profile'] in profiles or spec.keys() & lock.keys()
                 or spec['files']['liberty'] not in lock['assetHashes']):
             raise ValueError('Invalid or duplicate platform profile: ' + name)
+        capabilities = spec.get('capabilities')
+        if (not isinstance(capabilities, dict) or type(capabilities.get('nativeLvs')) is not bool
+                or capabilities.get('antennaRepairMode') not in ('buffer_isolation', 'diode')):
+            raise ValueError('Invalid platform capabilities: ' + name)
         profiles.add(spec['profile'])
         platforms[name] = dict(**spec, **lock, default=name == index['default'])
     if index['default'] not in platforms:

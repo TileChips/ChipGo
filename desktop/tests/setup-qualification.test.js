@@ -67,6 +67,33 @@ test('qualification verifies GDS, DRC and LVS files inside the sample attempt', 
     writeVerdict({...verdict, lvs_verification:{...verdict.lvs_verification, ...patch}});
     await assert.rejects(readSampleResults(root), /Invalid sample evidence path|differs from the independent verifier/);
   }
+  const pdk='nangate45';
+  const {files}=require('../../engine/runner/platform-registry.cjs')[pdk];
+  const setPlatform=platform=>fs.writeFileSync(path.join(root,'manifest.json'),
+    JSON.stringify({benchmark:'chipgo-setup-sample',pins:{platform}}));
+  const mode='skipped_non_native';
+  const skipped={...verdict,physical_pass:true,timing_pass:true,electrical_pass:true,
+    layout_verification:{...verdict.layout_verification,deck:files.drc},
+    lvs_pass:null,lvs_mode:mode,lvs_verification:null,
+    verification_scope:{platform:pdk,lvs:'skipped',lvs_mode:mode},
+    physical_checks:{lvs:{status:'skipped',reason:mode}}};
+  fs.unlinkSync(path.join(attempt,'out.lvsdb'));
+  setPlatform(pdk);
+  writeVerdict(skipped);
+  const row=await readSampleResults(root);
+  assert.equal(row.lvsPassed,null);
+  assert.equal(row.lvsMode,mode);
+  assert.equal(row.platform,pdk);
+  for(const patch of [{lvs_pass:true},{electrical_pass:false},{physical_checks:{}},{verification_scope:{}},
+                      {lvs_verification:verdict.lvs_verification}]) {
+    writeVerdict({...skipped,...patch});
+    await assert.rejects(readSampleResults(root),/no valid non-native LVS/);
+  }
+  for(const platform of ['gf180','sky130hd','other']) {
+    setPlatform(platform);
+    writeVerdict({...skipped,verification_scope:{...skipped.verification_scope,platform}});
+    await assert.rejects(readSampleResults(root),/no valid non-native LVS/);
+  }
 });
 
 test('public candidates require Windows and Ubuntu plus default-policy install and upgrade', async () => {
@@ -80,6 +107,11 @@ test('public candidates require Windows and Ubuntu plus default-policy install a
     upgrade:{fromVersion:'1.9.4',hostReady:true,workbenchReady:true,dataPreserved:true},
     verdict:{passed:true,verifierExit:0,drcPassed:true,lvsPassed:true,gdsSha256:digest,reportSha256:digest}};
   assert.equal(validSetupQualificationRun(run,identity), true);
+  const skipped={...run.verdict,lvsPassed:null,lvsMode:'skipped_non_native',platform:'nangate45'};
+  assert.equal(validSetupQualificationRun({...run,verdict:skipped},identity),true);
+  for (const patch of [{platform:'sky130hd'},{platform:'gf180'},{platform:undefined},{lvsPassed:true},
+                       {lvsMode:'skipped_drc_failed'},{drcPassed:false},{lvsPassed:false}])
+    assert.equal(validSetupQualificationRun({...run,verdict:{...skipped,...patch}},identity),false);
   assert.equal(validSetupQualificationRun({...run,verifiedPayloadCache:true},identity), false);
   assert.equal(validSetupQualificationRun({...run,defaultSystemPolicy:false},identity), false);
   assert.equal(validSetupQualificationRun({...run,upgrade:{...run.upgrade,dataPreserved:false}},identity), false);

@@ -238,6 +238,8 @@ def _publish_acceptance(job, work, verdict, *, summary_patch, status_patch, desk
         "physical_pass": next_verdict.get("physical_pass"),
         "timing_pass": next_verdict.get("timing_pass"),
         "electrical_pass": next_verdict.get("electrical_pass"),
+        "lvs_mode": next_verdict.get("lvs_mode"),
+        "lvs_pass": next_verdict.get("lvs_pass"),
         "attempts": attempt,
         "verdict": verdict_rel,
         "verdict_sha256": verdict_hash,

@@ -161,6 +161,8 @@ test('ChipGO guidance follows the deliverable, actual stage, acceptance and comp
   assert.doesNotMatch(taskGuidance(at('route',{...congestion,...olderEngine})),/MACRO_PLACEMENTS|IO_PIN_GROUPS/);
   assert.doesNotMatch(taskGuidance(at('route',{failed:true,stage_failure:{stage:'route',category:'max_slew'}})),/eda_route_probe/);
   assert.match(taskGuidance(at('signoff')),/VCD annotation/);
+  assert.match(taskGuidance(at('verify',{current_verdict:{passed:true,lvs_mode:'skipped_non_native'}})),/no native LVS/);
+  assert.match(taskGuidance(at('verify',{current_verdict:{passed:false,lvs_mode:'skipped_drc_failed'}})),/Fix KLayout DRC/);
   const pass=taskGuidance({...at('verify',{current_verdict:{passed:true}}),mode:'chipgo-closure'});
   assert.match(pass,/first PASS/);assert.match(pass,/powerComparable/);assert.match(pass,/omit an improvement percentage/);
   assert.match(taskGuidance({...at('verify'),readOnly:true}),/Read-only/);

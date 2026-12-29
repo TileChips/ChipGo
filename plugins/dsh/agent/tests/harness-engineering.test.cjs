@@ -152,6 +152,25 @@ test('advance results remain lossless JSON when the bridge omits stage-specific 
   }
 });
 
+test('advance results report skipped LVS and bounded antenna attribution without dropping repair targets',async()=>{
+  const {compactAdvanceResult}=await import('../src/advance-result.mjs');
+  const pins=Array.from({length:300},(_,i)=>'block/data['+i+']');
+  const reason='skipped_non_native';
+  const current_verdict={lvs_mode:reason, lvs_pass:null, physical_checks:{lvs:{status:'skipped',reason}},
+    antenna_sources:{markers:380,attributed:360,ports:['clk'],macro_outputs:pins},
+    measured_repairs:{ANTENNA_BUFFER_MACRO_OUTPUTS:pins}};
+  const compact=compactAdvanceResult({state:{current_verdict}},'run-id','tag').state.current_verdict;
+  assert.deepEqual(JSON.parse(JSON.stringify(compact)),compact);
+  assert.equal(compact.lvs_pass,null);
+  assert.equal(compact.lvs_mode,reason);
+  assert.equal(compact.physical_checks.lvs.reason,reason);
+  assert.equal(compact.antenna_sources.truncated,true);
+  assert.equal(compact.antenna_sources.macro_output_count,pins.length);
+  assert.deepEqual(compact.antenna_sources.ports,['clk']);
+  assert.ok(compact.antenna_sources.macro_outputs.length<pins.length);
+  assert.deepEqual(compact.measured_repairs.ANTENNA_BUFFER_MACRO_OUTPUTS,pins);
+});
+
 test('physical reports accept null functional status and comparisons require matching RTL',async t=>{
   const {compareImplementationResults,implementationResults,renderSingleReport}=await import('../../../../engine/runner/implementation-results.mjs');
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'harness-physical-'));
@@ -174,4 +193,14 @@ test('physical reports accept null functional status and comparisons require mat
   assert.ok(compareImplementationResults(a,b).reasons.includes('rtl-identity-mismatch'));
   mark(b,'hash-a');
   assert.equal(compareImplementationResults(a,b).basis,'matched');
+  const verdict=path.join(b,'verdict.json');
+  const row=JSON.parse(fs.readFileSync(verdict));
+  const mode='skipped_non_native';
+  put(verdict,{...row,lvs_pass:null,lvs_mode:mode,verification_scope:{...row.verification_scope,lvs_mode:mode}});
+  const skipped=implementationResults(b);
+  assert.equal(skipped.accepted,true);
+  assert.equal(skipped.checks.lvsMismatches,null);
+  assert.match(renderSingleReport(skipped,'run-physical',1,'en'),/Skipped \(no native LVS\)/);
+  assert.match(renderSingleReport(skipped,'run-physical',1,'zh'),/已跳过（无原生 LVS）/);
+  assert.ok(compareImplementationResults(a,b).reasons.includes('lvs-scope-mismatch'));
 });

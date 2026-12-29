@@ -115,7 +115,8 @@ function readStageProgress(dir, attempt, {activeStage, stageStartedAt, verificat
     const file = verification?.receipt;
     const receipt = typeof file === 'string' && PHYSICAL_CHECK_RECEIPT.test(file)
       ? readResultJson(path.join(root, file)) : null;
-    const checks = scripted ? [] : PHYSICAL_CHECKS;
+    const checks = scripted ? [] : receipt?.checks?.lvs?.status === 'skipped'
+      ? PHYSICAL_CHECKS.filter(key => !key.startsWith('lvs_')) : PHYSICAL_CHECKS;
     const evaluated = checks.filter(key => EVALUATED_CHECKS.has(receipt?.checks?.[key]?.status)).length;
     const toolReceipts = scripted ? progress.signoff?.total ?? 1 : 1;
     const deliveryTotal = combinedSignoff ? toolReceipts : 0;
@@ -294,15 +295,18 @@ function projectAcceptanceSummary(summary) {
     functionalPass: recordedBoolean(summary.functional_pass),
     physicalPass: recordedBoolean(summary.physical_pass),
     timingPass: recordedBoolean(summary.timing_pass),
+    ...(Object.hasOwn(summary,'lvs_pass') ? {lvsPass:recordedBoolean(summary.lvs_pass)} : {}),
+    ...verifiedLvsMode(summary),
     seconds: finiteNumber(summary.seconds),
     attempts: Number.isInteger(summary.attempts) ? summary.attempts : null,
     error: summary.error || null,
   } : null;
 }
 
+const SKIPPED_LVS = new Set(['skipped_non_native', 'skipped_drc_failed']);
 function verifiedLvsMode(verdict) {
-  const mode = verdict?.lvs_verification?.mode ?? verdict?.lvs_mode;
-  return mode === 'macro_blackbox' || mode === 'full' ? {lvsMode:mode} : {};
+  const mode = verdict?.lvs_mode ?? verdict?.lvs_verification?.mode;
+  return mode === 'macro_blackbox' || mode === 'full' || SKIPPED_LVS.has(mode) ? {lvsMode:mode} : {};
 }
 
 function projectAcceptanceMetrics(verdict, profile) {
@@ -484,7 +488,8 @@ function readMetricsFromAttempt(jobDir, attemptDir, profile) {
   const builtinOrfs=isOrfsPdk(readJson(path.join(jobDir, 'manifest.json'),{})?.tool_identity?.platform);
   if (builtinOrfs && num(layoutCount)!==null) metrics.klayout__drc_error__count=layoutCount;
   const lvsCount=verified?.physical_metrics?.design__lvs_error__count;
-  if (builtinOrfs && num(lvsCount)!==null) metrics.design__lvs_error__count=lvsCount;
+  if (SKIPPED_LVS.has(verified?.lvs_mode)) delete metrics.design__lvs_error__count;
+  else if (builtinOrfs && num(lvsCount)!==null) metrics.design__lvs_error__count=lvsCount;
   const violations = ['route__drc_errors', 'magic__drc_error__count', 'klayout__drc_error__count', 'design__lvs_error__count', 'route__antenna_violation__count', 'design__xor_difference__count'].map(key => num(metrics[key]));
   return {
     physicalDetails:Object.fromEntries(['routeDrc','magicDrc','klayoutDrc','lvs','antenna','xor'].map((key,i)=>[key,violations[i]])),

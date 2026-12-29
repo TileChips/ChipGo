@@ -278,7 +278,10 @@ export function renderSingleReport(result, runId, attempt, locale='zh') {
     zh?'## 交付证据':'## Delivery evidence',
     '',
     zh?'缺失计数和耗时用 — 表示。':'Missing counts and durations are shown as —.',
-    ...Object.entries(result.checks ?? {}).map(([name,value])=>`- ${name} · ${format(value)}`),
+    ...Object.entries(result.checks ?? {}).map(([name,value])=>
+      name==='lvsMismatches' && result.verificationScope?.lvs_mode==='skipped_non_native'
+        ? (zh ? '- LVS · 已跳过（无原生 LVS）' : '- LVS · Skipped (no native LVS)')
+        : `- ${name} · ${format(value)}`),
     ...Object.entries(result.stageSeconds ?? {}).map(([name,value])=>`- ${name} · ${format(value)} s`),
     ...Object.entries(result.rtlHashes ?? {}).map(([name,hash])=>`- \`${name}\` · SHA256 \`${hash}\``),
     '',
@@ -348,6 +351,7 @@ export function compareImplementationResults(baselineWork, candidateWork) {
   const a = comparisonSnapshot(baselineWork), b = comparisonSnapshot(candidateWork);
   const reasons = [];
   if ((a.verdict?.verification_policy ?? null)!==(b.verdict?.verification_policy ?? null)) reasons.push('acceptance-policy-mismatch');
+  if ((a.verdict?.lvs_mode ?? null)!==(b.verdict?.lvs_mode ?? null)) reasons.push('lvs-scope-mismatch');
   if (a.verdict?.verification_policy==='physical-signoff' && b.verdict?.verification_policy==='physical-signoff') {
     const rtl = work => read(path.join(work,'input/task-requirements.json'))?.rtlHashes;
     const left=rtl(baselineWork), right=rtl(candidateWork);

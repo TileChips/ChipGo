@@ -241,7 +241,7 @@ export function normalizeRunState(run) {
 
 export function statusBadgeLabel(state) {
   return ({pass:lz('通过','Pass'), fail:lz('未通过','Fail'), active:lz('运行中','Running'),
-    todo:lz('待执行','Pending'), unknown:lz('未评估','Not evaluated')})[state] ?? lz('未评估','Not evaluated');
+    todo:lz('待执行','Pending'), skipped:lz('已跳过','Skipped'), unknown:lz('未评估','Not evaluated')})[state] ?? lz('未评估','Not evaluated');
 }
 
 export function remoteStatusUnconfirmed(run) {
@@ -633,6 +633,12 @@ export function lvsModeLabel(mode) {
   return null;
 }
 
+export function lvsSkipLabel(mode) {
+  if (mode === 'skipped_non_native') return lz('已跳过（无原生 LVS）','Skipped (no native LVS)');
+  if (mode === 'skipped_drc_failed') return lz('已跳过（DRC 未通过）','Skipped (DRC failed)');
+  return null;
+}
+
 // Per-check violation categories. `label` is a getter for the localized copy so the
 // tables below stay correct after a live language switch (see the module header).
 const VIOLATION_LABELS = [
@@ -765,7 +771,7 @@ export function gateChecks(run) {
     const raw = gate.source(run);
     const state = raw === true ? 'pass' : raw === false ? 'fail' : run.verdictPassed === true && gate.id === 'acceptance' ? 'pass' : 'unknown';
     const label=gate.id==='timing' && run.flowCorners?.length ? `${lz('时序','Timing')} (${run.flowCorners.join(', ')})` : gate.label;
-    const scope = gate.id==='physical' && lvsModeLabel(run.lvsMode);
+    const scope = gate.id==='physical' && (lvsSkipLabel(run.lvsMode) ?? lvsModeLabel(run.lvsMode));
     return {id: gate.id, label, state, source: raw, ...(scope ? {detail:scope} : {})};
   });
 }
@@ -820,6 +826,7 @@ export function overviewAcceptanceChecks(run) {
     ];
   }
   const route = violations(metrics.routeDrc);
+  const lvsSkip = lvsSkipLabel(lvsMode);
   const antenna = metrics.antenna === 'passed' ? true : metrics.antenna === 'violations' ? false : null;
   const routing = [
     {label:lz('布线 DRC','Routing DRC'),result:route,value:route === null ? missing : violationCountLabel(metrics.routeDrc)},
@@ -861,7 +868,10 @@ export function overviewAcceptanceChecks(run) {
     check('drv',lz('电气约束 DRV','DRV'),lz('最大转换时间、最大电容与最大扇出','Maximum slew, capacitance and fanout'),
       electrical === true && drv?.passed === false ? false : electrical,rules),
     check('klayout-drc',lz('版图 DRC','Layout DRC'),lz('最终版图 DRC 报告','Final layout DRC report'),violations(metrics.layoutDrc),layoutResults),
-    check('lvs',lvsLabel,lvsBasis,metrics.lvsPass),
+    lvsSkip ? {id:'lvs',label:lvsLabel,state:'skipped',statusLabel:lvsSkip,
+      detail:lvsMode==='skipped_non_native' ? lz('未比对版图与参考网表','No layout-to-netlist comparison')
+        : lz('修复版图 DRC 后重新验收','Recheck after fixing layout DRC')}
+      : check('lvs',lvsLabel,lvsBasis,metrics.lvsPass),
     gates.find(gate => gate.id === 'acceptance'),
   ];
 }

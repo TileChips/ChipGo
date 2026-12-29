@@ -41,8 +41,15 @@ export function unchangedVerificationStop(jobs, admitted, identity, workspace, f
       const engine=engineDirectory(workspace);
       if(!currentController) {
         const files=fs.readdirSync(engine).filter(name=>name.endsWith('.py'));
-        if(lock) files.push('implementation-parameters.json','flow-stages.json','flow-providers.json',
-          'cts_repair_budget.tcl','port_antenna_repair.tcl','synth_netlist_compat.tcl');
+        if(lock){
+          for(const folder of ['optimization','verification']){
+            const subdir=path.join(engine,folder);
+            if(fs.existsSync(subdir))for(const file of fs.readdirSync(subdir))
+              if(file.endsWith('.py'))files.push(folder+'/'+file);
+          }
+          files.push('implementation-parameters.json','flow-stages.json','flow-providers.json','simulation-protocol.json',
+          'cts_repair_budget.tcl','port_antenna_repair.tcl','floorplan_constraints.tcl','pdn_connectivity.tcl','synth_netlist_compat.tcl');
+        }
         currentController=Object.fromEntries(files.map(name=>[name,digest(path.join(engine,name))]));
       }
       if(canonical(currentController)!==canonical(manifest.controller))continue;

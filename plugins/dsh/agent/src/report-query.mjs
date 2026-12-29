@@ -13,6 +13,7 @@ import {violationIndex} from './violation-index.mjs';
 import {parseTimingPaths} from './engineering-reports.mjs';
 import {checkpointSourceAttempt} from './repair-candidates.mjs';
 import {readJson,readMetricsJson} from './state.mjs';
+import {compactAntennaSources} from './advance-result.mjs';
 
 export function stageFindings(session,runId,attempt) {
   if(!Number.isInteger(attempt))return null;
@@ -276,6 +277,7 @@ function reportViolations(verdict, folder, read, ref) {
   ...(verdict?.lvs_mode ? {lvsMode:verdict.lvs_mode, lvsPass:verdict.lvs_pass,
     macroInternalsVerified:verdict.lvs_verification?.macro_internals_verified} : {}),
   measuredRepairs:verdict?.measured_repairs ?? null,
+  antennaSources:compactAntennaSources(verdict?.antenna_sources) ?? null,
   checks:Object.fromEntries(Object.entries(verdict?.physical_checks??checkReceipts?.checks??{}).map(([name,row])=>
     [name,{status:row.status,returncode:row.returncode??null,seconds:row.seconds??null,
       timeoutStage:row.timeout_stage??null,count:row.count??null}])),

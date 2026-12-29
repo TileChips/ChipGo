@@ -35,13 +35,13 @@ export const promptTemplates = [
     zh:{label:'后端实现', summary:'从冻结 RTL 到 GDSII 和物理签核。', prompt:[
       '完成冻结 RTL 到 GDSII 的后端实现和物理签核。读规格、源清单、工艺配置、原始 SDC 和测试台，从项目清单核对顶层、时钟、周期、宏和评测边界。适配评测时另读输入清单、运行参数和 orfs.json。',
       '用 project_prepare 检入，task_source 取快照，将返回的 benchmark 原样填入 task_propose.definition.benchmark。按任务填写 pdk、时序库与角、flowProfile、period、各阶段 timeout、minimum_memory_mib、max_attempts、autopilot_actions，设 execution.mode=physical-only、acceptance=physical-signoff、sdcPolicy=fixed。验收参数缺失先问我。',
-      '待任务确认，用 eda_config_check 检查，再将 design 和确认的资源传给 eda_begin。按回执推进综合、布图、布局、CTS、布线和提取后 STA。用代表性负载的 VCD/SAIF 分析功耗，按工艺独立跑 DRC/LVS。只做报告支持的物理修复，保持 RTL、宏和 SDC。',
+      '待任务确认，用 eda_config_check 检查，再将 design 和确认的资源传给 eda_begin。按回执推进综合、布图、布局、CTS、布线和提取后 STA。用代表性负载的 VCD/SAIF 分析功耗，独立跑 DRC 和工艺支持的原生 LVS。只做报告支持的物理修复，保持 RTL、宏和 SDC。',
       '交付 GDSII、网表、DEF、SDC、SPEF 及路径，报告 setup/hold 最差裕量、功耗与场景、DRC/LVS、各阶段耗时，注明缺报告、未跑及失败项。',
     ].join('\n\n')},
     en:{label:'Physical implementation', summary:'Take frozen RTL through GDSII and signoff.', prompt:[
       'Complete frozen RTL-to-GDSII implementation and physical signoff. Read specs, sources, process settings, original SDC and tests. Verify top, clocks, periods, macros and scope from manifests. For benchmarks include evaluation inputs, run parameters and orfs.json.',
       'Run project_prepare and task_source. Copy benchmark unchanged into task_propose.definition.benchmark. Set pdk, library and corner, flowProfile, period, per-stage timeout, minimum_memory_mib, max_attempts, autopilot_actions, execution.mode=physical-only, acceptance=physical-signoff and sdcPolicy=fixed. Ask for missing acceptance inputs.',
-      'After confirmation run eda_config_check. Pass design and confirmed resources to eda_begin. Follow receipts through synthesis, floorplan, placement, CTS, routing and extracted STA. Use representative VCD/SAIF for power and independent process DRC/LVS. Fix only reported physical issues. Preserve RTL, macros and SDC.',
+      'After confirmation run eda_config_check. Pass design and confirmed resources to eda_begin. Follow receipts through synthesis, floorplan, placement, CTS, routing and extracted STA. Use representative VCD/SAIF for power. Run independent DRC and native LVS where supported. Fix only reported physical issues. Preserve RTL, macros and SDC.',
       'Deliver GDSII, netlist, DEF, SDC, SPEF and paths. Report worst setup/hold slack, workload and power, DRC/LVS, stage times, missing reports, skipped checks and failures.',
     ].join('\n\n')},
   },

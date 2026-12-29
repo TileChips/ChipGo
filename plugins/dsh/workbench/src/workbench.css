@@ -625,6 +625,7 @@
 .eda-status-badge[data-eda-badge-state="pass"] { --eda-status-ink: var(--eda-ok-text); --eda-status-tint: var(--eda-ok-soft); }
 .eda-status-badge[data-eda-badge-state="fail"] { --eda-status-ink: var(--eda-bad-text); --eda-status-tint: var(--eda-bad-soft); }
 .eda-status-badge[data-eda-badge-state="active"] { --eda-status-ink: var(--eda-accent-text); --eda-status-tint: var(--eda-accent-soft); }
+.eda-status-badge[data-eda-badge-state="skipped"] { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .eda-status-badge.is-pill { gap: 4px; padding-inline: 8px; border-radius: 999px; font-weight: 600; background: var(--eda-status-tint, var(--eda-surface-sunken)); }
 .eda-status-badge.is-pill .eda-status-mark svg { stroke-width: 3.5; }
 .eda-status-mark { display: inline-grid; place-items: center; flex: 0 0 12px; height: 12px; }

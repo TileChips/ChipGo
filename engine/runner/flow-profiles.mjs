@@ -4,7 +4,7 @@ import {bindTool,bindingCapabilities} from './tool-binding.mjs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import definition from '../chipgo_engine/flow-stages.json' with {type: 'json'};
-import {DEFAULT_ORFS_PROFILE} from './platforms.mjs';
+import {DEFAULT_ORFS_PROFILE, PDK_PLATFORMS} from './platforms.mjs';
 import {builtinIds, builtinProfile, isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk} from './orfs-profiles.mjs';
 export {isBuiltinOrfs, orfsCommandArgs, orfsProfileForPdk};
 import {readExecutionTarget,withExecutionTarget} from './execution-target.mjs';
@@ -341,7 +341,10 @@ export function flowCatalog(id, frozen = null) {
       stages: p.stages,
       runtime: p.runtime ?? 'linux',
       ...(p.sshTarget ? {sshTarget: p.sshTarget.id} : {}),
-      ...(isBuiltinOrfs(key) ? {vectorPower:'gate_vcd'} : {}),
+      ...(isBuiltinOrfs(key) ? {
+        vectorPower:'gate_vcd',
+        capabilities:{...PDK_PLATFORMS[p.technology.pdk].capabilities},
+      } : {}),
       versions: p.adapters
         ? Object.fromEntries(Object.entries(p.adapters).map(([name, a]) => [name, a.version]))
         : {orfs: p.version},

@@ -286,6 +286,12 @@ test('LVS scope stays separate from the verdict and follows the current language
     assert.equal(lvs({lvsMode:'macro_blackbox',acceptanceMetrics:{lvsPass:false}}).state,'fail');
     assert.equal(lvs({}).label,legacy);
     assert.equal(lvs({lvsMode:'unrecognized'}).label,legacy);
+    const skipped=lvs({acceptanceMetrics:{lvsMode:'skipped_non_native',lvsPass:null}});
+    assert.equal(skipped.state,'skipped');
+    assert.equal(skipped.statusLabel,locale==='zh'?'已跳过（无原生 LVS）':'Skipped (no native LVS)');
+    const drc=lvs({lvsMode:'skipped_drc_failed',acceptanceMetrics:{lvsPass:null,layoutDrc:2}});
+    assert.equal(drc.state,'skipped');
+    assert.equal(drc.statusLabel,locale==='zh'?'已跳过（DRC 未通过）':'Skipped (DRC failed)');
     const [issue]=violationGroups({lvsMode:'macro_blackbox',physicalDetails:{lvs:1}});
     assert.equal(issue.label,blackBox);
     assert.equal(issue.count,1);
@@ -381,6 +387,11 @@ test('pipeline and acceptance share the verifier outcome even when lifecycle dat
     metrics:{setup:-10}, summary:{rtl2gdsComplete:true},
     acceptanceMetrics:{setup:0, hold:0.02, routeDrc:0, antenna:'passed', drv:cleanDrv, layoutDrc:0, lvsPass:true}};
   assert.ok(overviewAcceptanceChecks(physical).every(gate => gate.state === 'pass'));
+  const {acceptanceDetailsMissing,overviewProgress}=await load();
+  const nonNative={...physical, acceptanceMetrics:{...physical.acceptanceMetrics,lvsMode:'skipped_non_native',lvsPass:null}};
+  assert.equal(acceptanceDetailsMissing(overviewAcceptanceChecks(nonNative)),false);
+  assert.equal(overviewProgress(nonNative).acceptance.percent,100);
+  assert.doesNotMatch(statusBanner(nonNative,null,[]).title,/明细不全/);
   assert.equal(stageStates(physical).find(item => item.key === 'signoff').statusLabel, '通过');
   assert.equal(overviewAcceptanceChecks({...physical, acceptanceMetrics:null}).find(gate => gate.id === 'sta').state, 'unknown');
 });

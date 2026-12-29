@@ -23,6 +23,8 @@ export function attemptVerdictForTag(workspace, tag, n) {
     rtl2gdsComplete: asBool(verdict.rtl2gds_complete),
     functionalPass: asBool(verdict.functional_pass),
     physicalPass: asBool(verdict.physical_pass),
+    lvsMode: typeof verdict.lvs_mode === 'string' ? verdict.lvs_mode : null,
+    lvsPass: asBool(verdict.lvs_pass),
     timingPass: asBool(verdict.timing_pass),
     delivery_completeness: verdict.delivery_completeness || null,
     agent_process_quality: verdict.agent_process_quality || null,

@@ -91,12 +91,12 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```text
 保持 RTL 不变，按 2 ns 时钟周期完成 PicoRV32 从 RTL 到 GDSII 的实现。
 用项目自带的测试台验证 RTL 和布线后的门级网表。
-报告时序、DRC、LVS 和基于 VCD 的功耗，并给出 GDSII 文件位置。
+报告时序、DRC、LVS 状态和基于 VCD 的功耗，并给出 GDSII 文件位置。
 ```
 
 核对顶层 `picorv32`、时钟 `clk`、周期 `2 ns` 和工艺角 `Nangate45 typical`。确认后，智能体会调用 Yosys、OpenROAD 和 KLayout。你可以在 **流程** 中跟踪进度，在 **总览** 中查看报告和交付物。
 
-示例采用 Nangate45 标准单元库和 FreePDK45 规则，适用于研究验证。制造签核需要晶圆厂认可的工艺和流程。[查看约束](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [查看功耗测试](desktop/examples/projects/PicoRV32/tests/power/README.md)
+示例采用 Nangate45 标准单元库和 FreePDK45 研究规则。该平台没有原生 LVS 规则，工作台将该项标为“已跳过（无原生 LVS）”。制造签核需要晶圆厂认可的工艺和流程。[查看约束](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [查看功耗测试](desktop/examples/projects/PicoRV32/tests/power/README.md)
 
 ## <img src="docs/brand/chipgo/readme/icons/workbench.svg" width="32" align="absmiddle" alt="">工作台
 
@@ -179,7 +179,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
     <td width="33%" align="center" valign="top">
       <p><a href="https://www.klayout.de/"><img src="https://raw.githubusercontent.com/KLayout/klayout/ec5e3e21cfe716bdf0900e75b0f1ec3f7794c8d6/src/icons/images/logo@2x.png" alt="KLayout" height="38" align="middle"></a></p>
       <strong><a href="https://www.klayout.de/">KLayout</a></strong><br>
-      检查版图设计规则（DRC），比对版图与参考网表（LVS）。
+      检查版图设计规则（DRC），在支持原生 LVS 的工艺上比对版图与参考网表。
     </td>
   </tr>
 </table>

@@ -172,7 +172,7 @@ const specialties = {
   timing:
     'Check setup and hold paths, clock skew, slew and load. Distinguish constraints from implementation issues.',
   physical:
-    'Check congestion, placement, routing DRC, antenna and LVS. Localize evidence to layers, regions and stages.',
+    'Check congestion, placement, routing DRC, antenna and applicable LVS. Report skipped checks separately. Localize evidence to layers, regions and stages.',
   ppa: 'Compare timing, area and power on comparable snapshots. State activity, corner and regression risks.',
   rtl: 'Inspect the confirmed work copy, interfaces, clock/reset and verification coverage. Do not edit.',
   review:

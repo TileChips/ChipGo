@@ -113,7 +113,7 @@ if __name__ == '__main__':
     args=parser.parse_args()
     simulators=None
     try:
-        deck_sha256=check_deck()
+        deck_sha256=check_deck() if TECHNOLOGY['capabilities']['nativeLvs'] else None
         if args.managed_setup:
             (image, versions), simulators = managed_probes()
         else:
@@ -121,6 +121,7 @@ if __name__ == '__main__':
     except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
         print(json.dumps(dict(passed=False,platform=PLATFORM,error=str(error))))
         raise SystemExit(1)
-    print(json.dumps(dict(passed=True,image_id=image,platform=PLATFORM,lvs_deck_sha256=deck_sha256,
+    print(json.dumps(dict(passed=True,image_id=image,platform=PLATFORM,capabilities=TECHNOLOGY['capabilities'],
+                          lvs_deck_sha256=deck_sha256,
                           simulators=simulators,
                           versions=versions,output='\n'.join(versions.values()),error=''),ensure_ascii=False))

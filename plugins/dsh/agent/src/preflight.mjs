@@ -209,8 +209,9 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
       failure ? 'Verify the selected tool image and repeat the environment check.' : null));
     if (inspectRuntime) checks.push(check('pdk-rules','Process libraries and signoff rules',status,
       diagnostic || [receipt.platform,...Object.entries(receipt.simulators ?? {}).map(([key,value])=>key+' '+value),
-        receipt.lvs_deck_sha256 && 'LVS SHA-256 '+receipt.lvs_deck_sha256].filter(Boolean).join('\n'),
-      failure ? 'Verify Python 3, the selected PDK and the LVS rule bundle.' : null));
+        receipt.capabilities?.nativeLvs===false ? 'LVS skipped (no native LVS)' :
+          receipt.lvs_deck_sha256 && 'LVS SHA-256 '+receipt.lvs_deck_sha256].filter(Boolean).join('\n'),
+      failure ? 'Verify Python 3, the selected PDK and its rule bundles.' : null));
   }
 
   const failed = checks.filter(item => item.status === 'fail').length;

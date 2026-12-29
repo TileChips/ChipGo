@@ -3,8 +3,10 @@
 ## ChipGO v0.1.0
 
 - **Project copies.** Native ORFS imports preserve RTL, SDC constraints, macro views and supporting files. Physical signoff can use the original configuration directly. Without a workload, ChipGO labels power as a vectorless estimate.
-- **Macro black-box LVS.** For Nangate45 projects with LEF, Liberty and GDS views but no macro CDL, ChipGO can check connections at macro boundaries. The verdict identifies the unverified macro interiors. Projects with CDL retain full LVS.
-- **Layout export.** The Nangate45 GDS export keeps placement blockages off via layers. DRC and LVS still check the actual vias and routing.
+- **Platform checks.** Nangate45 skips LVS because it has no native deck. The verdict records a skipped check and a null result. SKY130HD and GF180 require a matching LVS result and run the comparison once KLayout DRC is clean.
+- **Macro power and routing.** ChipGO checks the supply grid immediately after power planning. Failure reports identify the affected nets and macros when the database resolves them. Structured controls cover macro spacing, row halos, placement and routing layers.
+- **Antenna and electrical repair.** ChipGO traces KLayout markers to input ports and hard macro outputs. Nangate45 supports batch isolation after clock tree synthesis and driver sizing against measured loads. Timing limits, electrical checks and DRC remain in effect.
+- **Layout export.** The Nangate45 GDS export keeps placement blockages off via layers. KLayout DRC still checks the actual vias and routing.
 - **Remote diagnosis.** ChipGO fetches small reports from SSH jobs on demand. When KLayout traces a spacing violation to a standard cell, the agent can propose excluding that cell, rerunning synthesis and repeating every signoff check.
 - **SSH recovery.** Layouts and large artifacts download over separate connections. After reconnecting, ChipGO checks the remote receipt and notifies the agent so it can continue without resubmitting completed work.
 - **First launch.** The loading screen shows download progress and the current stage as Docker pulls the toolchain image.

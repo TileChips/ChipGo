@@ -26,6 +26,12 @@ export function acceptanceSummary(summary, verdict) {
     result[key] = key === 'passed' ? authoritativePassed(verdict, prior) : typeof verdict?.[key] === 'boolean' ? verdict[key] : prior;
   }
   if (verdict?.verification_policy === 'physical-signoff') result.functional_pass = null;
+  // A skipped comparison has an explicit null result. Never revive a match
+  // from an older summary when re-verification changes the LVS scope.
+  if (verdict && (Object.hasOwn(verdict, 'lvs_mode') || Object.hasOwn(verdict, 'lvs_pass'))) {
+    result.lvs_mode = verdict.lvs_mode ?? verdict.lvs_verification?.mode ?? null;
+    result.lvs_pass = typeof verdict.lvs_pass === 'boolean' ? verdict.lvs_pass : null;
+  }
   // result_status is authoritative in the verifier record.  A stale summary
   // may still say PASS after a later re-verification classified the benchmark
   // as INVALID_BENCHMARK, so never let the old field win.

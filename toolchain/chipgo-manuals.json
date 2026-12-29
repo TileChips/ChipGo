@@ -651,8 +651,8 @@
             "en": "Compare extracted and reference circuits"
           },
           "text": {
-            "zh": "核对当前 GDS、工艺连通规则、参考网表、top、引脚和电源地命名。将开短路、缺失器件和端口不匹配分别定位；对宏黑盒和等效规则记录覆盖边界。读取独立 LVS 报告及实际匹配结果。缺少规则或比较未运行时标记未评估。",
-            "en": "Check GDS, process connectivity rules, reference netlist, top, pins, and supply names. Locate opens/shorts, missing devices and pin mismatches separately. Record black-box and equivalence boundaries for macros. Read the independent LVS report and actual match result. Mark missing decks or an unexecuted comparison as unevaluated."
+            "zh": "先核对验收范围。Nangate45 无原生 LVS，标记为 skipped_non_native。原生 LVS 平台在 KLayout DRC 明确失败时标记为 skipped_drc_failed，验收仍失败。两种跳过都不代表 LVS 通过。需要 LVS 时，核对当前 GDS、工艺连通规则、参考网表、top、引脚和电源地命名。按独立报告定位开短路、缺失器件和端口不匹配，记录宏黑盒和等效规则的覆盖边界。缺少必要的比较结果时不能验收。",
+            "en": "Check the verification scope first. Nangate45 has no native LVS (skipped_non_native). Platforms with native LVS skip comparison after confirmed KLayout DRC violations (skipped_drc_failed), and acceptance still fails. Neither skip certifies a match. When LVS is required, check the GDS, connectivity rules, reference netlist, top, pins and supply names. Use the independent report to locate opens, shorts, missing devices and pin mismatches. Record macro black-box and equivalence limits. Missing required comparison evidence blocks acceptance."
           }
         },
         {

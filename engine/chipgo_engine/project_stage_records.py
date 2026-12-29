@@ -131,6 +131,10 @@ def metrics_for(work, stage, state, sources, execution):
                                source=dict(path=name, field='layout_verification.violations'))
                     break
             if name == 'verdict.json' and key == 'klayout_lvs_match':
+                mode = report.get('lvs_mode')
+                if mode in ('skipped_non_native', 'skipped_drc_failed'):
+                    row.update(status='skipped', reason=mode, source=dict(path=name, field='lvs_mode'))
+                    break
                 proof = report.get('lvs_verification') or {}
                 value = proof.get('passed')
                 if type(value) is bool:

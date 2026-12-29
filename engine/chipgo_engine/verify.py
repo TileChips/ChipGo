@@ -31,6 +31,10 @@ from verification_admission import physical_only
 
 
 WELL_REPORTS = ('well-unsplit.drc','well-unsplit.lyrdb','well-geometry.json','well-review.json')
+LVS_SKIPS = {
+    'skipped_non_native': 'LVS skipped because the platform has no native LVS deck.',
+    'skipped_drc_failed': 'LVS skipped because KLayout DRC reported violations.',
+}
 
 
 def read_drc_report(file, expected_top):
@@ -265,11 +269,11 @@ def _record_physical_checks(checks, work, config, metrics, raw, route_metrics, r
                   checks=electrical,metrics_sha256=sha(raw),evidence=timing_reports)
 
 
-def _physical_failures(route, count, lvs_pass, antenna, electrical):
+def _physical_failures(route, count, lvs_pass, antenna, electrical, *, lvs_required):
     physical_failures=[]
     if not route or count!=0:
         physical_failures.append('route_or_klayout_drc')
-    if lvs_pass is not True:
+    if lvs_required and lvs_pass is not True:
         physical_failures.append('klayout_lvs')
     if antenna['status']!='passed':
         physical_failures.append('antenna')
@@ -306,7 +310,8 @@ def audit(work, *, diagnostic=False, reverify=False):
     metrics={}
     layout=None
     lvs=None
-    mode=None
+    native_lvs = TECHNOLOGY['capabilities']['nativeLvs']
+    mode = None if native_lvs else 'skipped_non_native'
     timing=False
     route=False
     functional=None
@@ -321,7 +326,8 @@ def audit(work, *, diagnostic=False, reverify=False):
     electrical=electrical_checks({}, {})
     try:
         manifest = _verify_frozen_inputs(work, config)
-        mode = lvs_mode(config)
+        if native_lvs:
+            mode = lvs_mode(config)
         implementation=read(work/'physical-evidence.json')
         sources=output_path(work,config,'results')
         _verify_artifacts(work, sources, implementation, top, artifacts)
@@ -352,15 +358,22 @@ def audit(work, *, diagnostic=False, reverify=False):
             problems.extend(boundary_problems)
         except (OSError,ValueError,KeyError,TypeError,RuntimeError,ET.ParseError) as error:
             problems.append(str(error))
-        try:
-            lvs=check_lvs(work,out,work/artifacts['gds']['path'],work/artifacts['odb']['path'],top,checks,rules)
-            if lvs.get('mode','full') != mode:
-                raise ValueError('LVS result differs from the frozen comparison scope')
-            if lvs['gds_sha256']!=artifacts['gds']['sha256'] or lvs['odb_sha256']!=artifacts['odb']['sha256']:
-                raise ValueError('LVS inputs differ from the verified final GDS or ODB')
-        except (OSError,ValueError,KeyError,TypeError,RuntimeError,ET.ParseError) as error:
-            lvs=None
-            problems.append(str(error))
+        # A native comparison is mandatory for acceptance. A verified DRC
+        # rejection already prevents acceptance and can go straight to repair.
+        if native_lvs and layout and layout['violations'] > 0:
+            mode = 'skipped_drc_failed'
+        if mode in LVS_SKIPS:
+            checks.record('lvs', 'skipped', reason=mode)
+        else:
+            try:
+                lvs=check_lvs(work,out,work/artifacts['gds']['path'],work/artifacts['odb']['path'],top,checks,rules)
+                if lvs.get('mode','full') != mode:
+                    raise ValueError('LVS result differs from the frozen comparison scope')
+                if lvs['gds_sha256']!=artifacts['gds']['sha256'] or lvs['odb_sha256']!=artifacts['odb']['sha256']:
+                    raise ValueError('LVS inputs differ from the verified final GDS or ODB')
+            except (OSError,ValueError,KeyError,TypeError,RuntimeError,ET.ParseError) as error:
+                lvs=None
+                problems.append(str(error))
         if not physical:
             from orfs_flow import gate_models
             functional_timeout=manifest.get('functional_timeout')
@@ -371,7 +384,9 @@ def audit(work, *, diagnostic=False, reverify=False):
         problems.append(str(error))
     count=layout.get('violations') if layout else None
     lvs_pass=lvs.get('passed') is True if lvs is not None else None
-    physical_failures, electrical_pass = _physical_failures(route, count, lvs_pass, antenna, electrical)
+    skipped = mode in LVS_SKIPS
+    physical_failures, electrical_pass = _physical_failures(
+        route, count, lvs_pass, antenna, electrical, lvs_required=not skipped)
     physical_pass=not physical_failures and not problems
     passed=bool(complete and timing and physical_pass and (physical or functional is True))
     scope=verification_scope(contract,identity,rtl,gate) if not physical else dict(
@@ -379,10 +394,14 @@ def audit(work, *, diagnostic=False, reverify=False):
         functional_status='benchmark-assumed' if identity.get('benchmark') else 'not-performed',
         limitations=[])
     rule_name=TECHNOLOGY['ruleLabel']
-    scope.update(platform=PLATFORM,timing_corners=[TECHNOLOGY['corner']],layout_check=f'{rule_name} KLayout DRC and LVS',
-                 benchmark=identity.get('benchmark'),lvs='passed' if lvs_pass else 'failed' if lvs is not None else 'unverified',
+    scope.update(platform=PLATFORM,timing_corners=[TECHNOLOGY['corner']],
+                 antenna_repair_mode=TECHNOLOGY['capabilities']['antennaRepairMode'],
+                 layout_check=f'{rule_name} KLayout DRC' + ('' if skipped else ' and LVS'),
+                 benchmark=identity.get('benchmark'),lvs='skipped' if skipped else 'passed' if lvs_pass else 'failed' if lvs is not None else 'unverified',
                  lvs_mode=mode,manufacturing_signoff=None)
-    if mode == 'macro_blackbox':
+    if skipped:
+        scope['limitations'].append(LVS_SKIPS[mode])
+    elif mode == 'macro_blackbox':
         scope['limitations'].append('LVS compares chip wiring, macro terminal connectivity and standard cells. '
                                     'Hard macro internals are not verified without CDL.')
     scope['limitations'].append(f'{rule_name} research rules; foundry signoff is unverified')
@@ -399,7 +418,7 @@ def audit(work, *, diagnostic=False, reverify=False):
                  failed_timing=[] if timing else ['typical_setup_or_hold'],failed_physical=physical_failures,
                  verification_scope=scope,physical_contract=boundary,
                  manufacturing_signoff=None, lvs_pass=lvs_pass,lvs_mode=mode,
-                 lvs_diagnosis=diagnose_lvs(checks.receipts if checks else {},lvs),
+                 lvs_diagnosis=dict(status='skipped',reason=mode) if skipped else diagnose_lvs(checks.receipts if checks else {},lvs),
                  artifacts=artifacts,metrics=metrics,
                  problems=problems,layout_verification=layout,lvs_verification=lvs,rtl=rtl,gate=gate,constraint_report=constraint_report,
                  metrics_sha256=sha(work/'input/runs/flow/final/metrics.json') if (work/'input/runs/flow/final/metrics.json').is_file() else None)

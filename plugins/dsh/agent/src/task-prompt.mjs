@@ -10,7 +10,7 @@ const routing =
 const budgetGuidance =
   'When probing before proposal, use eda_preflight.execution_target for the requested location. Pass execution_target:{mode:"ssh",host:"<alias>"} at the top level of task_propose for SSH. Use definition.execution.mode="physical-only" for frozen RTL. Put only max_area in definition.limits. Reserve timeout and minimum_memory_mib for run admission. The probe and task confirmation bind this task to that environment. Use limits explicitly requested for this implementation. Set execution.max_attempts and execution.autopilot_actions in the task proposal when specified. Convert a specified per-stage time limit to seconds and pass it as timeout when starting the run. Leave unspecified limits to the confirmed task or backend defaults.';
 const intake =
-  'For built-in ORFS, inspect the design read-only and call project_prepare with intent="backend" before creating the implementation work copy. For native orfs.json use design.config="orfs.json" throughout. Preserve the supplied SDC, macro views, pin groups and die/core areas. Native physical signoff without a workload uses vectorless estimation. For requested workload power or power optimization, supply preflight.workload and set definition.execution.require_power_workload=true. On PROJECT_PREFLIGHT_REQUIRED, submit the ordered RTL, project clock and constraints, and a representative power testbench derived from the specification. Record workload assumptions. Use task_source for a local snapshot, preserve the requested PDK and clock policy, and obtain task confirmation before implementation.';
+  'For built-in ORFS, inspect the design read-only and call project_prepare with intent="backend" before creating the implementation work copy. For native orfs.json use design.config="orfs.json" throughout. Preserve the supplied SDC, macro views, pin groups and die/core areas. Starting from defaults sets the first attempt only. Lock additional parameters only on explicit request. After a failure, tune unlocked settings within budget. Native physical signoff without a workload uses vectorless estimation. For requested workload power or power optimization, supply preflight.workload and set definition.execution.require_power_workload=true. On PROJECT_PREFLIGHT_REQUIRED, submit the ordered RTL, project clock and constraints, and a representative power testbench derived from the specification. Record workload assumptions. Use task_source for a local snapshot, preserve the requested PDK and clock policy, and obtain task confirmation before implementation.';
 const frontend =
   'Use the project work copy for RTL, assertions, and testbenches. Check reset, interface timing and expected outputs with scoped simulation or formal checks. Deliver the edited files, observed results, and remaining coverage gaps.';
 const comparison =
@@ -53,6 +53,10 @@ const reviewFocus = {
 function stageAdvice(state, scripted, skill) {
   const engine = state.engineState ?? {};
   const verdict = engine.current_verdict ?? state.verdict;
+  const lvs = verdict?.lvs_mode === 'skipped_non_native'
+    ? 'Report LVS as skipped because the platform has no native LVS deck. Do not claim a match or retry the skipped check. '
+    : verdict?.lvs_mode === 'skipped_drc_failed'
+      ? 'Fix KLayout DRC first. A clean rerun still requires native LVS. ' : '';
   const failure = engine.stage_failure;
   const stage = flowStages.includes(failure?.stage) ? failure.stage : engine.phase;
   if (state.status === 'running' && state.action)
@@ -60,6 +64,7 @@ function stageAdvice(state, scripted, skill) {
   if (verdict?.passed === true)
     return (
       'Independent verification records PASS. Check its acceptance ID, scope, conditions and artifacts before delivery. ' +
+      lvs +
       finish
     );
   if (['cancelled', 'cancelling', 'closed', 'interrupted'].includes(state.status))
@@ -75,8 +80,10 @@ function stageAdvice(state, scripted, skill) {
     else if (/hold/i.test(category)) topic = 'cts-hold-repair';
     else if (/timing|setup|slack/i.test(category)) topic = 'timing-closure';
     else if (/congest|overflow/i.test(category)) topic = 'routing-congestion';
+    else if (category === 'power_grid_connectivity') topic = 'floorplan-routability';
     else if (/power|workload|vcd/i.test(category)) topic = 'power-analysis';
     else if (/gate_regression|functional/i.test(category)) topic = 'rtl-verification';
+    else if (verdict?.antenna_sources?.markers) topic = 'physical-signoff-debug';
     const congestion = topic === 'routing-congestion' && /congest|overflow|global_route_timeout/i.test(category);
     const probe = congestion
       ? 'When testing routing capacity, compare eda_route_probe results from the same CTS checkpoint. '
@@ -87,10 +94,14 @@ function stageAdvice(state, scripted, skill) {
       : '';
     return (
       'Review the failed check using its receipt and run-relative evidence paths. ' +
+      lvs +
       skill(topic) +
+      (category === 'power_grid_connectivity'
+        ? 'Inspect the reported supply nets, macro rails, orientation and channel clearance. Recheck the grid at floorplan. '
+        : '') +
       layoutRepair +
       probe +
-      'Inspect eda_repair_policy for measured candidates. If it returns readmission_repair, review the proposed config merge before a checkpoint-only retry. Check design_summary(input={section:"relatedExperiments"}) before repeating a repair. ' +
+      'Inspect eda_repair_policy for measured candidates. After two consecutive failures of the same class, follow strategy_change and switch repair families. If it returns readmission_repair, review the proposed config merge before a checkpoint-only retry. Check design_summary(input={section:"relatedExperiments"}) before repeating a repair. ' +
       (topic === 'timing-closure' ? 'Check analyze_critical_path for the dominant data arcs and graph_trace_origin for source evidence. Keep fixed RTL unchanged. ' : '') +
       'Select a compatible checkpoint for a justified repair, or record residual violations and the capability gap.'
     );
@@ -101,7 +112,7 @@ function stageAdvice(state, scripted, skill) {
     return (
       'Review the signoff receipt and choose verify for complete physical acceptance. ' +
       skill('power-analysis') +
-      'eda_verify calculates power and runs independent checks. Check VCD annotation and sampling window for gate activity. Label vectorless estimates explicitly. Report LVS mode and excluded macro interiors when applicable. Choose eda_power separately for a power-only request.'
+      'eda_verify calculates power and runs independent checks. Check VCD annotation and sampling window for gate activity. Label vectorless estimates explicitly. Report the recorded LVS mode, including any skip reason or excluded macro interiors. Choose eda_power separately for a power-only request.'
     );
   }
   if (stage === 'input')

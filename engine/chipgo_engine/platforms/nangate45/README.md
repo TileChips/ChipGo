@@ -7,15 +7,16 @@
 | Liberty | `lib/NangateOpenCellLibrary_typical.lib` |
 | Routing | `metal2-metal10` |
 | DRC | `drc/FreePDK45.lydrc` |
-| LVS | `platforms/nangate45/FreePDK45.lvs` |
+| Native LVS | Unavailable |
+| Antenna repair | Buffer isolation |
 
 [Platform settings](platform.json) · [Asset checksums](lock.json) · [Shared image](../../orfs-lock.json)
 
-The pinned ORFS image supplies DRC and CDL. The local FreePDK45 LVS deck runs with the KLayout binary shipped in that image.
+The pinned ORFS image supplies DRC and CDL. Independent acceptance always runs KLayout DRC. The platform has no native LVS deck, so the verdict records `lvs_mode=skipped_non_native` and `lvs_pass=null`. The local `FreePDK45.lvs` deck remains available for separate research tests.
 
 From the repository root, run `npm run runtime -- check` to verify all three built-in profiles against the [selected image](../../../../toolchain/README.md).
 
-## Nangate45 LVS connectivity
+## Standalone Nangate45 LVS connectivity tests
 
 The ORFS image is pinned by `../../orfs-lock.json`.
 `lock.json` records the extraction deck revision and the library GDS used to
@@ -66,6 +67,8 @@ must stop verification before comparison. Swapping two input connections
 must identify both mismatched ports.
 
 ## 中文说明
+
+Nangate45 没有原生 LVS 规则。独立验收执行 KLayout DRC，并将 LVS 记录为 `skipped_non_native`，`lvs_pass` 为 `null`。以下连接性测试使用单独的研究规则。
 
 固定库的 `TAPCELL_X1` 有实际有源区、接触孔及电源金属，但没有独立的 N+/P+
 图形。提取规则根据该库单元已有的接触孔与金属连接阱接触。输入 GDS 保持原始内容。

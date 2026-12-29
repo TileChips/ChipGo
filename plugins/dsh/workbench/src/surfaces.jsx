@@ -33,7 +33,7 @@ export function NoResults({title, children}) {
 }
 
 export function StatusBadge({state, pill = false, detail, indicator}) {
-  const label = statusBadgeLabel(state);
+  const label = state === 'skipped' && detail ? detail : statusBadgeLabel(state);
   const Icon = {pass: IconCheck, fail: IconClose}[state];
   return <span className={`eda-status-badge${pill ? ' is-pill' : ''}`} data-eda-badge-state={state}
     title={detail && detail !== label ? detail : undefined}>

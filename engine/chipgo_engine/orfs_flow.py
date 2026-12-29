@@ -16,7 +16,7 @@ from common import HERE, IMAGE, LOCAL_IMAGE, LIBRARY, ORFS_ROOT, PLATFORM, PLATF
 from file_lock import exclusive_lock
 from floorplan_constraints import CONSTRAINT_KEYS, HOOKS, STAGE_REPORTS, TCL_HELPER, hook_commands, validate_constraint
 from platform_assets import rule_bundle
-from repair_policy import CONTRACT, IMPLEMENTATION, NUMERIC as NUMERIC_RANGES
+from repair_policy import CONTRACT, IMPLEMENTATION, NUMERIC as NUMERIC_RANGES, channel_size
 from physical_repair import valid_repair
 from routing_progress import OrfsRouteMonitor, congestion_reports, final_congestion, route_progress
 
@@ -35,11 +35,20 @@ GRT_REPAIR_MARGINS = {'GRT_DESIGN_REPAIR_MAX_CAP_PCT': 'CAP_MARGIN',
                       'GRT_DESIGN_REPAIR_MAX_SLEW_PCT': 'SLEW_MARGIN'}
 DEFAULT_DENSITY = .55
 DEFAULT_FLOORPLAN = {'CORE_UTILIZATION': 35, 'CORE_MARGIN': 4}
+ANTENNA_HOOKS = {
+    'ANTENNA_BUFFER_PORTS': 'chipgo_buffer_port',
+    'ANTENNA_BUFFER_MACRO_OUTPUTS': 'chipgo_buffer_macro_output',
+}
+ROW_HALOS = ('MACRO_ROWS_HALO_X', 'MACRO_ROWS_HALO_Y')
 
 
 def effective_parameters(config):
     """Include implicit ORFS defaults and preserve values passed through Tcl hooks."""
     values = {key: number(config[key]) for key in NUMERIC_RANGES if key in config}
+    if 'MAX_ROUTING_LAYER' in config:
+        values['MAX_ROUTING_LAYER'] = config['MAX_ROUTING_LAYER']
+    if 'RTLMP_MIN_CHANNEL_SIZE' in config:
+        values['RTLMP_MIN_CHANNEL_SIZE'] = channel_size(config['RTLMP_MIN_CHANNEL_SIZE'])
     values.setdefault('PLACE_DENSITY', DEFAULT_DENSITY)
     if not ('DIE_AREA' in config or 'CORE_AREA' in config):
         for key, value in DEFAULT_FLOORPLAN.items():
@@ -152,6 +161,8 @@ def project_scripts(config, root, rows, folder):
         script = input_path(root, config[key])
         if not script.endswith('.tcl'):
             raise ValueError(key+' requires a project-relative .tcl file')
+        from tcl_preflight import validate_tcl
+        validate_tcl((root/script.removeprefix('/input/')).read_text(encoding='utf-8'), PLATFORM, key)
         internal = locked.get(target) or rows.get(target)
         if internal:
             if not target.startswith(('PRE_', 'POST_')):
@@ -187,6 +198,21 @@ def apply_numeric_parameters(config, rows):
     rows.setdefault('PLACE_DENSITY', DEFAULT_DENSITY)
 
 
+def placement_controls(config, rows):
+    # This ORFS build consumes per-side placement halos, not a channel variable.
+    # Two facing edges each supply half the requested gap.
+    if 'RTLMP_MIN_CHANNEL_SIZE' in config:
+        widths = channel_size(config['RTLMP_MIN_CHANNEL_SIZE'])
+        if widths is None:
+            raise ValueError('Invalid RTLMP_MIN_CHANNEL_SIZE')
+        rows['MACRO_PLACE_HALO'] = ' '.join(str(width / 2) for width in widths)
+    if any(key in config for key in ROW_HALOS):
+        rows['PRE_TAPCELL_TCL'] = '/work/implementation/MACRO_ROWS_HALO.tcl'
+    if config.get('GPL_PLACE_IOS'):
+        rows.setdefault('PRE_GLOBAL_PLACE_SKIP_IO_TCL', '/work/implementation/GPL_PLACE_IOS.tcl')
+    rows.setdefault('POST_PDN_TCL', '/chipgo/pdn_connectivity.tcl')
+
+
 def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
     unknown = sorted(set(config)-INPUT_FIELDS-PARAMETERS)
     if unknown:
@@ -215,6 +241,11 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
     lvs_mode(config)
     if lefs:
         rows['ADDITIONAL_LEFS'] = ' '.join(lefs)
+        # The platform asset extends the pinned default grid only for macros
+        # whose pin geometry needs a direct supply connection.
+        grid = f'{PLATFORM}/macro_grid.tcl'
+        if 'PDN_TCL' not in config and grid in TECHNOLOGY.get('implementationAssets', {}):
+            rows['PDN_TCL'] = '/chipgo/' + grid
     if libs:
         rows['ADDITIONAL_LIBS'] = ' '.join(libs)
     if gds:
@@ -235,15 +266,21 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
             validate_constraint(key, config[key])
         if config.get(key):
             rows.update({hook: '/work/implementation/'+filename for hook, (_, filename) in HOOKS[key].items()})
-    for key,hook in (('ANTENNA_BUFFER_PORTS','PRE_CTS_TCL'),('ELECTRICAL_UPSIZE','PRE_GLOBAL_ROUTE_TCL')):
+    placement_controls(config, rows)
+    repairs = dict.fromkeys(ANTENNA_HOOKS, 'POST_CTS_TCL')
+    repairs['ELECTRICAL_UPSIZE'] = 'PRE_GLOBAL_ROUTE_TCL'
+    for key,hook in repairs.items():
         if key in config:
             if key not in TECHNOLOGY['cellRepairs']:
                 raise ValueError(f'{PLATFORM} does not support the cell-specific repair {key}')
+            if key == 'ANTENNA_BUFFER_MACRO_OUTPUTS' and 'BUF_X4' in config.get('ADDITIONAL_DONT_USE_CELLS', []):
+                raise ValueError('ANTENNA_BUFFER_MACRO_OUTPUTS needs BUF_X4, excluded by frozen library policy')
             if key=='ELECTRICAL_UPSIZE' and valid_repair(key,config[key]) and any(row['to'] in config.get('ADDITIONAL_DONT_USE_CELLS',[]) for row in config[key]):
                 raise ValueError('ELECTRICAL_UPSIZE target excluded by frozen library policy')
             if not valid_repair(key,config[key]):
                 raise ValueError('Invalid structured repair: '+key)
-            rows[hook]='/work/implementation/'+key+'.tcl'
+            script = 'ANTENNA_REPAIR' if key in ANTENNA_HOOKS else key
+            rows[hook] = '/work/implementation/'+script+'.tcl'
     if needs_grt_hook(config) or probe:
         rows['PRE_GLOBAL_ROUTE_TCL']='/work/implementation/GLOBAL_ROUTE_RECOVERY.tcl'
     if 'DIE_AREA' in config or 'CORE_AREA' in config:
@@ -261,6 +298,12 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
             rows.setdefault(key, value)
     project_scripts(config, root, rows, folder)
     result = ''.join(f'export {key} = {value}\n' for key, value in rows.items())
+    if 'MAX_ROUTING_LAYER' in config:
+        layer = config['MAX_ROUTING_LAYER']
+        if layer not in IMPLEMENTATION['MAX_ROUTING_LAYER']['layers'][PLATFORM]:
+            raise ValueError(f'Unsupported MAX_ROUTING_LAYER for {PLATFORM}')
+        # The Nangate45 platform sets this unconditionally after DESIGN_CONFIG.
+        result += f'override export MAX_ROUTING_LAYER := {layer}\n'
     result += ''.join(f'override export {key} := {value}\n' for key,value in TECHNOLOGY.get('makeVariables',{}).items() if key not in TCL_FIELDS.intersection(config))
     if TECHNOLOGY['streamOverrides']:
         result += f'override export KLAYOUT_TECH_FILE := /work/implementation/{STREAM_TECH_NAME}\n'
@@ -378,18 +421,39 @@ def checkpoint_make_args(work, stage, *, probe=False):
 
 
 def freeze_stage_hooks(config, folder, probe_progress):
+    if any(key in config for key in ROW_HALOS):
+        # The pinned Nangate45 tapcell script ignores MACRO_ROWS_HALO_X/Y.
+        # Cut rows explicitly before the platform inserts its own endcaps.
+        args = ' '.join(f'-halo_width_{key[-1].lower()} {config[key]}' for key in ROW_HALOS if key in config)
+        freeze_script(folder/'MACRO_ROWS_HALO.tcl', [f'log_cmd cut_rows {args}'])
+    if config.get('GPL_PLACE_IOS'):
+        # Only the exploratory pass has no timing/routability flags. Keep the
+        # subsequent constrained pin placement and its independent checks.
+        freeze_script(folder/'GPL_PLACE_IOS.tcl', [
+            'rename global_placement chipgo_initial_placement',
+            'proc global_placement {args} {',
+            '  set i [lsearch -exact $args -skip_io]',
+            '  if {$i >= 0} {lset args $i -place_ios}',
+            '  tailcall chipgo_initial_placement {*}$args',
+            '}',
+        ])
     for key in CONSTRAINT_KEYS:
         if config.get(key):
-            for operation, filename in HOOKS[key].values():
-                freeze_script(folder/filename, hook_commands(key, config[key], operation,
-                              config.get('IO_PIN_MIN_DISTANCE_TRACKS', 2)))
-    if 'ANTENNA_BUFFER_PORTS' in config:
-        commands=['source /chipgo/port_antenna_repair.tcl']
-        if 'CTS_REPAIR_MAX_BUFFER_PERCENT' in config or config.get('CTS_DEFER_HOLD_REPAIR'):
-            commands.insert(0,'source /repo/desktop/eda/cts_repair_budget.tcl')
-        commands.extend('chipgo_buffer_port {'+port+'}' for port in config['ANTENNA_BUFFER_PORTS'])
-        commands.append('detailed_placement')
-        freeze_script(folder/'ANTENNA_BUFFER_PORTS.tcl',commands)
+            for hook, (operation, filename) in HOOKS[key].items():
+                commands = hook_commands(key, config[key], operation, config.get('IO_PIN_MIN_DISTANCE_TRACKS', 2))
+                if hook == 'POST_PDN_TCL':
+                    commands.append('source /chipgo/pdn_connectivity.tcl')
+                if hook == 'PRE_GLOBAL_PLACE_SKIP_IO_TCL' and config.get('GPL_PLACE_IOS'):
+                    commands.append('source /work/implementation/GPL_PLACE_IOS.tcl')
+                freeze_script(folder/filename, commands)
+    if ANTENNA_HOOKS.keys() & config.keys():
+        # Inserting a root clock buffer before TritonCTS makes it skip both
+        # branches (CTS-0110/0105). Isolate the already synthesized tree once.
+        commands = ['source /chipgo/port_antenna_repair.tcl']
+        for key, proc in ANTENNA_HOOKS.items():
+            commands.extend(proc+' {'+name+'}' for name in config.get(key, []))
+        commands.append('chipgo_finish_antenna_repair')
+        freeze_script(folder/'ANTENNA_REPAIR.tcl', commands)
     if 'ELECTRICAL_UPSIZE' in config:
         commands=['set chipgo_block [ord::get_db_block]']
         for row in config['ELECTRICAL_UPSIZE']:
@@ -411,7 +475,8 @@ def freeze_stage_hooks(config, folder, probe_progress):
             commands.append('source /work/implementation/ELECTRICAL_UPSIZE.tcl')
         if 'ROUTING_LAYER_ADJUSTMENT' in config:
             adjustment=config['ROUTING_LAYER_ADJUSTMENT']
-            commands.append(f'log_cmd set_global_routing_layer_adjustment {TECHNOLOGY["routingLayers"]} {adjustment}')
+            low, high = TECHNOLOGY['routingLayers'].split('-')
+            commands.append(f'log_cmd set_global_routing_layer_adjustment {low}-{config.get("MAX_ROUTING_LAYER", high)} {adjustment}')
         if config.get('CTS_DEFER_HOLD_REPAIR'):
             limit=config.get('CTS_REPAIR_MAX_BUFFER_PERCENT',20)
             commands.extend([
@@ -481,7 +546,8 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None,
         argv += ['-v',f'{HERE/"cts_repair_budget.tcl"}:/repo/desktop/eda/cts_repair_budget.tcl:ro',
                  '-e','CHIPGO_CTS_MAX_BUFFER_PERCENT='+str(config.get('CTS_REPAIR_MAX_BUFFER_PERCENT',20)),
                  '-e','CHIPGO_CTS_DEFER_HOLD='+str(config.get('CTS_DEFER_HOLD_REPAIR',0))]
-    if 'ANTENNA_BUFFER_PORTS' in config:
+    argv += ['-v', f'{HERE/"pdn_connectivity.tcl"}:/chipgo/pdn_connectivity.tcl:ro']
+    if ANTENNA_HOOKS.keys() & config.keys():
         argv += ['-v',f'{HERE/"port_antenna_repair.tcl"}:/chipgo/port_antenna_repair.tcl:ro']
     if any(config.get(key) for key in CONSTRAINT_KEYS):
         argv += ['-v',f'{HERE/TCL_HELPER}:/chipgo/{TCL_HELPER}:ro']

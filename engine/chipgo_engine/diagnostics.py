@@ -59,10 +59,25 @@ def compact_verdict(result):
         hints.append('Reset release check failed. Review reset behavior, SDC provenance and measured clock and reset paths. Do not increase hold margins automatically or waive recovery or removal.')
     if 'unconstrained_paths:' in reasons:
         hints.append('Unconstrained endpoints require a coverage check. Inspect constant proofs in the final netlist.')
-    if 'slew' in reasons or 'cap_violation' in reasons:
+    sizing = result.get('electrical_repair') or {}
+    if sizing.get('guidance'):
+        hints.append(sizing['guidance'])
+    elif 'slew' in reasons or 'cap_violation' in reasons:
         hints.append('Inspect failing corner, final SPEF provenance, actual Resizer Liberty/parasitic corner order and repair margins. Follow the task SDC policy and retain acceptance checks; record one hypothesis per attempt.')
-    if 'antenna' in reasons:
-        hints.append('Compare preventative port/heuristic diode count and area with actual antenna violations. Any diode strategy experiment must retain antenna repair and zero-violation acceptance.')
+    scope = result.get('verification_scope') or {}
+    sources = result.get('antenna_sources') or {}
+    categories = (result.get('layout_verification') or {}).get('categories') or {}
+    if ('antenna' in reasons.lower() or sources.get('markers')
+            or any('ANTENNA' in key.upper() and count for key, count in categories.items())):
+        mode = scope.get('antenna_repair_mode')
+        if mode == 'buffer_isolation' or scope.get('platform', result.get('platform')) == 'nangate45':
+            hints.append('Inspect antenna_sources and isolate the affected top-level inputs with ANTENNA_BUFFER_PORTS '
+                         'and hard macro outputs with ANTENNA_BUFFER_MACRO_OUTPUTS. Use ["*"] for all loaded sources '
+                         'of either class. Keep die/core and SDC fixed. Recheck detailed routing and KLayout DRC.')
+        elif mode == 'diode':
+            hints.append('Check the platform antenna diode, its placement and actual violating nets. Verify zero antenna violations after routing.')
+        else:
+            hints.append('Check antenna markers against routed nets and use the repair mode supported by the platform.')
     if any(item.get('phase') == 'gate' for item in failures):
         hints.append('Compare RTL and gate logs with the same frozen oracle. Inspect signed expectations, cycle sampling, frontend multidimensional port lowering and official cell models before changing RTL or tests.')
     value['repair_hints'] = hints

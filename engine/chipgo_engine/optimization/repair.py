@@ -3,7 +3,9 @@
 import re
 import xml.etree.ElementTree as ET
 
-from orfs_flow import verified_inputs
+from common import TECHNOLOGY
+from optimization.strategy import strategy_change
+from orfs_flow import ANTENNA_HOOKS, DEFAULT_DENSITY, verified_inputs
 from physical_repair import internal_drc_cells, valid_repair
 from tool_runtime import read
 
@@ -20,7 +22,6 @@ def library_readmission(e, verdict):
     ):
         return None
     key = "ADDITIONAL_DONT_USE_CELLS"
-    ports = "ANTENNA_BUFFER_PORTS"
     try:
         cells = internal_drc_cells(e.work, verdict, e.config)
         if not cells:
@@ -37,15 +38,14 @@ def library_readmission(e, verdict):
         if len(exclusions) > 16:
             return None
         patch = {key: exclusions}
-        previous = e.config.get(ports, [])
-        measured = (verdict.get("measured_repairs") or {}).get(ports, [])
-        if ports not in locks and (previous or measured):
-            combined = list(dict.fromkeys([*previous, *measured]))
-            if valid_repair(ports, combined):
-                patch[ports] = combined
-            elif previous:
-                patch[ports] = previous
-        return dict(
+        for key in ANTENNA_HOOKS:
+            previous = e.config.get(key, [])
+            affected = (verdict.get("measured_repairs") or {}).get(key, [])
+            if key not in locks and (previous or affected):
+                combined = _sources(previous, affected)
+                if valid_repair(key, combined):
+                    patch[key] = combined
+        result = dict(
             authority="suggestion-only; model review required",
             cells=cells,
             config_merge=patch,
@@ -53,15 +53,21 @@ def library_readmission(e, verdict):
                 f"{e.work.name}/verdict.json",
                 f"{e.work.name}/{verdict['layout_verification']['report']}",
             ],
-            reason="KLayout markers match internal edges of placed standard cells. Re-synthesize without those masters and rerun independent timing, DRC and LVS.",
+            reason="KLayout markers match internal edges of placed standard cells. Re-synthesize without those masters and rerun independent timing, DRC and applicable native LVS.",
             instruction="Review this before a port-only retry. Read the original design.config in the authorized work copy. Merge these lists with existing values, preserving all user constraints and platform defaults. Never edit frozen inputs. After failure review and checking the edit, use eda_restart(design, reason) with the same config path, no changes or checkpoint.",
         )
+        if e.config.get("ELECTRICAL_UPSIZE"):
+            if "ELECTRICAL_UPSIZE" in locks:
+                return None
+            result["remove_before_remap"] = ["ELECTRICAL_UPSIZE"]
+            result["instruction"] += " Remove the old instance-specific sizing from the work copy before remapping. Remeasure drivers after routing."
+        return result
     except (OSError, KeyError, TypeError, ValueError, IndexError, ET.ParseError):
         # Missing or inconsistent evidence must not block ordinary repair options.
         return None
 
 
-def _stage_repair(e, failure, locks):
+def _stage_repair(e, failure, locks, pivot):
     key = "CTS_REPAIR_MAX_BUFFER_PERCENT"
     if "CTS_DEFER_HOLD_REPAIR" not in locks and not e.config.get(
         "CTS_DEFER_HOLD_REPAIR"
@@ -76,7 +82,7 @@ def _stage_repair(e, failure, locks):
                 "global_route_timeout",
                 "global_route_congestion",
             )
-            and bulk >= 10000
+            and (bulk >= 10000 or (pivot and pivot["category"] == "cts_hold_buffer_budget"))
         ):
             changes = {"CTS_DEFER_HOLD_REPAIR": 1}
             if (
@@ -109,7 +115,7 @@ def _stage_repair(e, failure, locks):
         )
         if (
             (
-                "ROUTING_LAYER_ADJUSTMENT" in e.config
+                pivot or "ROUTING_LAYER_ADJUSTMENT" in e.config
                 or not probe_improved
                 and len(list(e.work.glob("route-probes/*/receipt.json"))) >= 2
             )
@@ -128,6 +134,9 @@ def _stage_repair(e, failure, locks):
                     ],
                     reason="Use the confirmed project floorplan and placement hints after the capacity-only evidence failed to resolve the global-route congestion.",
                 )
+        if pivot:
+            # The router has already failed twice. Avoid a third capacity-only retry.
+            return None
         for adjustment in (0.25, 0.15):
             if adjustment >= e.config.get("ROUTING_LAYER_ADJUSTMENT", 0.5):
                 continue
@@ -141,7 +150,7 @@ def _stage_repair(e, failure, locks):
                     evidence_refs=[failure["report"]],
                     reason="Global routing exhausted its budget in congestion iterations. Relax the global router capacity derating within the validated range and require detailed routing and independent DRC.",
                 )
-    if failure["category"] == "cts_hold_buffer_budget" and key not in locks:
+    if not pivot and failure["category"] == "cts_hold_buffer_budget" and key not in locks:
         limit = next(
             (value for value in (50, 80) if value > e.config.get(key, 20)), None
         )
@@ -154,41 +163,37 @@ def _stage_repair(e, failure, locks):
     return None
 
 
+def _sources(previous, affected):
+    # A wildcard is the complete set. Never turn it into a literal pin or
+    # replace an existing group when the verifier identifies another source.
+    names = set(previous).union(affected)
+    return ["*"] if "*" in names else sorted(names)
+
+
 def _measured_repairs(e, verdict, locks):
     key = "HOLD_SLACK_MARGIN"
-    measured = {
-        k: v
-        for k, v in (verdict.get("measured_repairs") or {}).items()
-        if k not in locks
-        and v != e.config.get(k)
-        and not (
-            k == "ANTENNA_BUFFER_PORTS"
-            and {"DIE_AREA", "CORE_AREA"}.intersection(locks)
-        )
-    }
-    if "ANTENNA_BUFFER_PORTS" in measured:
-        ports = sorted(
-            set(
-                e.config.get("ANTENNA_BUFFER_PORTS", [])
-                + measured["ANTENNA_BUFFER_PORTS"]
-            )
-        )
-        if len(ports) <= 16:
-            measured["ANTENNA_BUFFER_PORTS"] = ports
-        else:
-            measured.pop("ANTENNA_BUFFER_PORTS")
-    if "ELECTRICAL_UPSIZE" in measured:
-        previous = {
-            row["instance"]: row for row in e.config.get("ELECTRICAL_UPSIZE", [])
-        }
-        for row in measured["ELECTRICAL_UPSIZE"]:
-            previous[row["instance"]] = row
-        if len(previous) <= 16:
-            measured["ELECTRICAL_UPSIZE"] = [
-                previous[name] for name in sorted(previous)
-            ]
-        else:
-            measured.pop("ELECTRICAL_UPSIZE")
+    measured = {}
+    for name, requested in (verdict.get("measured_repairs") or {}).items():
+        if name in locks or requested == e.config.get(name):
+            continue
+        existing = e.config.get(name, [])
+        if name in ANTENNA_HOOKS:
+            if name == "ANTENNA_BUFFER_MACRO_OUTPUTS" and "BUF_X4" in e.config.get("ADDITIONAL_DONT_USE_CELLS", []):
+                continue
+            requested = _sources(existing, requested)
+            if set(requested) == set(existing):
+                continue
+        elif name == "ELECTRICAL_UPSIZE":
+            by_instance = {row["instance"]: row for row in existing}
+            # A post-route X2 must not replace an earlier X1→X2 request with
+            # X2→X4. The replay starts from the same original CTS driver.
+            for row in requested:
+                prior = by_instance.get(row["instance"])
+                if not prior or prior["from"] == row["from"]:
+                    by_instance[row["instance"]] = row
+            requested = [by_instance[inst] for inst in sorted(by_instance)]
+        if requested != existing:
+            measured[name] = requested
     metrics = verdict.get("metrics") or {}
     setup, hold = metrics.get("timing__setup__ws"), metrics.get("timing__hold__ws")
     if (
@@ -212,6 +217,35 @@ def _measured_repairs(e, verdict, locks):
     return measured
 
 
+def _alternate_changes(e, category, verdict, locks):
+    changes = {}
+    if category == "antenna" and TECHNOLOGY["capabilities"]["antennaRepairMode"] == "buffer_isolation":
+        sources = verdict.get("antenna_sources") or {}
+        for key, field in (("ANTENNA_BUFFER_PORTS", "ports"), ("ANTENNA_BUFFER_MACRO_OUTPUTS", "macro_outputs")):
+            if key not in locks and sources.get(field) and e.config.get(key) != ["*"]:
+                if "BUF_X4" not in e.config.get("ADDITIONAL_DONT_USE_CELLS", []):
+                    changes[key] = ["*"]
+    elif category == "electrical":
+        for check, key, margin in (
+            ("max_cap", "GRT_DESIGN_REPAIR_MAX_CAP_PCT", "CAP_MARGIN"),
+            ("max_slew", "GRT_DESIGN_REPAIR_MAX_SLEW_PCT", "SLEW_MARGIN"),
+        ):
+            if key in locks or (verdict.get("electrical_checks") or {}).get(check, {}).get("status") != "violations":
+                continue
+            current = e.config.get(key, e.config.get(margin, 0))
+            step = next((value for value in (15, 25, 40, 60) if value > current), None)
+            if step is not None:
+                changes[key] = step
+    elif category == "routing_congestion" and "PLACE_DENSITY" not in locks:
+        density = e.config.get("PLACE_DENSITY", DEFAULT_DENSITY)
+        minimum = e.config.get("CORE_UTILIZATION", 0) / 100
+        if density - 0.05 > max(minimum, 0.05):
+            changes["PLACE_DENSITY"] = round(density - 0.05, 4)
+    # Grid shorts require an actual pin/rail location and orientation. No blind
+    # density or Tcl change can fix a short at a fixed macro edge.
+    return changes
+
+
 def automatic_repair(bridge, failure):
     e = bridge.engine
     if not getattr(e, "physical_only", False):
@@ -226,12 +260,13 @@ def automatic_repair(bridge, failure):
     contract = e.work / "input/task-requirements.json"
     task = read(contract) if contract.is_file() else {}
     locks = task.get("executionPolicy", {}).get("physical_locks", {})
+    verdict = bridge.verdict or {}
+    pivot = strategy_change(e, failure, verdict)
     if failure:
-        candidate = _stage_repair(e, failure, locks)
+        candidate = _stage_repair(e, failure, locks, pivot)
         if candidate:
             return candidate
     key = "HOLD_SLACK_MARGIN"
-    verdict = bridge.verdict or {}
 
     def new_candidate(changes, reason):
         if not changes or all(e.config.get(k) == v for k, v in changes.items()):
@@ -251,32 +286,37 @@ def automatic_repair(bridge, failure):
             ],
         )
 
+    if pivot:
+        changes = _alternate_changes(e, pivot["category"], verdict, locks)
+        candidate = new_candidate(changes, pivot["instruction"])
+        if candidate:
+            return {**candidate, "basis": "exploratory_parameter", "evidence_refs": pivot["evidence_refs"]}
     if failure:
-        if (
-            failure.get("stage") == "route"
-            and "ANTENNA_BUFFER_PORTS" in e.config
-            and "ANTENNA_BUFFER_PORTS" not in locks
-        ):
-            ports = e.config["ANTENNA_BUFFER_PORTS"]
-            if len(ports) > 1:
-                return new_candidate(
-                    {"ANTENNA_BUFFER_PORTS": ports[:1]},
-                    "The combined port repair failed during routing. Test its first affected port separately.",
-                )
         return None
     measured = _measured_repairs(e, verdict, locks)
     if measured:
+        # A placement/clock change invalidates the measured driver identities.
+        # Keep the complete instance batch in verdict.json for review. Use
+        # native load margins until the new routed netlist has been measured.
+        deferred = None
+        if "ELECTRICAL_UPSIZE" in measured and len(measured) > 1:
+            deferred = dict(parameter="ELECTRICAL_UPSIZE", count=len(measured["ELECTRICAL_UPSIZE"]),
+                            reason="CTS will be rebuilt. Remeasure the drivers before sizing individual instances.")
+            measured = {k: v for k, v in measured.items() if k != "ELECTRICAL_UPSIZE"}
+            measured.update(_alternate_changes(e, "electrical", verdict, locks))
         candidate = new_candidate(
             measured,
             "Apply measured backend repairs for the current antenna, electrical or timing findings and rerun independent checks.",
         )
         if candidate:
+            if deferred:
+                candidate["deferred"] = deferred
             return candidate
     layout = verdict.get("layout_verification") or {}
     categories = layout.get("categories") or {}
     # KLayout measures GDS geometry independently of the router's antenna
     # checks. Try one compact floorplan to shorten exposed metal. Re-run
-    # the entire physical flow, including extracted timing and both decks.
+    # the entire physical flow, including extracted timing and applicable decks.
     geometry = {
         "DIE_AREA",
         "CORE_AREA",
@@ -317,14 +357,18 @@ def automatic_repair(bridge, failure):
         )
         if candidate:
             return candidate
-    if (verdict.get("electrical_checks") or {}).get("max_cap", {}).get(
-        "status"
-    ) == "violations" and "CAP_MARGIN" not in locks:
-        for margin in (8, 15):
-            if margin > e.config.get("CAP_MARGIN", 0):
+    if pivot and pivot["category"] == "electrical":
+        return None
+    for check, parameter in (("max_cap", "CAP_MARGIN"), ("max_slew", "SLEW_MARGIN")):
+        if (verdict.get("electrical_checks") or {}).get(check, {}).get("status") != "violations":
+            continue
+        if parameter in locks:
+            continue
+        for margin in (8, 15, 25, 35, 45, 60):
+            if margin > e.config.get(parameter, 0):
                 candidate = new_candidate(
-                    {"CAP_MARGIN": margin},
-                    "Increase the implementation capacitance repair margin and measure the final extracted load.",
+                    {parameter: margin},
+                    f"Increase the {check} repair margin and remeasure the final extracted load.",
                 )
                 if candidate:
                     return {**candidate, "basis": "exploratory_parameter"}

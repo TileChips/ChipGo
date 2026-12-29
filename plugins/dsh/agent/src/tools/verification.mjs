@@ -90,6 +90,8 @@ async function reverifyRun(store, args, {exec, session}) {
     supplemental_acceptance: verdict.supplemental_acceptance,
     physical_checks: verdict.physical_checks,
     electrical_checks: verdict.electrical_checks,
+    lvs_mode: verdict.lvs_mode ?? null,
+    lvs_pass: verdict.lvs_pass ?? null,
     output: execution.stdout,
     diagnostics: execution.stderr,
     instruction: 'All four records use the same acceptance_id. The workbench uses verdict.json.result_status for this attempt.',

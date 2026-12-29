@@ -19,7 +19,7 @@ import {reportText, TEXT_REPORT} from '../report-text.mjs';
 import {artifactReference} from '../session-artifacts.mjs';
 import {diagnosticSources} from '../report-query.mjs';
 import {select} from '../select.mjs';
-import {authoritativePassed} from '../../../shared/result-state.mjs';
+import {acceptanceSummary, authoritativePassed} from '../../../shared/result-state.mjs';
 
 import {readRunReport, ownedTags, flowState, sessionFlow} from './support.mjs';
 
@@ -308,16 +308,15 @@ export function registerInspection({store, toolsInventory, probeResources, regis
       ? fs.readdirSync(job).filter(name => /^attempt-\d+$/.test(name)).sort((a, b) => Number(a.slice(8)) - Number(b.slice(8)))
       : [];
     const verdict = attempts.length ? readJson(path.join(job, attempts.at(-1), 'verdict.json'), null) : null;
-    const effectiveSummary = summary ? {...select(summary,['tag','passed','attempts','seconds','benchmark','result_status','error','functional_pass','physical_pass','timing_pass']),
-      ...(authoritativePassed(verdict, null) !== null ? {passed: authoritativePassed(verdict, null)} : {}),
-      ...(typeof verdict?.result_status === 'string' ? {result_status: verdict.result_status} : {}),
-      ...(typeof verdict?.invalid_benchmark === 'boolean' ? {invalid_benchmark: verdict.invalid_benchmark} : {}),
-    } : null;
+    const effectiveSummary = summary ? select(acceptanceSummary(summary, verdict), [
+      'tag','passed','attempts','seconds','benchmark','result_status','error','functional_pass',
+      'physical_pass','timing_pass','lvs_mode','lvs_pass','invalid_benchmark',
+    ]) : null;
     return {
       tag: args.tag,
       available: !!summary,
       summary:effectiveSummary,
-      verdict:select(verdict,['passed','result_status','acceptance_id','functional_pass','physical_pass','timing_pass','verification_policy','failure_categories']),
+      verdict:select(verdict,['passed','result_status','acceptance_id','functional_pass','physical_pass','timing_pass','lvs_mode','lvs_pass','verification_policy','failure_categories']),
       manifest:select(manifest,['benchmark','mode','max_attempts','verificationPolicy','image']),
       status:select(status,['state','attempt','stage','phase','passed','result_status']),
       evidence:[summary&&'summary.json',manifest&&'manifest.json',status&&'desktop-status.json',

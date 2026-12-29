@@ -17,6 +17,7 @@ from controller_runtime import effective_timeout
 import stage_artifacts
 import checkpoints
 import orfs_flow as orfs
+from pdn_connectivity import power_diagnostic
 from orfs_worker import local_worker
 
 
@@ -25,6 +26,7 @@ def builtin_admission(config, input_dir):
     controller = [*HERE.glob('*.py'), *HERE.glob('optimization/*.py'), *HERE.glob('verification/*.py'),
                   HERE/'simulation-protocol.json', HERE/'implementation-parameters.json', HERE/'flow-stages.json',
                   HERE/'flow-providers.json', HERE/'cts_repair_budget.tcl', HERE/'port_antenna_repair.tcl',
+                  HERE/'pdn_connectivity.tcl', HERE/'floorplan_constraints.tcl',
                   HERE/'synth_netlist_compat.tcl']
     return IMAGE, PINS, controller
 
@@ -131,7 +133,7 @@ class OrfsAdapter:
     @staticmethod
     def prepare_attempt(target, config):
         stage_artifacts.initialize(target)
-        return {k: config.get(k) for k in ('CORE_UTILIZATION', 'PLACE_DENSITY', 'CORE_ASPECT_RATIO')}
+        return {key: config[key] for key in sorted(orfs.PARAMETERS.intersection(config))}
 
     @staticmethod
     def restore(engine, target, selection, source_job):
@@ -181,6 +183,14 @@ class OrfsAdapter:
             # Extract from the pristine image, before running any project code.
             stage_artifacts.snapshot_tools(engine.work)
         result = orfs.run_stage(engine.work, engine.config, step, engine.timeout, worker=worker)
+        if step in ('floorplan', 'extracted_sta') and result.get('returncode') not in (0, 124, 125):
+            log = engine.work / (step + '.log')
+            diagnosis = power_diagnostic(log.read_text(encoding='utf-8', errors='replace')) if log.is_file() else None
+            if diagnosis:
+                names = diagnosis['macros'] or diagnosis['instances']
+                result.update(failure_category='power_grid_connectivity', failure_diagnosis=diagnosis,
+                              error=diagnosis['code'] + ' power grid connectivity failure'
+                              + (': ' + ', '.join(names) if names else ''))
         if step == 'synthesis' and result['returncode'] == 0:
             boundary = engine.inspect_boundary()
             admitted = dict(

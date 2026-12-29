@@ -622,9 +622,17 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
   write('attempt-02/verdict.json', {
     passed: false,
     result_status: 'FAIL',
+    lvs_mode: 'skipped_non_native',
+    lvs_pass: null,
     failure_categories: ['timing_evidence_or_slack_failure'],
   });
-  write('summary.json', {passed: false, attempts: 2, history: 'history '.repeat(10000)});
+  write('summary.json', {
+    passed: false,
+    attempts: 2,
+    lvs_mode: 'full',
+    lvs_pass: true,
+    history: 'history '.repeat(10000),
+  });
   const evidence = await f.call('eda_evidence', {run: id, stage: 'signoff', metric: 'setup_ns'});
   assert.equal(evidence.worstTiming.setup.corner, 'ss');
   assert.equal(evidence.endpoints[0].endpoint, 'out_reg/D');
@@ -637,6 +645,9 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
   const summary = await f.call('run_summary', {tag: 'fixture'});
   assert.ok(JSON.stringify(summary).length < 3000);
   assert.equal(summary.verdict.result_status, 'FAIL');
+  assert.equal(summary.summary.lvs_mode, 'skipped_non_native');
+  assert.equal(summary.summary.lvs_pass, null);
+  assert.equal(summary.verdict.lvs_pass, null);
   assert.ok((await f.call('eda_read', {evidence_id: summary.evidence[0].evidenceId})).truncated);
   const plan = {
     steps: Array.from({length: 5}, (_, i) => ('step ' + i + ' ').repeat(1000)),

@@ -8,7 +8,7 @@
 | `orfs-sky130hd` | [`sky130hd`](../../engine/chipgo_engine/platforms/sky130hd/README.md) | `sky130_fd_sc_hd` | TT, 1.80 V, 25 °C |
 | `orfs-gf180` | [`gf180`](../../engine/chipgo_engine/platforms/gf180/README.md) | `gf180mcu_fd_sc_mcu9t5v0` | TC / TT, 5.0 V, 25 °C |
 
-内置流程在对应工艺的 typical 角执行提取与验收，并要求有限且非负的 setup、hold 裕量以及通过 KLayout DRC 和 LVS。GF180 使用 GF180MCU-C / 5LM / 9K。数字块验收包含主 DRC、LVS 和布线天线检查。整芯片密度有单独规则。[GF180 规则来源](../../engine/chipgo_engine/platforms/gf180/README.md)
+内置流程在所选工艺角要求 setup、hold 裕量为有限非负值，布线 DRC、KLayout DRC、天线和电气检查均须通过。通过 `eda_flow_profiles` 可查看 `capabilities.nativeLvs` 和 `capabilities.antennaRepairMode`。GF180 使用 GF180MCU-C / 5LM / 9K。整芯片密度有单独规则。[GF180 规则来源](../../engine/chipgo_engine/platforms/gf180/README.md)
 
 ## 注册和执行示例
 
@@ -146,15 +146,25 @@ lassign [dict get $r reportFiles] timingReport powerReport
 
 使用原生 `orfs.json` 做物理验收时，可以直接提交 `design.config`。有功耗测试台或已冻结的负载时，重试必须保留该负载。要求门级活动功耗时，在 `project_prepare` 提供 `preflight.workload`，并在 `task_propose` 设置 `definition.execution.require_power_workload=true`。无向量估算不能用于证明负载功耗改善。
 
-在 `orfs.json` 中通过 `LVS_MODE` 选择验收范围。选择在比对前由冻结的输入决定，完整 LVS 失败后不会自动转入黑盒模式。
+### 物理实现调优
 
-| 取值 | 验收范围 |
-| --- | --- |
-| `auto`（默认） | 有宏 CDL 或无宏时执行完整 LVS。Nangate45 工程提供宏 LEF、Liberty、GDS 且未声明宏 CDL 时使用宏黑盒。 |
-| `full` | 执行完整 LVS。提供宏 GDS 时要求相应的宏 CDL。 |
-| `macro_blackbox` | 在 Nangate45 上检查标准单元、顶层连线和宏引脚连接。需要上述三种宏视图，不允许丢弃已声明的 CDL。 |
+默认配置用于首轮实现。失败后，用 `eda_repair_policy` 核对证据、剩余预算、明确锁定的参数和可复用检查点。连续两次出现同类失败时，`strategy_change` 会列出两次尝试并建议切换修复方法。调优时须保留 RTL、时序约束、固定的芯片与核心边界、宏视图和 I/O 窗口。
 
-黑盒模式不验证宏内部晶体管。所有必要检查通过后，结果为 `PASS_WITH_LIMITATIONS`，并在验收记录中写入 `lvs_mode` 和 `lvs_verification.macro_internals_verified=false`。时序、天线、DRC 和其他独立检查仍然有效。
+* 电源网格生成后若出现 `PSM-0043` 或 `PSM-0069`，先查供电网络、宏朝向和电源轨可达性。Nangate45 依据宏引脚几何选择是否将 metal4 电源轨直连 metal7。项目指定的 `PDN_TCL` 优先。重复短路时先检查宏布局。
+* 自动宏布局的 `RTLMP_MIN_CHANNEL_SIZE` 接受一个宽度或一对 X、Y 宽度，单位为微米。`MACRO_ROWS_HALO_X` 和 `MACRO_ROWS_HALO_Y` 控制布局行在宏周围的留白。`ABC_AREA` 用于面积优先映射，`GPL_PLACE_IOS` 启用并行 I/O 布局，`MAX_ROUTING_LAYER` 指定该平台的最高布线层。
+* 源端隔离在时钟树综合后执行，保留原网全部负载。`CAP_MARGIN` 和 `SLEW_MARGIN` 可设置 0 至 60% 的修复裕量，验收限制不变。`ELECTRICAL_UPSIZE` 应用于测量对应的时钟树检查点。重建网表或时钟树后应重新测量。
+* 准入会拦截不支持的字面 Tcl 命令和互斥的 PDN 选项。动态 Tcl 仍需在执行时验证。
+
+### 原生 LVS 和天线修复
+
+| 平台 | 独立验收的 LVS 范围 | 天线修复 |
+| --- | --- | --- |
+| Nangate45 | 无原生规则，记录 `lvs_mode=skipped_non_native`、`lvs_pass=null`。所有必要检查通过后才记为 `PASS`。 | `buffer_isolation` 缓冲隔离 |
+| SKY130HD、GF180 | 必须匹配。KLayout DRC 发现违例时本轮失败，记录 `lvs_mode=skipped_drc_failed`。修复后复验仍须通过 LVS。 | `diode` 二极管 |
+
+验收范围由平台决定，`orfs.json` 的 `LVS_MODE` 无法覆盖。已有的 `auto`、`full` 和 `macro_blackbox` 配置继续校验输入。历史宏黑盒回执仅覆盖宏边界连线，未比对内部晶体管。源码中的 FreePDK45 比对规则可用于独立研究。
+
+在 Nangate45 上查看 `verdict.json` 中的 `antenna_sources` 和 `measured_repairs`。对受影响的顶层输入口使用 `ANTENNA_BUFFER_PORTS`，对宏输出引脚使用 `ANTENNA_BUFFER_MACRO_OUTPUTS`，引脚名称格式为 `实例/路径/引脚`。两项都接受名称列表，也可用 `["*"]` 选择全部适用对象。每次修复后复查时序和电气限制。
 
 在源码环境中，可用以下命令核对单个 SRAM 宏的展平版图与参考网表，查看 `lvs.json`。已有展平输入时可省略 `--normalize`。工程仍需完成全流程验收。
 

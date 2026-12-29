@@ -28,10 +28,16 @@ def next_step(name):
     return ORDER[index] if index < len(ORDER) else 'verify'
 
 
+GENERATED_HOOKS = {
+    'ANTENNA_REPAIR.tcl': ('ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS'),
+    'MACRO_ROWS_HALO.tcl': ('MACRO_ROWS_HALO_X', 'MACRO_ROWS_HALO_Y'),
+    'GPL_PLACE_IOS.tcl': ('GPL_PLACE_IOS',),
+    'ELECTRICAL_UPSIZE.tcl': ('ELECTRICAL_UPSIZE',),
+}
 CHECKPOINT_FILES = {
     'synthesis-admission.json', 'design-boundary.json', 'physical-evidence.json',
-    'lef-export.json', 'lef-export.log', 'implementation/ANTENNA_BUFFER_PORTS.tcl',
-    'implementation/ELECTRICAL_UPSIZE.tcl', 'implementation/GLOBAL_ROUTE_RECOVERY.tcl',
+    'lef-export.json', 'lef-export.log', 'implementation/GLOBAL_ROUTE_RECOVERY.tcl',
+    *('implementation/' + file for file in GENERATED_HOOKS),
     *('implementation/' + file for hooks in HOOKS.values() for _, file in hooks.values()),
     *(stage + '-execution.json' for stage in STAGES),
 }
@@ -42,7 +48,8 @@ CHECKPOINT_DIRS = ('implementation/results/', 'implementation/logs/', 'implement
 def identity():
     return {name:sha(HERE/name) for name in
             (*ORFS_LOCK_FILES,'toolchain.py','orfs_flow.py','implementation-parameters.json','synth_netlist_compat.tcl','cts_repair_budget.tcl',
-             'port_antenna_repair.tcl','floorplan_constraints.py',TCL_HELPER,'checkpoints.py')}
+             'port_antenna_repair.tcl','pdn_connectivity.tcl','pdn_connectivity.py',
+             'floorplan_constraints.py',TCL_HELPER,'checkpoints.py')}
 
 
 def checkpoint_path(root, relative):
@@ -89,10 +96,8 @@ def boundary_inventory(marker):
 
 
 def changed_hook(relative, baseline, current):
-    if relative not in ('implementation/ANTENNA_BUFFER_PORTS.tcl', 'implementation/ELECTRICAL_UPSIZE.tcl'):
-        return False
-    key = Path(relative).stem
-    return current.get(key) != baseline.get(key)
+    keys = GENERATED_HOOKS.get(relative.removeprefix('implementation/'), ())
+    return any(current.get(key) != baseline.get(key) for key in keys)
 
 
 def seal(engine, stage, *, cts_only=False, controller=None, partial=False):
@@ -151,11 +156,12 @@ def seal(engine, stage, *, cts_only=False, controller=None, partial=False):
         for basename in ('synthesis-admission.json','design-boundary.json'):
             file=engine.work/basename
             if count and file.is_file():files[basename]=sha(file)
-        for key in ('ANTENNA_BUFFER_PORTS','ELECTRICAL_UPSIZE'):
-            if ORDER.index(name) < ORDER.index(CONTRACT['firstUse'][key]):
+        for filename, keys in GENERATED_HOOKS.items():
+            if ORDER.index(name) < min(ORDER.index(CONTRACT['firstUse'][key]) for key in keys):
                 continue
-            file=engine.work/'implementation'/(key+'.tcl')
-            if file.is_file():files[file.relative_to(engine.work).as_posix()]=sha(file)
+            file = engine.work/'implementation'/filename
+            if file.is_file():
+                files[file.relative_to(engine.work).as_posix()] = sha(file)
         for key, boundary in (('MACRO_PLACEMENTS', 'floorplan'), ('IO_PIN_GROUPS', 'placement')):
             if list(BOUNDARIES).index(name) >= list(BOUNDARIES).index(boundary) and engine.config.get(key):
                 for _, filename in HOOKS[key].values():

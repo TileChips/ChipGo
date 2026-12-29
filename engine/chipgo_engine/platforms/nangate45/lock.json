@@ -12,7 +12,9 @@
     "FreePDK45.lyt": "45382e7c1ad2c3727fec79fc0249dceff8ce8fab8ef815017ad5de3350a87a12",
     "FreePDK45.lyp": "924ed17e9d77366c88e68698d53dd90240b88550ff05205297c89fc298337065"
   },
-  "implementationAssets": {},
+  "implementationAssets": {
+    "nangate45/macro_grid.tcl": "fc88752801f45e60f9e17e6a4d4161d05951f7df9225d266050f574b00bb576c"
+  },
   "localRules": {
     "platforms/nangate45/FreePDK45.lvs": "f02f0869e81b7b5b35a087e346b365ae5646eab29f2063c3db2eed1311645745"
   },

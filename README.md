@@ -91,12 +91,12 @@ Start a conversation in the bundled [PicoRV32 project](desktop/examples/projects
 ```text
 Take PicoRV32 from RTL to GDSII at a fixed 2 ns clock period. Keep the RTL unchanged.
 Run the bundled testbench on both the RTL and the post-route gate-level netlist.
-Report timing, DRC, LVS, and VCD-based power. Include the path to the GDSII file.
+Report timing, DRC, LVS status and VCD-based power. Include the path to the GDSII file.
 ```
 
 Review the top module `picorv32`, clock `clk`, period `2 ns`, and `Nangate45 typical` corner. Once you confirm, the agent runs Yosys, OpenROAD, and KLayout. Follow progress in **Flow** and open **Overview** for reports and deliverables.
 
-This example uses the Nangate45 standard-cell library and FreePDK45 rules for research. Manufacturing signoff requires a foundry-approved process and flow. [Timing constraints](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [Power workload](desktop/examples/projects/PicoRV32/tests/power/README.md)
+This example uses the Nangate45 standard-cell library and FreePDK45 research rules. The workbench marks LVS as skipped because the platform has no native LVS deck. Manufacturing signoff requires a foundry-approved process and flow. [Timing constraints](desktop/examples/projects/PicoRV32/constraints/pnr.sdc) · [Power workload](desktop/examples/projects/PicoRV32/tests/power/README.md)
 
 ## <img src="docs/brand/chipgo/readme/icons/workbench.svg" width="32" align="absmiddle" alt="">Workbench
 
@@ -179,7 +179,7 @@ Start in Overview with the independent verdict, timing, physical checks and powe
     <td width="33%" align="center" valign="top">
       <p><a href="https://www.klayout.de/"><img src="https://raw.githubusercontent.com/KLayout/klayout/ec5e3e21cfe716bdf0900e75b0f1ec3f7794c8d6/src/icons/images/logo@2x.png" alt="KLayout" height="38" align="middle"></a></p>
       <strong><a href="https://www.klayout.de/">KLayout</a></strong><br>
-      Checks layout rules (DRC) and compares the layout with the reference netlist (LVS).
+      Checks layout rules (DRC) and, on platforms with native LVS, compares the layout with the reference netlist.
     </td>
   </tr>
 </table>

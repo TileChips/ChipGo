@@ -1,7 +1,8 @@
 """Native ORFS implementation parameters and immutable task constraints."""
 import math
+import re
 from pathlib import Path
-from common import read
+from common import PLATFORM, TECHNOLOGY, read
 from floorplan_constraints import CONSTRAINT_KEYS, validate_constraint
 from physical_repair import valid_repair
 
@@ -40,6 +41,23 @@ def rectangle(value):
     return box if len(box)==4 and all(math.isfinite(v) for v in box) and box[0]<box[2] and box[1]<box[3] else None
 
 
+def channel_size(value):
+    """Resolve one isotropic width or two ORFS channel widths in microns."""
+    low, high = IMPLEMENTATION['RTLMP_MIN_CHANNEL_SIZE']['limits']
+    if isinstance(value, str):
+        fields = value.split()
+        if not all(re.fullmatch(r'[0-9]+(?:\.[0-9]+)?', f) for f in fields):
+            return None
+        values = list(map(float, fields))
+        if len(values) == 1:
+            values *= 2
+    else:
+        values = value if isinstance(value, list) else [value, value]
+    if len(values) == 2 and all(type(v) in (int, float) and low <= v <= high for v in values):
+        return values
+    return None
+
+
 def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None):
     plan = change_plan(changes)
     if plan['unsupported']:
@@ -52,8 +70,12 @@ def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None
             low,high = NUMERIC[key]
             valid = (type(value) in (int,float) and math.isfinite(value) and low<=value<=high
                      and (IMPLEMENTATION[key]['type']!='integer' or int(value)==value))
-        elif IMPLEMENTATION[key]['type'] in ('port-list','driver-list'):
-            valid = valid_repair(key,value)
+        elif IMPLEMENTATION[key]['type'] in ('port-list','macro-output-list','driver-list'):
+            valid = key in TECHNOLOGY['cellRepairs'] and valid_repair(key,value)
+        elif IMPLEMENTATION[key]['type'] == 'routing-layer':
+            valid = value in IMPLEMENTATION[key]['layers'][PLATFORM]
+        elif IMPLEMENTATION[key]['type'] == 'channel-size':
+            valid = channel_size(value) is not None
         elif key in CONSTRAINT_KEYS:
             validate_constraint(key, value)
             continue
@@ -61,6 +83,8 @@ def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None
             valid = rectangle(value) is not None
         if not valid:
             raise ValueError('Parameter outside admitted space: '+key)
+    if config and changes.get('ANTENNA_BUFFER_MACRO_OUTPUTS') and 'BUF_X4' in config.get('ADDITIONAL_DONT_USE_CELLS', []):
+        raise ValueError('ANTENNA_BUFFER_MACRO_OUTPUTS needs BUF_X4, excluded by frozen library policy')
     if config and changes.get('ELECTRICAL_UPSIZE'):
         forbidden = set(config.get('ADDITIONAL_DONT_USE_CELLS', []))
         if any(row['to'] in forbidden for row in changes['ELECTRICAL_UPSIZE']):

@@ -712,6 +712,11 @@ test('live ORFS progress uses current-stage outputs and physical acceptance rece
   const verifying = await project();
   assert.equal(verifying.currentStage,'verify');
   assert.deepEqual(verifying.stageProgress.signoff,{completed:7,total:11});
+  writeJson(path.join(attempt,'verification-progress.json'), {stage:'lvs',status:'skipped',receipt});
+  writeJson(path.join(attempt,receipt), {checks:{sta:{status:'passed'},openroad_drc:{status:'passed'},
+    antenna:{status:'passed'},electrical:{status:'passed'},stream:{status:'completed'},
+    drc:{status:'passed'},lvs:{status:'skipped',reason:'skipped_non_native'}}});
+  assert.deepEqual((await project()).stageProgress.signoff,{completed:7,total:8});
 });
 
 test('durable rows project bounded actions and real started/completed timestamps', async () => {
@@ -824,6 +829,29 @@ test('LVS scope follows the verifier and stays unspecified for older results', a
     const row = (await build(workspace)).runs.find(item => item.id === tag);
     assert.equal(row.lvsMode, mode);
     assert.equal(row.acceptanceMetrics.lvsMode, mode);
+  }
+});
+
+test('skipped LVS retains null measurements in the run, attempt and acceptance projection', async () => {
+  const workspace = makeWorkspace('lvs-skipped');
+  const tag = 'harness-1700000005012-lvs-skipped';
+  const dir = classicRun(workspace, tag, {summary:false});
+  writeJson(path.join(dir,'manifest.json'), {tool_identity:{platform:'nangate45'}});
+  writeJson(path.join(dir,'summary.json'), {passed:true,lvs_mode:'full',lvs_pass:true});
+  const attempt = writeAttempt(workspace, tag, 1, {routeDrc:0});
+  for (const mode of ['skipped_non_native','skipped_drc_failed']) {
+    const passed = mode==='skipped_non_native';
+    writeJson(path.join(attempt, 'verdict.json'), {passed,lvs_pass:null,lvs_mode:mode,lvs_verification:null,
+      layout_verification:{violations:passed ? 0 : 5}});
+    const row = (await build(workspace)).runs.find(item => item.id === tag);
+    assert.equal(row.lvsMode, mode);
+    assert.equal(row.summary.lvsMode, mode);
+    assert.equal(row.summary.lvsPass, null);
+    assert.equal(row.acceptanceMetrics.lvsMode, mode);
+    assert.equal(row.acceptanceMetrics.lvsPass, null);
+    assert.equal(row.attemptRows[0].lvsMode, mode);
+    assert.equal(row.physicalDetails.lvs, null);
+    assert.equal(row.metrics.violations, passed ? 0 : 5);
   }
 });
 

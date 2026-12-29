@@ -449,7 +449,10 @@ for (const profile of [
             if (builtin) {
               const verdict = JSON.parse(fs.readFileSync(path.join(work, 'verdict.json')));
               expect(verdict.verification_scope).toMatchObject({platform: pdk, timing_corners: ['typical']});
-              expect(verdict).toMatchObject({timing_pass: true, lvs_pass: true, layout_verification: {deck: technology.files.drc, violations: 0}});
+              expect(verdict).toMatchObject({timing_pass: true, physical_pass: true,
+                ...(technology.capabilities.nativeLvs ? {lvs_pass: true, lvs_mode: 'full'}
+                  : {lvs_pass: null, lvs_mode: 'skipped_non_native', lvs_verification: null}),
+                layout_verification: {deck: technology.files.drc, violations: 0}});
               expect(fs.statSync(path.join(work, verdict.artifacts.spef.path)).size).toBeGreaterThan(0);
             }
             await native('set-window', {focus: true, width: 1440, height: 900});

@@ -82,8 +82,9 @@ export function optimizationCatalog({root, attempt, sessionDir, runId}) {
   const names = [...new Set([...Object.keys(orfsParameters().implementation),...frozen,...orfsParameters().readmission])]
     .filter(key=>!orfsParameters().orfsTcl.includes(key) || Object.hasOwn(config ?? {},key));
   const parameters = names.map(name => ({name, ...orfsParameters().implementation[name], value:config?.[name] ?? locked[name] ?? null,
+    allowedLayers:orfsParameters().implementation[name]?.layers?.[recordedOrfsPdk(config?.PDK)],
     readOnly:frozen.includes(name) || orfsParameters().readmission.includes(name) || availability !== 'available' ||
-      ['ANTENNA_BUFFER_PORTS','ELECTRICAL_UPSIZE'].includes(name) && !technology?.cellRepairs.includes(name)}));
+      ['ANTENNA_BUFFER_PORTS','ANTENNA_BUFFER_MACRO_OUTPUTS','ELECTRICAL_UPSIZE'].includes(name) && !technology?.cellRepairs.includes(name)}));
   return {availability, parameters, mode:accepted ? 'new-run' : 'restart', identity, config, task, locked};
 }
 
@@ -122,7 +123,8 @@ export function previewOptimization(scope, edits, reason, options = {}) {
        identity.requirementHash!==task.requirementHash || task.requirementsStatus!=='confirmed' ||
        catalog.availability==='unsupported')throw Error('Branch contract mismatch');
   } else if (catalog.availability !== 'available') throw Error('The selected attempt is no longer available for parameter optimization');
-  if (!edits || typeof edits!=='object' || Array.isArray(edits) || Object.keys(edits).length > 40 || JSON.stringify(edits).length > 20000) throw Error('Invalid optimization changes');
+  if (!edits || typeof edits!=='object' || Array.isArray(edits) || Object.keys(edits).length > 40) throw Error('Invalid optimization changes');
+  if (Buffer.byteLength(JSON.stringify(edits)) > 1024 * 1024) throw Error('Optimization parameters exceed 1 MiB. Split large lists into smaller batches.');
   const changes = Object.fromEntries(Object.entries(edits).filter(([name,value]) => canonical(parameterValue(catalog.config,name,catalog.rules?.[name])) !== canonical(value)));
   if (!Object.keys(changes).length) throw Error('Change at least one implementation parameter');
   const validated = optimizationPatch(catalog.profile,catalog.config,changes,catalog.task);

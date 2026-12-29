@@ -16,6 +16,8 @@ function typedEdits(parameters, edits) {
   return Object.fromEntries(Object.entries(edits).flatMap(([name,input]) => {
     const parameter = parameters.find(item=>item.name === name);
     if (!parameter || input.trim() === '') return [];
+    if (parameter.type==='routing-layer' || (parameter.type==='channel-size' && !input.trim().startsWith('[')))
+      return [[name,input.trim()]];
     try {return [[name,scalar(parameter) ? Number(input) : JSON.parse(input)]];}
     catch {throw Error(lz(`${name} 需要有效的 JSON 数组`, `${name} needs a valid JSON array`));}
   }));
@@ -25,8 +27,11 @@ function parameterRange(parameter) {
   if (!parameter.adapter && parameter.minimum===0 && parameter.maximum===1 && parameter.type==='integer') return lz('0 = 关，1 = 开','0 = off, 1 = on');
   if (parameter.minimum !== undefined) return `${parameter.minimum} – ${parameter.maximum}`;
   if (parameter.type==='rectangle') return lz('JSON [x1, y1, x2, y2]，右上坐标须大于左下坐标','JSON [x1, y1, x2, y2], with upper coordinates greater than lower coordinates');
-  if (parameter.type==='port-list') return lz('JSON 数组，1–16 个不同端口','JSON array of 1–16 distinct ports');
-  if (parameter.type==='driver-list') return lz('JSON 数组，1–16 条实例替换记录','JSON array of 1–16 instance replacements');
+  if (parameter.type==='routing-layer') return parameter.allowedLayers?.join(' / ');
+  if (parameter.type==='channel-size') return lz('间距或 [X, Y]','Spacing or [X, Y]') + ' · ' + parameter.limits.join(' – ') + ' µm';
+  if (parameter.type==='port-list') return lz('输入口名称数组，["*"] 表示全部输入口','Array of input names or ["*"] for all inputs');
+  if (parameter.type==='macro-output-list') return lz('宏实例/输出引脚数组，["*"] 表示全部宏输出','Array of instance/output pin names or ["*"] for all macro outputs');
+  if (parameter.type==='driver-list') return lz('JSON 数组，每个实例一条替换记录','JSON array with one replacement per instance');
   return null;
 }
 
@@ -50,7 +55,7 @@ function ParameterRow({parameter, edit, changed, explicitArea, onChange}) {
     <td className="eda-opt-param-value" title={stored?withUnit(stored):undefined}>{stored ? withUnit(stored) : '—'}</td>
     <td>{parameter.readOnly ? <span className="eda-meta-pill">{lz('只读','Read-only')}</span> : <input
       id={inputId} className="eda-input" type={scalar(parameter)?'number':'text'} step={parameter.type==='integer'?'1':'any'}
-      min={parameter.minimum} max={parameter.maximum} maxLength={4000} value={edit ?? ''} placeholder="—"
+      min={parameter.minimum} max={parameter.maximum} value={edit ?? ''} placeholder="—"
       aria-describedby={unit || fallback!=null || rule ? `${inputId}-limits` : undefined}
       onChange={event=>onChange(parameter.name,event.currentTarget.value)}/>}</td>
     <td className="eda-opt-param-limits" id={`${inputId}-limits`}>

@@ -1,6 +1,17 @@
 // Bridge results are JSON; optional fields selected here must also be JSON.
 const defined = value => Object.fromEntries(Object.entries(value).filter(([,v]) => v !== undefined));
 
+// Keep large buses out of the model context. The complete attribution and
+// structured repair lists remain in this attempt's verdict.json.
+export function compactAntennaSources(sources) {
+  if (!sources || !Array.isArray(sources.ports) || !Array.isArray(sources.macro_outputs)) return undefined;
+  const {markers, attributed, ports, macro_outputs} = sources;
+  const limit = 8;
+  return defined({markers, attributed, port_count:ports.length, macro_output_count:macro_outputs.length,
+    ports:ports.slice(0,limit), macro_outputs:macro_outputs.slice(0,limit),
+    truncated:ports.length>limit || macro_outputs.length>limit});
+}
+
 export function compactAdvanceResult(response, runId, tag) {
   const s=response.state||{}, r=response.result||{};
   return defined({...response,runId,tag,state:defined({
@@ -12,12 +23,14 @@ export function compactAdvanceResult(response, runId, tag) {
     recovery:s.recovery,
     stage_failure:s.stage_failure,
     evidence:s.evidence,current_verdict:s.current_verdict?defined({passed:s.current_verdict.passed,result_status:s.current_verdict.result_status,acceptance_id:s.current_verdict.acceptance_id,failures:s.current_verdict.failures,checkCoverage:s.current_verdict.checkCoverage,repair_hints:s.current_verdict.repair_hints,electrical_diagnosis:s.current_verdict.electrical_diagnosis,
-      electrical_checks:s.current_verdict.electrical_checks,measured_repairs:s.current_verdict.measured_repairs,
+      electrical_checks:s.current_verdict.electrical_checks,electrical_repair:s.current_verdict.electrical_repair,
+      measured_repairs:s.current_verdict.measured_repairs,
+      antenna_sources:compactAntennaSources(s.current_verdict.antenna_sources),
       lvs_diagnosis:s.current_verdict.lvs_diagnosis,
       lvs_mode:s.current_verdict.lvs_mode, lvs_pass:s.current_verdict.lvs_pass,
       macro_internals_verified:s.current_verdict.lvs_verification?.macro_internals_verified,
       physical_checks:s.current_verdict.physical_checks && Object.fromEntries(Object.entries(s.current_verdict.physical_checks)
-        .map(([name,{status,returncode,seconds}])=>[name,{status,returncode,seconds}]))}):null,
+        .map(([name,{status,returncode,seconds,reason}])=>[name,defined({status,returncode,seconds,reason})]))}):null,
   }),result:defined({passed:r.acceptance_pending ? undefined : r.passed,execution_passed:r.execution_passed,
     lvs_mode:r.lvs_mode,lvs_pass:r.lvs_pass,
     acceptance_pending:r.acceptance_pending,deferred:r.deferred,reason:r.reason,tool_returncode:r.tool_returncode,admission:r.admission,returncode:r.returncode,status:r.status,result_status:r.result_status,

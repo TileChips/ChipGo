@@ -74,6 +74,31 @@
     "LAYER_PARASITICS_FILE",
     "SET_RC_TCL"
   ],
+  "tclPreflight": {
+    "exclusive": {
+      "define_pdn_grid": {
+        "PDN-1026": ["-grid_over_pg_pins", "-grid_over_boundary"],
+        "PDN-1027": ["-instances", "-cells", "-default"]
+      },
+      "add_pdn_stripe": {
+        "PDN-1010": ["-extend_to_core_ring", "-extend_to_boundary"],
+        "PDN-0211": ["-followpins", "-starts_with"]
+      },
+      "add_pdn_ring": {
+        "PDN-1015": ["-pad_offsets", "-core_offsets"],
+        "PDN-1017": ["-extend_to_boundary", "-connect_to_pads"]
+      },
+      "repair_pdn_vias": {"PDN-1191": ["-net", "-all"]},
+      "add_global_connection": {"ORD-0041": ["-power", "-ground"]}
+    },
+    "alone": {
+      "-reset": "PDN-1037",
+      "-ripup": "PDN-1038",
+      "-report_only": "PDN-1039",
+      "-check_only": "PDN-1040"
+    },
+    "otherFlags": ["-skip_trim", "-dont_add_pins", "-verbose"]
+  },
   "orfsCheckpoints": {
     "canonicalize": {"stage": "synthesis", "files": ["1_1_yosys_canonicalize.rtlil"]},
     "yosys": {"stage": "synthesis", "files": ["1_2_yosys.v"]},
@@ -102,6 +127,8 @@
     "signoff": {"stage": "signoff", "files": ["6_final.odb"]}
   },
   "firstUse": {
+    "ABC_AREA": "yosys",
+    "ANTENNA_BUFFER_MACRO_OUTPUTS": "cts_build",
     "ANTENNA_BUFFER_PORTS": "cts_build",
     "CAP_MARGIN": "resize",
     "CELL_PAD_IN_SITES_DETAIL_PLACEMENT": "detail_place",
@@ -117,6 +144,8 @@
     "FASTROUTE_TCL": "floorplan_init",
     "FOOTPRINT_TCL": "floorplan_init",
     "GLOBAL_ROUTE_USE_CUGR": "global_route",
+    "GPL_PLACE_IOS": "global_place_skip_io",
+    "GPL_ROUTABILITY_DRIVEN": "global_place",
     "GPL_TIMING_DRIVEN": "global_place",
     "GRT_DESIGN_REPAIR_MAX_CAP_PCT": "global_route",
     "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": "global_route",
@@ -127,8 +156,11 @@
     "LAYER_PARASITICS_FILE": "synthesis",
     "MACRO_PLACEMENTS": "macro_place",
     "MACRO_PLACEMENT_TCL": "macro_place",
+    "MACRO_ROWS_HALO_X": "tapcell",
+    "MACRO_ROWS_HALO_Y": "tapcell",
     "MACRO_WRAPPERS": "macro_place",
     "MAKE_TRACKS": "floorplan_init",
+    "MAX_ROUTING_LAYER": "floorplan_init",
     "PDN_TCL": "pdn",
     "PLACE_DENSITY": "global_place_skip_io",
     "PLATFORM_TCL": "synthesis",
@@ -165,8 +197,10 @@
     "PRE_SYNTH_TCL": "synthesis",
     "PRE_TAPCELL_TCL": "tapcell",
     "ROUTING_LAYER_ADJUSTMENT": "global_route",
+    "RTLMP_MIN_CHANNEL_SIZE": "macro_place",
     "SETUP_SLACK_MARGIN": "floorplan_init",
     "SET_RC_TCL": "synthesis",
+    "SLEW_MARGIN": "resize",
     "SYNTH_CANONICALIZE_TCL": "canonicalize",
     "SYNTH_HIERARCHICAL": "yosys",
     "SYNTH_MEMORY_MAX_BITS": "yosys",
@@ -176,6 +210,82 @@
     "typical"
   ],
   "implementation": {
+    "ABC_AREA": {
+      "maximum": 1,
+      "minimum": 0,
+      "stage": "synthesis",
+      "type": "integer"
+    },
+    "ANTENNA_BUFFER_MACRO_OUTPUTS": {
+      "description": "Unique instance/pin paths of hard macro output drivers. Use [\"*\"] for all loaded macro outputs.",
+      "stage": "cts",
+      "type": "macro-output-list"
+    },
+    "GPL_PLACE_IOS": {
+      "maximum": 1,
+      "minimum": 0,
+      "stage": "placement",
+      "type": "integer"
+    },
+    "GPL_ROUTABILITY_DRIVEN": {
+      "maximum": 1,
+      "minimum": 0,
+      "stage": "placement",
+      "type": "integer"
+    },
+    "MACRO_ROWS_HALO_X": {
+      "maximum": 500,
+      "minimum": 0,
+      "stage": "floorplan",
+      "type": "number"
+    },
+    "MACRO_ROWS_HALO_Y": {
+      "maximum": 500,
+      "minimum": 0,
+      "stage": "floorplan",
+      "type": "number"
+    },
+    "MAX_ROUTING_LAYER": {
+      "layers": {
+        "gf180": [
+          "Metal2",
+          "Metal3",
+          "Metal4",
+          "Metal5"
+        ],
+        "nangate45": [
+          "metal4",
+          "metal5",
+          "metal6",
+          "metal7",
+          "metal8",
+          "metal9",
+          "metal10"
+        ],
+        "sky130hd": [
+          "met3",
+          "met4",
+          "met5"
+        ]
+      },
+      "stage": "floorplan",
+      "type": "routing-layer"
+    },
+    "RTLMP_MIN_CHANNEL_SIZE": {
+      "description": "Minimum separation for automatic macro placement in microns. Use one width or an [x, y] pair.",
+      "limits": [
+        0,
+        1000
+      ],
+      "stage": "floorplan",
+      "type": "channel-size"
+    },
+    "SLEW_MARGIN": {
+      "maximum": 60,
+      "minimum": 0,
+      "stage": "placement",
+      "type": "number"
+    },
     "SYNTH_HIERARCHICAL": {
       "stage": "synthesis",
       "type": "integer",
@@ -190,12 +300,18 @@
     },
     "ANTENNA_BUFFER_PORTS": {
       "stage": "cts",
-      "type": "port-list"
+      "type": "port-list",
+      "description": "Unique top-level inputs, including clock and multi-sink ports. Use [\"*\"] for all connected inputs."
     },
     "ELECTRICAL_UPSIZE": {
       "stage": "route",
       "type": "driver-list",
-      "families": ["INV", "BUF", "NAND2", "NOR2", "NAND3", "NOR3", "NAND4", "NOR4", "OAI21", "AOI22", "AOI222"]
+      "families": [
+        "INV", "BUF", "AND2", "AND3", "AND4", "OR2", "OR3", "OR4",
+        "NAND2", "NAND3", "NAND4", "NOR2", "NOR3", "NOR4",
+        "AOI21", "AOI22", "AOI211", "AOI221", "AOI222",
+        "OAI21", "OAI22", "OAI211", "OAI221", "OAI222"
+      ]
     },
     "GRT_DESIGN_REPAIR_MAX_CAP_PCT": {
       "stage": "route",
@@ -213,7 +329,7 @@
       "stage": "placement",
       "type": "number",
       "minimum": 0,
-      "maximum": 25
+      "maximum": 60
     },
     "CORE_UTILIZATION": {
       "stage": "floorplan",

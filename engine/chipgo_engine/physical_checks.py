@@ -24,7 +24,7 @@ def signoff_budget(manifest):
 def verifier_identity():
     digest = hashlib.sha256()
     for file in ('verify.py','physical_checks.py','lvs_check.py','orfs_flow.py','benchmark_spec.py','spice_inputs.py',
-                 'parallel_drc.py','well_geometry.py','constraint_checks.py','sta-coverage.tcl',
+                 'parallel_drc.py','physical_repair.py','well_geometry.py','constraint_checks.py','sta-coverage.tcl',
                  *ORFS_LOCK_FILES,*rule_dependencies('drc'),*TECHNOLOGY['lvs']['integrity'],
                  'lvs/read_report.py','lvs/write_reference.tcl',*BLACKBOX_LVS_SCRIPTS,*SRAM_LVS_SCRIPTS):
         digest.update(bytes.fromhex(sha(HERE/file)))

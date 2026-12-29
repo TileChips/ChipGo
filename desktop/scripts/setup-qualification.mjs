@@ -7,6 +7,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {releaseSeries, manifest as toolchain} from '../tooling/setup.mjs';
+import {PDK_PLATFORMS, isOrfsPdk} from '../../engine/runner/platforms.mjs';
 import {installerName, QUALIFICATION, requireUbuntuSetupHost, setupBuildSelection, validSetupQualificationRun} from './verify-setup-release.mjs';
 
 const desktop = fileURLToPath(new URL('..', import.meta.url));
@@ -76,7 +77,8 @@ export async function nativeApp(connection) {
 
 export async function readSampleResults(sampleRoot) {
   const root = await fs.realpath(sampleRoot);
-  if ((await read(await inside(root, 'manifest.json'))).benchmark !== 'chipgo-setup-sample') {
+  const manifest = await read(await inside(root, 'manifest.json'));
+  if (manifest.benchmark !== 'chipgo-setup-sample') {
     throw Error('Qualification evidence must come from the setup qualification runner');
   }
   const attempt = await inside(root, 'attempt-01');
@@ -86,14 +88,32 @@ export async function readSampleResults(sampleRoot) {
   const {artifacts, layout_verification: layout, lvs_verification: lvs} = verdict;
   const gds = await identity(await inside(attempt, artifacts?.gds?.path));
   const drc = await identity(await inside(attempt, layout?.report));
-  const lvsReport = await identity(await inside(attempt, lvs?.report));
   if (gds.sha256 !== artifacts.gds.sha256 || drc.sha256 !== layout.report_sha256 ||
-      layout.gds_sha256 !== gds.sha256 || lvsReport.sha256 !== lvs.report_sha256 ||
-      lvs.gds_sha256 !== gds.sha256) {
+      layout.gds_sha256 !== gds.sha256) {
     throw Error('Packaged sample evidence differs from the independent verifier receipt');
   }
+  const skipped = verdict.lvs_mode === 'skipped_non_native';
+  const platform = manifest.pins?.platform;
+  if (skipped) {
+    const scope = verdict.verification_scope;
+    const check = verdict.physical_checks?.lvs;
+    if (!isOrfsPdk(platform) || PDK_PLATFORMS[platform].capabilities.nativeLvs !== false ||
+        manifest.flowProfile?.adapters || layout.deck !== PDK_PLATFORMS[platform].files.drc ||
+        scope?.platform !== platform ||
+        scope.lvs !== 'skipped' || scope.lvs_mode !== verdict.lvs_mode || verdict.lvs_pass !== null || lvs !== null ||
+        check?.status !== 'skipped' || check.reason !== verdict.lvs_mode ||
+        verdict.physical_pass !== true || verdict.timing_pass !== true || verdict.electrical_pass !== true) {
+      throw Error('Packaged sample has no valid non-native LVS skip receipt');
+    }
+  } else {
+    if (![undefined,'full','macro_blackbox'].includes(verdict.lvs_mode)) throw Error('Invalid sample LVS mode');
+    const lvsReport = await identity(await inside(attempt, lvs?.report));
+    if (lvsReport.sha256 !== lvs.report_sha256 || lvs.gds_sha256 !== gds.sha256)
+      throw Error('Packaged sample evidence differs from the independent verifier receipt');
+  }
   return {passed:verdict.passed, verifierExit:verdict.verifier_exit, drcPassed:layout.violations === 0,
-    lvsPassed:verdict.lvs_pass === true && lvs.passed === true && lvs.top_matched === true,
+    ...(skipped ? {platform, lvsMode:verdict.lvs_mode, lvsPassed:null}
+      : {lvsPassed:verdict.lvs_pass === true && lvs.passed === true && lvs.top_matched === true}),
     gdsSha256:gds.sha256, reportSha256:createHash('sha256').update(verdictBytes).digest('hex')};
 }
 

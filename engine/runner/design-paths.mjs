@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {confined, blocked} from './project.mjs';
+import {validateTcl} from './tcl-preflight.mjs';
 
 const generatedInputs = new Set([
   'config.json','task-requirements.json','benchmark-spec.json','input-paths.json',
@@ -14,9 +15,9 @@ const localFields = /^config\.(?:(?:VERILOG_FILES|VERILOG_INCLUDE_DIRS|ADDITIONA
 // Normalize config-local references into project-relative snapshot paths.
 // The fallback is only for old configs whose dir:: paths were project-relative.
 export function resolveDesignPaths(root, configFile, config, {registered=false}={}) {
-  const tclFields = new Set(registered ? [] :
-    JSON.parse(fs.readFileSync(new URL('../chipgo_engine/implementation-parameters.json',import.meta.url),'utf8'))
-      .orfsTcl.map(field=>'config.'+field));
+  const contract = registered ? null :
+    JSON.parse(fs.readFileSync(new URL('../chipgo_engine/implementation-parameters.json',import.meta.url),'utf8'));
+  const tclFields = new Set(contract?.orfsTcl.map(field=>'config.'+field));
   const base=path.dirname(configFile), records=[], files=new Map();
   const relative=p=>path.relative(root,p).replaceAll('\\','/');
   const collect=p=>{
@@ -53,7 +54,10 @@ export function resolveDesignPaths(root, configFile, config, {registered=false}=
     let selected=candidates[0], matches=expand(selected), fallback=false;
     if(!matches.length&&candidates[1]!==selected){selected=candidates[1];matches=expand(selected);fallback=true;}
     if(!matches.length)throw Error('DESIGN_INPUT_MISSING: '+JSON.stringify({key,reference:value,configDirectory:base,projectDirectory:root,tried:candidates})+' Check the actual files referenced by the configuration.');
-    if(tclFields.has(key) && !fs.statSync(matches[0]).isFile())throw Error('Expected a Tcl file for '+key);
+    if(tclFields.has(key)){
+      if(!fs.statSync(matches[0]).isFile())throw Error('Expected a Tcl file for '+key);
+      validateTcl(fs.readFileSync(matches[0],'utf8'),config.PDK,key.slice('config.'.length),contract.tclPreflight);
+    }
     for(const p of matches)collect(p);
     const normalized='dir::'+relative(selected);
     records.push({key,original:value,normalized,base:fallback?'project-compatibility':'config-directory',matches:matches.map(relative)});
