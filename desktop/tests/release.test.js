@@ -60,6 +60,7 @@ function startupBundle(t) {
   const bundle = windowsBundle(t);
   for (const name of [
     'app.asar.unpacked/desktop/src/main.cjs',
+    'app.asar.unpacked/desktop/src/preload.bundle.cjs',
     'app.asar.unpacked/desktop/src/host-bootstrap.cjs',
     'app.asar.unpacked/desktop/src/runtime/bindings.cjs',
     'app.asar.unpacked/desktop/src/runtime/host-preload.cjs',
@@ -100,6 +101,7 @@ test('startup rejects modified or missing entry bytes and incompatible approvals
   const verify = () => verifyStartupSet(resources, options);
   assert.deepEqual(verify(), approved);
   for (const name of ['app.asar', 'app.asar.unpacked/desktop/src/main.cjs',
+      'app.asar.unpacked/desktop/src/preload.bundle.cjs',
       'dsh-runtime/preload.zst', 'dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js',
       'chipgo-workbench/lib/client.js', 'host-runtime/runtime.json']) {
     const original = fs.readFileSync(file(name));

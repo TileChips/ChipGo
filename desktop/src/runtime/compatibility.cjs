@@ -365,7 +365,7 @@ const startupEntries = [
   'app.asar.unpacked/node_modules/@chipgo/core/package.json',
   'app.asar.unpacked/node_modules/@chipgo/core/src/index.mjs',
   ...[
-    'main.cjs', 'preload.cjs', 'host.cjs', 'host-bootstrap.cjs', 'agent-host.cjs',
+    'main.cjs', 'preload.bundle.cjs', 'host.cjs', 'host-bootstrap.cjs', 'agent-host.cjs',
     'profile.cjs', 'runtime/bindings.cjs', 'runtime/manifest-fs.mjs',
     'runtime/host-preload.cjs', 'runtime/trial-gate.cjs', 'runtime/runtime-gate.cjs',
   ].map(name => 'app.asar.unpacked/desktop/src/' + name),
