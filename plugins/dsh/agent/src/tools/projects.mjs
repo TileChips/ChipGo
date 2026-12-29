@@ -129,14 +129,17 @@ export function registerProjects({store, intakeIntent, intentParameter, log, reg
     parameters: {deep: {type: 'boolean'},execution_target:{type:'json',
       description:'Optional requested {mode:local} or {mode:ssh,host,root?}. A successful probe selects the target for this draft.'}},
     timeoutMs: 360000,
-  }, async (args, {session}) => {
+  }, async (args, {session, exec}) => {
     const target=args.execution_target===undefined ? undefined : await proposalTarget(args.execution_target);
-    const current=sessionFlow(session);
-    const flow=target ? retargetOrfs(current,target) : current;
-    if(target && (!isBuiltinOrfs(current.id) || (session.task()?.requirements && flow.digest!==current.digest)))
-      throw Error('Requested target differs from the frozen flow');
     const result = await writePreflight({
-      flow,
+      signal: exec.signal,
+      resolve() {
+        const current=sessionFlow(session);
+        const flow=target ? retargetOrfs(current,target) : current;
+        if(target && (!isBuiltinOrfs(current.id) || (session.task()?.requirements && flow.digest!==current.digest)))
+          throw Error('Requested target differs from the frozen flow');
+        return flow;
+      },
       workspace: store.workspace,
       sessionDir: session.dir,
       distro: session.provider.distro,
@@ -160,9 +163,11 @@ export function registerProjects({store, intakeIntent, intentParameter, log, reg
     parameters: {path: {type: 'string'}}, timeoutMs:600000,
   }, async (args, {session,exec}) => {
     if(args.path && !session.task())await session.prepareWorkspace(args.path,null,intakeIntent(exec));
+    const {record}=await writePreflight({workspace:store.workspace,sessionDir:session.dir,distro:session.provider.distro,
+      deep:true,resolve:()=>sessionFlow(session),signal:exec.signal});
+    if(!record.passed || !session.task())return record;
     const flow=sessionFlow(session);
-    const {record}=await writePreflight({workspace:store.workspace,sessionDir:session.dir,distro:session.provider.distro,deep:true,flow});
-    if(!record.passed || flow.adapters || flow.runtime==='ssh' || !session.task())return record;
+    if(flow.adapters || flow.runtime==='ssh')return record;
     try { return {...await session.probeEnvironment(),...record}; }
     catch(error){exec.signal?.throwIfAborted();return {...record,capabilityProbe:{available:false,error:error.message}};}
   });

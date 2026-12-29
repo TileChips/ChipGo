@@ -2,7 +2,7 @@ import {EDA_RUNTIME_RELATIVE} from '../../../../engine/runner/runtime-paths.cjs'
 import fs from 'node:fs';
 import path from 'node:path';
 import {atomicJsonWrite, readJson, sessionKey} from './state.mjs';
-import {collectPreflight, writePreflight} from './preflight.mjs';
+import {collectPreflight, writePreflight, runtimeFlow, runtimeFailure} from './preflight.mjs';
 import {confirmedFlow,resolveFlow} from '../../../../engine/runner/api/execution.mjs';
 
 const statuses=new Set(['pass','fail','warn','skip']);
@@ -51,12 +51,15 @@ export function createEnvironmentChecks({workspace,distro,log,collect=collectPre
     if(previous)return previous;
     const operation=(async()=>{
       let flow, record;
-      if(task?.definition?.flowProfile) {
-        try { flow=confirmedFlow(path.join(dir,'task'),task); }
-        catch(error) {record={at:new Date().toISOString(),checks:[{id:'flow-profile',label:'Flow profile',status:'fail',
-          detail:error.message,remediation:'Review the frozen flow profile and restore its recorded configuration.'}]};}
+      try {
+        flow=await runtimeFlow(() => task?.definition?.flowProfile
+          ? confirmedFlow(path.join(dir,'task'), task)
+          : resolveFlow(undefined,null,id ? readJson(path.join(dir,'requested-execution-target.json'))?.target : undefined));
+      } catch(error) {
+        record=error.code==='RUNTIME_UNAVAILABLE' ? runtimeFailure(error,{workspace,distro}) :
+          {at:new Date().toISOString(),checks:[{id:'flow-profile',label:'Flow profile',status:'fail',
+            detail:error.message,remediation:'Review the frozen flow profile and restore its recorded configuration.'}]};
       }
-      if(!flow && !record)flow=resolveFlow(undefined,null,id ? readJson(path.join(dir,'requested-execution-target.json'))?.target : undefined);
       if(!record)record=flow?.adapters
         ? (await write({workspace,sessionDir:path.join(dir,'environment-check'),distro,flow})).record
         : await collect({workspace,distro,flow,deep:true,inspectRuntime:true});

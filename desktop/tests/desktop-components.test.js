@@ -114,6 +114,12 @@ test('a healthy trial requires live API identity, history, failed writes and eng
     body: checks.get(route),
   });
   await probeTrial(fetchRoute, 10);
+  const localOnly = route => {
+    assert.notEqual(route,'/v1/ui/environment-check');
+    return fetchRoute(route);
+  };
+  await probeTrial(localOnly, 10, [], {localEngineReady:true});
+  await assert.rejects(probeTrial(localOnly, 10, ['missing'], {localEngineReady:true}), /HISTORY/);
   await assert.rejects(probeTrial(fetchRoute, 10, ['session-123456789']), /HISTORY/);
   checks.get('/v1/health').approvalGuard = false;
   await assert.rejects(probeTrial(fetchRoute, 10), /GUARD/);

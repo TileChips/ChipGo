@@ -56,6 +56,110 @@ function windowsBundle(t) {
   return {root, resources, options, target, file, write, helper, image};
 }
 
+function testKeyring() {
+  const keys = new Map();
+  return {
+    getSelectedStorageBackend: () => 'gnome_libsecret',
+    isAsyncEncryptionAvailable: async () => true,
+    async encryptStringAsync(value) {
+      const token = crypto.randomBytes(32);
+      keys.set(token.toString('hex'), value);
+      return token;
+    },
+    async decryptStringAsync(token) {
+      return {result: keys.get(token.toString('hex'))};
+    },
+  };
+}
+
+test('startup checkpoint requires secure storage, an intact record and an active, unchanged set', async t => {
+  const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
+  const {openComponents} = require('../src/runtime/component-startup.cjs');
+  const {root, resources, options, file, helper, write} = windowsBundle(t);
+  const userData = path.join(root, 'profile');
+  const record = path.join(userData, 'component-checkpoint.json');
+  const storage = testKeyring();
+  const modes = [];
+  const start = (keyring = storage) => openComponents({...options, resources, userData}, {
+    storage: keyring, onVerified: (_ms, mode) => modes.push(mode),
+  });
+  async function check(mode, keyring) {
+    const instance = await start(keyring);
+    await instance.close();
+    assert.equal(modes.at(-1), mode);
+  }
+  write('dsh-runtime/preload.zst', 'preload');
+  const approved = buildComponentSet(resources, options);
+  await check('full');
+  write(helper.replace(/\.exe$/, '.log'), 'diagnostic output');
+  await check('metadata');
+  const original = JSON.parse(fs.readFileSync(record, 'utf8'));
+  fs.writeFileSync(record, JSON.stringify({...original, fingerprint: '1'.repeat(64)}));
+  await check('full');
+  fs.writeFileSync(record, '{');
+  await check('full');
+  await check('full', null);
+  await check('full', {...storage, isAsyncEncryptionAvailable: async () => false});
+  await check('metadata');
+  fs.copyFileSync(path.join(userData, 'activation.json'), path.join(userData, 'activation.journal'));
+  await check('full');
+  const before = fs.statSync(file(helper));
+  write(helper, 'broken');
+  fs.utimesSync(file(helper), before.atime, before.mtime);
+  await assert.rejects(start(), /INCOMPATIBLE id/);
+  write(helper, 'helper');
+  await check('full');
+  const alias = path.join(root, 'linked-helper');
+  fs.linkSync(file(helper), alias);
+  await assert.rejects(start(), /INCOMPATIBLE/);
+  fs.unlinkSync(alias);
+  write('dsh-runtime/extra.js', 'unknown');
+  await assert.rejects(start(), /INCOMPATIBLE id/);
+  fs.unlinkSync(file('dsh-runtime/extra.js'));
+  fs.unlinkSync(file('dsh-runtime/preload.zst'));
+  await assert.rejects(start(), /INCOMPATIBLE id/);
+  write('dsh-runtime/preload.zst', 'changed');
+  await assert.rejects(start(), /INCOMPATIBLE id/);
+  fs.unlinkSync(file(helper.replace(/\.exe$/, '.log')));
+  const next = buildComponentSet(resources, {...options, sequence: approved.sequence + 1});
+  const trial = await start();
+  try {
+    assert.equal(trial.trial, true);
+    assert.equal(modes.at(-1), 'full');
+    assert.equal(JSON.parse(fs.readFileSync(record)).id, approved.id);
+    await assert.rejects(trial.prepareEngine(), /Incomplete ChipGO Python runtime/);
+    await trial.commit();
+    assert.equal(JSON.parse(fs.readFileSync(record)).id, next.id);
+  } finally {
+    await trial.close();
+  }
+  await check('metadata');
+});
+
+test('startup metadata path avoids opening arbitrary dependencies and still hashes the launcher and preload', async t => {
+  const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
+  const {verifyStartupSet} = require('../src/runtime/compatibility.cjs');
+  const {resources, options, helper, write} = windowsBundle(t);
+  const entry = 'app.asar.unpacked/desktop/src/runtime/bindings.cjs';
+  write(entry, 'entry');
+  write('dsh-runtime/preload.zst', 'preload');
+  const approved = buildComponentSet(resources, options);
+  let checkpoint;
+  await verifyStartupSet(resources, options, () => {}, {
+    onMeasured: (mode, fingerprint) => { checkpoint = {...approved, fingerprint}; },
+  });
+  const opens = t.mock.method(fs, 'openSync');
+  let mode;
+  await verifyStartupSet(resources, options, () => {}, {
+    checkpoint, onMeasured: value => { mode = value; },
+  });
+  assert.equal(mode, 'metadata');
+  const paths = opens.mock.calls.map(call => path.relative(resources, call.arguments[0]).split(path.sep).join('/'));
+  assert.ok(paths.includes(entry));
+  assert.ok(paths.includes('dsh-runtime/preload.zst'));
+  assert.ok(!paths.includes(helper));
+});
+
 test('background startup verifies every file, retains the activation lock and rejects changed bytes', async t => {
   const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
   const {openComponents} = require('../src/runtime/component-startup.cjs');
@@ -490,7 +594,8 @@ test('Host fingerprint covers admission modules and is independent of directory 
   t.after(() => fs.rmSync(parent, {recursive:true, force:true}));
   const source = path.resolve(__dirname, '../..');
   for (const file of ['plugins/dsh/agent', 'engine/runner', 'core/src', 'core/package.json', 'plugins/dsh/shared',
-    'desktop/src/setup', 'desktop/src/runtime/trial-gate.cjs', 'engine/chipgo_engine/docker-identities.json',
+    'desktop/src/setup', 'desktop/src/runtime/trial-gate.cjs', 'desktop/src/runtime/runtime-gate.cjs',
+    'engine/chipgo_engine/docker-identities.json',
     'desktop/src/manual-library.cjs', 'desktop/src/agent-host.cjs', 'desktop/src/host-bootstrap.cjs',
     'desktop/src/session-store.cjs', 'engine/chipgo_engine/simulation-protocol.json', 'engine/chipgo_engine/flow-stages.json', 'engine/chipgo_engine/flow-providers.json',
     'engine/chipgo_engine/implementation-parameters.json', 'engine/chipgo_engine/orfs-lock.json', 'engine/chipgo_engine/platforms']) {

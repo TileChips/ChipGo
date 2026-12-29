@@ -73,7 +73,7 @@ async function existingDocker(sourceWorkspace) {
   return env;
 }
 
-async function setupDocker({resources,userData,version,engine:reference,prepareEngine,sourceWorkspace,onStage=()=>{},onProgress=()=>{},chooseImage,askAgain=false}) {
+async function setupDocker({resources,userData,version,engine:reference,prepareEngine,completeEngine,sourceWorkspace,onStage=()=>{},onProgress=()=>{},chooseImage,askAgain=false}) {
   onStage('docker-check');
   const {cli,endpoint,architecture}=await ensureDocker({onStage,linuxFallback:()=>prepareLinux({resources,userData,version,sourceWorkspace,onProgress,onStage})});
   let workspace = sourceWorkspace;
@@ -131,11 +131,15 @@ async function setupDocker({resources,userData,version,engine:reference,prepareE
   const {stdout}=await execute(cmd.executable,cmd.args,300000);
   const report=JSON.parse(stdout);
   if (!report.passed) throw Error(report.error || 'ChipGO Docker self-check failed');
-  if (!sourceWorkspace) markRuntimeReady({userData,version,engine:reference,report,endpoint,runtime:image});
+  if (!sourceWorkspace) {
+    const receiptData = {version,engine:reference,report,endpoint,runtime:image};
+    if (completeEngine) await completeEngine(receiptData);
+    else markRuntimeReady({userData,...receiptData});
+  }
   return runtime;
 }
 
-// Retry only the pre-Host phase. No second window, session or component trial.
+// A retry never creates a second window, session or component trial.
 async function prepareDesktop(options, retry, setup = setupDocker) {
   for (;;) {
     try {

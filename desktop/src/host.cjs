@@ -9,8 +9,8 @@ const readline = require('node:readline');
 const URL_PATTERN = /dsh web:\s+(http:\/\/\S+)/;
 
 class DshHost {
-  constructor({bin, profile, patch, env, logFile, onExit, onNativeRequest, uiText = (zh) => zh, executable = process.execPath, bootstrap = path.join(__dirname, 'host-bootstrap.cjs')}) {
-    Object.assign(this, {bin, profile, patch, env, logFile, onExit, onNativeRequest, uiText, executable, bootstrap});
+  constructor({bin, profile, patch, env, logFile, onExit, onNativeRequest, onRuntimeRequest, uiText = (zh) => zh, executable = process.execPath, bootstrap = path.join(__dirname, 'host-bootstrap.cjs')}) {
+    Object.assign(this, {bin, profile, patch, env, logFile, onExit, onNativeRequest, onRuntimeRequest, uiText, executable, bootstrap});
     this.proc = null;
     this.url = null;
     this.stderr = '';
@@ -43,7 +43,18 @@ class DshHost {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
       env: this.env,
     });
-    this.proc.on('message', message => {
+    const child = this.proc;
+    child.on('message', message => {
+      if (message?.type === 'chipgo-runtime-request' && this.onRuntimeRequest &&
+          typeof message.id === 'string' && /^[a-f0-9-]{36}$/.test(message.id) && !this.stopping && this.proc === child) {
+        const reply = result => {
+          if (this.proc !== child || this.stopping || !child.connected) return;
+          // A closing Host can disconnect between the check and the IPC write.
+          child.send({type:'chipgo-runtime-result', id:message.id, ...result}, () => {});
+        };
+        void Promise.resolve().then(this.onRuntimeRequest)
+          .then(env => reply({env}), error => reply({error:error.message || 'EDA setup failed'}));
+      }
       if (message?.type === 'eda-desktop-api') Promise.resolve(this.onNativeRequest?.(message)).catch(error => log.write('[desktop-api] ' + error.message + '\n'));
     });
     const ready = new Promise((resolve, reject) => {

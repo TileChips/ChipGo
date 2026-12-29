@@ -352,8 +352,17 @@ function pluginDeploymentHealthy(name, dir) {
 }
 
 /** Content identity for a copied deployment, including generated client assets. */
-function pluginFingerprint(dir) {
+function pluginFingerprint(dir, shim = false) {
   const hash = createHash('sha256');
+  if (shim) {
+    // Only the manifest and the absolute import shim are deployed. The host
+    // implementation stays in the separately verified application component.
+    for (const file of ['host.mjs', 'package.json']) {
+      if (!fs.lstatSync(path.join(dir, file)).isFile()) rejectPlugin(dir);
+    }
+    return hash.update(hostShim(dir)).update('\0')
+      .update(fs.readFileSync(path.join(dir, 'package.json'))).digest('hex');
+  }
   const visit = (folder, relative = '') => {
     for (const entry of fs.readdirSync(folder, {withFileTypes: true}).sort((a, b) => a.name.localeCompare(b.name))) {
       if (['node_modules', '.git', '.runtime', '.eda-runtime-copy.json'].includes(entry.name)) continue;
@@ -448,12 +457,12 @@ function ensureProfile(app, userData, prefs = DEFAULT_SETTINGS) {
     // upgrade/data-directory relocation.  Copies are a little larger but are
     // stable across those moves and avoid another broken junction on Windows.
     const forceCopy = process.env.EDA_STUDIO_FORCE_COPY_PLUGINS === '1';
-    let fingerprint;
+    let fingerprint = needsShim ? pluginFingerprint(target, true) : undefined;
     let preferCopy = false;
     try {
       const marker = JSON.parse(fs.readFileSync(copyMarker, 'utf8'));
       preferCopy = true; // Keep the working deployment method across upgrades.
-      fingerprint = pluginFingerprint(target);
+      fingerprint ??= pluginFingerprint(target);
       if (marker.target === target && marker.fingerprint === fingerprint) {
         const valid = !fs.lstatSync(link).isSymbolicLink() && !fs.existsSync(path.join(link, 'node_modules')) && (needsShim
           ? ['host.mjs','package.json'].every(file => fs.lstatSync(path.join(link,file)).isFile()) &&

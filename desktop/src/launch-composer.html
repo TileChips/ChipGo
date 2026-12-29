@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>ChipGO</title>
+<style>
+*{box-sizing:border-box}
+html{--accent:209;--ink:#192b3b;--muted:#53677c;--glass:255 255 255;--opacity:.86;color:var(--ink);font:14px system-ui,'Segoe UI','Microsoft YaHei UI','PingFang SC','Noto Sans CJK SC',sans-serif}
+html.dark{--ink:#eef3f7;--muted:#b9c8d8;--glass:29 39 51;color-scheme:dark}
+body{margin:18px;padding:15px 17px 12px;border-radius:23px;background:linear-gradient(115deg,rgb(var(--glass)/var(--opacity)),rgb(var(--glass)/.97));border:1px solid hsl(var(--accent) 55% 60%/.28);box-shadow:0 6px 17px hsl(var(--accent) 38% 20%/.09)}
+body:focus-within{border-color:hsl(var(--accent) 62% 57%/.62)}
+textarea{background:transparent;color:inherit;font:inherit;font-size:16px;line-height:1.55;display:block;width:100%;resize:none;outline:none;border:none;height:72px;padding:0}
+textarea::placeholder,span{color:var(--muted)}
+footer{display:flex;gap:12px;align-items:center;height:36px;margin-top:6px}
+span{flex:1;font-size:13px}
+button{border:0;border-radius:20px;padding:0 14px;min-width:36px;height:36px;font:inherit;cursor:pointer;color:white;background:hsl(var(--accent) 64% 44%)}
+button:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+button svg{display:block;width:20px;height:20px;margin:0 -6px}
+button[hidden]{display:none}
+</style>
+<textarea rows="3" maxlength="100000" spellcheck="false" autofocus></textarea>
+<footer><span role="status"></span><button id="dismiss" hidden></button><button id="send" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg></button></footer>
+</html>

@@ -29,6 +29,19 @@ import {failureClass} from './evaluation-events.mjs';
 import {select} from './select.mjs';
 import {askUser, questionText} from './adapters/questions.mjs';
 import {executionSummary} from './services/execution-summary.mjs';
+import {getHost} from './host-services.cjs';
+
+// Project commands always use the local, networkless sandbox, even in SSH
+// sessions. Task revisions can bind a new local image before starting a job.
+// Probes, proposals and restores select their runtime at the flow boundary.
+const executionTools = new Set(['project_run', 'task_revise', 'task_correct_admission']);
+const flowTools = new Set([
+  'eda_preflight',
+  'eda_environment',
+  'eda_resources',
+  'task_propose',
+  'eda_recover',
+]);
 
 const tracksOperation = (name, args) =>
   requiresWriteAccess(name, args) || ['eda_cancel', 'eda_recover'].includes(name);
@@ -456,8 +469,12 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
   let advanceTool;
   return (spec, run) => {
     if (!Object.hasOwn(toolPolicies, spec.name)) throw Error('Missing tool policy: ' + spec.name);
+    const {ensureRuntime, runtimeWaitMs} = getHost();
+    const waits =
+      executionTools.has(spec.name) ||
+      (toolPolicies[spec.name].physical && spec.name !== 'eda_cancel');
     (store.scopedTools ??= new Set()).add(spec.name);
-    const definition = defineTool({
+    const tool = defineTool({
       name: spec.name,
       description: spec.description,
       parameters: {
@@ -479,7 +496,7 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
         const {idempotency_key, ...input} = args ?? {};
         args = input;
         const session = store.forExec(exec);
-        const started = Date.now();
+        let started = Date.now();
         const task = session.task();
         const source = apiOperationContext.getStore() ? 'external-api' : 'model';
         const trace = (result, error = null) =>
@@ -560,11 +577,16 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
             };
           else {
             exec.signal?.throwIfAborted();
-            authorized = true;
             if (admitsAttempt) {
               session.admissionInProgress = true;
               admissionLease = true;
             }
+            if (waits && ensureRuntime) {
+              await ensureRuntime(exec.signal);
+              // Installing a toolchain is not part of a project's compute budget.
+              started = Date.now();
+            }
+            authorized = true;
             result = await dispatchOperation({
               operation,
               source,
@@ -678,6 +700,19 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
         }
       },
     });
+    // DSH reads the timeout when the call starts. Restore the original budget
+    // for every call after setup, including ones in other conversations.
+    const definition =
+      ensureRuntime && tool.timeoutMs && (waits || flowTools.has(spec.name))
+        ? {
+            ...tool,
+            get timeoutMs() {
+              return (
+                tool.timeoutMs + (process.env.CHIPGO_RUNTIME_DEFERRED === '1' ? runtimeWaitMs : 0)
+              );
+            },
+          }
+        : tool;
     if (spec.name === 'eda_advance') advanceTool = definition;
     ctx.tools.register(definition);
     toolsInventory.push(spec.name);

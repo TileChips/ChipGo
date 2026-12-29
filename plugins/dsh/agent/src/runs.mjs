@@ -345,6 +345,10 @@ export async function resumeRun(session,runId,{signal}={}) {
   if (!canResumeRun(recovered)) return recovered;
   const {paths,run,state}=recovered;
   const restore=async()=>{
+    // Local supervisor verification checks the original daemon and image pin.
+    // SSH recovery (including cancellation) only needs the host controller.
+    if (!['native', 'ssh'].includes(run.begin?.flowProfile?.runtime))
+      await getHost().ensureRuntime?.(signal);
     const lock=path.join(paths.dir,'resume.lock');
     const claim=()=>fs.writeFileSync(lock,JSON.stringify({pid:process.pid}),{flag:'wx'});
     try { claim(); }
@@ -508,6 +512,9 @@ export async function startRun(session, {tag, begin, projectFolder, designInputD
   assertWritable(session);
   signal?.throwIfAborted();
   if (!/^[A-Za-z0-9_-]{1,60}$/.test(String(tag || ''))) throw Error('Invalid EDA run tag');
+  // A new managed engine always needs a valid installation receipt. Wait
+  // before creating its run directory, freezing paths or pinning Docker.
+  await getHost().ensureRuntime?.(signal);
   const task=session.task?.();
   if(task && designInputDir){
     const root=session.taskDir, version='v'+task.version;
@@ -669,8 +676,10 @@ export async function sendRunRequest(session, runId, action, args = {}, {signal,
     if (action==='state') return recovered.state.engineState;
     if (PROGRESS_ACTIONS.has(action)) return runningResponse(runId,recovered.state.actionId);
   }
-  if (recovered.run.components && !['state','read','inspect','next','close','cancel'].includes(action))
+  if (recovered.run.components && !['state','read','inspect','next','close','cancel'].includes(action)) {
+    if (recovered.run.docker) await getHost().ensureRuntime?.(signal);
     verifyExecution(session.workspace,paths.dir,recovered.run,readJson(paths.configFile));
+  }
   const request = writeRequest(paths, action, args, recovered.run);
   const effectiveTimeout = recovered.run.begin?.model_supervised && PROGRESS_ACTIONS.has(action) ? 20000 :
     timeoutMs ?? Math.max(PROXY_TIMEOUT_MS(), (Number(recovered.run.begin?.timeout) || DEFAULT_STAGE_TIMEOUT_SECONDS) * 1000 + 360000);

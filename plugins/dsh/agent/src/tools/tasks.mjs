@@ -176,7 +176,7 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     }
     const proposal = await prepareProposal({
       definition, task, session, workspace: store.workspace, userRequest,
-      executionTarget: args.execution_target, launcherPdk, probeExecutionTarget,
+      executionTarget: args.execution_target, launcherPdk, probeExecutionTarget, signal: exec.signal,
     });
     if (proposal.blocked) return proposal;
     const {contract, selectedFlow, toolchain, benchmarkOrigin} = proposal;

@@ -9,12 +9,19 @@ const {contextBridge, ipcRenderer, webFrame} = require('electron');
 // Bundled into preload.bundle.cjs so the sandbox never needs a filesystem require.
 const {installBootOverlay, syncBootLanguage, HIDE_OFFICIAL_LOADING_CSS} = require('./startup-overlay.cjs');
 
+// Resolve history once per Host document, never on the local launch surface.
+let snapshot;
+function bootAppearance() {
+  return snapshot ??= ipcRenderer.sendSync('eda:boot-appearance');
+}
+
 // Host restarts use a new loopback origin. Seed DSH's owned selection before its
 // stores initialize, so reopening the app does not create an unsolicited blank.
 // Preserve a valid selection and leave first-use behavior unchanged when empty.
 if(location.protocol==='http:' && location.hostname==='127.0.0.1'){
   try {
-    const ids=ipcRenderer.sendSync('eda:boot-appearance')?.sessionIds;
+    require('./runtime-notice.cjs').runtimeNotice(ipcRenderer);
+    const ids=bootAppearance()?.sessionIds;
     if(Array.isArray(ids)&&ids.length){
       let selected=null;
       try {selected=JSON.parse(localStorage.getItem('dsh.sessions.current')||'{}').sessionId;} catch {}
@@ -52,7 +59,7 @@ if ((location.protocol === 'http:' && location.hostname === '127.0.0.1') || loca
   // Mutation observers run before rendering, including on reload and Host restart.
   const mount = () => {
     if (!document.documentElement) return false;
-    installBootOverlay(ipcRenderer.sendSync('eda:boot-appearance'));
+    installBootOverlay(bootAppearance());
     return true;
   };
   if (!mount()) {
@@ -85,7 +92,7 @@ function adoptTitle() {
 }
 function installTitleGuard() {
   if (process.isMainFrame && ['win32','linux'].includes(process.platform))
-    require('./window-caption.cjs').installWindowCaption(ipcRenderer.sendSync('eda:boot-appearance'),
+    require('./window-caption.cjs').installWindowCaption(bootAppearance(),
       listener => ipcRenderer.on('chipgo:caption-fullscreen',(_event,fullScreen)=>listener(fullScreen)),
       args => ipcRenderer.invoke('eda-desktop:caption-menu',args));
   adoptTitle();
@@ -143,7 +150,7 @@ const bridge = {
   registerPresentation: handler => {
     if(typeof handler!=='function')throw Error('A presentation handler is required');
     const listener=async (_event,message)=>{
-      if(!message || (message.method!=='caption-menu' && !require('../../plugins/dsh/shared/desktop-contract.cjs').presentationMethods.includes(message.method)))return;
+      if(!message || (message.method!=='caption-menu' && message.method!=='launch-conversation' && !require('../../plugins/dsh/shared/desktop-contract.cjs').presentationMethods.includes(message.method)))return;
       try {ipcRenderer.send('chipgo:presentation-result',{id:message.id,ok:true,value:await handler(message.method,message.args)});}
       catch(error){ipcRenderer.send('chipgo:presentation-result',{id:message.id,ok:false,error:{code:error?.code,message:String(error?.message || error)}});}
     };

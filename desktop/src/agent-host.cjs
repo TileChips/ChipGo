@@ -3,11 +3,14 @@
 const path = require('node:path');
 const {installHost} = require('../../plugins/dsh/agent/desktop.cjs');
 const {inTrial} = require('./runtime/trial-gate.cjs');
+const {createRuntimeGate, runtimeWaitMs} = require('./runtime/runtime-gate.cjs');
 
 installHost({
   api: 1,
   kind: 'desktop',
   inTrial,
+  ensureRuntime: createRuntimeGate(),
+  runtimeWaitMs,
   bootstrap: require.resolve('./host-bootstrap.cjs'),
   bundledSkills: path.resolve(__dirname, '../builtin-skills'),
   sessionStore: require('./session-store.cjs'),
@@ -26,6 +29,7 @@ installHost({
     'plugins/dsh/agent/desktop.cjs',
     'desktop/src/host-bootstrap.cjs',
     'desktop/src/runtime/trial-gate.cjs',
+    'desktop/src/runtime/runtime-gate.cjs',
     'desktop/src/setup/managed-runtime.cjs',
     'desktop/src/manual-library.cjs',
     'desktop/src/session-store.cjs',

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {zstdCompressSync} from 'node:zlib';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -6,7 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {adaptHarness} from './harness-adapters.mjs';
 import {adaptClientBrand} from './build-client-brand.mjs';
 import {verifyHarnessTree} from './harness-lock.mjs';
-import {runtimeFiles, launch} from '../tooling/components.mjs';
+import {runtimeFiles, launch, unpackHostPreload} from '../tooling/components.mjs';
 import manifest from '../runtime/dsh/package.json' with {type: 'json'};
 import lock from '../runtime/dsh/package-lock.json' with {type: 'json'};
 
@@ -22,7 +23,38 @@ function receipt(platform, arch) {
   return {platform, arch, version: manifest.version, flavor: 'adapted', inputs: digest.digest('hex')};
 }
 
-export function verifyRuntime(root, platform = process.platform, arch = process.arch) {
+// Keep original files for native resolution and detached launchers. Batch
+// small scripts so the packaged Host can load them with one sequential read.
+export function stagePreload(runtime, check = false) {
+  const file = path.join(runtime, 'preload.zst');
+  const entries = check ? unpackHostPreload(fs.readFileSync(file)) : new Map();
+  function visit(relative) {
+    const directory = path.join(runtime, 'node_modules', relative);
+    for (const item of fs.readdirSync(directory, {withFileTypes:true})) {
+      const name = relative + item.name;
+      if (item.isDirectory()) visit(name + '/');
+      else if (item.isFile() && /^[\w@./-]+\.[cm]?js$/.test(name)) {
+        const script = path.join(directory, item.name);
+        if (fs.statSync(script).size > 16384) continue;
+        const bytes = fs.readFileSync(script);
+        if (!check) entries.set(name, bytes);
+        else if (!entries.get(name)?.equals(bytes)) throw Error('Host preload mismatch: ' + name);
+        else entries.delete(name);
+      }
+    }
+  }
+  visit('');
+  if (check) {
+    if (entries.size) throw Error('Unexpected Host preload entries');
+    return;
+  }
+  const header = Array.from(entries, ([name, bytes]) => [name, bytes.length]);
+  const raw = Buffer.concat([Buffer.from(JSON.stringify(header) + '\n'), ...entries.values()]);
+  fs.writeFileSync(file, zstdCompressSync(raw));
+}
+
+export function verifyRuntime(root, platform = process.platform, arch = process.arch, packaged = root !== development) {
+  if (packaged) stagePreload(root, true);
   for (const file of ['package.json', 'package-lock.json']) {
     if (!fs.readFileSync(path.join(root, file)).equals(fs.readFileSync(path.join(desktop, 'runtime/dsh', file))))
       throw Error('Unexpected runtime manifest: ' + file);
@@ -76,7 +108,11 @@ export function filterRuntimeFiles(root, platform = process.platform, arch = pro
   // Keep executable code, dynamic assets and notices. These development
   // artifacts and other node-pty targets are never loaded by this runtime.
   const target = platform + '-' + arch;
+  // These packages ship their TypeScript sources alongside compiled JS.
+  // Restrict pruning to the reviewed trees. Other dependencies run from src/.
+  const compiledSource = /^node_modules\/(?:@deepseek-ai\/[^/]+|openai|@anthropic-ai\/sdk|zod)\/src\/.*\.tsx?$/;
   const unused = name => /\.(?:[cm]?js\.map|d\.[cm]?ts(?:\.map)?|pdb)$/i.test(name) ||
+    compiledSource.test(name) || name.startsWith('node_modules/@mixmark-io/domino/test/') ||
     /^node_modules\/node-pty\/prebuilds\//.test(name) && name.split('/')[3] !== target;
   function visit(relative) {
     for (const entry of fs.readdirSync(path.join(root, relative), {withFileTypes:true})) {
@@ -122,9 +158,10 @@ export function stageRuntime({check = false, refresh = false, rebuild = false, p
     verifyHarnessTree(next, manifest, lock, {production: true});
     adaptHarness(next, {refresh});
     adaptClientBrand(next, false, desktop);
+    if (packaging) stagePreload(next);
     fs.writeFileSync(path.join(next, 'receipt.json'), JSON.stringify(receipt(platform, arch)));
     // A fingerprint refresh needs a fresh process to reload the reviewed hashes.
-    if (!refresh) verifyRuntime(next, platform, arch);
+    if (!refresh) verifyRuntime(next, platform, arch, packaging);
     if (fs.existsSync(output)) fs.renameSync(output, previous);
     try {
       fs.renameSync(next, output);

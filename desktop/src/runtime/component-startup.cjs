@@ -1,12 +1,17 @@
 'use strict';
 
 const {Worker} = require('node:worker_threads');
+const {readCheckpoint, saveCheckpoint} = require('./component-checkpoint.cjs');
 
 // Keep the SQLite activation lock in the worker until the desktop exits. Only
 // a successful, fresh measurement can supply the component set to the Host.
-async function openComponents(options, {onProgress, onVerified, onFailure} = {}) {
+async function openComponents(options, {
+  onProgress, onVerified, onFailure,
+  storage = process.versions.electron ? require('electron').safeStorage : null,
+} = {}) {
+  const checkpoint = options.rollback ? null : await readCheckpoint(options.userData, storage);
   const worker = new Worker(require.resolve('./component-worker.cjs'), {
-    workerData: options,
+    workerData: {...options, checkpoint},
     execArgv: [],
   });
   let pending;
@@ -23,37 +28,43 @@ async function openComponents(options, {onProgress, onVerified, onFailure} = {})
   worker.on('message', message => {
     if (closed) return;
     if (message.progress) return onProgress?.(message.progress);
-    if (message.verifiedMs !== undefined) return onVerified?.(message.verifiedMs);
+    if (message.verifiedMs !== undefined) return onVerified?.(message.verifiedMs, message.mode);
     const request = pending;
     pending = null;
     if (message.error) request.reject(message.error);
     else request.resolve(message.result);
   });
-  function request(action) {
+  function request(action, data) {
     if (closed) throw Error('ACTIVATION_CLOSED');
     if (pending) throw Error('ACTIVATION_BUSY');
     return new Promise((resolve, reject) => {
       pending = {resolve, reject};
-      worker.postMessage(action);
+      worker.postMessage({action, data});
     });
   }
   function close() {
     if (!closed) {
       closed = true;
       pending?.reject(Error('ACTIVATION_CLOSED'));
-      worker.postMessage('close');
+      worker.postMessage({action: 'close'});
     }
     return exited;
   }
+  async function activate(action) {
+    const result = await request(action);
+    await saveCheckpoint(options.userData, storage, result.measurement);
+    return result;
+  }
   try {
-    let current = await request('open');
+    let current = await activate('open');
     return {
       id: current.status.id,
       expectedSessions: current.expectedSessions,
       get trial() { return current.trial; },
       status: () => current.status,
       prepareEngine: () => request('engine'),
-      async commit() { current = await request('commit'); },
+      completeEngine: data => request('completeEngine', data),
+      async commit() { current = await activate('commit'); },
       async fail() { current = await request('fail'); },
       close,
     };

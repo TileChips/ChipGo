@@ -146,11 +146,13 @@ function registerEnvironment({
     const url = new URL('/v1/ui/environment-check', selected.url);
     if (incoming.sessionId) url.searchParams.set('sessionId', incoming.sessionId);
     const run = incoming.action === 'run';
+    // The Host chooses the local or SSH target and waits for Docker only
+    // where needed. Do not charge first-time installation to the check.
     let response;
     try {
       response = await fetchLocalApi(selected, url, {
         method: run ? 'POST' : 'GET',
-        timeoutMs: 10000,
+        timeoutMs: run ? require('../runtime/runtime-gate.cjs').runtimeWaitMs + 10000 : 10000,
         headers: {'X-EDA-Operator-Token': operatorToken},
       });
     } catch (error) {

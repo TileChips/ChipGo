@@ -20,6 +20,7 @@ import {platformId} from '../../../../../engine/runner/platforms.mjs';
 import {readJson} from '../state.mjs';
 import {proposalExecution} from '@chipgo/core/policy/execution-policy';
 import {draftTarget, projectSelection, proposalTarget} from './flow-selection.mjs';
+import {runtimeFlow} from '../preflight.mjs';
 
 function frozenEvaluation(task) {
   const hashes = task?.sourceHashes;
@@ -65,6 +66,7 @@ export async function prepareProposal({
   userRequest,
   executionTarget,
   launcherPdk,
+  signal,
   probeExecutionTarget,
 }) {
   if (['ssh', 'local'].includes(definition.execution?.mode))
@@ -79,7 +81,9 @@ export async function prepareProposal({
     definition.flowProfile = orfsProfileForPdk(projectPdk);
   const target =
     executionTarget === undefined ? draftTarget(session) : await proposalTarget(executionTarget);
-  const selectedFlow = resolveTaskFlow(definition.flowProfile, target, toolchain);
+  const selectedFlow = await runtimeFlow(
+    () => resolveTaskFlow(definition.flowProfile, target, toolchain), signal,
+  );
   if (target || toolchain !== undefined) {
     if (!isBuiltinOrfs(selectedFlow.id))
       throw Error('Custom adapters use their registered execution target');

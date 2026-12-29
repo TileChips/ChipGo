@@ -16,7 +16,13 @@ function bindRuntime(shell = path.resolve(__dirname, '../..')) {
   const modules = pathToFileURL(path.join(runtime, 'node_modules/@deepseek-ai') + path.sep).href;
   const sources = ['../plugins/dsh/agent', '../engine/runner', 'src', 'tests'].map(dir =>
     pathToFileURL(path.join(shell, dir) + path.sep).href);
+  // Only the packaged web Host uses the verified preload. Detached tools,
+  // Electron and editable source trees keep Node's normal file loader.
+  const webHost = path.basename(path.dirname(shell)) === 'app.asar.unpacked' &&
+    process.env.EDA_STUDIO_DSH_SHELL === '1' && process.send && require('node:worker_threads').isMainThread &&
+    process.argv[1] === path.join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
   return registerHooks({
+    ...(webHost && require('./host-preload.cjs').hostPreload(runtime)),
     resolve(name, context, next) {
       if (!name.startsWith('@deepseek-ai/') || !sources.some(prefix => context.parentURL?.startsWith(prefix)))
         return next(name, context);

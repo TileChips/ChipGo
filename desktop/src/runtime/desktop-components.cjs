@@ -212,7 +212,7 @@ function openDesktopSet(userData, verified, {apiOnly = false, rollback = false} 
   }
 }
 
-async function probeTrial(request, pid, expectedSessions = []) {
+async function probeTrial(request, pid, expectedSessions = [], {localEngineReady = false} = {}) {
   const health = await request('/v1/health');
   if (
     health.status !== 200 ||
@@ -248,6 +248,10 @@ async function probeTrial(request, pid, expectedSessions = []) {
     if (!history.body.sessions.length || offset >= history.body.total) break;
   } while (missing.size);
   if (missing.size) throw Error('TRIAL_HISTORY');
+  // A packaged trial already verified the staged engine and ran bundled
+  // Python in the worker. A local daemon outage must not roll back healthy
+  // application files. Docker's own self-check still gates tool execution.
+  if (localEngineReady) return;
   const engine = await request('/v1/ui/environment-check', {});
   if (engine.status !== 200 || engine.body?.report?.status !== 'ready') throw Error('TRIAL_ENGINE');
 }

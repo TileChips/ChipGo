@@ -1,7 +1,8 @@
 import {dshDom} from './dsh-dom.mjs';
 // Public application presentation operations. Business writes still use Host RPC.
 import {openFeedback} from './settings-feedback.jsx';
-import {desktopBridge} from './bridge.js';
+import {launchConversation} from './launch-conversation.mjs';
+import {desktopBridge,loadSettings} from './bridge.js';
 import {closeTopModal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {closeWorkbenchDetail} from './details.jsx';
 import {closeWorkbenchSelect, selectSnapshot} from './workbench-select.jsx';
@@ -223,6 +224,7 @@ export function installPresentation(ctx,{openWorkbench,navigation,loadData,model
   const offPresentation=bridge.registerPresentation(async function present(method,args={}){
 
     if(!args || typeof args!=='object' || Array.isArray(args))throw Error('Expected an arguments object');
+    if(method==='launch-conversation')return launchConversation(ctx,navigation,loadSettings,args);
     if(method==='caption-menu'){
       if(args.action==='state')return sendCaptionState();
       if(args.action==='open' || args.action==='close'){

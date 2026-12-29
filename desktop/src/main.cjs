@@ -93,6 +93,10 @@ if (ownsInstance && !process.env.EDA_STUDIO_TEST_DATA) {
 }
 const userData = app.getPath('userData');
 let componentSet = null;
+let preparedEngine;
+let dockerRuntime;
+let launchComposer;
+const {backgroundRuntime, hostEnvironment} = require('./runtime/background-runtime.cjs');
 let checkingComponents = false;
 if (!app.isPackaged) app.setPath('sessionData', userData);
 let updates;
@@ -223,7 +227,13 @@ function nativePathAllowed(target) {
   });
 }
 
-const runtimeSelection = (prefs, options) => profile.selectWorkspace(prefs, app, userData, options);
+// The worker has already staged and verified the bundled engine. Its stable
+// workspace is also where history lives, even before the first Docker receipt.
+const runtimeSelection = (prefs, options) => {
+  if (preparedEngine && !process.env.EDA_WORKSPACE?.trim() && !prefs.workspace?.trim())
+    return {workspace:preparedEngine.workspace, binding:null};
+  return profile.selectWorkspace(prefs, app, userData, options);
+};
 
 function workbenchWorkspace() {
   return hostInfo?.workspace ?? null;
@@ -550,7 +560,11 @@ async function startHost({recoverApi = true} = {}) {
   env.CHIPGO_EXECUTION_TARGET_FILE = path.join(userData, 'eda-environment', 'execution-target.json');
   const {resourceEnv, readOptions} = require('./setup/runtime-options.cjs');
   Object.assign(env, resourceEnv(readOptions(prefs)));
-  env.NODE_COMPILE_CACHE = path.join(userData, 'host-compile-cache');
+  if (process.platform !== 'win32') env.NODE_COMPILE_CACHE = path.join(userData, 'host-compile-cache');
+  if (dockerRuntime && !apiOnly) {
+    const python = app.isPackaged ? require('./runtime/python.cjs').bundledPython(process.resourcesPath) : undefined;
+    hostEnvironment(env, python);
+  }
   hostInfo = {workspace, historyWorkspaces, binding, prefs, paths, bin:launch.bin, env, provider: paths.customProvider ? 'eda-gateway' : 'deepseek-official', model: prefs.model};
   removeApiDiscovery();
   host = new DshHost({
@@ -559,6 +573,10 @@ async function startHost({recoverApi = true} = {}) {
     env,
     logFile: path.join(userData, 'dsh-host.log'),
     onNativeRequest: nativeApi,
+    onRuntimeRequest: dockerRuntime && (() => {
+      if (checkingComponents) throw Error('COMPONENT_TRIAL');
+      return dockerRuntime.ensure();
+    }),
     onExit: info => {
       if (quitting) return;
       log(`host exited unexpectedly code=${info.code} signal=${info.signal}`);
@@ -646,7 +664,7 @@ const startupOverlay = (() => {
 let bootDocument = 0;
 let officialLoadingCssKey = null;
 // This progress belongs to the whole launch, not either of its two documents.
-const {stages:startupStages, toolchainFilePercent} = require('../../plugins/dsh/shared/startup-stages.cjs');
+const {stages:startupStages} = require('../../plugins/dsh/shared/startup-stages.cjs');
 let bootProgress = 0;
 let bootStage = 'launch';
 let bootStartedAt = Date.now();
@@ -695,6 +713,7 @@ async function waitForUiReadyAndReveal() {
   }
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   if (!ready) {
+    launchComposer?.close();
     await win.loadURL(errorPage(uiText('工作台加载超时，请重启应用。', 'Workbench loading timed out. Please restart the application.')));
     return;
   }
@@ -702,6 +721,10 @@ async function waitForUiReadyAndReveal() {
     await startupProgress('finishing');
     await wc.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   } catch { return; }
+  if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
+  const composer = launchComposer;
+  await composer?.connect();
+  if (launchComposer === composer) launchComposer = undefined;
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   await startupProgress('ready');
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
@@ -711,6 +734,7 @@ async function waitForUiReadyAndReveal() {
   // Keep the upstream splash suppression stylesheet installed for the lifetime
   // of this document. Removing it lets the native Harness loader flash during
   // late route changes.
+  if (dockerRuntime) notifyDocker(dockerRuntime.snapshot());
   log(`ui ready ms=${Math.round(performance.now() - startupAt)}`);
 }
 
@@ -854,7 +878,16 @@ async function createWindow(url) {
   if (process.env.EDA_STUDIO_DSH_DEVTOOLS === '1') win.webContents.openDevTools({mode: 'detach'});
   if (url) await win.loadURL(url);
   else {
-    await win.loadFile(path.join(__dirname, 'startup.html'));
+    const window = win;
+    // Establish the primary document before attaching a secondary rendering
+    // surface. Accessibility clients and window discovery must see it first.
+    await window.loadFile(path.join(__dirname, 'startup.html'));
+    if (quitting || window.isDestroyed()) return;
+    launchComposer = require('./launch-view.cjs').launchView(window,
+      () => ({...bootAppearance(),locale:uiLanguage() === 'zh' ? 'zh-CN' : 'en'}),
+      data => presentationApi('launch-conversation',data));
+    await launchComposer.loaded;
+    log('composer ready ms=' + Math.round(performance.now() - startupAt));
     if (app.isPackaged) await Promise.race([painted, new Promise(resolve => setTimeout(resolve, 250))]);
     // The startup splash ships bilingual copy switched by `html[lang]`; adopt the
     // application locale before the first paint of the loading state.
@@ -866,7 +899,7 @@ async function createWindow(url) {
 
 function bootAppearance() {
   const prefs = profile.loadPrefs(userData);
-  return {appearanceTheme:prefs.appearanceTheme, reduceTransparency:prefs.reduceTransparency,
+  return {launchComposer:!!launchComposer,appearanceTheme:prefs.appearanceTheme, reduceTransparency:prefs.reduceTransparency,
     progress:bootProgress, stage:bootStage, startedAt:bootProgress<100 ? bootStartedAt : undefined,
     dark:prefs.appearanceColorScheme === 'dark' || (prefs.appearanceColorScheme !== 'light' && nativeTheme.shouldUseDarkColors)};
 }
@@ -874,8 +907,16 @@ function bootAppearance() {
 ipcMain.on('eda:boot-appearance', (event) => {
   const url = event.senderFrame?.url || '';
   const startupUrl = require('node:url').pathToFileURL(path.join(__dirname, 'startup.html')).href;
-  event.returnValue = event.sender === win?.webContents && event.senderFrame === event.sender.mainFrame &&
-    (url === startupUrl || isHostUrl(url, host?.url)) ? {...bootAppearance(), fullScreen:win.isFullScreen(), locale:uiLanguage() === 'zh' ? 'zh-CN' : 'en', sessionIds:sessionStore.startupSessionIds(hostInfo?.paths?.dshHome || path.join(userData,'dsh-home'))} : {};
+  if (event.sender !== win?.webContents || event.senderFrame !== event.sender.mainFrame ||
+      (url !== startupUrl && !isHostUrl(url, host?.url))) {
+    event.returnValue = {};
+    return;
+  }
+  event.returnValue = {
+    ...bootAppearance(), launchComposer: url === startupUrl || !!launchComposer,
+    fullScreen:win.isFullScreen(), locale:uiLanguage() === 'zh' ? 'zh-CN' : 'en',
+    sessionIds:url === startupUrl ? [] : sessionStore.startupSessionIds(hostInfo.paths.dshHome),
+  };
 });
 async function qualifyDesktop() {
   const current=host;
@@ -906,7 +947,7 @@ async function qualifyDesktop() {
     }
     const response=await fetchLocalApi(selected,route,{...options,timeoutMs:15000});
     return {status:response.status,body:await response.json()};
-  },pid,componentSet.expectedSessions);
+  },pid,componentSet.expectedSessions,{localEngineReady:!!preparedEngine});
   if (quitting || !win || win.isDestroyed() || current.proc?.pid!==pid || current!==host)
     throw Error('TRIAL_INTERRUPTED');
   await componentSet.commit();
@@ -914,12 +955,62 @@ async function qualifyDesktop() {
     throw Error('TRIAL_INTERRUPTED');
   await current.openTrial(componentSet.id);
   checkingComponents=false;
+  dockerRuntime?.start();
   log('Component trial healthy '+componentSet.id);
   // Refresh capability menus and the session list after lifting the write guard.
   win.webContents.reload();
 }
 
 app.on('will-quit',()=>componentSet?.close());
+
+function notifyDocker(state) {
+  if (win && !win.isDestroyed() && isHostUrl(win.webContents.getURL(),host?.url))
+    win.webContents.send('chipgo:runtime-state', state);
+}
+
+function createDockerRuntime() {
+  const {prepareDesktop} = require('./setup/docker-runtime.cjs');
+  const sourceWorkspace = app.isPackaged ? undefined : fs.realpathSync(process.env.EDA_WORKSPACE);
+  const interactive = !apiOnly && !process.env.EDA_STUDIO_TEST_DATA;
+  let askAgain = process.argv.includes('--choose-image');
+  return backgroundRuntime({
+    log, stopped:() => quitting, notify:notifyDocker,
+    activate(env, workspace) {
+      Object.assign(process.env,env);
+      if (!app.isPackaged) process.env.EDA_WORKSPACE = workspace;
+      log('Docker ready ms=' + Math.round(performance.now() - startupAt));
+    },
+    prepare:progress => prepareDesktop({
+      askAgain,
+      chooseImage:interactive && app.isPackaged ? async () => {
+          const {response} = await dialog.showMessageBox(win, {
+            type:'question',
+            message:uiText('如何准备 EDA 工具镜像？', 'How should ChipGO prepare the EDA image?'),
+            detail:uiText('从 Docker Hub 下载经过校验的镜像，或用内置 Dockerfile 构建。首次构建需要联网，耗时较长。后续启动会复用已验证的镜像。',
+              'Download a verified image from Docker Hub or build from the bundled Dockerfile. The first build needs internet access and takes longer. ChipGO reuses the verified image on later launches.'),
+            buttons:[uiText('从 Docker Hub 拉取（推荐）','Pull from Docker Hub (recommended)'),uiText('本地构建','Build locally'),uiText('取消','Cancel')],
+            defaultId:0, cancelId:2,
+          });
+          return ['pull','build','cancel'][response];
+        } : null,
+      resources:app.isPackaged ? process.resourcesPath : null,
+      userData, version:appVersion(), sourceWorkspace,
+      prepareEngine:preparedEngine && (() => preparedEngine),
+      completeEngine:componentSet?.completeEngine,
+      onStage:stage => {
+        askAgain = false;
+        log('Docker setup step=' + stage);
+        progress(stage);
+      },
+      onProgress:sample => {
+        const {stage,step,steps,fraction} = sample;
+        if (stage === 'image-pull') progress(stage,require('./setup/image-progress.cjs').progressDetail(sample));
+        else if (stage === 'image-build') progress(stage,{zh:'步骤 '+step+'/'+steps,en:'Step '+step+'/'+steps});
+        else if (Number.isFinite(fraction)) progress('online-files',{percent:Math.floor(100 * Math.min(1,Math.max(0,fraction)))});
+      },
+    }),
+  });
+}
 
 app.whenReady().then(async () => {
   if (!ownsInstance) return;
@@ -971,6 +1062,10 @@ app.whenReady().then(async () => {
     return url;
   }
   const handle = require('./ipc/registry.cjs').createIpcRegistry({state, ipcMain, nativeHandlers});
+  ipcMain.on('chipgo:retry-runtime', event => {
+    try { assertDesktopSender(event,win,host?.url); } catch { return; }
+    if (!checkingComponents && dockerRuntime?.snapshot().status === 'failed') dockerRuntime.start();
+  });
   require('./ipc/window.cjs').registerWindow({
     handle,
     state,
@@ -1160,8 +1255,8 @@ app.whenReady().then(async () => {
           const percent = start + Math.floor(range * done / total);
           void startupProgress('components',percent,label+' · '+done+' / '+total);
         },
-        onVerified(ms) {
-          log('Component verification ms=' + ms);
+        onVerified(ms, mode) {
+          log('Component verification ms=' + ms + ' mode=' + mode);
           if (!apiOnly && !quitting) void startupProgress('activation');
         },
         onFailure(error) {
@@ -1175,66 +1270,23 @@ app.whenReady().then(async () => {
       checkingComponents = componentSet.trial;
       log('Verified desktop component set '+componentSet.id+' trial='+checkingComponents+' ms='+Math.round(performance.now()-started));
     }
-    let firstLaunch = false;
     if (app.isPackaged || (!process.env.EDA_STUDIO_TEST_DATA && process.env.EDA_WORKSPACE)) {
-      const {prepareDesktop} = require('./setup/docker-runtime.cjs');
       if (!apiOnly && !win) await createWindow();
-      const sourceWorkspace = app.isPackaged ? undefined : fs.realpathSync(process.env.EDA_WORKSPACE);
-      const interactive = !apiOnly && !process.env.EDA_STUDIO_TEST_DATA;
-      const runtime = await prepareDesktop({
-        askAgain:process.argv.includes('--choose-image'),
-        chooseImage:interactive && app.isPackaged ? async () => {
-          const {response} = await dialog.showMessageBox(win, {
-            type:'question',
-            message:uiText('如何准备 EDA 工具镜像？', 'How should ChipGO prepare the EDA image?'),
-            detail:uiText('从 Docker Hub 下载经过校验的镜像，或用内置 Dockerfile 构建。首次构建需要联网，耗时较长。后续启动会复用已验证的镜像。',
-              'Download a verified image from Docker Hub or build from the bundled Dockerfile. The first build needs internet access and takes longer. ChipGO reuses the verified image on later launches.'),
-            buttons:[uiText('从 Docker Hub 拉取（推荐）','Pull from Docker Hub (recommended)'),uiText('本地构建','Build locally'),uiText('取消','Cancel')],
-            defaultId:0, cancelId:2,
-          });
-          return ['pull','build','cancel'][response];
-        } : null,
-        resources:app.isPackaged ? process.resourcesPath : null,
-        userData, version:appVersion(), sourceWorkspace,
-        prepareEngine:componentSet?.prepareEngine,
-        onStage:stage=>{
-          if (stage !== 'docker-check') firstLaunch=true;
-          log('Docker setup step='+stage);
-          if (!apiOnly) void startupProgress(stage, Math.max(bootProgress, startupStages[stage].percent));
-        },
-        onProgress:progress=>{
-          if (apiOnly) return;
-          const {stage,step,steps,fraction}=progress;
-          if (stage==='image-pull' || stage==='image-build') {
-            const detail=stage==='image-pull'
-              ? require('./setup/image-progress.cjs').progressDetail(progress)
-              : uiText('正在构建镜像 · 步骤 ','Building image · Step ') + step + '/' + steps;
-            void startupProgress(stage,bootProgress,detail);
-          } else if (Number.isFinite(fraction)) void startupProgress('online-files',toolchainFilePercent(fraction));
-        },
-      }, !interactive ? null : async error => {
-        log('Environment setup failed: ' + error.message);
-        if (quitting || !win || win.isDestroyed()) return false;
-        const {response} = await dialog.showMessageBox(win, {
-          type:'warning',
-          message:uiText('EDA 环境准备失败', 'EDA setup failed'),
-          detail:error.message.slice(0, 1000),
-          buttons:[uiText('重试或更换来源', 'Retry or change source'), uiText('取消', 'Cancel')],
-          defaultId:0, cancelId:1,
-        });
-        return response === 0 && !quitting;
-      });
-      if (quitting) return;
-      if (!runtime) { app.quit(); return; }
-      const {EDA_WORKSPACE:engineRoot,...dockerEnv}=runtime.env;
-      Object.assign(process.env,dockerEnv);
-      if (!app.isPackaged) process.env.EDA_WORKSPACE=engineRoot;
+      if (componentSet) {
+        preparedEngine = await componentSet.prepareEngine();
+        if (quitting) return;
+        log('Engine workspace ready ms=' + Math.round(performance.now() - startupAt));
+      }
+      dockerRuntime = createDockerRuntime();
+      // Headless clients have no UI to report progress or offer a retry.
+      if (apiOnly) await dockerRuntime.ensure();
     }
     // Start the Host while the lightweight splash is being painted. The previous
     // sequential boot left the CPU and network idle during this first window load.
     const hostPromise = startHost();
     if (!apiOnly && !win) await createWindow();
-    await startupProgress('host', firstLaunch ? undefined : 35);
+    if (!apiOnly && !checkingComponents) dockerRuntime?.start();
+    await startupProgress('host', 35);
     const url = await hostPromise;
     await startupProgress('interface');
     if (!quitting && win && !win.isDestroyed()) {
@@ -1259,6 +1311,7 @@ app.whenReady().then(async () => {
         : uiText('组件试启失败，请重新安装上次可用的版本。','Component trial failed. Reinstall the last healthy version.');
       error=new Error(guidance+' '+error.message);
     }
+    launchComposer?.close();
     log('startup failed: ' + (error.stack || error));
     if (apiOnly) { app.exit(1); return; }
     const logTail = uiText('日志：', 'Log: ') + logFile;

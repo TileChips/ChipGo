@@ -21,6 +21,7 @@ import {randomUUID} from 'node:crypto';
 import {linuxPath} from '../../../../engine/runner/api/execution.mjs';
 import {atomicJsonWrite} from './state.mjs';
 import transport from '../../../../engine/runner/environment-command.cjs';
+import {getHost} from './host-services.cjs';
 
 export const PREFLIGHT_SCHEMA = 1;
 /** File name inside the per-Session state directory. */
@@ -31,6 +32,32 @@ const IMAGE_TIMEOUT_MS = 30000;
 const MAX_DETAIL_CHARS = 2000;
 const MAX_REMEDIATION_CHARS = 800;
 const MAX_CAPTURE_CHARS = 16 * 1024;
+
+// The first local resolution identifies the target. Resolve it again after
+// setup so a draft pins the verified image, never the generic ORFS lock.
+export async function runtimeFlow(resolve, signal) {
+  const flow = resolve();
+  const {ensureRuntime} = getHost();
+  if (!ensureRuntime || ['ssh', 'native'].includes(flow?.runtime)) return flow;
+  const pending = process.env.CHIPGO_RUNTIME_DEFERRED === '1';
+  await ensureRuntime(signal);
+  return pending ? resolve() : flow;
+}
+
+export function runtimeFailure(error, {workspace, distro, now = new Date()}) {
+  return {
+    schema: PREFLIGHT_SCHEMA, at: now.toISOString(), workspace, distro,
+    checks: [check('docker-runtime', 'Docker runtime', 'fail', error.message,
+      'Check Docker and retry the environment check to prepare the toolchain.')],
+    passed: false, summary: 'Docker runtime unavailable',
+  };
+}
+
+function controllerPython(platform) {
+  const python = process.env.CHIPGO_ENGINE_PYTHON;
+  if (getHost().ensureRuntime && path.isAbsolute(python || '')) return python;
+  return transport.nativePython(platform);
+}
 
 function clip(text, limit = MAX_DETAIL_CHARS) {
   const value = typeof text === 'string' ? text : String(text ?? '');
@@ -238,8 +265,10 @@ async function collect({workspace, distro, deep, platform, exec, now, inspectRun
 export async function collectPreflight({workspace, distro = 'Ubuntu', deep = false, platform = process.platform, exec = runCommand, now = new Date(), inspectRuntime = false, flow} = {}) {
   try {
     if(flow?.runtime==='ssh' && !flow.adapters)return await orfsSshPreflight({workspace,flow,platform,now,exec});
+    await getHost().ensureRuntime?.();
     return await collect({workspace, distro, deep, platform, exec, now, inspectRuntime, flow});
   } catch (error) {
+    if (error.code === 'RUNTIME_UNAVAILABLE') return runtimeFailure(error, {workspace, distro, now});
     return {
       schema: PREFLIGHT_SCHEMA,
       at: new Date(now).toISOString(),
@@ -274,7 +303,7 @@ export async function runOrfsSshDiagnostic({workspace,flow,platform=process.plat
     const source=engineDirectory(workspace);
     const inventory=path.join(dir,'engine-inventory.json');
     atomicJsonWrite(inventory,engineInventory.engineFiles(source));
-    return await exec(transport.nativePython(platform),
+    return await exec(controllerPython(platform),
       ['-X','utf8',path.join(source,'orfs_ssh_bridge.py'),'--'+action,profile,inventory,...args],{timeoutMs});
   } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 }
@@ -297,7 +326,8 @@ export async function sshResources(target,requiredMiB){
 async function scriptProbe(workspace,distro,flow,action,input,...args){
   const script=path.join(engineDirectory(workspace),'script_flow.py');
   if(['native','ssh'].includes(flow.runtime))
-    return {executable:transport.nativePython(),args:['-X','utf8',script,action,input,...args]};
+    return {executable:controllerPython(),args:['-X','utf8',script,action,input,...args]};
+  await getHost().ensureRuntime?.();
   const argv=['python3',await linuxPath(script,distro,{container:true}),action,
     await linuxPath(input,distro,{container:true}),...args];
   return transport.environmentCommand(argv,distro,process.platform,
@@ -359,8 +389,15 @@ async function sharedProfilePreflight(options){
   }
 }
 
-export async function writePreflight({workspace, sessionDir, distro = 'Ubuntu', deep = false, platform = process.platform, exec = runCommand, now = new Date(), log = null,flow=null} = {}) {
-  const record = flow?.adapters ? await sharedProfilePreflight({workspace,sessionDir,distro,flow,exec,now})
+export async function writePreflight({workspace, sessionDir, distro = 'Ubuntu', deep = false, platform = process.platform, exec = runCommand, now = new Date(), log = null, flow = null, resolve, signal} = {}) {
+  let record;
+  try {
+    flow = await runtimeFlow(resolve ?? (() => flow), signal);
+  } catch (error) {
+    if (error.code !== 'RUNTIME_UNAVAILABLE') throw error;
+    record = runtimeFailure(error, {workspace, distro, now});
+  }
+  record ??= flow?.adapters ? await sharedProfilePreflight({workspace,sessionDir,distro,flow,exec,now})
     : await collectPreflight({workspace, distro, deep, inspectRuntime:deep, platform, exec, now, flow});
   const file = path.join(sessionDir, PREFLIGHT_FILE);
   let relative = null;
@@ -379,7 +416,7 @@ export async function writePreflight({workspace, sessionDir, distro = 'Ubuntu', 
 export function adapterMemory(requiredMiB, {flow,session,signal,probe,args,env=process.env} = {}) {
   // Only native adapters consume the desktop host's memory budget. On
   // Docker Desktop the Linux kernel reports a separate, often smaller pool.
-  if (flow?.runtime === 'linux' && env.CHIPGO_EDA_IMAGE) {
+  if (flow?.runtime === 'linux' && (env.CHIPGO_EDA_IMAGE || getHost().ensureRuntime)) {
     const minimum = Number.isInteger(requiredMiB) && requiredMiB > 0 ? Math.max(512,requiredMiB) : requiredMiB;
     return probe(session,{...args,minimum_memory_mib:minimum},signal);
   }

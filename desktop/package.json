@@ -228,6 +228,7 @@
         "filter": [
           "package.json",
           "package-lock.json",
+          "preload.zst",
           "receipt.json"
         ]
       },

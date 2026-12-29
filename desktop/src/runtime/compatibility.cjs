@@ -172,7 +172,7 @@ function componentOwner(name, target) {
     if (file.startsWith('node_modules/@chipgo/core/')) return 'core';
     if (
       /^(?:engine|plugins\/dsh|desktop\/(?:builtin-skills|examples)|node_modules)\//.test(file) ||
-      /^desktop\/src\/(?:agent-host\.cjs$|host(?:-bootstrap)?\.cjs$|profile\.cjs$|runtime\/(?:bindings|trial-gate)\.cjs$)/.test(
+      /^desktop\/src\/(?:agent-host\.cjs$|host(?:-bootstrap)?\.cjs$|profile\.cjs$|runtime\/(?:bindings|trial-gate|runtime-gate|host-preload)\.cjs$)/.test(
         file,
       )
     )
@@ -182,42 +182,74 @@ function componentOwner(name, target) {
   throw Error('INCOMPATIBLE unowned file ' + name);
 }
 
+function collectEntries(entries, relative, visit, files) {
+  for (const entry of entries) {
+    const name = relative ? relative + '/' + entry.name : entry.name;
+    check(!/[\\:]/.test(entry.name), 'path');
+    if (entry.isDirectory()) visit(name);
+    else {
+      check(entry.isFile(), 'linked or special file ' + name);
+      files.push(name);
+    }
+  }
+}
+
 function listFiles(root) {
   check(fs.lstatSync(root).isDirectory(), 'resource root');
   const files = [];
   function visit(relative) {
-    for (const entry of fs.readdirSync(path.join(root, relative), {withFileTypes: true})) {
-      const name = relative ? relative + '/' + entry.name : entry.name;
-      check(!/[\\:]/.test(entry.name), 'path');
-      if (entry.isDirectory()) visit(name);
-      else {
-        check(entry.isFile(), 'linked or special file ' + name);
-        files.push(name);
-      }
-    }
+    const entries = fs.readdirSync(path.join(root, relative), {withFileTypes: true});
+    collectEntries(entries, relative, visit, files);
   }
   visit('');
+  return files.sort();
+}
+
+async function parallel(items, run) {
+  let next = 0;
+  async function consume() {
+    while (next < items.length) await run(items[next++]);
+  }
+  await Promise.all(Array.from({length: Math.min(windowsReadAhead, items.length)}, consume));
+}
+
+// NTFS directory traversal itself is expensive. Keep a bounded number of
+// independent reads in flight, then restore the same order as packaging.
+async function windowsFiles(root) {
+  let dirs = [''];
+  const files = [];
+  while (dirs.length) {
+    const level = dirs;
+    dirs = [];
+    await parallel(level, async relative => {
+      const entries = await fs.promises.readdir(path.join(root, relative), {withFileTypes: true});
+      collectEntries(entries, relative, name => dirs.push(name), files);
+    });
+  }
   return files.sort();
 }
 
 // Prefix each stream with an unambiguous name, byte length and mode. Bound
 // memory independently of binary size and refuse a link swapped in at open.
 const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-function fileDigest() {
+function fileDigest(metadata) {
   const hash = createHash('sha256');
   const buffer = Buffer.allocUnsafe(512 * 1024);
   let size = 0;
   return {
     append(name, fd) {
       try {
-        const stat = fs.fstatSync(fd);
-        check(stat.isFile(), name);
-        hash.update(JSON.stringify([name, stat.size, stat.mode & 0o7777]) + '\n');
+        const stat = fs.fstatSync(fd, {bigint: true});
+        const lengthExpected = Number(stat.size);
+        check(stat.isFile() && Number.isSafeInteger(lengthExpected), name);
+        const critical = metadata?.add(name, stat);
+        hash.update(JSON.stringify([name, lengthExpected, Number(stat.mode) & 0o7777]) + '\n');
         let length = 0;
-        while (length < stat.size) {
-          const bytes = fs.readSync(fd, buffer, 0, Math.min(stat.size - length, buffer.length));
+        while (length < lengthExpected) {
+          const bytes = fs.readSync(fd, buffer, 0, Math.min(lengthExpected - length, buffer.length));
           check(bytes > 0, name);
           hash.update(buffer.subarray(0, bytes));
+          critical?.update(buffer.subarray(0, bytes));
           length += bytes;
         }
         check(fs.readSync(fd, buffer, 0, 1) === 0, name);
@@ -230,8 +262,8 @@ function fileDigest() {
   };
 }
 
-function digestFiles(root, files, fileChecked) {
-  const digest = fileDigest();
+function digestFiles(root, files, fileChecked, metadata) {
+  const digest = fileDigest(metadata);
   for (const name of files) {
     digest.append(name, fs.openSync(path.join(root, name), readFlags));
     fileChecked?.();
@@ -242,8 +274,8 @@ function digestFiles(root, files, fileChecked) {
 // On Windows most cold-start I/O time is spent opening thousands of small
 // files. Overlap the opens, but consume the same handles in canonical order.
 // Never buffer entire files or trust a previous installation's measurements.
-async function digestWithReadAhead(root, files, fileChecked) {
-  const digest = fileDigest();
+async function digestWithReadAhead(root, files, fileChecked, metadata) {
+  const digest = fileDigest(metadata);
   const pending = [];
   let next = 0;
   function enqueue() {
@@ -280,10 +312,10 @@ function digestComponent(root) {
 const windowsHelperLog =
   'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.log';
 
-function inspectBundle(resources, {target}, installed) {
+function bundleFiles(resources, {target}, installed, inventory = listFiles(resources)) {
   check(targets.includes(target), 'target');
   const files = Object.fromEntries(names.map((name) => [name, []]));
-  for (const file of listFiles(resources)) {
+  for (const file of inventory) {
     if (file === 'component-set.json') continue;
     if (installed && target === 'win32-x64' && file === windowsHelperLog) {
       const stat = fs.lstatSync(path.join(resources, file));
@@ -292,6 +324,10 @@ function inspectBundle(resources, {target}, installed) {
     }
     files[componentOwner(file, target)].push(file);
   }
+  return files;
+}
+
+function inspectBundle(resources, {target}, files) {
   const bytes = (name) => fs.readFileSync(path.join(resources, name));
   const read = (name) => JSON.parse(bytes(name));
   const node = read('host-runtime/runtime.json');
@@ -332,7 +368,7 @@ function inspectBundle(resources, {target}, installed) {
       toolchainSha256: sha(bytes('eda-setup/toolchain-linux-x64.json')),
     },
   };
-  return {files, components};
+  return components;
 }
 
 function measuredSet({target, channel}, components) {
@@ -341,7 +377,8 @@ function measuredSet({target, channel}, components) {
 }
 
 function measureBundledSet(resources, options, {installed = false} = {}) {
-  const {files, components} = inspectBundle(resources, options, installed);
+  const files = bundleFiles(resources, options, installed);
+  const components = inspectBundle(resources, options, files);
   for (const name of names) Object.assign(components[name], digestFiles(resources, files[name]));
   return measuredSet(options, components);
 }
@@ -352,7 +389,7 @@ function approval(resources, options) {
   const file = path.join(resources, 'component-set.json');
   check(fs.lstatSync(resources).isDirectory(), 'resources');
   const stat = fs.lstatSync(file);
-  check(stat.isFile() && stat.size < 64 * 1024, 'manifest');
+  check(stat.isFile() && stat.nlink === 1 && stat.size < 64 * 1024, 'manifest');
   return validateComponentSet(JSON.parse(fs.readFileSync(file, 'utf8')), options);
 }
 
@@ -371,22 +408,81 @@ function verifyBundledSet(resources, options) {
   }
 }
 
+// Check the shell, launcher and the executable Host preload by content even
+// on a warm start. The Node executable is also hashed by packagedNode before
+// spawn. The immutable approved set binds the complete bundle, not a version.
+function startupFile(name) {
+  return name === 'app.asar' || name === 'dsh-runtime/preload.zst' ||
+    name === 'host-runtime/runtime.json' || name.startsWith('chipgo-workbench/') ||
+    name.startsWith('app.asar.unpacked/desktop/src/') ||
+    name.startsWith('dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin');
+}
+
+function installation(resources, approved) {
+  const hash = createHash('sha256').update(JSON.stringify([path.resolve(resources), approved]));
+  let supported = true;
+  let precise = false;
+  return {
+    // During full verification these stats come from the very same handles
+    // as the measured bytes. Never seal a second, later snapshot of the tree.
+    add(name, stat) {
+      check(stat.isFile() && stat.nlink === 1n, name);
+      if (stat.ino === 0n || stat.ctimeNs <= 0n) supported = false;
+      if (stat.ctimeNs % 1000000n !== 0n) precise = true;
+      hash.update(JSON.stringify(name) + ' ' + [
+        stat.dev, stat.ino, stat.mode, stat.size, stat.birthtimeNs, stat.ctimeNs, stat.mtimeNs,
+      ].join(' ') + '\n');
+      return startupFile(name) ? hash : null;
+    },
+    finish: () => supported && precise ? hash.digest('hex') : null,
+  };
+}
+
+async function unchanged(resources, approved, files, checkpoint) {
+  const metadata = installation(resources, approved);
+  const critical = fileDigest(metadata);
+  const inventory = names.flatMap(name => files[name]);
+  const stats = new Map();
+  if (approved.target === 'win32-x64') {
+    await parallel(inventory, async name => {
+      if (!startupFile(name))
+        stats.set(name, await fs.promises.lstat(path.join(resources, name), {bigint: true}));
+    });
+  }
+  for (const name of inventory) {
+    const file = path.join(resources, name);
+    if (startupFile(name)) critical.append(name, fs.openSync(file, readFlags));
+    else metadata.add(name, stats.get(name) || fs.lstatSync(file, {bigint: true}));
+  }
+  return metadata.finish() === checkpoint.fingerprint;
+}
+
 // Runs only on the startup worker. Packaging keeps the synchronous API.
-async function verifyStartupSet(resources, options, onProgress) {
+async function verifyStartupSet(resources, options, onProgress, {checkpoint, onMeasured} = {}) {
   try {
     const approved = approval(resources, options);
-    const {files, components} = inspectBundle(resources, options, true);
+    const inventory = options.target === 'win32-x64' ? await windowsFiles(resources) : listFiles(resources);
+    const files = bundleFiles(resources, options, true, inventory);
     const total = names.reduce((count, name) => count + files[name].length, 0);
     let done = 0;
     const checked = () => onProgress(++done, total);
     onProgress(0, total);
+    if (checkpoint?.id === approved.id && checkpoint.sequence === approved.sequence && hex(checkpoint.fingerprint) &&
+        await unchanged(resources, approved, files, checkpoint)) {
+      onProgress(total, total);
+      onMeasured?.('metadata');
+      return approved;
+    }
+    const metadata = installation(resources, approved);
+    const components = inspectBundle(resources, options, files);
     for (const name of names) {
       const digest = options.target === 'win32-x64'
-        ? await digestWithReadAhead(resources, files[name], checked)
-        : digestFiles(resources, files[name], checked);
+        ? await digestWithReadAhead(resources, files[name], checked, metadata)
+        : digestFiles(resources, files[name], checked, metadata);
       Object.assign(components[name], digest);
     }
     matchSet(approved, measuredSet(options, components));
+    onMeasured?.('full', metadata.finish());
     return approved;
   } catch (error) {
     throw incompatible(error);
