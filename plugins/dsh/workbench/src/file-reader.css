@@ -133,8 +133,8 @@ body[data-ds-dark-theme] .eda-file-tree svg:is([data-file-type=timing],[data-fil
   font:inherit; display:block; font-variant-ligatures:none; border:0; background:none; padding:0 10px 0 4px;
 }
 .eda-reader .eda-report-line[data-report-selected] { background:var(--reader-selection); }
-.eda-reader-gutter { display:flex; justify-content:flex-end; align-items:flex-start; min-width:0; position:relative; border-left:2px solid transparent; }
-.eda-reader [data-report-selected] > .eda-reader-gutter { border-left-color:var(--eda-accent-text); }
+.eda-reader-gutter { display:flex; justify-content:flex-end; align-items:flex-start; min-width:0; position:relative; }
+.eda-reader [data-report-selected] .eda-file-line-number { color:var(--eda-accent-text); font-weight:600; }
 .eda-reader [data-file-cited] > .eda-reader-gutter::before { content:''; position:absolute; left:3px; top:8px; width:4px; height:4px; border-radius:999px; background:var(--eda-accent-text); }
 .eda-reader .eda-file-line-number, .eda-reader .eda-reader-fold { font:inherit; color:var(--reader-gutter); user-select:none; border:0; background:none; cursor:pointer; min-height:20px; }
 .eda-reader .eda-file-line-number { flex:1; padding:0 1px 0 0; min-width:0; text-align:right; }
@@ -208,7 +208,7 @@ body :is(.dsh-layout__frame, dialog) .eda-reader .eda-reader-scroll:focus-visibl
 .eda-reader .eda-report-line[data-diff="added"] { background:color-mix(in srgb,var(--eda-ok-text) 14%,var(--reader-paper)); }
 .eda-reader .eda-report-line[data-diff="removed"] { background:color-mix(in srgb,var(--eda-bad-text) 13%,var(--reader-paper)); }
 .eda-reader .eda-report-line[data-diff="section"] { color:var(--eda-accent-text); }
-.eda-reader [data-file-changed] .eda-reader-gutter { box-shadow:inset 2px 0 var(--eda-ok-text); }
+.eda-reader [data-file-changed] .eda-file-line-number { color:var(--eda-ok-text); font-weight:600; }
 .eda-reader-review { flex:none; font-size:var(--eda-type-12); background:var(--reader-chrome); }
 .eda-reader-review strong { margin-inline-end:auto; }
 .eda-reader-review > p { margin:4px 8px; }

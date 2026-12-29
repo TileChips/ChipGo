@@ -18,7 +18,7 @@ body[data-eda-appearance][data-cm-liquid-mode="optical"],body[data-eda-appearanc
   --cm-lens-fill:hsl(var(--cm-hue) 42% 96% / .14);
   --cm-lens-bright:rgb(255 255 255 / .76);
   --cm-lens-dark:hsl(var(--cm-hue) 30% 30% / .22);
-  --cm-lens-shadow:0 3px 12px hsl(var(--cm-hue) 28% 22% / .075);
+  --cm-lens-shadow:var(--cmx-depth-1);
   --cm-lens-rim:inset 0 1px 1px var(--cm-lens-bright),inset 0 -1px 1px var(--cm-lens-dark);
   --cm-lens-ambient:blur(1.4px) saturate(1.05);
   background-image:var(--cm-backdrop);
@@ -35,7 +35,6 @@ body[data-ds-dark-theme][data-eda-appearance][data-cm-liquid-mode] {
   --cm-lens-fill:hsl(var(--cm-hue) 22% 13% / .34);
   --cm-lens-bright:rgb(225 240 255 / .28);
   --cm-lens-dark:rgb(0 0 0 / .48);
-  --cm-lens-shadow:0 5px 18px rgb(0 0 0 / .22);
 }
 :where([data-cm-liquid]) {position:relative;isolation:isolate;}
 body[data-cm-liquid-mode] [data-cm-liquid] {

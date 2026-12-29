@@ -869,7 +869,7 @@ export function overviewAcceptanceChecks(run) {
       electrical === true && drv?.passed === false ? false : electrical,rules),
     check('klayout-drc',lz('版图 DRC','Layout DRC'),lz('最终版图 DRC 报告','Final layout DRC report'),violations(metrics.layoutDrc),layoutResults),
     lvsSkip ? {id:'lvs',label:lvsLabel,state:'skipped',
-      statusLabel:lvsMode==='skipped_non_native' ? lz('已跳过','Skipped') : lvsSkip,
+      statusLabel:lvsMode==='skipped_non_native' ? statusBadgeLabel('skipped') : lvsSkip,
       detail:lvsMode==='skipped_non_native' ? lz('未比对版图与参考网表','No layout-to-netlist comparison')
         : lz('修复版图 DRC 后重新验收','Recheck after fixing layout DRC')}
       : check('lvs',lvsLabel,lvsBasis,metrics.lvsPass),

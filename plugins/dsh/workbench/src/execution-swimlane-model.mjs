@@ -57,6 +57,31 @@ export function executionWidths(durations,available,zoom=1) {
   });
 }
 
+// Markers have a minimum visible size even when the time between them is tiny.
+// Stagger only the colliding glyphs. Time coordinates and coverage stay intact.
+export function positionExecutionMarks({start, duration, track}, entries) {
+  const scale = duration > 0 ? track / duration : 0;
+  const ends = [];
+  const items = entries.map(entry => {
+    const interval = entry.event.kind === 'stage';
+    const point = !interval && entry.start === entry.end;
+    // The decision diamond is narrower than the circular event glyphs.
+    const diamond = entry.event.kind === 'decision' && entry.event.status !== 'failed';
+    const minimum = interval || (point && diamond) ? 10 : 14;
+    const at = (entry.start - start) * scale;
+    const length = (entry.end - entry.start) * scale;
+    const width = Math.max(minimum, length);
+    // Stage bars stay inside the axis. Short operations use the track's side
+    // padding so their centers stay at the measured midpoint at either edge.
+    const left = interval ? Math.max(0, Math.min(at, track - width)) : at + (length - width) / 2;
+    let level = ends.findIndex(right => right + 1 <= left);
+    if (level < 0) level = ends.length;
+    ends[level] = left + width;
+    return {entry, level, left:point ? at : left, width:point ? undefined : width};
+  });
+  return {items, levels:ends.length};
+}
+
 function coverage(entries) {
   const boundaries = [...new Set(entries.flatMap(entry => [entry.start, entry.end]))].sort((a,b) => a-b);
   const segments = [];

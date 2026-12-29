@@ -16,6 +16,11 @@ body :is([data-row-key], [data-conversation-scroll], [data-eda-workbench-scroll]
   outline-offset: -3px;
 }
 
+/* The settings list scrolls flush against the first and last buttons. */
+body[data-eda-appearance] [data-shortcut-modal="settings"] .dsh-settings-general__navList .dsh-settings-general__navCell:focus-visible {
+  outline-offset: -2px;
+}
+
 body .dsh-layout__frame > .dsh-layout__handle[role="separator"]:focus-visible {
   outline: none;
 }

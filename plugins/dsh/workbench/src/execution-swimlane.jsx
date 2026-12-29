@@ -1,19 +1,74 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {IconArrowRight, IconFile, IconFlow, IconTag} from './icons.jsx';
+import {IconArrowRight, IconCheckCircle, IconClose, IconFile, IconFlow, IconRefresh, IconTag} from './icons.jsx';
 import {lz} from './i18n.js';
 import {attemptList, fmtByUnit, fmtDate, stageStates} from './format.mjs';
 import {attemptLabel, clockDuration, executionBadgeState, executionEventTitle, executionMetrics, executionStatusLabel, phaseLabel, verifierVerdictLabel} from './execution-format.mjs';
 import {StatusBadge} from './surfaces.jsx';
-import {executionWidths, inspectExecution, organizeExecution} from './execution-swimlane-model.mjs';
-import {ChartHint, ChartMark, useChartWidth} from './chart.jsx';
+import {executionWidths, inspectExecution, organizeExecution, positionExecutionMarks} from './execution-swimlane-model.mjs';
+import {ChartHint, useChartWidth} from './chart.jsx';
 import {chartScale, chartStatus} from './chart-spec.mjs';
 
-const labels = {
-  stage:['执行阶段','Stage'], operation:['运行操作','Operation'], decision:['审阅决策','Review decision'],
-  probe:['探针','Probe'], repair:['修复与重启','Repair and restart'], reuse:['检查点复用','Checkpoint reuse'],
-  failure:['失败','Failure'], gap:['无记录','Unrecorded'],
+function TraceIcon({children}) {
+  return <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+    strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    {children}
+  </svg>;
+}
+
+// Use the same silhouettes in the key, the tracks and the selected event.
+const marks = {
+  stage:{
+    label:['执行阶段','Stage'],
+    hint:['横条的长度表示阶段用时。','Bar length shows how long the stage ran.'],
+    icon:<TraceIcon><rect x="1" y="5" width="14" height="6" rx="3" fill="currentColor" stroke="none"/></TraceIcon>,
+  },
+  operation:{
+    label:['运行操作','Operation'],
+    hint:['启动、结束或控制运行的操作。','An action that starts, ends or controls the run.'],
+    icon:<TraceIcon><path fill="currentColor" stroke="none" fillRule="evenodd"
+      d="M8 1a7 7 0 1 0 0 14A7 7 0 1 0 8 1ZM6.2 4.6v6.8L11.6 8Z"/></TraceIcon>,
+  },
+  decision:{
+    label:['审阅决策','Review decision'],
+    hint:['审阅阶段结果后决定下一步。','A decision about the next step after reviewing results.'],
+    icon:<TraceIcon><rect x="3.3" y="3.3" width="9.4" height="9.4" rx="1.5"
+      transform="rotate(45 8 8)" fill="currentColor" strokeWidth="1"/></TraceIcon>,
+  },
+  probe:{
+    label:['探针','Probe'],
+    hint:['检查布线拥塞和可布线性。','A probe to assess congestion and routability.'],
+    icon:<TraceIcon><circle cx="8" cy="8" r="5"/><path d="M8 1v3M8 12v3M1 8h3M12 8h3"/>
+      <circle cx="8" cy="8" r="1.4" stroke="none" fill="currentColor"/></TraceIcon>,
+  },
+  repair:{
+    label:['修复与重启','Repair and restart'],
+    hint:['应用修复或重新开始一次尝试。','A repair or a restart of the run.'],
+    icon:<IconRefresh strokeWidth="2.6"/>,
+  },
+  reuse:{
+    label:['检查点复用','Checkpoint reuse'],
+    hint:['沿用之前尝试中已完成的阶段。','A stage restored from an earlier attempt.'],
+    icon:<IconTag className="eda-execution-tag-icon" strokeWidth="2.2"/>,
+  },
+  failure:{
+    label:['失败','Failure'],
+    hint:['阶段或操作执行失败。','A stage or operation failed.'],
+    icon:<TraceIcon><circle cx="8" cy="8" r="6.2"/><path d="m6 6 4 4m0-4-4 4"/></TraceIcon>,
+  },
+  gap:{
+    label:['无记录','Unrecorded'],
+    hint:['该时段缺少执行记录。','No execution records cover this interval.'],
+    icon:<TraceIcon><rect x="1" y="4" width="14" height="8" rx="2.5" strokeWidth="1.2"/>
+      <path d="m2 10 5-6m-2 8 6.5-8M9.5 12l5-6" strokeWidth="1.1"/></TraceIcon>,
+  },
 };
-const markOf = event => event.status === 'failed' ? 'failure' : event.kind;
+const markOf = event => event.status === 'failed' ? 'failure'
+  : Object.hasOwn(marks, event.kind) ? event.kind : 'operation';
+const results = {
+  pass:<IconCheckCircle strokeWidth="2.4"/>,
+  fail:marks.failure.icon,
+  pending:<TraceIcon><circle cx="8" cy="8" r="6.2"/><path d="M8 4.5V8l2.5 1.5"/></TraceIcon>,
+};
 const durationLabel = ms => ms > 0 && ms < 1000 ? `${Math.round(ms)} ms` : clockDuration(ms / 1000);
 const elapsed = (column, at) => durationLabel(Math.max(0, at - column.start));
 const unknownTime = () => lz('时间未知','Time unknown');
@@ -33,15 +88,18 @@ const rangeStyle = (column, start, end) => ({
 const ticksFor = (duration,step,width) => {
   if(duration<=0)return [0];
   const ticks=[0];
+  // Edge labels sit inside the track. Interior ticks are centered on their marks.
+  const tickWidth=ms=>durationLabel(ms).length*8;
   for(let tick=step;tick<duration;tick+=step){
-    // The final label is right-aligned. Leave room for its full width.
-    const endLabelSpace=Math.max(64,(durationLabel(duration).length+durationLabel(tick).length/2)*7+6);
-    const room=width*(tick-ticks.at(-1))/duration>=42 && width*(duration-tick)/duration>=endLabelSpace;
+    const previous=ticks.at(-1);
+    const half=tickWidth(tick)/2;
+    const room=width*(tick-previous)/duration >= tickWidth(previous)/(previous?2:1)+half+8 &&
+      width*(duration-tick)/duration >= tickWidth(duration)+half+8;
     if(room && durationLabel(tick)!==durationLabel(duration))ticks.push(tick);
   }
   // Short attempts share the same scale. The heading already gives the full
   // duration when the axis cannot fit both edge labels without overlap.
-  if(width>=(durationLabel(0).length+durationLabel(duration).length)*7+8)ticks.push(duration);
+  if(width>=tickWidth(0)+tickWidth(duration)+8)ticks.push(duration);
   return ticks;
 };
 
@@ -104,9 +162,13 @@ function Gridlines({column}) {
     style={{left:`${fraction(column,column.start+tick)}%`}}/>);
 }
 
-function ExecutionMark({mark, inTrack = false}) {
-  if (mark === 'reuse') return <IconTag className="eda-execution-tag-icon" data-mark={mark} size={12} strokeWidth="2.2"/>;
-  return <i aria-hidden="true" data-mark={inTrack ? undefined : mark}/>;
+function TimelineLegend({current}) {
+  return <ul className="eda-execution-legend" aria-label={lz('执行轨迹图例','Execution timeline legend')}>
+    {Object.entries(marks).map(([mark,{icon,label,hint}]) =>
+      <li key={mark} data-mark={mark} aria-current={current === mark || undefined} title={lz(...hint)}>
+        {icon}{lz(...label)}
+      </li>)}
+  </ul>;
 }
 
 function AttemptHeading({column,row}) {
@@ -123,24 +185,25 @@ function AttemptHeading({column,row}) {
   }
   return <ChartHint tip={{title,lines:details}}>
     <span className="eda-execution-attempt-title">
-      {title}<svg width="13" height="12" className="eda-execution-result-mark" role="img" aria-label={verdict}><ChartMark shape={status} x={6.5} y={6} r={3.5}/></svg>
-      {duration!=null && <span>{durationLabel(duration)}</span>}
-      {Number.isFinite(row?.setup) && <span className={row.setup<0?'is-bad':undefined}>WNS {fmtByUnit(row.setup,'ns')}</span>}
+      <span className="eda-execution-attempt-name">{title}
+        <span className="eda-execution-result-mark" data-result={status} role="img" aria-label={verdict}>{results[status]}</span>
+      </span>
+      {duration!=null && <span className="eda-execution-duration">{durationLabel(duration)}</span>}
+      {Number.isFinite(row?.setup) && <span className={row.setup<0?'eda-execution-wns is-bad':'eda-execution-wns'}>WNS {fmtByUnit(row.setup,'ns')}</span>}
     </span>
   </ChartHint>;
 }
 
-function Inspection({column, entry, gap, before, after, onOpenReport, onCall}) {
+function Inspection({column, entry, gap, before, after, mark, onOpenReport, onCall}) {
   const item = entry?.event;
-  const heading = item ? executionEventTitle(item) : lz(...labels.gap);
+  const heading = item ? executionEventTitle(item) : lz(...marks.gap.label);
   const context = attemptLabel(column.attempt);
   const {start, end} = entry ?? gap;
   const gapStage = gap && before?.stage === after?.stage ? before?.stage : null;
-  const mark = item ? markOf(item) : 'gap';
   return <div className="eda-execution-inspection" data-eda-execution-inspection={item?.id || 'gap'}
     data-execution-phase={item?.stage || undefined}>
     <div className="eda-execution-inspection-head">
-      <span className="eda-execution-inspection-glyph" data-mark={mark} aria-hidden="true"><ExecutionMark mark={mark}/></span>
+      <span className="eda-execution-inspection-glyph" data-mark={mark} aria-hidden="true">{marks[mark].icon}</span>
       <strong>{heading}</strong>
       <span>{context}</span>
       {item?.stage && item.kind !== 'stage' && <span className="eda-execution-stage-tag"
@@ -191,6 +254,9 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
     attempt:row.n,start:0,end:0,duration:0,coverage:[],entries:[],lanes:new Map(),
   }))].sort((a,b)=>(a.attempt??0)-(b.attempt??0));
   const widths=executionWidths(raw.map(column=>column.duration),width-labelWidth,zoom/100);
+  // Keep each metric on a common baseline across unequal attempt widths.
+  const narrowest=Math.min(...widths.map(item=>item.column));
+  const headingLayout=narrowest<200?'stacked':narrowest<304?'paired':'inline';
   const longestSeconds=Math.max(1,...raw.map(column=>column.duration/1000));
   const sharedStep=chartScale([0,longestSeconds*100/zoom],{integer:true}).step*1000;
   const attempts=raw.map((column,index)=>{
@@ -203,6 +269,7 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
   const active = (cursor?.id ? entries.get(cursor.id) :
     currentColumn && {column:currentColumn, ...inspectExecution(currentColumn, cursor.time, cursor.stage)}) ??
     entries.get(events?.findLast(event => event.kind === 'decision' && event.decision)?.id ?? events?.at(-1)?.id);
+  const activeMark = active?.entry ? markOf(active.entry.event) : active?.gap ? 'gap' : null;
   const inspectEntry = id => setCursor(current => current?.id === id ? current : {id});
   const inspectTime = (column, time, stage) => {
     const match = inspectExecution(column, time, stage);
@@ -237,17 +304,18 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
     </header>
     {!events?.length ? <>
       <div className="eda-empty"><strong>{lz('此运行尚无带时间戳的执行记录。','This run has no timestamped execution records yet.')}</strong></div>
-      {!!attempts.length && <div className="eda-execution-legend">{attempts.map(column=><AttemptHeading key={column.attempt}
+      {!!attempts.length && <div className="eda-execution-attempts">{attempts.map(column=><AttemptHeading key={column.attempt}
         column={column} row={attemptMetrics.find(row=>row.n===column.attempt)}/>)}</div>}
     </> : <>
-      <div className="eda-execution-legend">
-        {Object.entries(labels).map(([mark,label]) => <span key={mark}><ExecutionMark mark={mark}/>{lz(...label)}</span>)}
+      <div className="eda-execution-toolbar">
+        <TimelineLegend current={activeMark}/>
         <TimelineZoom scrollRef={scrollRef} zoom={zoom} setZoom={setZoom}/>
       </div>
       <div className="eda-data-surface eda-execution-chart-scroll" tabIndex={0} role="region" ref={scrollRef} data-execution-scale="shared"
         style={{'--execution-label-width':labelWidth+'px'}}
         aria-label={lz('按阶段对照各次尝试','Compare attempts by stage')}>
-        <table className="eda-execution-chart" style={{inlineSize:Math.max(width,labelWidth+widths.reduce((sum,item)=>sum+item.column,0))}}>
+        <table className="eda-execution-chart" data-heading-layout={headingLayout}
+          style={{inlineSize:Math.max(width,labelWidth+widths.reduce((sum,item)=>sum+item.column,0))}}>
           <colgroup><col style={{width:labelWidth}}/>{widths.map((item,index)=>
             <col key={index} style={{width:index===widths.length-1?'auto':item.column}}/>)}</colgroup>
           <thead><tr>
@@ -273,7 +341,7 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
                     const style = rangeStyle(column,start,end);
                     if (entry) return <span className="eda-execution-coverage" key={start} style={style}
                       data-mark={markOf(entry.event)} aria-hidden="true" />;
-                    const title = lz(...labels.gap) + ': ' + rangeLabel(column,start,end);
+                    const title = lz(...marks.gap.label) + ': ' + rangeLabel(column,start,end);
                     const preview = () => inspectTime(column,(start+end)/2);
                     return <button type="button" className="eda-execution-coverage" key={start} data-mark="gap"
                       style={style} aria-label={title} onFocus={preview} onClick={preview} />;
@@ -287,32 +355,38 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
               </th>
               {attempts.map(column => <td key={column.attempt}>
                 <div className="eda-execution-tracks" style={{inlineSize:column.track}} onPointerMove={event => hover(event,column,stage)}>
-                  {(column.lanes.get(stage) ?? [{entries:[]}]).map(({entries:items}, index) => <div className="eda-execution-track" key={index}>
-                    <Gridlines column={column}/>
-                    {items.map(entry => {
-                      const {event,start,end} = entry;
-                      const title = [executionEventTitle(event), executionStatusLabel(event.status), attemptLabel(column.attempt),
-                        eventTime(column,entry)].join(lz('，', ', '));
-                      return <button type="button" className="eda-execution-event" data-eda-execution-event={event.id} key={event.id}
-                        data-execution-phase={event.stage} data-execution-status={event.status} data-mark={markOf(event)}
-                        data-interval={event.kind === 'stage' || undefined}
-                        data-timed-operation={event.kind !== 'stage' && end > start || undefined}
-                        data-inspected={active?.entry?.event.id === event.id || undefined}
-                        aria-label={title} aria-pressed={selected === event.id} style={rangeStyle(column,start,end)}
-                        onFocus={() => inspectEntry(event.id)} onPointerEnter={mouse => {
-                          if (mouse.pointerType !== 'touch') inspectEntry(event.id);
-                        }} onClick={() => void open(event)}>
-                        <ExecutionMark mark={markOf(event)} inTrack/>
-                      </button>;
-                    })}
-                  </div>)}
+                  {(column.lanes.get(stage) ?? [{entries:[]}]).map(({entries}, index) => {
+                    const {items, levels} = positionExecutionMarks(column, entries);
+                    return <div className="eda-execution-track" key={index} style={{'--trace-levels':levels}}>
+                      <Gridlines column={column}/>
+                      {items.map(({entry, level, left, width}) => {
+                        const {event,start,end} = entry;
+                        const mark = markOf(event);
+                        const title = [executionEventTitle(event), executionStatusLabel(event.status), attemptLabel(column.attempt),
+                          eventTime(column,entry)].join(lz('，', ', '));
+                        return <button type="button" className="eda-execution-event" data-eda-execution-event={event.id} key={event.id}
+                          data-execution-phase={event.stage} data-execution-status={event.status} data-mark={mark}
+                          data-interval={event.kind === 'stage' || undefined}
+                          data-timed-operation={event.kind !== 'stage' && end > start || undefined}
+                          data-inspected={active?.entry?.event.id === event.id || undefined}
+                          aria-label={title} aria-pressed={selected === event.id} style={{left,width,'--trace-level':level}}
+                          onFocus={() => inspectEntry(event.id)} onPointerEnter={mouse => {
+                            if (mouse.pointerType !== 'touch') inspectEntry(event.id);
+                          }} onClick={() => void open(event)}>
+                          {event.kind === 'stage'
+                            ? <i aria-hidden="true">{mark === 'failure' && <IconClose size={10} strokeWidth={3.4}/>}</i>
+                            : marks[mark].icon}
+                        </button>;
+                      })}
+                    </div>;
+                  })}
                 </div>
               </td>)}
             </tr>)}
           </tbody>
         </table>
       </div>
-      {active && (active.entry || active.gap) && <Inspection {...active} onOpenReport={onOpenReport} onCall={onCall} />}
+      {activeMark && <Inspection {...active} mark={activeMark} onOpenReport={onOpenReport} onCall={onCall} />}
       {timeline.truncated && <p className="eda-execution-note">{lz('显示最近的执行记录。','Showing the most recent execution records.')}</p>}
     </>}
     {timeline?.untimedEvents?.length > 0 && <details className="eda-record-details">

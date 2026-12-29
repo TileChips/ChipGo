@@ -330,6 +330,9 @@
 /* ----- Workbench execution timeline: a logic-analyzer view of the run ----- */
 .eda-execution-timeline {
   min-width: 0;
+  --trace-row: calc(var(--eda-leading-13) + var(--cm-row-padding) + 2px);
+  --trace-bar: 10px;
+  --trace-hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--eda-text-3) 38%, transparent) 0 1px, transparent 1px 5px);
   --trace-stage: #2064b6;
   --trace-decision: #753fb0;
   --trace-probe: #087873;
@@ -345,25 +348,86 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   --trace-failure: #ff8f9b;
   --trace-reuse: #bdce87;
 }
-.eda-workbench .eda-execution-timeline .eda-card-head { margin-bottom: 4px; flex-wrap: wrap; }
+.eda-workbench .eda-execution-timeline .eda-card-head { margin-bottom: 0; flex-wrap: wrap; align-items: center; }
+.eda-execution-timeline > .eda-empty { margin-block-start: var(--cm-row-padding); }
 .eda-execution-note { margin: 8px 0 0; color: var(--eda-text-2); font-size: var(--eda-type-13); }
-.eda-execution-legend {
+.eda-execution-toolbar {
+  container-type: inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-block: var(--cm-row-padding);
+}
+.eda-execution-attempts, .eda-execution-legend {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  margin: 0 0 10px;
-  color: var(--eda-text-2);
-  font-size: var(--eda-type-12);
+  gap: 6px clamp(10px, 1.35cqi, 18px);
 }
-.eda-execution-legend > span { display: inline-flex; align-items: center; gap: 6px; }
-.eda-execution-legend i { inline-size: 10px; block-size: 10px; }
+.eda-execution-legend {
+  flex: 1 1 0;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.eda-execution-legend > li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: var(--eda-type-caption);
+  line-height: var(--eda-leading-12);
+  font-weight: 500;
+  color: var(--eda-text-2);
+}
+.eda-execution-legend svg, .eda-execution-inspection-glyph {
+  box-sizing: border-box;
+  flex: none;
+  padding: 3px;
+  inline-size: 22px;
+  block-size: 22px;
+  color: var(--trace-mark);
+  border-radius: var(--cm-radius-badge);
+  corner-shape: superellipse(1.25);
+  background: color-mix(in srgb, var(--trace-mark) 9%, transparent);
+}
+.eda-execution-legend [aria-current] {
+  color: var(--eda-text);
+}
+.eda-execution-legend [aria-current] svg, .eda-execution-inspection-glyph {
+  background: color-mix(in srgb, var(--trace-mark) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trace-mark) 34%, transparent);
+}
+/* Keep adjacent symbol pairs together as the key wraps beside the zoom control. */
+@container (width < 1050px) {
+  .eda-execution-legend {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(2, auto);
+    grid-auto-columns: max-content;
+  }
+}
+@container (840px <= width < 1050px) {
+  .eda-execution-legend:lang(zh) { display: flex; }
+}
+@container (width < 620px) {
+  .eda-execution-legend { grid-template-rows: repeat(4, auto); }
+}
+@container (width < 420px) {
+  .eda-execution-legend { flex-basis: 100%; }
+}
+@container (width < 290px) {
+  .eda-execution-legend { display: flex; }
+}
 .eda-execution-zoom {
   display: inline-flex;
   align-items: center;
   margin-inline-start: auto;
   padding: 2px;
-  border-radius: var(--eda-radius);
+  border: 1px solid var(--eda-border-soft);
+  border-radius: var(--cm-radius-control);
   background: var(--cmr-well, var(--eda-surface-sunken));
 }
 .eda-execution-zoom button {
@@ -371,7 +435,7 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   block-size: 26px;
   padding: 0;
   border: 0;
-  border-radius: var(--eda-radius-sm);
+  border-radius: var(--cm-radius-badge);
   background: transparent;
   color: var(--eda-text);
   font: 500 var(--eda-type-16)/1 var(--eda-font-sans);
@@ -398,7 +462,7 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   border-spacing: 0;
   table-layout: fixed;
   color: var(--eda-text-2);
-  font-size: var(--eda-type-12);
+  font-size: var(--eda-type-data);
 }
 .eda-execution-chart :is(th, td) {
   padding: 0;
@@ -414,81 +478,118 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   inset-inline-start: 0;
   z-index: 3;
 }
-.eda-execution-chart thead .eda-execution-stage-column { padding-inline: 12px; }
-.eda-execution-chart [data-eda-execution-attempt] { vertical-align: bottom; }
-.eda-execution-chart tbody .eda-execution-stage-column { font-weight: 400; background: var(--eda-table-base); }
-.eda-execution-axis {
+.eda-execution-chart thead .eda-execution-stage-column { padding-inline: var(--eda-table-inset); }
+.eda-execution-chart [data-eda-execution-attempt] {
   position: relative;
-  block-size: 18px;
-  margin-inline: 14px 18px;
+  vertical-align: top;
+  padding-bottom: calc(var(--eda-leading-12) + 6px);
+}
+/* Sticky labels and scrollable cells share one opaque row tint. */
+.eda-execution-chart tbody .eda-execution-stage-column { font-weight: 400; }
+.eda-execution-chart tbody { --trace-row-tint: transparent; }
+.eda-execution-lane:hover { --trace-row-tint: var(--eda-table-hover); }
+.eda-execution-lane:has(.eda-execution-event:is([data-inspected], [aria-pressed="true"], :focus-visible)) {
+  --trace-row-tint: var(--eda-table-selected);
+}
+.eda-execution-chart tbody :is(th, td) {
+  background: linear-gradient(var(--trace-row-tint), var(--trace-row-tint)), var(--eda-table-base);
+}
+.eda-execution-lane:has([data-inspected]) .eda-execution-lane-label {
+  color: var(--eda-accent-text);
+  font-weight: 600;
+}
+.eda-execution-chart .eda-execution-axis {
+  position: absolute;
+  inset-block-end: 4px;
+  inset-inline-start: 16px;
+  block-size: var(--eda-leading-12);
   color: var(--eda-text-3);
-  font-size: var(--eda-type-11);
+  font-size: var(--eda-type-caption);
   font-weight: 400;
+  line-height: var(--eda-leading-12);
 }
 .eda-execution-axis > span { position: absolute; translate: -50% 0; white-space: nowrap; }
 .eda-execution-axis > span:first-child { translate: 0; }
 .eda-execution-axis > span:last-child:not(:first-child) { translate: -100% 0; }
-.eda-execution-attempt-title {
-  display: block;
-  padding: 5px 14px 0;
-  color: var(--eda-text);
-  font-size: var(--eda-type-12);
-  font-weight: var(--eda-weight-label);
-  line-height: 20px;
+.eda-execution-timeline .eda-execution-attempt-title {
+  gap: 0 10px;
+  padding: var(--cm-row-padding) 16px 2px;
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-caption);
+  font-weight: 400;
+  line-height: var(--eda-leading-12);
 }
+.eda-execution-attempt-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--eda-text);
+  font-size: var(--eda-type-data);
+  font-weight: 600;
+}
+.eda-execution-attempt-title .is-bad { color: var(--eda-bad-text); }
+.eda-execution-attempt-title > span { white-space: nowrap; }
+.eda-execution-chart[data-heading-layout="stacked"] .eda-execution-attempt-title,
+.eda-execution-chart[data-heading-layout="paired"] .eda-execution-attempt-title {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  grid-auto-rows: minmax(var(--eda-leading-12), auto);
+}
+.eda-execution-chart[data-heading-layout="stacked"] .eda-execution-duration { grid-area: 2 / 1; }
+.eda-execution-chart[data-heading-layout="stacked"] .eda-execution-wns { grid-area: 3 / 1; }
+.eda-execution-chart[data-heading-layout="paired"] .eda-execution-wns { grid-area: 2 / 1 / auto / -1; }
 .eda-execution-lane-label {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-block-size: 26px;
-  padding-inline: 12px 8px;
+  box-sizing: border-box;
+  min-block-size: var(--trace-row);
+  padding: 3px var(--eda-table-inset);
   color: var(--eda-text-2);
-  line-height: 1.25;
+  line-height: var(--eda-leading-12);
   overflow-wrap: anywhere;
 }
-.eda-execution-overview {
-  background: color-mix(in srgb, var(--eda-text-2) 5%, transparent);
+.eda-execution-overview { --trace-row-tint: var(--eda-table-hover); }
+.eda-execution-overview .eda-execution-lane-label { color: var(--eda-text); font-weight: 600; }
+.eda-execution-overview .eda-execution-track {
+  clip-path: inset(calc((var(--trace-row) - var(--trace-bar)) / 2) 0 round var(--eda-radius-sm));
+  background: var(--eda-border-soft);
 }
-.eda-execution-overview .eda-execution-lane-label { font-weight: 600; }
 .eda-execution-coverage {
   position: absolute;
   inset-block-start: 50%;
   inset-inline-start: var(--event-start);
   inline-size: var(--event-length);
-  block-size: 10px;
+  block-size: var(--trace-bar);
   translate: 0 -50%;
   border: 0;
   padding: 0;
   background: var(--trace-mark);
 }
-.eda-execution-coverage[data-mark="gap"] {
-  border-block: 1px dotted var(--eda-text-3);
-  background: color-mix(in srgb, var(--eda-text-3) 12%, transparent);
-  cursor: crosshair;
+.eda-execution-coverage:not([data-mark="gap"]) {
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--eda-table-base) 60%, transparent);
 }
+.eda-execution-coverage[data-mark="gap"] { background: var(--trace-hatch); cursor: crosshair; }
 .eda-execution-coverage[data-mark="gap"]:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--eda-text-3) 24%, transparent);
+  background: var(--trace-hatch), var(--eda-table-selected);
+  outline-offset: -2px;
 }
-.eda-execution-tracks { margin-inline: 14px 18px; }
-.eda-execution-track { position: relative; block-size: 26px; }
-.eda-execution-track::before {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  top: 50%;
-  border-top: 1px solid var(--eda-border-soft);
+.eda-execution-tracks { margin-inline: 16px; }
+.eda-execution-track {
+  position: relative;
+  --trace-step: 16px;
+  block-size: max(var(--trace-row), calc(var(--trace-levels, 1) * var(--trace-step) + 6px));
 }
 .eda-execution-gridline {
   position: absolute;
   inset-block: 0;
   inline-size: 0;
-  border-inline-start: 1px dotted var(--eda-border);
+  border-inline-start: 1px dotted var(--eda-table-rule);
   pointer-events: none;
 }
 .eda-execution-event {
   position: absolute;
-  top: 50%;
-  left: var(--event-start);
+  top: calc(50% + (var(--trace-level) - (var(--trace-levels) - 1) / 2) * var(--trace-step));
   inline-size: 22px;
   block-size: 22px;
   translate: -50% -50%;
@@ -503,27 +604,38 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   z-index: 1;
   scroll-margin-inline: 14px;
 }
-.eda-execution-event i { display: block; inline-size: 10px; block-size: 10px; transition: scale var(--eda-transition); }
-.eda-execution-event:is(:hover, :focus-visible) i { scale: 1.25; }
+.eda-execution-event > svg {
+  position: relative;
+  inline-size: 14px;
+  block-size: 14px;
+  color: var(--trace-mark);
+  pointer-events: none;
+}
+.eda-execution-event[data-mark="decision"] > svg { inline-size: 12px; block-size: 12px; }
+.eda-execution-event:is(:hover, :focus-visible) > svg { scale: 1.15; }
+@media (prefers-reduced-motion: no-preference) {
+  .eda-execution-event > :is(i, svg) { transition: scale var(--eda-transition); }
+}
 .eda-execution-event:is([data-interval], [data-timed-operation]) {
-  inline-size: max(10px, var(--event-length));
-  left: clamp(0%, var(--event-start), calc(100% - 10px));
   translate: 0 -50%;
 }
 .eda-execution-event[data-interval] { z-index: 0; }
-.eda-execution-event[data-timed-operation] { min-inline-size: 14px; }
 .eda-execution-event[data-timed-operation]::before {
   content: "";
   position: absolute;
   inset-inline: 0;
   block-size: 4px;
   border-radius: var(--eda-radius-sm);
-  background: color-mix(in srgb, var(--trace-mark) 50%, transparent);
+  background: linear-gradient(to right, var(--trace-mark) calc(50% - 7px), transparent 0 calc(50% + 7px), var(--trace-mark) 0);
+  opacity: .5;
 }
-.eda-execution-event[data-timed-operation] i { position: relative; }
 .eda-execution-event[data-interval] i {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
   justify-self: stretch;
-  inline-size: auto;
+  background: var(--trace-mark);
+  color: var(--eda-table-base);
   block-size: 8px;
   border-radius: var(--eda-radius-sm);
 }
@@ -550,8 +662,15 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   border: 2px solid var(--eda-surface-sunken);
   background: var(--trace-mark);
 }
-.eda-execution-event[data-inspected]:not([data-interval]) { z-index: 2; background: var(--eda-accent-soft); box-shadow: inset 0 0 0 1px var(--eda-accent-line); }
-.eda-execution-event[data-inspected][data-interval] i { outline: 1px solid var(--trace-mark); outline-offset: 2px; }
+.eda-execution-event[data-inspected]:not([data-interval]) {
+  z-index: 2;
+  background: color-mix(in srgb, var(--trace-mark) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--trace-mark) 34%, transparent);
+}
+.eda-execution-event[data-inspected][data-interval] i {
+  outline: 1px solid var(--trace-mark);
+  outline-offset: 2px;
+}
 
 /* Glyph vocabulary, shared by legend, lanes and the inspection header. */
 .eda-execution-timeline [data-mark="stage"] { --trace-mark: var(--trace-stage); }
@@ -562,69 +681,47 @@ body[data-ds-dark-theme] .eda-execution-timeline {
 .eda-execution-timeline [data-mark="reuse"] { --trace-mark: var(--trace-reuse); }
 .eda-execution-timeline [data-mark="operation"] { --trace-mark: var(--eda-text-2); }
 .eda-execution-timeline [data-mark="gap"] { --trace-mark: var(--eda-text-3); }
-:is(i[data-mark], [data-mark] > i) { background: var(--trace-mark); }
-:is(.eda-execution-legend, .eda-execution-inspection-head) i[data-mark="stage"] {
-  inline-size: 14px;
-  block-size: 6px;
-  border-radius: var(--eda-radius-sm);
+
+.eda-execution-result-mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--eda-text-3);
 }
-:is(i[data-mark="decision"], [data-mark="decision"] > i) { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
-:is(i[data-mark="probe"], [data-mark="probe"] > i) {
-  box-sizing: border-box;
-  border: 2px solid var(--trace-mark);
-  border-radius: 999px;
-  background: var(--eda-surface-sunken);
-}
-:is(i[data-mark="repair"], [data-mark="repair"] > i) { border-radius: var(--eda-radius-sm); }
-:is(i[data-mark="failure"], [data-mark="failure"]:not([data-interval]) > i) {
-  clip-path: polygon(15% 0, 50% 35%, 85% 0, 100% 15%, 65% 50%, 100% 85%, 85% 100%, 50% 65%, 15% 100%, 0 85%, 35% 50%, 0 15%);
-}
-.eda-execution-tag-icon { display: block; flex: none; color: var(--trace-mark); }
-:is(i[data-mark="operation"], [data-mark="operation"] > i) { border-radius: 999px; }
-.eda-execution-timeline i[data-mark="gap"] {
-  inline-size: 14px;
-  border-block: 1px dotted var(--trace-mark);
-  background: transparent;
-}
+.eda-execution-result-mark > svg { inline-size: 14px; block-size: 14px; }
+.eda-execution-result-mark[data-result="pass"] { color: var(--eda-ok-text); }
+.eda-execution-result-mark[data-result="fail"] { color: var(--trace-failure); }
 
 /* Selected-event readout, attached below the trace like a cursor read-out. */
 .eda-execution-inspection {
   display: grid;
-  gap: 4px;
-  margin-top: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--eda-studio-rule, var(--eda-border-soft));
+  gap: 8px;
+  margin-top: var(--cm-row-padding);
+  padding: 10px var(--cm-table-inset);
+  border: 1px solid var(--eda-border-soft);
   border-radius: var(--eda-radius-sm);
   color: var(--eda-text-2);
-  font-size: var(--eda-type-12);
+  font-size: var(--eda-type-caption);
+  line-height: var(--eda-leading-12);
 }
-.eda-execution-inspection-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; }
+.eda-execution-inspection-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; }
 .eda-execution-inspection-glyph {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  inline-size: 22px;
-  block-size: 22px;
-  border-radius: var(--eda-radius-sm);
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--trace-mark) 14%, transparent);
+  display: inline-flex;
+  padding: 4px;
+  inline-size: 24px;
+  block-size: 24px;
 }
-.eda-execution-inspection-glyph > i { inline-size: 9px; block-size: 9px; }
 .eda-execution-inspection-head > strong { color: var(--eda-text); font-size: var(--eda-type-13); font-weight: 600; }
-.eda-execution-inspection p { margin: 0; padding-inline-start: 32px; color: var(--eda-text); overflow-wrap: anywhere; }
+.eda-execution-inspection > :is(p, .eda-record-details, .eda-execution-call-actions) { padding-inline-start: 32px; }
+.eda-execution-inspection p { margin: 0; color: var(--eda-text); overflow-wrap: anywhere; }
+.eda-execution-inspection .eda-execution-time { margin-inline-start: auto; }
 .eda-execution-neighbors { display: flex; flex-wrap: wrap; gap: 2px 20px; }
 .eda-execution-neighbors > span { display: inline-flex; align-items: baseline; gap: 6px; min-width: 0; }
 .eda-execution-neighbors small { flex: none; color: var(--eda-text-2); font-size: var(--eda-type-12); }
 .eda-execution-operation-id {
-  justify-self: start;
-  max-width: 100%;
-  margin-inline-start: 32px;
-  overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--eda-text-3);
-  font: var(--eda-type-11)/18px var(--eda-font-mono);
+  font: var(--eda-type-caption)/var(--eda-leading-12) var(--eda-font-mono);
 }
-.eda-execution-inspection .eda-execution-call-actions { gap: 6px; margin-block-start: 6px; padding-inline-start: 25px; }
+.eda-execution-inspection .eda-execution-call-actions { gap: 8px; margin-block-start: 0; }
 :is(.eda-execution-inspection,.eda-execution-call) .eda-execution-text-button {
   min-block-size: 28px;
   padding-inline: 10px;
@@ -737,11 +834,3 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   color: var(--eda-text-2); font: var(--eda-type-13)/1.5 var(--eda-font-sans);
 }
 .eda-chat-file-notice > span { flex: 1 1 12rem; overflow-wrap: anywhere; }
-
-.eda-execution-lane:has(.eda-execution-event:is([aria-pressed="true"],:focus-visible)) > :is(th,td) {
-  background-color: color-mix(in srgb, var(--eda-table-base), var(--eda-accent) 10%);
-}
-.eda-execution-lane:has(.eda-execution-event[data-inspected]) .eda-execution-lane-label {
-  color: var(--eda-accent-text);
-  font-weight: 600;
-}

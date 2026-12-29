@@ -3,29 +3,29 @@
   --eda-control-height: 36px;
   font-family: var(--eda-font-sans); font-size: var(--eda-type-body); line-height: var(--eda-leading-14);
 }
-.eda-workbench .eda-page { gap: var(--eda-page-gap, 12px); }
+.eda-workbench .eda-page { gap: var(--eda-page-gap, var(--cm-section-gap)); }
 .eda-workbench .eda-stack { gap: var(--cm-section-gap); }
 .eda-workbench .eda-grid { gap: var(--cm-section-gap); align-items: start; }
 .eda-workbench .eda-card { padding: var(--cm-pad-block) var(--cm-pad-inline); min-width: 0; }
 .eda-workbench .eda-card-head { margin-bottom: var(--cm-field-gap); }
 .eda-workbench .eda-card-head h2, .eda-workbench .eda-card-head h3,
-.eda-workbench .eda-card > h3 { font-family: var(--eda-font-sans); font-size: var(--eda-type-section); font-weight: 600; line-height: var(--eda-leading-16); }
-.eda-workbench .eda-page-head { margin-bottom: 12px; }
+.eda-workbench .eda-card > h3 { font-family: var(--eda-font-sans); font-size: var(--eda-type-section); font-weight: var(--eda-weight-heading); line-height: var(--eda-leading-16); }
+.eda-workbench .eda-page-head { margin-bottom: 0; }
 .eda-workbench .eda-page-head h2 { font-size: var(--eda-type-20); font-weight: 600; }
 .eda-workbench .eda-page-head p { margin: 0; }
 .eda-workbench .eda-card-note, .eda-workbench .eda-hint,
 .eda-workbench .eda-empty, .eda-workbench .eda-field > span,
 .eda-workbench .eda-input, .eda-workbench .eda-textarea,
 .eda-workbench .eda-defs dt, .eda-workbench .eda-defs dd {
-  font-size: var(--eda-type-14); line-height: 1.5;
+  font-size: var(--eda-type-body); line-height: var(--eda-leading-14);
 }
 .eda-workbench .eda-defs dt, .eda-workbench .eda-field > span,
-.eda-workbench .eda-kpi-label { color: var(--eda-text); font-weight: 600; }
+.eda-workbench .eda-kpi-label { color: var(--eda-text-2); font-weight: var(--eda-weight-label); }
 .eda-workbench .eda-defs dd { overflow-wrap: anywhere; }
 .eda-workbench .eda-defs > div { padding-block: 7px; }
 .eda-workbench .eda-file-name, .eda-workbench .eda-artifact-path, .eda-workbench .eda-log,
 .eda-workbench .eda-path {
-  font-size: var(--eda-type-14); line-height: 1.5;
+  font-size: var(--eda-type-body); line-height: var(--eda-leading-14);
 }
 .eda-workbench .eda-file-name, .eda-workbench .eda-artifact-path {
   font-family: var(--eda-font-sans); font-weight: 500; color: var(--eda-text);
@@ -34,12 +34,10 @@
 .eda-workbench .eda-file-meta, .eda-workbench .eda-artifact-size,
 .eda-workbench .eda-pill,
 .eda-workbench .eda-workbench-status {
-  font-size: var(--eda-type-13); line-height: 1.5;
+  font-size: var(--eda-type-data); line-height: var(--eda-leading-13);
 }
 .eda-workbench .eda-kpi { min-height: 92px; padding: 12px 14px; gap: 5px; }
 .eda-workbench .eda-kpi-label { font-size: var(--eda-type-14); }
-.eda-workbench .eda-status-banner { padding: 12px 14px; }
-.eda-workbench .eda-status-body h3 { font-size: var(--eda-type-16); }
 .eda-workbench .eda-status-body p { font-size: var(--eda-type-14); }
 .eda-workbench .eda-empty { min-height: 56px; padding: 12px 0; box-sizing: border-box; }
 .eda-workbench .eda-empty strong { color: var(--eda-text); font-weight: 600; }
@@ -76,8 +74,11 @@
 .eda-heading-label > svg { flex: none; }
 .eda-workbench .eda-page-head h2, .eda-task-dialog h2 { display: flex; align-items: center; gap: 8px; }
 .eda-workbench .eda-scroll-region:not(.eda-table-region), .eda-workbench .eda-file-list {
-  max-height: 320px; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
 }
+/* The spec column already sizes its two scroll areas to match the form. */
+.eda-workbench .eda-scroll-region:not(.eda-table-region, .eda-sdc-lines),
+.eda-workbench .eda-file-list { max-height: 320px; }
 .eda-scroll-region { min-height: 64px; }
 .eda-location-row { padding: 12px 0; border-bottom: 1px solid var(--eda-border-soft); overflow-wrap: anywhere; }
 .eda-location-row:first-child { padding-top: 0; }
@@ -95,15 +96,14 @@
 }
 .eda-flow-decision-source { margin: 0; overflow-wrap: anywhere; }
 .eda-flow-activity-note { margin: 0 0 8px; overflow-wrap: anywhere; }
-.eda-workbench .eda-spec-directory { flex-wrap: nowrap; }
-.eda-spec-directory > .eda-hint { flex: none; }
-.eda-spec-directory > .eda-path { min-width: 0; }
-.eda-spec-directory > .eda-btn { flex: none; margin-inline-start: auto; }
+.eda-workbench .eda-directory-row { flex-wrap: nowrap; }
+.eda-directory-row > .eda-hint { flex: none; }
+.eda-directory-row > .eda-path { min-width: 0; }
+.eda-directory-row > .eda-btn { flex: none; margin-inline-start: auto; }
 .eda-workbench .eda-file-list:focus-visible, .eda-scroll-region:focus-visible { outline: var(--eda-focus); outline-offset: 2px; }
 .eda-workbench .eda-kpi { justify-content: center; }
 .eda-workbench .eda-card-head { align-items: center; }
 .eda-workbench .eda-card-head-icon { display: inline-flex; align-items: center; justify-content: center; align-self: center; flex: none; }
-.eda-workbench .eda-card-head h2, .eda-workbench .eda-card-head h3 { line-height: 24px; }
 
 /* A shared continuous-corner profile, with ordinary rounded corners as fallback.
    State dots, flow nodes and chart marks retain their circular geometry. */
@@ -133,8 +133,6 @@
   min-height: 36px; padding: 7px 14px; line-height: 20px; border-radius: var(--eda-radius); corner-shape: superellipse(1.25);
 }
 .eda-detail-trigger { margin-block: 4px 10px; }
-.eda-inline-details { margin-bottom: 10px; }
-.eda-inline-details > span { min-width: 0; overflow-wrap: anywhere; }
 .eda-inline-details > .eda-detail-trigger { margin-block: 0; }
 .eda-filter-select { width: min(300px, 100%); max-width: 100%; flex: 0 1 300px; }
 .eda-context-select-trigger { font: inherit; }
@@ -354,7 +352,7 @@
 .eda-code-number { color: var(--eda-text-2); }
 .eda-log-error-link { font: inherit; display: inline; color: inherit; background: none; border: 0; padding: 0; text-align: start; text-decoration: underline; cursor: pointer; }
 .eda-constraint-view { display: grid; gap: 8px; }
-.eda-sdc-lines { max-height: 360px; padding: 8px; border: 1px solid var(--eda-border); border-radius: var(--eda-radius-sm); }
+.eda-sdc-lines { padding: 8px; border: 1px solid var(--eda-border); border-radius: var(--eda-radius-sm); }
 .eda-sdc-lines .eda-report-line { grid-template-columns: var(--eda-sdc-gutter) minmax(0, 1fr); padding-inline: 0; }
 .eda-sdc-lines .eda-report-line > span { font-family: var(--eda-font-mono); }
 .eda-constraint-checks { padding: 8px 0; }
@@ -370,7 +368,6 @@
 }
 
 /* Operate: decisions first, evidence with less elevation. */
-.eda-workbench .eda-page-head { margin-bottom: 0; }
 .eda-workbench .eda-condition-summary { margin: 6px 0 10px; color: var(--eda-text-2); font-size: var(--eda-type-14); line-height: 1.5; overflow-wrap: anywhere; }
 .eda-flow-actions, .eda-issue-acceptance-link { margin-block-start: 10px; }
 .eda-workbench .eda-flow-evidence > .eda-card { border: 0; box-shadow: none; background: var(--eda-surface-sunken); }
@@ -386,9 +383,8 @@
   --eda-studio-muted: var(--eda-text-2);
   background: var(--eda-canvas);
 }
-.eda-workbench .eda-card { border-color: var(--eda-border); box-shadow: none; border-radius: var(--eda-radius); }
-.eda-workbench .eda-card-head h2, .eda-workbench .eda-card-head h3 { font-weight: 600; }
-.eda-workbench .eda-page-head h1 { display: flex; align-items: center; gap: 8px; margin: 0; font: 600 var(--eda-type-page)/var(--eda-leading-page) var(--eda-font-sans); }
+.eda-workbench .eda-card { border-color: var(--eda-border); box-shadow: none; border-radius: var(--cm-radius-card); }
+.eda-workbench .eda-page-head h1 { display: flex; align-items: center; gap: 8px; margin: 0; font: var(--eda-weight-heading) var(--eda-type-page)/var(--eda-leading-page) var(--eda-font-sans); }
 .eda-workbench .eda-wb-tab { color: var(--eda-studio-muted); }
 .eda-workbench .eda-wb-tab[aria-selected="true"] { color: var(--eda-text); border-bottom-color: var(--eda-text); }
 .eda-workbench .eda-btn,
@@ -397,21 +393,15 @@
 .eda-workbench .eda-context-select-trigger { border-radius: var(--eda-radius-sm); }
 .eda-workbench .eda-pill, .eda-detail-dialog .eda-pill { box-sizing: border-box; height: 36px; min-height: 36px; padding: 7px 10px; border-radius: var(--cm-radius-badge); font-size: var(--eda-type-13); line-height: 20px; }
 .eda-workbench .is-num { font-family: var(--eda-font-sans); font-variant-numeric: tabular-nums; }
-.eda-workbench .eda-status-banner { padding: 10px 14px; min-height: 52px; border-color: var(--eda-border); border-radius: var(--eda-radius); background: var(--eda-surface); box-shadow: none; }
+.eda-workbench .eda-status-banner { padding: 10px 14px; min-height: 52px; border-color: var(--eda-border); border-radius: var(--cm-radius-card); background: var(--eda-surface); box-shadow: none; }
 .eda-workbench .eda-status-icon { width: 24px; height: 24px; padding: 0; background: transparent; border: 0; border-radius: 0; }
 .eda-workbench .eda-status-icon svg { width: 22px; height: 22px; }
-.eda-workbench .eda-status-body h3 { font-size: var(--eda-type-20); line-height: 26px; font-weight: 600; }
-.eda-workbench .eda-status-banner:is(.is-ok,.is-warn,.is-bad) .eda-status-body h3 {
+.eda-workbench .eda-status-body h3 {
   font-size: var(--eda-type-verdict);
   line-height: var(--eda-leading-verdict);
+  font-weight: var(--eda-weight-heading);
 }
-@container workbench (max-width: 680px) {
-  .eda-workbench .eda-status-banner:is(.is-ok,.is-warn,.is-bad) .eda-status-body h3 {
-    font-size: var(--eda-type-20);
-    line-height: var(--eda-leading-20);
-  }
-}
-.eda-workbench .eda-kpi-grid { gap: 0; border: 1px solid var(--eda-border); border-radius: var(--eda-radius); overflow: hidden; background: var(--eda-surface); }
+.eda-workbench .eda-kpi-grid { gap: 0; border: 1px solid var(--eda-border); border-radius: var(--cm-radius-card); overflow: hidden; background: var(--eda-surface); }
 .eda-workbench .eda-kpi { min-height: var(--cm-metric-height); border: 0; border-right: 1px solid var(--eda-studio-rule); border-radius: 0; padding: var(--cm-pad-block) var(--cm-pad-inline); background: transparent; box-shadow: none; corner-shape: round; }
 .eda-workbench .eda-kpi:last-child { border-right: 0; }
 .eda-workbench .eda-kpi-label { font-size: var(--eda-type-12); font-weight: 500; color: var(--eda-studio-muted); }

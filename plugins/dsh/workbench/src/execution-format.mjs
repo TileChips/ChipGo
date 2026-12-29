@@ -69,6 +69,8 @@ export function executionEventTitle(event) {
     (event.stage ? lz(`审阅${phaseLabel(event.stage)}`, `Review ${phaseLabel(event.stage)}`) : lz('审阅结果','Review results'));
   if (event.kind === 'stage') return phaseLabel(event.stage);
   if (event.kind === 'reuse') return lz('复用阶段检查点','Reuse stage checkpoint');
+  // These analyses run within their lane. Its stage is not a destination.
+  if (event.action === 'route_probe' || event.action === 'power') return lz(...ACTIONS[event.action]);
   if (event.action === 'begin') return lz('启动设计运行','Start design run');
   if (event.action === 'close') return lz('结束运行','Close run');
   return decisionLabel(event) || lz('推进流水线','Advance design flow');

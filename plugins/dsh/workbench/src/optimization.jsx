@@ -32,7 +32,8 @@ function valueText(value, unit, signed = false, withUnit = true) {
   return fmtByUnit(value,unit,{signed,withUnit});
 }
 const attemptLabel = row => row.n === null ? lz('运行','Run') : lz(`尝试 #${row.n}`, `Attempt #${row.n}`);
-const rowLabel = row => `${row.title} (${attemptLabel(row)}${row.ordinal ? lz(`，运行 ${row.ordinal}`, `, Run ${row.ordinal}`) : ''})`;
+const attemptIdentity = row => attemptLabel(row) + (row.ordinal ? lz(`，运行 ${row.ordinal}`, `, Run ${row.ordinal}`) : '');
+const rowLabel = row => `${row.title} (${attemptIdentity(row)})`;
 const conditionValue = value => Array.isArray(value) ? value.join(', ') : String(value);
 const rawParam = value => typeof value === 'string' ? value : JSON.stringify(value);
 
@@ -52,7 +53,8 @@ function Targets({row, run, targets}) {
   return <Card className="eda-opt-section" title={lz('目标与余量','Targets and margins')} icon={IconOverview} data-eda-opt-targets>
     <div className="eda-kpi-grid">
       {tiles.map(([id,label,actual,unit,limit,tone]) => <MetricTile key={id} label={label}
-        value={id==='lvs' && skipped ? <StatusBadge state="skipped" detail={skipped}/> : valueText(actual,unit,false,false)}
+        title={id==='lvs' && skipped ? skipped : undefined}
+        value={id==='lvs' && skipped ? <StatusBadge state="skipped" detail={row.lvsMode==='skipped_non_native' ? undefined : skipped}/> : valueText(actual,unit,false,false)}
         unit={finite(actual) ? metricUnit(unit) : undefined}
         tone={finite(limit) && finite(actual) && actual > limit ? 'bad' : tone}>
         {finite(limit) && <>
@@ -98,10 +100,15 @@ function Ledger({rows, selected, pinned, toggle, pin, baseline, candidate, onOpe
     ['area','area','um2',lz('面积','Area')], ['powerW','total_power','W',lz('功耗','Power')], ['routingDrc','routing_drc_errors','count','DRC']];
   const value = (row, key, metric) => row?.[key] ?? latestMetric(row, metric)?.value ?? (key === 'routingDrc' ? row?.details?.routeDrc : null);
   const multipleRuns = new Set(rows.map(row=>row.runId)).size > 1;
-  return <Card className="eda-opt-section" icon={IconSpec} title={lz('实验台账','Experiment ledger')} data-eda-run-comparison>
-    {compareFailure && <div className="eda-opt-ledger-toolbar"><button type="button" className="eda-btn eda-btn-sm eda-btn-outline" onClick={compareFailure}>{lz('与最近的失败尝试比较','Compare with latest failure')}</button></div>}
+  return <Card className="eda-opt-section" icon={IconSpec} title={lz('实验台账','Experiment ledger')} data-eda-run-comparison
+    extra={compareFailure && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" onClick={compareFailure}>
+      {lz('与最近的失败尝试比较','Compare with latest failure')}
+    </button>}>
     {baseline && candidate && <div className="eda-opt-comparison">
-      <div className="eda-opt-pair"><span title={rowLabel(baseline)}><b>{lz('基线','Baseline')}</b><span>{rowLabel(baseline)}</span></span><span title={rowLabel(candidate)}><b>{lz('候选','Candidate')}</b><span>{rowLabel(candidate)}</span></span></div>
+      <div className="eda-opt-pair">
+        {[[baseline,lz('基线','Baseline')],[candidate,lz('候选','Candidate')]].map(([row,label])=>
+          <span key={row.id} title={rowLabel(row)}><b>{label}</b><span>{row.title}</span><small>{attemptIdentity(row)}</small></span>)}
+      </div>
       <Conditions baseline={baseline} candidate={candidate}/>
     </div>}
     <TableRegion className="eda-history-table" label={lz('实验台账表格','Experiment ledger table')}>

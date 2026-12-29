@@ -17,9 +17,6 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
   --cmx-edge: hsl(var(--cm-hue) 24% 38% / .16);
   --cmx-edge-strong: hsl(var(--cm-hue) 30% 36% / .26);
   --cmx-sheen: linear-gradient(172deg, rgb(255 255 255 / .42), rgb(255 255 255 / .08) 38%, transparent 62%);
-  --cmx-depth-1: 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05), 0 4px 14px -6px hsl(var(--cm-hue) 34% 22% / .12);
-  --cmx-depth-2: 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06), 0 14px 34px -14px hsl(var(--cm-hue) 40% 22% / .26);
-  --cmx-depth-pop: 0 2px 6px hsl(var(--cm-hue) 30% 18% / .08), 0 28px 70px -18px hsl(var(--cm-hue) 40% 16% / .38);
   --cmx-inner: inset 0 1px 0 var(--cmx-rim), inset 0 0 0 1px var(--cmx-edge);
   --cmx-inner-well: inset 0 1px 2px hsl(var(--cm-hue) 30% 20% / .07), inset 0 0 0 1px var(--cmx-well-line);
   --cmx-active: var(--cm-accent);
@@ -41,9 +38,6 @@ body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"
   --cmx-edge: hsl(var(--cm-hue) 30% 82% / .13);
   --cmx-edge-strong: hsl(var(--cm-hue) 34% 82% / .24);
   --cmx-sheen: linear-gradient(172deg, rgb(255 255 255 / .07), transparent 40%);
-  --cmx-depth-1: 0 1px 2px rgb(0 0 0 / .2), 0 6px 18px -8px rgb(0 0 0 / .45);
-  --cmx-depth-2: 0 1px 2px rgb(0 0 0 / .24), 0 18px 40px -16px rgb(0 0 0 / .6);
-  --cmx-depth-pop: 0 2px 8px rgb(0 0 0 / .3), 0 32px 80px -20px rgb(0 0 0 / .7);
   --cmx-inner-well: inset 0 1px 2px rgb(0 0 0 / .28), inset 0 0 0 1px var(--cmx-well-line);
   --cmx-active-soft: color-mix(in srgb, var(--cm-accent) 18%, transparent);
 }
@@ -110,7 +104,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__pan
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__panelRow[aria-current="page"] {
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 3px hsl(var(--cm-hue) 30% 20% / .08);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   color: var(--cm-ink);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__panelRow[aria-current="page"] :is(.dsh-sidebar__panelIcon, .dsh-sidebar__panelGlyph, svg) {
@@ -132,7 +126,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-sidebar__roo
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-surface-control {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   font-weight: 600;
   transition: background-color var(--eda-transition), box-shadow var(--eda-transition), transform var(--eda-transition);
 }
@@ -167,7 +161,7 @@ body[data-eda-appearance="classic"] .eda-surface-control[data-eda-workbench-acti
 /* Once the page scrolls, the fixed chrome casts a hairline shadow so the
    boundary between navigation and evidence stays legible. */
 .eda-workbench .eda-wb-workspace[data-eda-scrolled] .eda-wb-chrome {
-  box-shadow: 0 1px 0 var(--eda-border-soft), 0 8px 16px -14px hsl(var(--cm-hue, 209) 30% 20% / .35);
+  box-shadow: 0 1px 0 var(--eda-border-soft), var(--cm-wb-control-shadow);
 }
 /* Tab track: a recessed well; the selected tab is a raised lens. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-workbench-tabs {
@@ -199,7 +193,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   color: var(--cmx-title);
   font-weight: 600;
   background: var(--cmx-sheen), var(--cmx-control-hover);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .1), 0 3px 10px -4px hsl(var(--cm-hue) 34% 22% / .22);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab[aria-selected="true"] svg {
   color: var(--cm-accent);
@@ -210,7 +204,7 @@ body[data-eda-appearance][data-cm-liquid-mode] .eda-workbench [data-cm-selection
   box-shadow: none;
 }
 body[data-eda-appearance][data-cm-liquid-mode] .eda-workbench [data-cm-selection-group] .cm-selection-lens {
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .1), 0 3px 10px -4px hsl(var(--cm-hue) 34% 22% / .22) !important;
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1) !important;
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab-count {
   min-width: 18px;
@@ -246,12 +240,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   flex-direction: row;
   align-items: center;
   flex-wrap: wrap;
-  margin-bottom: 4px;
+  margin-bottom: 0;
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-page-head h2 {
   font-size: var(--eda-type-page);
   line-height: var(--eda-leading-page);
-  font-weight: 600;
+  font-weight: var(--eda-weight-heading);
   letter-spacing: var(--eda-track-tight);
   color: var(--cmx-title);
 }
@@ -297,9 +291,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   gap: var(--cm-field-gap);
   padding: var(--cm-pad-block) var(--cm-pad-inline);
   border-color: transparent;
-  background:
-    linear-gradient(95deg, color-mix(in srgb, var(--cmx-tone) 11%, transparent), transparent 46%),
-    var(--cmx-panel);
+  background: color-mix(in srgb, var(--cmx-tone) 3%, var(--cmx-panel));
   box-shadow: inset 0 0 0 1px var(--cm-rule);
   backdrop-filter: none;
 }
@@ -309,17 +301,17 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-busy { --cmx-tone: var(--cm-info); }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner.is-idle { --cmx-tone: var(--cm-accent); }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-icon {
-  width: 40px;
-  height: 40px;
+  width: 36px;
+  height: 36px;
   border: 0;
-  border-radius: var(--eda-radius);
+  border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   color: var(--cmx-tone);
   background: color-mix(in srgb, var(--cmx-tone) 13%, var(--cmx-control));
   box-shadow: inset 0 1px 0 var(--cmx-rim-soft), inset 0 0 0 1px color-mix(in srgb, var(--cmx-tone) 22%, transparent);
 }
 @container (max-width: 900px) {
-  body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner { grid-template-columns: 40px minmax(0, 1fr); align-items: center; }
+  body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-banner { grid-template-columns: 36px minmax(0, 1fr); align-items: center; }
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-icon svg { width: 20px; height: 20px; }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-body h3 {
@@ -418,7 +410,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-artifact {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   transition: background-color var(--eda-transition), box-shadow var(--eda-transition), transform var(--eda-transition);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-artifact:hover {
@@ -426,18 +418,17 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-depth-2);
   transform: translateY(-1px);
 }
-/* Issues: separate rounded rows; severity is a short inset rail. */
+/* Issue severity is carried by the icon and the label. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-list {
   gap: 8px;
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-row {
-  position: relative;
-  padding: 12px 12px 12px 16px;
+  padding: var(--cm-field-gap);
   border: 0;
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .05);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   transition: background-color var(--eda-transition), box-shadow var(--eda-transition);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-row:hover {
@@ -446,14 +437,14 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-issue-icon {
   border-radius: var(--eda-radius-sm);
-  background: var(--cmx-well);
+  background: color-mix(in srgb, var(--eda-issue-tone) 10%, transparent);
 }
 
 /* ----- 10. controls ------------------------------------------------------- */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-file-sidebar, .eda-appearance-settings, .eda-setting-dialog) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-setting-launch):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   font-weight: 600;
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-file-sidebar, .eda-appearance-settings, .eda-setting-dialog) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-setting-launch):hover:not(:disabled):not(.eda-input-preview-trigger):not(.eda-btn-primary):not(.eda-btn-accent) {
@@ -502,11 +493,13 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbenc
 /* Segmented groups and launch modes share the tab-track language. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog) :is(.eda-segmented, .eda-launch-modes) {
   border: 0;
+  border-radius: var(--cm-radius-group);
   background: var(--cmx-well);
   box-shadow: var(--cmx-inner-well);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .eda-task-dialog) :is(.eda-segmented button, .eda-launch-modes button) {
   border: 0;
+  border-radius: var(--cm-radius-control);
   background: transparent;
   box-shadow: none;
   color: var(--eda-text-2);
@@ -516,7 +509,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbenc
   color: var(--cmx-title);
   font-weight: 600;
   background: var(--cmx-sheen), var(--cmx-control-hover);
-  box-shadow: var(--cmx-inner), 0 2px 8px -3px hsl(var(--cm-hue) 34% 22% / .25);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
 
 /* Pills: quiet glass by default, tinted only when they carry status. */
@@ -571,13 +564,13 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-modal-body p
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-theme-preset {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   transition: box-shadow var(--eda-transition), transform var(--eda-transition), background-color var(--eda-transition);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-theme-preset:hover:not(:disabled) {
   background: var(--cmx-sheen), var(--cmx-control-hover);
   transform: translateY(-1px);
-  box-shadow: var(--cmx-inner), var(--cmx-depth-2);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
 /* ----- 12. footer + scrollbars ------------------------------------------- */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-workbench-status {

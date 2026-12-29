@@ -17,6 +17,29 @@ function stepPath(points,sx,sy) {
     : 'H '+sx(point.x)+' V '+sy(point.y)).join(' ');
 }
 
+function positionPoints(points, selected, {x, y, left, right, top, bottom}) {
+  const marks=points.map(point=>{
+    const {group,row}=point;
+    const offset=group.length===1 ? 0 : (group.indexOf(point)/(group.length-1)-.5)*20;
+    return {point,px:x(point.x)+offset,py:y(point.y)-offset,active:selected.includes(row.id)};
+  });
+  const occupied=marks.map(({px,py})=>({x:px-8,y:py-8,w:16,h:16}));
+  // Prefer selected attempts. If all four positions are occupied, leave the label to the tooltip.
+  for(const mark of marks.toSorted((a,b)=>Number(b.active)-Number(a.active))){
+    if(mark.point.row.n==null)continue;
+    const w=(String(mark.point.row.n).length+1)*7+4;
+    for(const [dx,dy] of [[10,-18],[10,4],[-10-w,-18],[-10-w,4]]){
+      const x=mark.px+dx,y=mark.py+dy;
+      if(x<left || x+w>right || y<top || y+14>bottom)continue;
+      if(occupied.some(rect=>x<rect.x+rect.w && x+w>rect.x && y<rect.y+rect.h && y+14>rect.y))continue;
+      occupied.push({x,y,w,h:14});
+      mark.label={x,y:y+11};
+      break;
+    }
+  }
+  return marks;
+}
+
 export function Pareto({rows,selected,toggle,rowLabel,stateText,targets}) {
   const [x,setX]=useState('area'),[y,setY]=useState('setup');
   const labels={area:lz('实例面积','Instance area'),powerW:lz('功耗','Power'),setup:'Setup WNS',setupTns:'Setup TNS',
@@ -64,27 +87,25 @@ export function Pareto({rows,selected,toggle,rowLabel,stateText,targets}) {
     </div>
     {!points.length ? <p className="eda-chart-empty">{lz('当前没有同时记录这两个指标的尝试。','No attempt has measurements for both selected axes.')}</p> : <>
       <Chart title={axisLabel(y)} xAxis={xAxis} yAxis={yAxis} height={290} references={[xBound,yBound].filter(Boolean)} className="eda-opt-plot">
-        {({x:sx,y:sy,markProps,clip})=><>
-          <g clipPath={clip} className="eda-chart-frontier">{fronts.filter(group=>group.length>1).map(group=><path
-            key={group[0].row.id} className="eda-chart-series-line" d={stepPath(group,sx,sy)}/>)}</g>
-          {points.map(point=>{
-            const {row,group}=point;
-            const offset=group.length===1?0:(group.indexOf(point)/(group.length-1)-.5)*20;
-            const px=sx(point.x)+offset,py=sy(point.y)-offset;
+        {plot=><>
+          <g clipPath={plot.clip} className="eda-chart-frontier">{fronts.filter(group=>group.length>1).map(group=><path
+            key={group[0].row.id} className="eda-chart-series-line" d={stepPath(group,plot.x,plot.y)}/>)}</g>
+          {positionPoints(points,selected,plot).map(({point,px,py,label,active})=>{
+            const {row}=point;
             const state=chartStatus(row.verdictPassed,row.state);
             const bad=[xBound,yBound].some(ref=>ref && (ref.bad==='above'
               ? point[ref.axis]>ref.value : point[ref.axis]<ref.value));
             const tip={title:rowLabel(row),lines:[stateText(row),...paretoAxes.filter(key=>finite(row[key])).map(key=>
               labels[key]+' '+fmtByUnit(display(row,key),units[key],{display:true}))]};
-            const radius=selected.includes(row.id)?5.5:4.5;
+            const radius=active?5.5:4.5;
             return <g key={row.id} className={'eda-opt-point eda-chart-'+(bad?'violation':'candidate')}
               data-shape={{pass:'circle',fail:'diamond',pending:'square'}[state]}
               data-frontier={frontier.has(row.id)?'':undefined}
-              aria-pressed={selected.includes(row.id)} {...markProps(tip,()=>toggle(row.id))}>
+              aria-pressed={active} {...plot.markProps(tip,()=>toggle(row.id))}>
               <circle className="eda-chart-hit" cx={px} cy={py} r="12"/>
-              {selected.includes(row.id) && <circle className="eda-chart-selection-ring" cx={px} cy={py} r="8"/>}
+              {active && <circle className="eda-chart-selection-ring" cx={px} cy={py} r="8"/>}
               <ChartMark shape={state} x={px} y={py} r={radius} className="eda-chart-mark"/>
-              {row.n!=null && <text className="eda-opt-point-label eda-chart-point-label" x={px+9} y={py-8}>#{row.n}</text>}
+              {label && <text className="eda-opt-point-label eda-chart-point-label" {...label}>#{row.n}</text>}
             </g>;
           })}
         </>}

@@ -43,6 +43,15 @@ test('Chinese and English UI use the system font across ChipGO surfaces', async 
       const appearance = page.locator('[data-eda-appearance-settings]');
       await expect(appearance.locator('h3')).toHaveText(appearanceLabel);
       await expect(appearance.locator('h3')).toHaveCSS('font-family',/^system-ui/);
+      const labels = await appearance.locator('h3, legend').evaluateAll(nodes=>nodes.map(node=>{
+        const style=getComputedStyle(node);
+        return [style.fontSize,style.lineHeight,style.fontWeight];
+      }));
+      expect(labels).toEqual([['14px','22px','600'],['14px','22px','600']]);
+      const current = page.locator('[data-shortcut-modal="settings"] nav button[aria-current=true]');
+      await page.keyboard.press('Tab');
+      await current.focus();
+      await expect(current).toHaveCSS('outline-offset','-2px');
       const fontSizeStepper = page.getByRole('button',{name:locale==='zh'?'增大字号':'Increase font size',exact:true}).locator('../..');
       await expect(fontSizeStepper.getByText('16',{exact:true})).toBeVisible();
       if (locale === 'zh') {

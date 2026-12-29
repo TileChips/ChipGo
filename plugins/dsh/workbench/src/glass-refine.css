@@ -9,19 +9,17 @@
 /* ----- 1. shared tokens --------------------------------------------------- */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) {
   --cmr-grid: hsl(var(--cm-hue) 40% 36% / .045);
-  --cmr-glow: color-mix(in srgb, var(--cm-accent) 30%, transparent);
   --cmr-glow-soft: color-mix(in srgb, var(--cm-accent) 14%, transparent);
   --cmr-rim-top: linear-gradient(90deg, transparent, rgb(255 255 255 / .9) 18%, rgb(255 255 255 / .9) 82%, transparent);
   --cmr-row-hover: hsl(var(--cm-hue) 60% 60% / .09);
   --cmr-row-active: hsl(var(--cm-hue) 70% 58% / .15);
   --cmr-well: hsl(var(--cm-hue) 30% 92% / .55);
-  --cmr-well-edge: inset 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06), inset 0 0 0 1px hsl(var(--cm-hue) 25% 40% / .1);
+  --cmr-well-edge: inset var(--cm-wb-control-shadow), inset 0 0 0 1px hsl(var(--cm-hue) 25% 40% / .1);
   --cmr-chip: hsl(var(--cm-hue) 40% 100% / .62);
   --cmr-accent-grad: linear-gradient(135deg, color-mix(in srgb, var(--cm-accent) 88%, #fff 12%), color-mix(in srgb, var(--cm-accent) 82%, hsl(calc(var(--cm-hue) + 40) 70% 45%)));
 }
 body[data-ds-dark-theme][data-eda-appearance]:not([data-eda-appearance="classic"]) {
   --cmr-grid: hsl(var(--cm-hue) 50% 80% / .04);
-  --cmr-glow: color-mix(in srgb, var(--cm-accent) 34%, transparent);
   --cmr-rim-top: linear-gradient(90deg, transparent, hsl(var(--cm-hue) 50% 90% / .22) 18%, hsl(var(--cm-hue) 50% 90% / .22) 82%, transparent);
   --cmr-row-hover: hsl(var(--cm-hue) 50% 70% / .08);
   --cmr-row-active: hsl(var(--cm-hue) 60% 65% / .16);
@@ -49,7 +47,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"], [data-cm-liquid-m
 
 /* ----- 4. sidebar --------------------------------------------------------- */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-workspace__sessionRow.dsh-workspace__selected {
-  background: linear-gradient(90deg, var(--cmr-row-active), var(--cmr-row-hover));
+  background: var(--cmr-row-active);
   box-shadow: inset 0 0 0 1px var(--cmr-glow-soft);
   color: var(--cm-ink);
 }
@@ -86,9 +84,6 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   color: var(--cm-accent);
   background: var(--cmr-glow-soft);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-wb-tab-count.is-alert {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--eda-bad) 16%, transparent), 0 2px 6px -1px color-mix(in srgb, var(--eda-bad) 55%, transparent);
-}
 
 /* Panel depth comes from its separator. Only interactive elements respond to hover. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-head {
@@ -99,19 +94,10 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   padding-bottom: 0;
   border-bottom: 0;
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench,.eda-execution-call) .eda-card-head-icon {
-  background: linear-gradient(150deg, color-mix(in srgb, var(--cm-accent) 18%, var(--cmx-control)), color-mix(in srgb, var(--cm-accent) 6%, var(--cmx-control)));
-  box-shadow: inset 0 1px 0 var(--cmx-rim-soft), inset 0 0 0 1px color-mix(in srgb, var(--cm-accent) 20%, transparent), 0 2px 6px -2px var(--cmr-glow);
-}
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-extra,
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-card-head > span:last-child:not(.eda-card-head-icon) {
   color: var(--eda-text-3);
   font-variant-numeric: tabular-nums;
-}
-
-/* Status banner: tone glow behind the icon tile. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .eda-status-icon {
-  box-shadow: inset 0 1px 0 var(--cmx-rim-soft), inset 0 0 0 1px color-mix(in srgb, var(--cmx-tone) 26%, transparent), 0 4px 14px -4px color-mix(in srgb, var(--cmx-tone) 45%, transparent);
 }
 
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :is(.eda-log, .eda-input-code) {
@@ -124,115 +110,12 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench .e
   font-size: var(--eda-type-12);
 }
 
-/* ----- 8. flow page: execution timeline as a logic-analyzer screen -------- */
-/* The timeline shares table styling and retains the trace-specific marks. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-timeline {
-  --trace-hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--eda-text-3) 38%, transparent) 0 1.5px, transparent 1.5px 5px);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-axis {
-  color: var(--eda-text-3);
-  font-family: var(--eda-font-sans);
-  font-size: var(--eda-type-11);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-attempt-title {
-  color: var(--cmx-title);
-  font-weight: 600;
-}
-
-/* Lanes: hover and the inspected lane reuse the ledger row tones. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane {
-  transition: background-color var(--eda-transition);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane:hover {
-  background: var(--eda-table-hover);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane:hover > .eda-execution-stage-column {
-  background: linear-gradient(var(--eda-table-hover), var(--eda-table-hover)), var(--eda-table-base);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane:has([data-inspected]) {
-  background: var(--eda-table-selected);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane:has([data-inspected]) > .eda-execution-stage-column {
-  background: linear-gradient(var(--eda-table-selected), var(--eda-table-selected)), var(--eda-table-base);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane:is(:hover, :has([data-inspected])) .eda-execution-lane-label {
-  color: var(--cmx-title);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-lane:has([data-inspected]) .eda-execution-lane-label {
-  box-shadow: inset 2px 0 0 var(--cm-accent);
-  font-weight: 600;
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-track::before {
-  border-top-color: color-mix(in srgb, var(--cmx-edge) 75%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-gridline {
-  border-inline-start-color: var(--cmx-edge);
-}
-
-/* Time coverage: one rounded capsule of segments sitting in its own groove. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-overview {
-  background: hsl(var(--cm-hue) 60% 60% / .045);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-overview > :is(th, td) {
-  border-bottom-color: var(--cmx-edge-strong);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-overview .eda-execution-lane-label {
-  color: var(--cmx-title);
-  font-weight: 600;
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-overview .eda-execution-track {
-  clip-path: inset(8px 0 round 5px);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-overview .eda-execution-track::before {
-  inset-block: 8px;
-  border: 0;
-  border-radius: var(--eda-radius-sm);
+/* ----- 8. flow page: timeline surfaces ------------------------------------ */
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection {
   background: var(--cmr-well);
-  box-shadow: var(--cmr-well-edge);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-coverage:not([data-mark="gap"]) {
-  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .3), inset -1px 0 0 color-mix(in srgb, var(--cm-solid) 60%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-coverage[data-mark="gap"] {
-  border-block: 0;
-  background: var(--trace-hatch);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-coverage[data-mark="gap"]:is(:hover, :focus-visible) {
-  background: var(--trace-hatch), color-mix(in srgb, var(--eda-text-3) 18%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-coverage:focus-visible {
-  outline-offset: -2px;
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-timeline i[data-mark="gap"] {
-  block-size: 8px;
-  border: 0;
-  border-radius: var(--eda-radius-sm);
-  background: var(--trace-hatch);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--eda-text-3) 32%, transparent);
-}
-
-/* Traces glow in their own colour, like the trajectory overview spans.
-   Solid fills only: the live head test expects no background image. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-event[data-interval] i {
-  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .3), 0 0 7px -1px color-mix(in srgb, var(--trace-mark) 70%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-event:not([data-interval]):not([data-inspected]) {
-  filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--trace-mark) 50%, transparent));
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-timeline :is(i[data-mark="probe"], [data-mark="probe"] > i) {
-  background: var(--cm-solid);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-event[data-inspected]:not([data-interval]) {
-  background: var(--cmx-sheen), var(--cmx-control-hover);
-  box-shadow: var(--cmx-inner), 0 0 0 3px var(--cmr-glow-soft), 0 2px 8px -3px var(--cmr-glow);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-event[data-inspected][data-interval] i {
-  outline: 0;
-  box-shadow: 0 0 0 2px var(--cm-solid), 0 0 0 3.5px var(--trace-mark), 0 0 12px -1px color-mix(in srgb, var(--trace-mark) 70%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-event[data-interval][data-execution-status="running"] i::after {
-  border-color: var(--cm-solid);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--trace-mark) 45%, transparent);
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection-head > span:not([class]) {
+  background: var(--cmr-chip);
 }
 @media (prefers-reduced-motion: no-preference) {
   body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-event[data-interval][data-execution-status="running"] i::after {
@@ -244,47 +127,24 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-ev
   100% { box-shadow: 0 0 0 6px transparent; }
 }
 
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-legend {
-  gap: 6px 16px;
-  color: var(--eda-text-2);
-  font-size: var(--eda-type-12);
-}
-
-/* Cursor readout: a raised chip panel with a tinted glyph tile. */
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection {
-  gap: 6px;
-  border: 0;
-  background: var(--cmx-sheen), var(--cmr-chip);
-  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection-head > strong {
-  color: var(--cmx-title);
-  font-weight: 600;
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection-head > span:not([class]) {
-  padding: 0 7px;
-  border-radius: var(--cm-radius-badge);
-  corner-shape: squircle;
-  background: var(--cmr-well);
-  box-shadow: var(--cmr-well-edge);
-  font-size: var(--eda-type-12);
-  line-height: 20px;
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection-head .eda-execution-time {
-  margin-inline-start: auto;
-  color: var(--cmx-title);
-  font-family: var(--eda-font-sans);
-  font-size: var(--eda-type-12);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-inspection-glyph {
-  background: var(--cmx-sheen), color-mix(in srgb, var(--trace-mark) 13%, var(--cmx-control));
-  box-shadow: inset 0 1px 0 var(--cmx-rim-soft), inset 0 0 0 1px color-mix(in srgb, var(--trace-mark) 24%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--trace-mark) 45%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-neighbors small {
-  color: var(--eda-text-3);
-}
-
 /* ----- 9. conversation ---------------------------------------------------- */
+/* Quote and diff backgrounds preserve grouping without a colored side stripe.
+   Diff markers and line numbers remain visible, including in split view. */
+body[data-eda-appearance] .dsh-conversation__body blockquote {
+  margin-inline: 0;
+  padding: var(--cm-row-padding) var(--cm-table-inset);
+  border-inline-start: 0;
+  border-radius: var(--cm-radius-control);
+  background: var(--eda-surface-sunken);
+  color: var(--eda-text-2);
+}
+body[data-eda-appearance] .dsh-conversation__body blockquote > :first-child { margin-block-start: 0; }
+body[data-eda-appearance] .dsh-conversation__body blockquote > :last-child { margin-block-end: 0; }
+body[data-eda-appearance] [data-diff=""] :is([class$="_del"], [class$="_add"]),
+body[data-eda-appearance] [data-code-block-content] .line,
+body[data-eda-appearance] [data-diff-line] [class$="_number"]:first-child {
+  box-shadow: none;
+}
 /* Tint the progress strip with the preset. Failure and blocked states retain their semantic colors. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-current-track { block-size: 4px; }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-current-track > span:where(:not([data-stage-state="done"], [data-stage-state="active"], [data-stage-state="blocked"], [data-stage-state="failed"])) {
@@ -302,7 +162,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-current-trac
 
 /* Keep the solid message surface distinct from the surrounding glass. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) [data-message-bubble] {
-  box-shadow: var(--cmx-inner), 0 4px 14px -8px hsl(var(--cm-hue) 40% 22% / .3);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
 }
 
 /* Tool metrics use the same surface and numeric typography as workbench evidence. */
@@ -316,15 +176,15 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-execution-ti
 
 /* Composer: the brightest glass on the page, accent ring on focus. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__card {
-  box-shadow: var(--cmx-inner), 0 10px 30px -14px hsl(var(--cm-hue) 40% 20% / .35);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-2);
   transition: box-shadow 180ms var(--cmx-ease);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__card:focus-within {
-  box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), 0 0 0 4px var(--cmr-glow-soft), 0 12px 32px -14px hsl(var(--cm-hue) 40% 20% / .4);
+  box-shadow: var(--cmx-inner), inset 0 0 0 1px var(--eda-accent-line), var(--cmx-ring), var(--cmx-depth-2);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-composer__primary:not(:disabled) {
   background: var(--cmr-accent-grad);
-  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .35), 0 4px 12px -3px var(--cmr-glow);
+  box-shadow: inset 0 1px 0 rgb(var(--eda-rgb-white) / .35), var(--cm-wb-control-shadow);
 }
 
 /* ----- 10. trajectory ----------------------------------------------------- */
@@ -343,7 +203,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-s
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__toggle[aria-pressed="true"] {
   color: var(--cm-accent);
   background: var(--cmx-sheen), var(--cmx-control-hover);
-  box-shadow: var(--cmx-inner), 0 1px 3px hsl(var(--cm-hue) 30% 20% / .1);
+  box-shadow: var(--cmx-inner), var(--cmx-depth-1);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-search__search {
   height: 26px;
@@ -357,7 +217,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory-s
   box-shadow: inset 0 0 0 1px var(--cm-accent), 0 0 0 3px var(--cmr-glow-soft);
 }
 
-/* Overview plot: an instrument screen with glowing lanes. */
+/* Keep adjacent events distinct, including short spans. */
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-conversation__body .dsh-ledger__root ._1p9O6q_plot {
   background:
     linear-gradient(90deg, var(--cmr-grid) 1px, transparent 1px) 44px 0 / 48px 100%,
@@ -371,15 +231,6 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_labels {
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span {
   border-radius: var(--eda-radius-sm);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span:is([data-timeline-span="tool"], [data-timeline-span="subtool"], [data-timeline-span="user"]) {
-  box-shadow: 0 0 6px -1px color-mix(in srgb, var(--cm-trace-bar-blue, var(--eda-palette-blue-500)) 70%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span[data-timeline-span="message"] {
-  box-shadow: 0 0 6px -1px color-mix(in srgb, var(--cm-trace-bar-violet, var(--eda-palette-violet-500)) 70%, transparent);
-}
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) ._1p9O6q_span[data-error="true"] {
-  box-shadow: 0 0 8px -1px color-mix(in srgb, var(--eda-bad) 80%, transparent);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-stage-bands > span {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--execution-phase, var(--eda-accent)) 22%, transparent);
@@ -409,12 +260,10 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__
   background: var(--cmr-row-hover);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__table tbody tr[data-selected="true"] {
-  background: linear-gradient(90deg, var(--cmr-row-active), color-mix(in srgb, var(--cmr-row-active) 35%, transparent));
+  background: var(--cmr-row-active);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__selectionRail {
-  background: var(--cm-accent);
-  box-shadow: 0 0 8px var(--cmr-glow);
-}
+/* Selection is indicated by the full row in both classic and glass modes. */
+body[data-eda-appearance] :is(.dsh-trajectory__turnRail, .dsh-trajectory__selectionRail) { display: none; }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__kindTag {
   border-radius: var(--eda-radius-sm);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent);
@@ -434,14 +283,13 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__details {
   border-left-color: var(--cmx-edge);
   background: var(--cm-solid);
-  box-shadow: -10px 0 28px -20px hsl(var(--cm-hue) 40% 20% / .45);
+  box-shadow: var(--cmx-depth-1);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.dsh-trajectory__detailsHeader, .dsh-trajectory__detailTabs) {
   border-bottom-color: var(--cmx-edge);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__detailTabActive::after {
   background: var(--cm-accent);
-  box-shadow: 0 0 6px var(--cmr-glow);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .dsh-trajectory__payload {
   background: var(--cmr-well);
@@ -454,7 +302,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-task-dia
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-option {
   border-color: transparent;
   background: var(--cmx-sheen), var(--cmx-control);
-  box-shadow: var(--cmx-inner), 0 1px 2px hsl(var(--cm-hue) 30% 20% / .06);
+  box-shadow: var(--cmx-inner), var(--cm-wb-control-shadow);
   transition: box-shadow var(--eda-transition), background-color var(--eda-transition);
 }
 body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-trajectory-option:hover {

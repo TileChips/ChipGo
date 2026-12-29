@@ -1,6 +1,13 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 
+test('analysis titles name the operation without repeating the lane as a destination', async () => {
+  const {executionEventTitle} = await import('../src/execution-format.mjs');
+  assert.equal(executionEventTitle({kind:'probe',action:'route_probe',stage:'route'}),'运行布线探针');
+  assert.equal(executionEventTitle({kind:'operation',action:'power',stage:'signoff'}),'分析功耗');
+  assert.equal(executionEventTitle({kind:'decision',decision:{action:'continue',stage:'route'}}),'继续至布线');
+});
+
 test('shared elapsed scale preserves the ratio of measured attempt durations',async()=>{
   const {executionWidths}=await import('../src/execution-swimlane-model.mjs');
   const durations=[39,22,10];
@@ -16,6 +23,35 @@ test('shared elapsed scale preserves the ratio of measured attempt durations',as
     });
     if (zoom>1) assert.ok(scaled.reduce((sum,item)=>sum+item.column,0)>900);
   }
+});
+
+test('nearby execution symbols stagger vertically without moving timestamps or changing evidence', async () => {
+  const {positionExecutionMarks} = await import('../src/execution-swimlane-model.mjs');
+  const entries = [
+    {event:{kind:'stage'}, start:1000, end:1400},
+    {event:{kind:'probe'}, start:1410, end:1410},
+    {event:{kind:'decision'}, start:1430, end:1430},
+    {event:{kind:'reuse'}, start:1800, end:1800},
+  ];
+  const original = structuredClone(entries);
+  const column = {start:1000,duration:1000,track:100};
+  const small = positionExecutionMarks(column,entries);
+  assert.equal(small.levels,3);
+  assert.deepEqual(small.items.map(item=>item.level),[0,1,2,0]);
+  assert.deepEqual(small.items.map(item=>item.left),[0,41,43,80]);
+  assert.equal(small.items[0].width,40);
+  const large = positionExecutionMarks({...column,track:1000},entries);
+  assert.equal(large.levels,1);
+  assert.deepEqual(large.items.map(item=>item.left),[0,410,430,800]);
+  assert.deepEqual(entries,original);
+  const point = positionExecutionMarks({...column,duration:0,track:1},[entries[1]]);
+  assert.equal(point.items[0].left,0);
+  assert.equal(point.levels,1);
+  const edges = positionExecutionMarks(column,[
+    {event:{kind:'operation'}, start:1000, end:1010},
+    {event:{kind:'repair'}, start:1990, end:2000},
+  ]);
+  assert.deepEqual(edges.items.map(item=>item.left+item.width/2),[0.5,99.5]);
 });
 
 test('transcript cards keep detached status out of success and display measured zeros', async () => {

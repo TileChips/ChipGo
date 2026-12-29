@@ -20,20 +20,28 @@ export function EngineeringPanel({run, onOpenReport, mode='flow'}) {
   return <section className="eda-card" data-eda-engineering data-eda-engineering-mode={mode}>
     <SectionHeading title={mode==='flow' ? lz('工具执行','Tool execution') : lz('时序诊断','Timing diagnostics')} icon={mode==='flow' ? IconSettings : IconWave}/>
     {mode==='flow' ? <>
-      <div className="eda-row eda-inline-details" data-eda-runtime-context>
-      {basis && <><span className="eda-meta-pill">PDK: {value(basis.pdk||analysis?.pdk)}</span><span className="eda-meta-pill">{value(basis.library||analysis?.library)}</span><span className="eda-meta-pill">{value(basis.clock)} ({value(basis.period)} ns)</span>{link(basis.inputLockPath,lz('输入快照','Input snapshot'))}{link(basis.configPath,lz('配置','Configuration'))}</>}
-      <DetailButton id="runtime-tools" className="eda-btn-sm" title={lz('运行与工具','Runtime and tools')}>
-        <dl className="eda-defs">
-          <div><dt>{lz('最近响应','Last response')}</dt><dd>{fmtDate(run.heartbeatAt)}</dd></div>
-          <div><dt>{lz('阶段时限 (s)','Stage timeout (s)')}</dt><dd>{value(run.provenance?.timeoutSeconds)}</dd></div>
-          <div><dt>{lz('内存预算 (MiB)','Memory budget (MiB)')}</dt><dd>{value(run.provenance?.resourceAdmission?.requiredMiB)}</dd></div>
-          <div><dt>{lz('执行底座','Harness')}</dt><dd>{value(run.provenance?.harnessVersion)}</dd></div>
-          <div><dt>{lz('镜像','Image')}</dt><dd>{value(basis?.image)}</dd></div>
-          <div><dt>{lz('任务哈希','Requirement hash')}</dt><dd>{value(basis?.requirementHash)}</dd></div>
-          <div><dt>{lz('验收范围','Acceptance scope')}</dt><dd>{value(basis?.acceptanceScope)}</dd></div>
-          <div><dt>{lz('插件 SHA256','Plugin SHA256')}</dt><dd>{value(run.provenance?.pluginSha256)}</dd></div>
-        </dl><pre className="eda-detail-json">{JSON.stringify(basis?.toolVersions || {},null,2)}</pre>
-      </DetailButton>
+      <div className="eda-row" data-eda-runtime-context>
+        {basis && <div className="eda-row eda-runtime-meta">
+          <span className="eda-meta-pill">PDK: {value(basis.pdk||analysis?.pdk)}</span>
+          <span className="eda-meta-pill">{value(basis.library||analysis?.library)}</span>
+          <span className="eda-meta-pill">{value(basis.clock)} ({value(basis.period)} ns)</span>
+        </div>}
+        <div className="eda-row eda-inline-details">
+          {basis?.inputLockPath && link(basis.inputLockPath,lz('输入快照','Input snapshot'))}
+          {basis?.configPath && link(basis.configPath,lz('配置','Configuration'))}
+          <DetailButton id="runtime-tools" className="eda-btn-sm" title={lz('运行与工具','Runtime and tools')}>
+            <dl className="eda-defs">
+              <div><dt>{lz('最近响应','Last response')}</dt><dd>{fmtDate(run.heartbeatAt)}</dd></div>
+              <div><dt>{lz('阶段时限 (s)','Stage timeout (s)')}</dt><dd>{value(run.provenance?.timeoutSeconds)}</dd></div>
+              <div><dt>{lz('内存预算 (MiB)','Memory budget (MiB)')}</dt><dd>{value(run.provenance?.resourceAdmission?.requiredMiB)}</dd></div>
+              <div><dt>{lz('执行底座','Harness')}</dt><dd>{value(run.provenance?.harnessVersion)}</dd></div>
+              <div><dt>{lz('镜像','Image')}</dt><dd>{value(basis?.image)}</dd></div>
+              <div><dt>{lz('任务哈希','Requirement hash')}</dt><dd>{value(basis?.requirementHash)}</dd></div>
+              <div><dt>{lz('验收范围','Acceptance scope')}</dt><dd>{value(basis?.acceptanceScope)}</dd></div>
+              <div><dt>{lz('插件 SHA256','Plugin SHA256')}</dt><dd>{value(run.provenance?.pluginSha256)}</dd></div>
+            </dl><pre className="eda-detail-json">{JSON.stringify(basis?.toolVersions || {},null,2)}</pre>
+          </DetailButton>
+        </div>
       </div>
       {!!facts.steps?.length && <TableRegion label={lz('工具执行表','Tool execution table')}><table className="eda-table"><thead><tr><th>{lz('工具步骤','Tool step')}</th><th>{lz('状态','Status')}</th><th className="is-num"><ColumnLabel unit="s">{lz('耗时','Duration')}</ColumnLabel></th><th>{lz('报告','Report')}</th></tr></thead><tbody>{facts.steps.map(step=><tr key={step.name}><td>{step.name}</td><td>{step.status==='output-recorded' ? lz('已记录','Recorded') : lz('目录','Directory')}</td><td className="is-num">{fmtMetric(step.seconds,'s',{withUnit:false})}</td><td>{link(step.reportPath)}</td></tr>)}</tbody></table></TableRegion>}
     </> : timing.length > 0 ? <TableRegion data-eda-scroll="timing" label={lz('时序诊断表','Timing diagnostics table')}>

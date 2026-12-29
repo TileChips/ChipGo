@@ -485,18 +485,16 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
         await expect(page.locator('[data-eda-detail-open=workbench-actions]')).toHaveCount(0);
         const resultStyle=await page.locator('[data-eda-decision]').evaluate(node=>{
           const workbench=node.closest('.eda-workbench');
-          const frame=getComputedStyle(workbench);
           const title=getComputedStyle(node.querySelector('h3'));
-          // Container queries use the workbench content box, excluding frame padding.
-          const width=workbench.clientWidth-parseFloat(frame.paddingLeft)-parseFloat(frame.paddingRight);
           return {
-            width,titleSize:parseFloat(title.fontSize),titleColour:title.color,
+            titleSize:title.fontSize,titleLeading:title.lineHeight,titleColour:title.color,
             iconBorder:getComputedStyle(node.querySelector('.eda-status-icon')).borderTopWidth,
             edge:node.closest('.eda-wb-shell').getBoundingClientRect().left-workbench.getBoundingClientRect().left,
           };
         });
         await expect(page.locator('[data-eda-decision]')).toHaveAttribute('data-eda-tone','warn');
-        expect(resultStyle.titleSize).toBe(resultStyle.width<=680 ? 20 : 26);
+        expect(resultStyle.titleSize).toBe('20px');
+        expect(resultStyle.titleLeading).toBe('28px');
         expect(resultStyle.titleColour).toBe('rgb(20, 92, 172)');
         expect(resultStyle.iconBorder).toBe('0px');
         expect(Math.abs(resultStyle.edge)).toBeLessThan(1);
@@ -638,7 +636,7 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
         expect(typography.body.every(size => size >= 14), `${locale}/${tab} body`).toBe(true);
         expect(typography.columnHeaders.every(size => size === 12), `${locale}/${tab} column headings`).toBe(true);
         expect(typography.rowHeaders.every(size => size === 13), `${locale}/${tab} row headings`).toBe(true);
-        expect(typography.headings.every(size => size >= 16), `${locale}/${tab} headings`).toBe(true);
+        expect(typography.headings.every(size => size === 16), `${locale}/${tab} headings`).toBe(true);
         expect(typography.overflow, `${locale}/${tab} overflow`).toBe(false);
         expect(typography.buttons.every(button=>button.height>=35.99 && button.y>=7 && button.x===2*button.y),`${locale}/${tab} control insets: ${JSON.stringify(typography.buttons)}`).toBe(true);
         expect(typography.missingIcons).toBe(0);

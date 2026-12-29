@@ -1,5 +1,5 @@
 const size = 'var\\(--eda-type-(?:11|12|13|14|16|20|24|tag|page|section|verdict|body|data|caption|metric)\\)';
-const fontPrefix = '(?:[\\w-]+|var\\(--eda-weight-label\\))';
+const fontPrefix = '(?:[\\w-]+|var\\(--eda-weight-(?:label|heading)\\))';
 
 module.exports = {
   plugins: ['./scripts/stylelint-eda-design-tokens.mjs'],

@@ -40,7 +40,9 @@ function InputFilePreview({entry, cwd, sessionId}) {
   };
   const draft=entry.origin==='session-draft';
   const filePath=preview?.absolutePath ?? (draft ? null : joinPath(cwd,entry.relPath));
-  return <DetailButton id={`input:spec:${entry.relPath}`} title={entry.relPath} className="eda-file-name eda-input-preview-trigger" trigger={draft ? <>{entry.name} <span className="eda-meta-pill">{lz('会话草稿','Session draft')}</span></> : entry.name} onOpen={() => void load()}
+  return <DetailButton id={`input:spec:${entry.relPath}`} title={entry.relPath} className="eda-file-name eda-input-preview-trigger"
+    trigger={<><span className="eda-input-file-label" title={entry.relPath}>{entry.name}</span>
+      {draft && <span className="eda-meta-pill">{lz('会话草稿','Session draft')}</span>}</>} onOpen={() => void load()}
     footerActions={<button type="button" className="eda-btn eda-btn-outline" disabled={!filePath} onClick={() => void revealPath(filePath)}>{lz('定位文件','Reveal file')}</button>}
     sidebarPreview={preview?.status==='ok' ? {...preview,path:entry.relPath,kind:'code'} : null}>
     <p className="eda-input-preview-path">{filePath ?? entry.relPath}</p>
@@ -55,9 +57,12 @@ function DesignInputsPanel({designInputs, onRefresh}) {
   const cwd = designInputs?.cwd || '';
   return (
     <div className="eda-stack eda-design-inputs" data-eda-design-inputs data-eda-design-inputs-status={designInputs?.status || 'unknown'}>
-      <div className="eda-row">
+      <div className="eda-row eda-directory-row">
         <span className="eda-hint">{tr('wbpanel.field.projectDir', 'Project dir')}</span>
-        <code className="eda-path" title={cwd}>{cwd ? baseName(cwd) : tr('wbpanel.unknown.unbound', 'Not bound')}</code>
+        <code className="eda-path is-truncated" title={cwd}>{cwd ? baseName(cwd) : tr('wbpanel.unknown.unbound', 'Not bound')}</code>
+        <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" disabled={!cwd} onClick={onRefresh}>
+          <IconRefresh size={13} />{tr('wbpanel.action.rescan', 'Rescan')}
+        </button>
       </div>
       {designInputs?.status === 'unsupported' && <p className="eda-hint">{tr('wbpanel.inputs.noBridge', 'The project file service is not ready. The file list is temporarily unavailable.')}</p>}
       {designInputs?.status === 'error' && <p className="eda-alert">{tr('wbpanel.error.readFailedFiles', 'Cannot read project files: ')}{designInputs.error || tr('wbpanel.unknown.error', 'Unknown error')}</p>}
@@ -77,11 +82,6 @@ function DesignInputsPanel({designInputs, onRefresh}) {
           ))}
         </ul>
       )}
-      <div className="eda-row">
-        <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" disabled={!cwd} onClick={onRefresh}>
-          <IconRefresh size={13} />{tr('wbpanel.action.rescan', 'Rescan')}
-        </button>
-      </div>
     </div>
   );
 }
@@ -394,7 +394,7 @@ export function SpecStudio({cwd, spec, task, designInputs, onPrepareTask, onRefr
         data-eda-confirmed-spec={frozen ? '' : undefined}
         extra={frozen ? <span className="eda-pill eda-pill-good">{lz('已冻结','Frozen')}</span> : null}
       >
-        <div className="eda-row eda-spec-directory">
+        <div className="eda-row eda-directory-row eda-spec-directory">
           <span className="eda-hint">{tr('wbpanel.spec.designDir', 'Design directory')}</span>
           <span className="eda-path is-truncated" title={directory}>{directory || tr('wbpanel.unknown.notSelected', 'Not selected')}</span>
           {bridge?.pickDirectory && <button type="button" className="eda-btn eda-btn-sm eda-btn-outline" data-eda-spec-action="choose-directory" disabled={busy} onClick={() => void chooseDirectory()}>

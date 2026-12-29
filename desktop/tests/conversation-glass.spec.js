@@ -1660,10 +1660,13 @@ test('Flow details use one time scale, pill actions and a single decision divide
         ? ['运行操作','逻辑综合','平面规划','布局','时钟树综合','布线','寄生提取后静态时序分析','签核']
         : ['Run activity','Logic synthesis','Floorplan','Placement','Clock tree synthesis','Routing','Post-extraction static timing analysis','Signoff']);
       expect(await labels.evaluateAll(nodes=>nodes.every(node=>node.scrollWidth<=node.clientWidth+1))).toBe(true);
-      // Resizing can put a different event under the pointer. Inspect the
-      // routing probe explicitly before checking its report and call actions.
+      // Inspect the probe and its subsequent review as separate events.
+      await timeline.locator('button[data-eda-execution-event][data-mark=probe]').hover();
+      await expect(timeline.locator('.eda-execution-legend [aria-current=true]')).toHaveAttribute('data-mark','probe');
+      await expect(timeline.locator('.eda-execution-inspection-head > strong')).toHaveText(locale==='zh'?'运行布线探针':'Run route probe');
       await timeline.locator(`button[data-eda-execution-event="${eventId}"]`).hover();
       const inspection=timeline.locator(`[data-eda-execution-inspection="${eventId}"]`);
+      await expect(timeline.locator('.eda-execution-legend [aria-current=true]')).toHaveAttribute('data-mark','decision');
       await expect(inspection.locator('[data-eda-badge-state="pass"].is-pill')).toHaveText(locale==='zh'?'通过':'Pass');
       const buttons=inspection.locator('.eda-execution-call-actions button');
       await expect(buttons).toHaveText(locale==='zh'?['打开报告','定位工具调用']:['Open report','Locate tool call']);
@@ -2393,6 +2396,20 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
       await expect(tabs.nth(2)).toHaveAttribute('aria-selected','true');
       const lane=page.locator('[data-eda-execution-timeline]');
       await expect(lane).toHaveAttribute('data-eda-execution-timeline',runId);
+      const legend=lane.getByRole('list',{name:locale==='zh'?'执行轨迹图例':'Execution timeline legend'});
+      const keys=legend.getByRole('listitem');
+      await expect(keys).toHaveText(locale==='zh'
+        ? ['执行阶段','运行操作','审阅决策','探针','修复与重启','检查点复用','失败','无记录']
+        : ['Stage','Operation','Review decision','Probe','Repair and restart','Checkpoint reuse','Failure','Unrecorded']);
+      const symbols=await keys.evaluateAll(items=>items.map(item=>item.querySelector('svg').innerHTML));
+      expect(new Set(symbols).size).toBe(8);
+      const expectMark=async mark=>{
+        const key=legend.locator('[aria-current="true"]');
+        await expect(key).toHaveAttribute('data-mark',mark);
+        const inspected=lane.locator('.eda-execution-inspection-glyph');
+        await expect(inspected).toHaveAttribute('data-mark',mark);
+        expect(await inspected.locator('svg').innerHTML()).toBe(await key.locator('svg').innerHTML());
+      };
       await expect.poll(()=>lane.locator('[data-eda-execution-lane]').evaluateAll(rows=>rows.map(row=>row.dataset.edaExecutionLane)))
         .toEqual(['run', ...flowDefinition.stages]);
       await expect(lane.locator('tr[data-eda-execution-lane="synthesis"] button[data-eda-execution-event]')).toHaveCount(0);
@@ -2400,10 +2417,27 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
       const secondAttempt=lane.locator('[data-eda-execution-attempt="2"]');
       await expect(firstAttempt).toBeVisible();
       await expect(secondAttempt).toBeVisible();
-      const [firstHeader, secondHeader]=await lane.locator('[data-eda-execution-attempt]').evaluateAll(headers=>
-        headers.map(header=>{const {x,y}=header.getBoundingClientRect(); return {x,y};}));
-      expect(Math.abs(firstHeader.y-secondHeader.y)).toBeLessThanOrEqual(1);
-      expect(secondHeader.x).toBeGreaterThan(firstHeader.x);
+      const expectAlignedAttempts=async()=>{
+        const columns=await lane.evaluate(panel=>{
+          const tracks=panel.querySelectorAll('.eda-execution-overview .eda-execution-track');
+          return [...panel.querySelectorAll('[data-eda-execution-attempt]')].map((header,index)=>{
+            const axis=header.querySelector('.eda-execution-axis');
+            const ticks=[...axis.children].map(tick=>tick.getBoundingClientRect());
+            const {x,y}=axis.getBoundingClientRect();
+            return {x,y,titleY:header.querySelector('.eda-execution-attempt-title').getBoundingClientRect().y,
+              trackX:tracks[index].getBoundingClientRect().x,
+              overlap:ticks.some((tick,i)=>i>0 && ticks[i-1].right>tick.left)};
+          });
+        });
+        expect(columns[1].x).toBeGreaterThan(columns[0].x);
+        for(const column of columns){
+          expect(Math.abs(column.titleY-columns[0].titleY)).toBeLessThanOrEqual(1);
+          expect(Math.abs(column.y-columns[0].y)).toBeLessThanOrEqual(1);
+          expect(Math.abs(column.x-column.trackX)).toBeLessThanOrEqual(1);
+          expect(column.overlap).toBe(false);
+        }
+      };
+      await expectAlignedAttempts();
       const routing=lane.locator('tr[data-eda-execution-lane="route"]');
       await expect(routing.locator('td').nth(0).locator('[data-execution-status="failed"]')).toHaveCount(1);
       await expect(routing.locator('td').nth(1).locator('[data-execution-status="running"]')).toHaveCount(1);
@@ -2414,9 +2448,12 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
       const placement=lane.locator('[data-eda-execution-lane="placement"] button[data-eda-execution-event]');
       await placement.hover();
       await expect(lane.locator('[data-eda-execution-inspection]')).toHaveAttribute('data-eda-execution-inspection','req-1/0');
+      await expectMark('stage');
+      await expect(lane.locator('[data-eda-execution-lane="placement"] .eda-execution-lane-label')).toHaveCSS('box-shadow','none');
       const uncovered=lane.locator('.eda-execution-overview td').first().locator('button[data-mark="gap"]').first();
       await uncovered.hover();
       await expect(lane.locator('[data-eda-execution-inspection]')).toHaveAttribute('data-eda-execution-inspection','gap');
+      await expectMark('gap');
       await lane.locator('button[data-eda-execution-event="req-5/0"]').hover();
       await expect(lane.locator('[data-eda-execution-inspection]')).toHaveAttribute('data-eda-execution-inspection','req-5/0');
       await capture('execution-swimlane');
@@ -2434,6 +2471,7 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
       const enlarge=zoom.getByRole('button',{name:locale==='zh'?'放大时间轴':'Zoom in'});
       for(let i=0;i<3;i++)await enlarge.click();
       await expect(zoom).toContainText('200%');
+      await expectAlignedAttempts();
       expect(await chart.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeGreaterThan(1);
       await chart.evaluate(node=>{node.scrollLeft=0;});
       const label=routing.getByRole('rowheader');

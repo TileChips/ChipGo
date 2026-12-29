@@ -70,16 +70,20 @@ export function ChartHint({tip,children}) {
   </div>;
 }
 
+export function chartTickInset(axis) {
+  return Math.max(40,...axis.ticks.map(tick=>chartTick(tick,axis.unit,axis.step).length*7+11));
+}
+
 /**
  * Draw in CSS pixels. Domains and marks use axis display units, such as mW
  * and μm². A categorical X axis supplies [{value,label}] as ticks.
  */
-export function Chart({title,legend,xAxis,yAxis,height=184,top=14,references=[],className='',children}) {
+export function Chart({title,legend,xAxis,yAxis,height=184,top=14,insets,references=[],className='',children}) {
   const [ref,width]=useChartWidth();
   const id=useId();
   const [active,setActive]=useState(null);
-  const left=Math.max(40,...yAxis.ticks.map(tick=>chartTick(tick,yAxis.unit,yAxis.step).length*6.4+11));
-  const right=Math.max(left+1,width-(xAxis.endLabels?56:34));
+  const left=insets?.left ?? chartTickInset(yAxis);
+  const right=Math.max(left+1,width-(insets?.right ?? 34));
   const bottom=height-(xAxis.label?48:28);
   const x=value=>left+(value-xAxis.low)/(xAxis.high-xAxis.low)*(right-left);
   const y=value=>bottom-(value-yAxis.low)/(yAxis.high-yAxis.low)*(bottom-top);
