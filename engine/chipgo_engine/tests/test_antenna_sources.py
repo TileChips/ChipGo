@@ -111,7 +111,7 @@ END logic_cell
 
     def test_isolation_waits_for_clock_tree_and_legalizes_once(self):
         work, config = fixture(self.work)
-        for kind in ('PORTS', 'MACRO_OUTPUTS'):
+        for kind in ('PORTS', 'MACRO_OUTPUTS', 'MACRO_TIES'):
             with self.subTest(kind=kind):
                 patch = {'ANTENNA_BUFFER_'+kind: ['*']}
                 text = config_text({**config, **patch}, work/'input')
@@ -120,7 +120,8 @@ END logic_cell
                 folder = self.work/kind
                 folder.mkdir()
                 freeze_stage_hooks(patch, folder, False)
-                call = 'chipgo_buffer_port' if kind == 'PORTS' else 'chipgo_buffer_macro_output'
+                call = {'PORTS':'chipgo_buffer_port', 'MACRO_OUTPUTS':'chipgo_buffer_macro_output',
+                        'MACRO_TIES':'chipgo_buffer_macro_tie'}[kind]
                 self.assertEqual((folder/'ANTENNA_REPAIR.tcl').read_text().splitlines(),
                                  ['source /chipgo/port_antenna_repair.tcl', call+' {*}',
                                   'chipgo_finish_antenna_repair'])
@@ -166,6 +167,39 @@ END logic_cell
                 self.assertEqual(measured_repairs(self.work, verdict, 'top'), {})
                 self.assertEqual(verdict['antenna_sources']['attributed'], 0)
 
+    def test_macro_ties_need_an_exclusive_constant_driver_and_known_macro_inputs(self):
+        for cell, pin, extra, valid in [
+            ('LOGIC1_X1', 'data', '', True), ('LOGIC0_X1', 'data', '', True),
+            ('logic_cell', 'data', '', False), ('LOGIC1_X1', 'supply', '', False),
+            ('LOGIC1_X1', 'result[2]', '', False), ('LOGIC1_X1', 'unknown', '', False),
+            ('LOGIC1_X1', 'data', '( gate Z )', False), ('LOGIC1_X1', 'data', '( cell A )', False),
+        ]:
+            with self.subTest(cell=cell, pin=pin, extra=extra):
+                verdict = self.write([], [rf'n ( top/u\[1\] {pin} ) ( gate Z ) {extra} '
+                                          '+ ROUTED metal3 ( 0 100 ) ( 7000 * )'],
+                                     [marker('0,0;7,0;7,0.3;0,0.3')])
+                self.layout.write_text(self.layout.read_text().replace('gate logic_cell', 'gate '+cell+' + SOURCE TIMING'))
+                verdict['artifacts']['def']['sha256'] = sha(self.layout)
+                changes = measured_repairs(self.work, verdict, 'top')
+                self.assertEqual(verdict['antenna_sources']['macro_outputs'], [])
+                self.assertEqual(changes, {'ANTENNA_BUFFER_MACRO_TIES':['top/u[1]/data']} if valid else {})
+
+    def test_macro_pad_needs_matching_measurements_and_a_route_on_the_same_net(self):
+        self.lef.write_text(self.lef.read_text().replace('CLASS BLOCK ;', 'CLASS BLOCK ;\n  SIZE 10 BY 10 ;')
+                            .replace('END data', 'PORT\n    LAYER metal5 ;\n    RECT 1 1 2 2 ;\n  END\n  END data'))
+        # S orientation maps the pad to (8,8)-(9,9). Only the first two
+        # markers share both the actual net measurements and physical evidence.
+        values = '<value>[#ametal] float: 11</value><value>[#ratio] float: 400</value><value>[#agate] float: 0.0275</value>'
+        items = [marker(poly).replace('</values>', values+'</values>') for poly in (
+            '0,0;7,0;7,0.3;0,0.3', '8.1,8.1;8.3,8.1;8.3,8.3;8.1,8.3', '1,1;2,1;2,2;1,2')]
+        items.append(items[1].replace('float: 400','float: 500'))
+        self.write([], [r'n ( top/u\[1\] data ) ( gate Z ) + ROUTED metal3 ( 0 100 ) ( 7000 * )'], items)
+        self.layout.write_text(self.layout.read_text().replace('gate logic_cell','gate LOGIC1_X1'))
+        result = antenna_sources(self.layout, self.drc, [self.lef])
+        self.assertEqual(result['attributed'], 2)
+        self.assertEqual(result['corroborated_macro_markers'], 1)
+        self.assertEqual(result['unattributed']['no_route_match'], 2)
+
     def test_duplicate_drivers_and_ambiguous_markers_never_trigger_a_repair(self):
         for nets in [
             ['n ( PIN a ) ( PIN b ) ( gate A ) + ROUTED metal3 ( 0 100 ) ( 7000 * )'],
@@ -177,7 +211,8 @@ END logic_cell
             with self.subTest(nets=nets):
                 self.write(['a', 'b'], nets, [marker('0,0;7,0;7,0.3;0,0.3')])
                 result = antenna_sources(self.layout, self.drc, [self.lef])
-                self.assertEqual(result, dict(markers=1, attributed=0, ports=[], macro_outputs=[]))
+                self.assertEqual(result, dict(markers=1, attributed=0, ports=[], macro_outputs=[],
+                                              unattributed=dict(no_route_match=0, ambiguous_or_unsupported=1)))
 
     def test_jog_excludes_route_inside_bounds_but_outside_polygon(self):
         nets = ['a ( PIN a ) ( cell A ) + ROUTED metal3 ( 0 100 ) ( 7000 * )',
@@ -185,7 +220,8 @@ END logic_cell
         self.write(['a', 'b'], nets,
                    [marker('0,0;7,0;7,2;6,2;6,0.2;0,0.2'), marker('0,1;7,1;7,1.2;0,1.2', cell='child')])
         self.assertEqual(antenna_sources(self.layout, self.drc),
-                         dict(markers=2, attributed=1, ports=['a'], macro_outputs=[]))
+                         dict(markers=2, attributed=1, ports=['a'], macro_outputs=[],
+                              unattributed=dict(no_route_match=1, ambiguous_or_unsupported=0)))
 
     def test_changed_def_report_or_macro_view_blocks_advice(self):
         for file in (self.drc, self.layout, self.lef):

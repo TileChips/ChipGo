@@ -63,7 +63,13 @@ export const toolPolicies = Object.freeze({
     baseline: true,
   }),
   eda_repair_candidates: Object.freeze({preparation: true}),
-  eda_repair_policy: Object.freeze({write: (args) => Boolean(args?.changes), preparation: true}),
+  // Providers sometimes materialize optional JSON arguments as empty objects.
+  // An empty budget patch alongside repair_changes is still a read-only preview.
+  eda_repair_policy: Object.freeze({
+    write: (args) => args?.changes != null &&
+      (typeof args.changes !== 'object' || Array.isArray(args.changes) || Object.keys(args.changes).length > 0),
+    preparation: true,
+  }),
   eda_report: Object.freeze({write: true}),
   eda_resources: Object.freeze({preparation: true}),
   eda_restart: Object.freeze({

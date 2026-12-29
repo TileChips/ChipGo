@@ -219,7 +219,7 @@ class ExplorationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'Duplicate effective'):
             self.execute()
         plan['through'] = 'global_route'
-        for key in ('GRT_DESIGN_REPAIR_MAX_CAP_PCT', 'GRT_DESIGN_REPAIR_MAX_SLEW_PCT'):
+        for key in ('GRT_CAP_MARGIN_PCT', 'GRT_SLEW_MARGIN_PCT', 'GRT_DESIGN_REPAIR_MAX_CAP_PCT', 'GRT_DESIGN_REPAIR_MAX_SLEW_PCT'):
             plan['candidates'][1] = {key: 5}
             with self.assertRaisesRegex(ValueError, 'full route'):
                 self.execute()

@@ -28,7 +28,7 @@ For example, review the current evidence with `eda_review` and use the following
 
 Pass the identical `checkpoint` and `exploration` objects to `eda_route_probe`. An empty parameter map keeps the current configuration. Stop after `floorplan`, `placement`, `cts`, `global_route`, `route`, or `extracted_sta`. The global routing probe stops after the initial global route with a five-iteration limit. Each stage has a timeout of 600 seconds or the configured timeout, whichever is shorter.
 
-Each candidate may change up to three unlocked numeric parameters. Duplicate effective configurations, including implicit defaults, are rejected within a batch. To compare driver repair margins (`GRT_DESIGN_REPAIR_MAX_CAP_PCT` or `GRT_DESIGN_REPAIR_MAX_SLEW_PCT`), run through at least `route`. These repairs occur after the initial global routing probe ends.
+Each candidate may change up to three unlocked numeric parameters. ChipGO rejects duplicate effective configurations, including implicit defaults. Run through at least `route` to compare `GRT_CAP_MARGIN_PCT` or `GRT_SLEW_MARGIN_PCT`. The initial global routing probe ends before driver repair.
 
 Batches and individual probes share three candidate slots per attempt. Each candidate runs in an isolated directory and container. The scheduler limits concurrency by CPU and memory and shares remaining core-hours equally among active candidates at each stage. Actual usage is charged by elapsed time and allocated cores.
 
@@ -82,7 +82,15 @@ After stopping implementation or reviewing a failure, use `eda_recover({run,resu
 | --- | --- |
 | `CELL_PAD_IN_SITES_GLOBAL_PLACEMENT` · `CELL_PAD_IN_SITES_DETAIL_PLACEMENT` | Restart at placement and reserve sites on each side of cells during global or detailed placement. |
 | `GPL_TIMING_DRIVEN=0` | Restart at placement with timing-driven global placement disabled to check routability. Post-route STA still runs. |
-| `GRT_DESIGN_REPAIR_MAX_CAP_PCT` · `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` | Restart at routing with integer headroom of 0–99 percent for driver repair. Acceptance checks the extracted SPEF against Liberty limits. |
+| `GRT_CAP_MARGIN_PCT` · `GRT_SLEW_MARGIN_PCT` | After global routing, reserve 0–99% headroom for capacitance or slew repair. Enter an integer. A value of `25` targets 75% of the Liberty limit. |
+| `ANTENNA_BUFFER_PORTS` · `ANTENNA_BUFFER_MACRO_OUTPUTS` · `ANTENNA_BUFFER_MACRO_TIES` | On Nangate45, resume from a compatible placement checkpoint. Isolate the affected source classes after CTS. |
+| `DRC_CELL_REPLACEMENTS` | On Nangate45, use the reviewed `from`/`to` pairs to replace a standard cell with a functionally equivalent drive variant before global routing. |
+
+Preview a single setting with `eda_repair_policy({repair_changes:{GRT_CAP_MARGIN_PCT:25}})`. The older names `GRT_DESIGN_REPAIR_MAX_CAP_PCT` and `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` take the same headroom percentages. Use only one name per setting across the base configuration and patch. Higher values request more aggressive repair. Signoff still checks extracted parasitics against the original Liberty limits.
+
+For the first antenna retry, use `["*"]` for each affected class in `verdict.json` → `antenna_sources`. This covers pins that may become exposed after rerouting. Use explicit names only when constraints or measured regressions require a narrower selection. [Source classes and verification](FLOW_ADAPTERS.md#native-lvs-and-antenna-repair)
+
+For a spacing violation inside a standard cell, inspect `eda_repair_policy({repair_changes:{}})`. ChipGO checks the KLayout marker against frozen LEF geometry and verifies pins and logic functions against Liberty. After review, pass the returned `candidate.changes` and `candidate.checkpoint` together to `eda_restart`. Reuse the CTS checkpoint from the measured attempt, or an earlier boundary if other changes require it. Recheck placement legality, timing, electrical limits and DRC. Consider excluding the cell and repeating synthesis only if no compatible replacement or checkpoint is available.
 
 <a id="recovery"></a>
 

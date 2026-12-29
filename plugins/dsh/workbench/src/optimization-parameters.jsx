@@ -30,7 +30,9 @@ function parameterRange(parameter) {
   if (parameter.type==='routing-layer') return parameter.allowedLayers?.join(' / ');
   if (parameter.type==='channel-size') return lz('间距或 [X, Y]','Spacing or [X, Y]') + ' · ' + parameter.limits.join(' – ') + ' µm';
   if (parameter.type==='port-list') return lz('输入口名称数组，["*"] 表示全部输入口','Array of input names or ["*"] for all inputs');
+  if (parameter.type==='macro-tie-list') return lz('常量驱动的宏输入路径数组，["*"] 表示全部','Array of tie-driven macro input paths or ["*"] for all');
   if (parameter.type==='macro-output-list') return lz('宏实例/输出引脚数组，["*"] 表示全部宏输出','Array of instance/output pin names or ["*"] for all macro outputs');
+  if (parameter.type==='cell-remap-list') return lz('单元等价替换列表，包含原规格和目标规格','Array of verified from/to cell variants');
   if (parameter.type==='driver-list') return lz('JSON 数组，每个实例一条替换记录','JSON array with one replacement per instance');
   return null;
 }

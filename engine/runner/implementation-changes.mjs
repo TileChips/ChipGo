@@ -64,10 +64,12 @@ export function checkpointReviewPhase(key,schema){
 
 export function implementationPlan(keys,locks={},sdcPolicy,config={}){
   const {frozen,implementation}=orfsParameters();
+  const canonicalName=key=>implementation[key]?.aliasFor??key;
+  const locked=new Set(Object.keys(locks).map(canonicalName));
   const groups={frozen:[],implementation:[],readmission:[],unsupported:[]};
   for(const key of [...new Set(keys)].sort()){
     const group=key==='CLOCK_PERIOD' && sdcPolicy==='adaptive' && !Object.hasOwn(locks,key)?'readmission':
-      frozen.includes(key) || Object.hasOwn(locks,key)?'frozen':
+      frozen.includes(key) || locked.has(canonicalName(key))?'frozen':
       Object.hasOwn(implementation,key)?'implementation':orfsParameters().readmission.includes(key)?'readmission':'unsupported';
     groups[group].push(key);
   }
@@ -113,7 +115,12 @@ export function validateImplementationPatch(base,changes,{locks={}}={}){
   const {implementation}=orfsParameters();
   const pdk=recordedOrfsPdk(base.PDK);
   const technology=PDK_PLATFORMS[pdk];
-  const plan=implementationPlan(Object.keys(changes),locks,undefined,{...base,...changes});
+  const combined={...base,...changes};
+  const plan=implementationPlan(Object.keys(changes),locks,undefined,combined);
+  for(const [name, spec] of Object.entries(implementation)){
+    if(spec.aliasFor && Object.hasOwn(combined,name) && Object.hasOwn(combined,spec.aliasFor))
+      throw Error('Use only one spelling of '+spec.aliasFor+' and '+name);
+  }
   if(plan.frozen.length)throw Error('FROZEN_TASK_PARAMETER: '+plan.frozen.join(', '));
   if(plan.unsupported.length)throw Error('UNSUPPORTED_IMPLEMENTATION_PARAMETER: '+plan.unsupported.join(', '));
   if(plan.readmission.length)throw Error('READMISSION_REQUIRED: '+plan.readmission.join(', '));
@@ -141,11 +148,22 @@ export function validateImplementationPatch(base,changes,{locks={}}={}){
       throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
     if(spec.type==='channel-size' && !validChannelSize(value,spec.limits))
       throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
-    if(['port-list','macro-output-list'].includes(spec.type) &&
+    if(['port-list','macro-output-list','macro-tie-list'].includes(spec.type) &&
         (!technology?.cellRepairs.includes(key) || !validAntennaSources(spec.type,value)))
       throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
-    if(spec.type==='macro-output-list' && base.ADDITIONAL_DONT_USE_CELLS?.includes('BUF_X4'))
-      throw Error('ANTENNA_BUFFER_MACRO_OUTPUTS needs BUF_X4, excluded by frozen library policy');
+    if(['macro-output-list','macro-tie-list'].includes(spec.type) && base.ADDITIONAL_DONT_USE_CELLS?.includes('BUF_X4'))
+      throw Error(key+' needs BUF_X4, excluded by frozen library policy');
+    if(spec.type==='cell-remap-list'){
+      const sources = Array.isArray(value) && new Set(value.map(row=>row?.from));
+      if(!technology?.cellRepairs.includes(key) || !sources || !sources.size || sources.size!==value.length ||
+          value.some(row=>{
+            if(!hasFields(row,['from','to']) || typeof row.from!=='string' || typeof row.to!=='string')return true;
+            const master=/^([A-Z0-9]+)_X[124]$/.exec(row.from);
+            return !master || !implementation.ELECTRICAL_UPSIZE.families.includes(master[1]) ||
+              ![1,2,4].some(size=>row.to===master[1]+'_X'+size) || sources.has(row.to) ||
+              technology.defaultExclusions.includes(row.to) || base.ADDITIONAL_DONT_USE_CELLS?.includes(row.to);
+          }))throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
+    }
     if(spec.type==='driver-list' && (!Array.isArray(value) || value.length<1 ||
         new Set(value.map(row=>row?.instance)).size!==value.length || value.some(row=>{
           const master=typeof row?.from==='string' && /^([A-Z0-9]+)_X([12])$/.exec(row.from);

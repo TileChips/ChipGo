@@ -9,6 +9,55 @@ import {
 const base = {PDK:'nangate45'};
 const buses = n => Array.from({length:n}, (_, i)=>'data[' + i + ']');
 
+test('global-route headroom aliases share checkpoint boundaries and locks without changing the percentage', () => {
+  for (const kind of ['CAP','SLEW']) {
+    const canonical='GRT_'+kind+'_MARGIN_PCT';
+    const legacy='GRT_DESIGN_REPAIR_MAX_'+kind+'_PCT';
+    for (const [key,other] of [[canonical,legacy],[legacy,canonical]]) {
+      const changes={[key]:25};
+      const plan=validateImplementationPatch(base,changes);
+      assert.equal(plan.firstUse[key],'global_route');
+      assert.equal(plan.latestAllowed,'cts');
+      assert.equal(changes[key],25);
+      assert.throws(()=>validateImplementationPatch(base,changes,{locks:{[other]:10}}), /FROZEN_TASK_PARAMETER/);
+      assert.throws(()=>validateImplementationPatch({...base,[other]:25},changes), /only one spelling/);
+      assert.throws(()=>validateImplementationPatch(base,{...changes,[other]:75}), /only one spelling/);
+      for (const value of [0,99]) validateImplementationPatch(base,{[key]:value});
+      for (const value of [-1,100,25.5,'25'])
+        assert.throws(()=>validateImplementationPatch(base,{[key]:value}), /INVALID_IMPLEMENTATION_VALUE/);
+    }
+  }
+});
+
+test('antenna wildcards select separate CTS source classes including dedicated macro tie nets', () => {
+  const keys=['ANTENNA_BUFFER_PORTS','ANTENNA_BUFFER_MACRO_OUTPUTS','ANTENNA_BUFFER_MACRO_TIES'];
+  const changes=Object.fromEntries(keys.map(key=>[key,['*']]));
+  const plan=validateImplementationPatch(base,changes);
+  assert.equal(plan.latestAllowed,'placement');
+  for (const key of keys) assert.equal(plan.firstUse[key],'cts_build');
+  const pin='block[0]/instance/data[2]';
+  const patch=pins=>({ANTENNA_BUFFER_MACRO_TIES:pins});
+  assert.equal(validateImplementationPatch(base,patch([pin])).earliestStage,'cts');
+  for (const invalid of [[],['*',pin],[pin,pin],['data[2]'],['instance/out;puts']])
+    assert.throws(()=>validateImplementationPatch(base,patch(invalid)), /INVALID_IMPLEMENTATION_VALUE/);
+  for (const PDK of ['sky130hd','gf180'])
+    assert.throws(()=>validateImplementationPatch({PDK},patch(['*'])), /INVALID_IMPLEMENTATION_VALUE/);
+  assert.throws(()=>validateImplementationPatch({...base,ADDITIONAL_DONT_USE_CELLS:['BUF_X4']},patch(['*'])), /BUF_X4/);
+});
+
+test('cell DRC remaps preserve CTS unless an earlier change invalidates it', () => {
+  const pair={from:'INV_X4',to:'INV_X2'};
+  const patch=rows=>({DRC_CELL_REPLACEMENTS:rows});
+  const changes=patch([pair]);
+  assert.equal(validateImplementationPatch(base,changes).latestAllowed,'cts');
+  assert.equal(validateImplementationPatch(base,{...changes,ANTENNA_BUFFER_MACRO_TIES:['*']}).latestAllowed,'placement');
+  for(const rows of [[],[pair,pair],[{...pair,to:'BUF_X2'}],[{...pair,to:pair.from}],
+    [pair,{from:'INV_X2',to:'INV_X1'}],[{...pair,to:'INV_X2; puts'}]])
+    assert.throws(()=>validateImplementationPatch(base,patch(rows)),/INVALID_IMPLEMENTATION_VALUE/);
+  for(const invalid of [{...base,ADDITIONAL_DONT_USE_CELLS:[pair.to]},{PDK:'sky130hd'},{PDK:'gf180'}])
+    assert.throws(()=>validateImplementationPatch(invalid,changes),/INVALID_IMPLEMENTATION_VALUE/);
+});
+
 test('large source and driver lists retain their full content with a fixed outline', () => {
   const ports=['clk',...buses(512)];
   const macros=buses(320).map(pin=>'block[0]/instance/'+pin);

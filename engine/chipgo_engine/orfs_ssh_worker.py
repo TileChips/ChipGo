@@ -347,7 +347,10 @@ def request(root, spec):
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 queue.joinpath('requests').mkdir(exist_ok=True)
                 queue.joinpath('responses').mkdir(exist_ok=True)
-                if not pending.is_file():
+                if pending.is_file():
+                    if load(pending) != spec['request']:
+                        raise ValueError('SSH request key already belongs to another action')
+                else:
                     save(pending, spec['request'])
                 pid_file = queue/'pid.json'
                 restart = spec['request']['action'] == 'restore' and (queue/'stopped.json').is_file()

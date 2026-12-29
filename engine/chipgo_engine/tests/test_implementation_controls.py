@@ -75,8 +75,10 @@ class ImplementationControls(unittest.TestCase):
         self.assertEqual(proposal['deferred']['count'], 100)
         self.assertNotIn('ELECTRICAL_UPSIZE', proposal['changes'])
         changes = _measured_repairs(self.engine, self.bridge.verdict, {})
-        self.assertEqual(set(changes['ANTENNA_BUFFER_PORTS']), {'clk', *ports})
-        self.assertEqual(set(changes['ANTENNA_BUFFER_MACRO_OUTPUTS']), set(macros))
+        self.assertEqual(changes['ANTENNA_BUFFER_PORTS'], ['*'])
+        self.assertEqual(changes['ANTENNA_BUFFER_MACRO_OUTPUTS'], ['*'])
+        # Explicit lists are still supported for a reviewed exception.
+        changes.update(ANTENNA_BUFFER_PORTS=['clk', *ports], ANTENNA_BUFFER_MACRO_OUTPUTS=macros)
         self.assertCountEqual(changes['ELECTRICAL_UPSIZE'], drivers(0, 100))
         validate_changes(changes, self.config)
         config = {**self.config, **changes}
@@ -90,7 +92,7 @@ class ImplementationControls(unittest.TestCase):
         self.assertEqual((self.folder/'ELECTRICAL_UPSIZE.tcl').read_text().count('CHIPGO_REPAIR_APPLIED'), 100)
         self.config.update(ANTENNA_BUFFER_PORTS=['*'], ANTENNA_BUFFER_MACRO_OUTPUTS=['*'])
         self.assertCountEqual(automatic_repair(self.bridge, None)['changes']['ELECTRICAL_UPSIZE'], drivers(0, 100))
-        self.config.update(changes, ANTENNA_BUFFER_PORTS=['*'])
+        self.config.update(changes, ANTENNA_BUFFER_PORTS=['*'], ANTENNA_BUFFER_MACRO_OUTPUTS=['*'])
         self.assertIsNone(automatic_repair(self.bridge, None))
 
     def test_measured_driver_names_cannot_be_reused_after_resynthesis(self):
@@ -103,6 +105,23 @@ class ImplementationControls(unittest.TestCase):
         self.assertTrue(_stale_driver_batch(self.engine, verdict, patch, {**same, 'checkpoint_stage': 'placement'}))
         self.assertTrue(_stale_driver_batch(self.engine, verdict, patch, {**same, 'baseline_attempt': 2}))
         self.assertFalse(_stale_driver_batch(self.engine, verdict, {'CAP_MARGIN': 15}, None))
+
+    def test_route_headroom_aliases_preserve_limits_and_do_not_bypass_locks(self):
+        from orfs_flow import effective_parameters, grt_margin_commands
+        for kind in ('CAP', 'SLEW'):
+            key, old = f'GRT_{kind}_MARGIN_PCT', f'GRT_DESIGN_REPAIR_MAX_{kind}_PCT'
+            for name in (key, old):
+                validate_changes({name: 25})
+                self.assertEqual(grt_margin_commands({name: 25}), [f'set ::env({kind}_MARGIN) 25'])
+                self.assertEqual(checkpoints.latest_allowed({name: 25}), 'cts')
+                for bad in (-1, 0.25, 100, True):
+                    with self.assertRaises(ValueError):
+                        validate_changes({name: bad})
+            self.assertEqual(effective_parameters({key: 25}), effective_parameters({old: 25}))
+            with self.assertRaisesRegex(ValueError, 'only one spelling'):
+                config_text({**self.config, old: 75, key: 25}, self.work/'input')
+            with self.assertRaisesRegex(ValueError, 'only one spelling'):
+                validate_changes({key: 25}, {old: 10})
 
     def test_checkpoint_boundaries_invalidate_dependent_hooks(self):
         for key, step in (('ABC_AREA', 'yosys'), ('MAX_ROUTING_LAYER', 'floorplan_init'),
@@ -121,7 +140,7 @@ class ImplementationControls(unittest.TestCase):
         verdict = dict(passed=False, antenna_sources={'markers': 4, 'ports': ['en']},
                        measured_repairs={'ANTENNA_BUFFER_PORTS': ['en']})
         self.bridge.verdict = verdict
-        self.assertEqual(automatic_repair(self.bridge, None)['changes'], {'ANTENNA_BUFFER_PORTS': ['en']})
+        self.assertEqual(automatic_repair(self.bridge, None)['changes'], {'ANTENNA_BUFFER_PORTS': ['*']})
         save(self.work/'verdict.json', verdict)
         repair = automatic_repair(self.bridge, None)
         self.assertEqual(repair['changes'], {'ANTENNA_BUFFER_PORTS': ['*']})
@@ -130,6 +149,6 @@ class ImplementationControls(unittest.TestCase):
                                    electrical_checks={'max_cap': {'status': 'violations'}})
         save(self.work/'verdict.json', self.bridge.verdict)
         repair = automatic_repair(self.bridge, None)
-        self.assertEqual(repair['changes'], {'GRT_DESIGN_REPAIR_MAX_CAP_PCT': 15})
+        self.assertEqual(repair['changes'], {'GRT_CAP_MARGIN_PCT': 15})
         self.engine.max_attempts = 2
         self.assertIsNone(automatic_repair(self.bridge, None))

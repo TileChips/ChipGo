@@ -57,7 +57,7 @@ def validate_tcl(text, platform, field):
         if isolation and (command in ('repair_antennas', 'ANTENNA_X1') or
                           any(re.search(r'\bANTENNA_X1\b', word) for word in args)):
             raise ValueError(prefix + 'repair_antennas / ANTENNA_X1 cannot repair this platform. '
-                             'Use ANTENNA_BUFFER_PORTS or ANTENNA_BUFFER_MACRO_OUTPUTS.')
+                             'Use ANTENNA_BUFFER_PORTS, ANTENNA_BUFFER_MACRO_OUTPUTS or ANTENNA_BUFFER_MACRO_TIES.')
         flags = {word.strip('"{}') for word in args}
         for code, choices in RULES['exclusive'].get(command, {}).items():
             conflict = flags.intersection(choices)

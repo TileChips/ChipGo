@@ -12,7 +12,7 @@ from common import IMAGE, copy_verified, manifest_path, read, save, sha
 from flow_contract import STAGES, stages
 from file_lock import exclusive_lock
 from orfs_flow import GRT_REPAIR_MARGINS, config_text, effective_parameters, run_stage
-from repair_policy import NUMERIC, change_plan, validate_changes
+from repair_policy import NUMERIC, canonical_parameters, change_plan, validate_changes
 from resources import resource_policy
 from optimization import exploration_records as records
 from optimization.pruning import RoutePatrol, prune
@@ -87,13 +87,14 @@ def _validate(e, args):
     if sha(e.work/'input/task-requirements.json') != lock.get('task-requirements.json'):
         raise ValueError('Frozen task requirements changed')
     locks = read(e.work/'input/task-requirements.json').get('executionPolicy', {}).get('physical_locks', {})
+    locks = canonical_parameters(locks)
     configs, parameters = [], []
     for changes in candidates:
         if not isinstance(changes, dict) or len(changes) > 3 or not changes.keys() <= NUMERIC.keys():
             raise ValueError('Use up to three numeric implementation parameters per candidate')
         config = {**e.config, **changes}
         validate_changes(changes, config, base=e.config)
-        if any(k in locks and locks[k] != v for k, v in changes.items()):
+        if any(k in locks and locks[k] != v for k, v in canonical_parameters(changes).items()):
             raise ValueError('Exploration cannot change a locked parameter')
         if any(change_plan({k: v})['earliest_stage'] not in steps for k, v in changes.items()
                if e.config.get(k) != v):

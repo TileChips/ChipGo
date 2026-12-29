@@ -6,7 +6,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 import time
 from tool_runtime import publish_path, HERE, read, save, sha
-from controller_runtime import capture_stage_commands, ACTION_PROVENANCE, effective_timeout, physical_only, PHYSICAL_POLICY
+from controller_runtime import (capture_stage_commands, ACTION_PROVENANCE, discard_rejected_admission,
+                                effective_timeout, physical_only, PHYSICAL_POLICY)
 from report_summary import summarize
 from benchmark_spec import load as load_benchmark_spec
 from acceptance import publish_acceptance, record_acceptance
@@ -24,7 +25,6 @@ class Engine:
         effective_timeout(None, functional_timeout)
         self.functional_timeout=functional_timeout
         self.job=Path(job).resolve()
-        self.job.mkdir(parents=True,exist_ok=False)
         self.benchmark,self.mode,self.timeout=benchmark,mode,timeout
         self.max_attempts=max_attempts
         self.attempt=0
@@ -37,7 +37,17 @@ class Engine:
         self.started=time.time()
         self.adapter = registered_adapter(flow_profile, flow_schema)
         self.project_stages = project_records(self.adapter, project_artifacts, self.job)
-        tool_identity = self.stage_backend.preflight(self.job,timeout)
+        self.job.mkdir(parents=True,exist_ok=False)
+        owner = self.job.stat()
+        try:
+            self._admit(input_dir, input_hashes, scenario, recovery_job, recovery_checkpoint, optimization_experiment)
+        except Exception:
+            if not self.attempt:
+                discard_rejected_admission(self.job, owner)
+            raise
+
+    def _admit(self, input_dir, input_hashes, scenario, recovery_job, recovery_checkpoint, optimization_experiment):
+        tool_identity = self.stage_backend.preflight(self.job,self.timeout)
         if not input_dir:
             raise ValueError('Project design input required')
         self.input_dir=self.job/'admitted-input'
@@ -57,13 +67,13 @@ class Engine:
             image, pins, controller = builtin_admission(config, self.input_dir)
         self.physical_only = physical_only(self.input_dir)
         spec=load_benchmark_spec(self.input_dir)
-        manifest=dict(flowSchema=self.flow_schema,flowProfile=flow_profile,benchmark=benchmark,mode=mode,max_attempts=max_attempts,timeout_per_stage=timeout,
+        manifest=dict(flowSchema=self.flow_schema,flowProfile=self.flow_profile,benchmark=self.benchmark,mode=self.mode,max_attempts=self.max_attempts,timeout_per_stage=self.timeout,
              image=image,pins=pins,tool_identity=tool_identity,scenario=scenario,inputs=self.inputs,
              project_design=True,task=read(self.input_dir/'task-requirements.json') if (self.input_dir/'task-requirements.json').exists() else None,benchmark_spec=spec,admitted_config=config,controller={p.relative_to(HERE).as_posix(): sha(p) for p in controller})
         if self.physical_only:
             manifest['verificationPolicy'] = PHYSICAL_POLICY
-        if functional_timeout is not None:
-            manifest['functional_timeout']=functional_timeout
+        if self.functional_timeout is not None:
+            manifest['functional_timeout']=self.functional_timeout
         save(self.job/'manifest.json',manifest)
         self.recovery_job=None
         previous = None
@@ -237,8 +247,12 @@ class Engine:
         if declared_die and 'DIE_AREA' in changes:
             from repair_policy import rectangle
             if rectangle(changes['DIE_AREA'])!=list(map(float,declared_die)):raise ValueError('USER_PHYSICAL_LOCK: DIE_AREA')
+        locked_changes = changes
+        if locks and not getattr(self, 'adapter', None):
+            from repair_policy import canonical_parameters
+            locks, locked_changes = canonical_parameters(locks), canonical_parameters(changes)
         for key,value in locks.items():
-            if key in changes and changes[key]!=value:raise ValueError('USER_PHYSICAL_LOCK: '+key)
+            if key in locked_changes and locked_changes[key]!=value:raise ValueError('USER_PHYSICAL_LOCK: '+key)
         backend = self.stage_backend
         backend.validate_attempt(base, changes, self.input_dir)
         ordinal=self.attempt+1

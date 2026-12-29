@@ -2,15 +2,54 @@
 import json
 import math
 import os
+import shutil
+import sys
 from contextlib import contextmanager
 from contextvars import ContextVar
 from pathlib import Path
+from uuid import uuid4
 
-from tool_runtime import HERE, read
+from tool_runtime import HERE, publish_path, read
 
 ACTION_PROVENANCE = ContextVar('eda_action_provenance', default={})
 ROOT = Path(json.loads((HERE/'execution-root.json').read_text())['workspace']) if (HERE/'execution-root.json').is_file() else HERE.parent.parent
 RUNTIME = ROOT/'desktop/eda/.runtime'
+
+
+def discard_rejected_admission(job, owner, *, mirror_id=None):
+    """Withdraw only our unpublished input staging. The supervisor keeps the error receipt."""
+    if owner is None:
+        return
+    staging = {'admitted-input', 'manifest.json'}
+    if mirror_id is not None:
+        staging.update(('ssh-resume.json', 'ssh-status.json', 'ssh-transfer.json',
+                        'ssh-artifacts.json', 'ssh-host-usage.json'))
+
+    def unpublished(folder):
+        if not os.path.samestat(owner, folder.lstat()):
+            return False
+        for entry in folder.iterdir():
+            if entry.is_symlink() or entry.name not in staging:
+                return False
+            if entry.name == 'ssh-resume.json':
+                record = read(entry)
+                if not isinstance(record, dict) or record.get('inputId') != mirror_id or 'pending' in record:
+                    return False
+        return True
+
+    try:
+        if not unpublished(job):
+            return
+        # A control file, an already published attempt or any other evidence
+        # disqualifies the directory, including one arriving during the rename.
+        withdrawn = job.with_name('.rejected-'+uuid4().hex)
+        publish_path(job, withdrawn)
+        if unpublished(withdrawn):
+            shutil.rmtree(withdrawn)
+        elif not job.exists():
+            publish_path(withdrawn, job)
+    except (OSError, ValueError) as error:
+        print(f'Admission staging cleanup failed: {error}', file=sys.stderr)
 
 
 def observation(value):

@@ -14,6 +14,19 @@ NUMERIC = {key: (spec['minimum'], spec['maximum']) for key, spec in IMPLEMENTATI
            if 'minimum' in spec}
 BOOLEAN = ()
 CORNERS = CONTRACT['corners']
+ALIASES = {key: spec['aliasFor'] for key, spec in IMPLEMENTATION.items() if 'aliasFor' in spec}
+
+
+def canonical_parameters(values):
+    """Compare equivalent spellings without rewriting any frozen input or its digest."""
+    result = dict(values)
+    for legacy, key in ALIASES.items():
+        if legacy not in result:
+            continue
+        if key in result:
+            raise ValueError(f'Use only one spelling of {key} and {legacy}')
+        result[key] = result.pop(legacy)
+    return result
 
 
 def change_plan(changes):
@@ -59,6 +72,7 @@ def channel_size(value):
 
 
 def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None):
+    canonical_parameters({**(config or {}), **changes})
     plan = change_plan(changes)
     if plan['unsupported']:
         raise ValueError('UNSUPPORTED_IMPLEMENTATION_PARAMETER: '+', '.join(plan['unsupported']))
@@ -70,7 +84,7 @@ def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None
             low,high = NUMERIC[key]
             valid = (type(value) in (int,float) and math.isfinite(value) and low<=value<=high
                      and (IMPLEMENTATION[key]['type']!='integer' or int(value)==value))
-        elif IMPLEMENTATION[key]['type'] in ('port-list','macro-output-list','driver-list'):
+        elif IMPLEMENTATION[key]['type'] in ('port-list','macro-output-list','macro-tie-list','driver-list','cell-remap-list'):
             valid = key in TECHNOLOGY['cellRepairs'] and valid_repair(key,value)
         elif IMPLEMENTATION[key]['type'] == 'routing-layer':
             valid = value in IMPLEMENTATION[key]['layers'][PLATFORM]
@@ -83,12 +97,14 @@ def validate_changes(changes, config=None, pdk=None, *, base=None, resolved=None
             valid = rectangle(value) is not None
         if not valid:
             raise ValueError('Parameter outside admitted space: '+key)
-    if config and changes.get('ANTENNA_BUFFER_MACRO_OUTPUTS') and 'BUF_X4' in config.get('ADDITIONAL_DONT_USE_CELLS', []):
-        raise ValueError('ANTENNA_BUFFER_MACRO_OUTPUTS needs BUF_X4, excluded by frozen library policy')
-    if config and changes.get('ELECTRICAL_UPSIZE'):
+    for key in ('ANTENNA_BUFFER_MACRO_OUTPUTS', 'ANTENNA_BUFFER_MACRO_TIES'):
+        if config and changes.get(key) and 'BUF_X4' in config.get('ADDITIONAL_DONT_USE_CELLS', []):
+            raise ValueError(f'{key} needs BUF_X4, excluded by frozen library policy')
+    if config:
         forbidden = set(config.get('ADDITIONAL_DONT_USE_CELLS', []))
-        if any(row['to'] in forbidden for row in changes['ELECTRICAL_UPSIZE']):
-            raise ValueError('ELECTRICAL_UPSIZE target excluded by frozen library policy')
+        for key in ('ELECTRICAL_UPSIZE','DRC_CELL_REPLACEMENTS'):
+            if any(row['to'] in forbidden for row in changes.get(key, [])):
+                raise ValueError(key+' target excluded by frozen library policy')
     if config and ('DIE_AREA' in config or 'CORE_AREA' in config):
         die,core = rectangle(config.get('DIE_AREA')),rectangle(config.get('CORE_AREA'))
         if not die or not core or not (die[0]<=core[0]<core[2]<=die[2] and die[1]<=core[1]<core[3]<=die[3]):

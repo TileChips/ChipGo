@@ -5,10 +5,6 @@ from common import PLATFORM, read, sha
 from orfs_review import timing_corners
 
 
-POST_GRT_MARGINS = ('GRT_DESIGN_REPAIR_MAX_SLEW_PCT', 'GRT_DESIGN_REPAIR_MAX_CAP_PCT')
-POST_GRT_TIMING = ('GRT_RESIZER_HOLD_SLACK_MARGIN',)
-
-
 def repair_observation(work):
     flow = work/'input/runs/flow'
     resolved = read(flow/'resolved.json') if (flow/'resolved.json').is_file() else {}

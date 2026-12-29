@@ -25,9 +25,11 @@ import {ownedTags, flowState, requireLiveRun} from './support.mjs';
 export function registerControl({ctx, store, register, autopilot}) {
   register({
     name:'eda_repair_policy',
-    description:'Read task-wide repair policy and consumed attempts. After an execution or signoff failure, call with repair_changes:{} for measured repairs and checkpoints. Review strategy_change on consecutive failures before retrying. Review readmission_repair before a parameter retry. It requires a reviewed working-copy config edit and eda_restart(design, reason). Supply parameters (empty for the full catalog) to see supported values. For built-in ORFS, query MACRO_PLACEMENTS for exact macro locations and orientations or IO_PIN_GROUPS for pin groups on a die edge interval. Budget changes require user confirmation.',
+    description:'Read task-wide repair policy and consumed attempts. After an execution or signoff failure, call with repair_changes:{} for measured repairs and checkpoints. Review strategy_change on consecutive failures before retrying. Review readmission_repair before a parameter retry. It requires a reviewed working-copy config edit and eda_restart(design, reason). Supply parameters (empty for the full catalog) to see supported values. GRT_CAP_MARGIN_PCT and GRT_SLEW_MARGIN_PCT are headroom: 25 targets 75% of the limit. Prefer ["*"] on the first buffer-isolation retry for each affected source class. For built-in ORFS, query MACRO_PLACEMENTS for exact macro locations and orientations or IO_PIN_GROUPS for pin groups on a die edge interval. Budget changes require user confirmation.',
     parameters:{design:{type:'json',description:'For ORFS, preview edited project Tcl and settings with {config:"orfs.json"}. Detects same-path changes. Use the same design in eda_restart.'},detail:{type:'boolean',description:'Include full engine state'},changes:{type:'json'},parameters:{type:'array',items:{type:'string'}},repair_changes:{type:'json',description:'Proposed implementation values or edited Tcl keys with project paths, including unchanged paths whose bytes changed. Inspect first_use and choices, then select a compatible baseline and checkpoint. Tcl edits require eda_restart(design, checkpoint, reason).'}},
   },async(args,{exec,session})=>{
+    if (args.changes !== undefined && (args.parameters !== undefined || args.repair_changes !== undefined || args.design !== undefined))
+      throw Error('Query parameters or update budgets in separate calls');
     const task=session.task(),jobs=[...ownedTags(session)].map(tag=>engineRunDir(store.workspace,tag));
     const sdcPolicy=fs.existsSync(path.join(session.dir,'evaluation-sdc.json')) ? 'fixed'
       : task ? task.definition?.sdcPolicy ?? 'fixed' : 'adaptive';
@@ -79,7 +81,6 @@ export function registerControl({ctx, store, register, autopilot}) {
         sources:diagnosticSources(engineRunDir(store.workspace,active.run.tag),active.run.tag,attempt),completedProbes:probes,...(untried?{untriedAdjustments:untried}:{})};
     }
     if(args.parameters!==undefined){
-      if(args.changes)throw Error('Query parameters or update budgets in separate calls');
       const keys=args.parameters;
       const locks=taskParameterLocks(task);
       const plan=implementationPlan(keys,locks,sdcPolicy);

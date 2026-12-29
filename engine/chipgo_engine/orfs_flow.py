@@ -16,8 +16,8 @@ from common import HERE, IMAGE, LOCAL_IMAGE, LIBRARY, ORFS_ROOT, PLATFORM, PLATF
 from file_lock import exclusive_lock
 from floorplan_constraints import CONSTRAINT_KEYS, HOOKS, STAGE_REPORTS, TCL_HELPER, hook_commands, validate_constraint
 from platform_assets import rule_bundle
-from repair_policy import CONTRACT, IMPLEMENTATION, NUMERIC as NUMERIC_RANGES, channel_size
-from physical_repair import valid_repair
+from repair_policy import ALIASES, CONTRACT, IMPLEMENTATION, NUMERIC as NUMERIC_RANGES, canonical_parameters, channel_size
+from physical_repair import library_replacements, valid_repair
 from routing_progress import OrfsRouteMonitor, congestion_reports, final_congestion, route_progress
 
 STAGE_TARGETS = {'synthesis': 'synth', 'floorplan': 'floorplan', 'placement': 'place', 'cts': 'cts',
@@ -31,13 +31,14 @@ METRICS_SCHEMA = 4
 TCL_FIELDS = frozenset(CONTRACT['orfsTcl'])
 INPUT_FIELDS = frozenset(CONTRACT['frozen'] + CONTRACT['readmission'])
 PARAMETERS = frozenset(IMPLEMENTATION)
-GRT_REPAIR_MARGINS = {'GRT_DESIGN_REPAIR_MAX_CAP_PCT': 'CAP_MARGIN',
-                      'GRT_DESIGN_REPAIR_MAX_SLEW_PCT': 'SLEW_MARGIN'}
+GRT_REPAIR_MARGINS = {'GRT_CAP_MARGIN_PCT': 'CAP_MARGIN', 'GRT_SLEW_MARGIN_PCT': 'SLEW_MARGIN'}
+GRT_REPAIR_MARGINS.update({alias: GRT_REPAIR_MARGINS[key] for alias, key in ALIASES.items()})
 DEFAULT_DENSITY = .55
 DEFAULT_FLOORPLAN = {'CORE_UTILIZATION': 35, 'CORE_MARGIN': 4}
 ANTENNA_HOOKS = {
     'ANTENNA_BUFFER_PORTS': 'chipgo_buffer_port',
     'ANTENNA_BUFFER_MACRO_OUTPUTS': 'chipgo_buffer_macro_output',
+    'ANTENNA_BUFFER_MACRO_TIES': 'chipgo_buffer_macro_tie',
 }
 ROW_HALOS = ('MACRO_ROWS_HALO_X', 'MACRO_ROWS_HALO_Y')
 
@@ -55,11 +56,11 @@ def effective_parameters(config):
             values.setdefault(key, value)
     if not values.get('CTS_DEFER_HOLD_REPAIR'):
         values.pop('CTS_DEFER_HOLD_REPAIR', None)
-    return values
+    return canonical_parameters(values)
 
 
 def needs_grt_hook(config):
-    return ('ROUTING_LAYER_ADJUSTMENT' in config or config.get('CTS_DEFER_HOLD_REPAIR')
+    return ('DRC_CELL_REPLACEMENTS' in config or 'ROUTING_LAYER_ADJUSTMENT' in config or config.get('CTS_DEFER_HOLD_REPAIR')
             or any(key in config for key in GRT_REPAIR_MARGINS))
 
 
@@ -177,6 +178,7 @@ def project_scripts(config, root, rows, folder):
 
 
 def apply_numeric_parameters(config, rows):
+    canonical_parameters(config)
     for key, limits in NUMERIC_RANGES.items():
         if key in config:
             value = number(config[key])
@@ -268,15 +270,15 @@ def config_text(config, root, *, require_sdc=True, folder=None, probe=False):
             rows.update({hook: '/work/implementation/'+filename for hook, (_, filename) in HOOKS[key].items()})
     placement_controls(config, rows)
     repairs = dict.fromkeys(ANTENNA_HOOKS, 'POST_CTS_TCL')
-    repairs['ELECTRICAL_UPSIZE'] = 'PRE_GLOBAL_ROUTE_TCL'
+    repairs.update(dict.fromkeys(('ELECTRICAL_UPSIZE','DRC_CELL_REPLACEMENTS'), 'PRE_GLOBAL_ROUTE_TCL'))
     for key,hook in repairs.items():
         if key in config:
             if key not in TECHNOLOGY['cellRepairs']:
                 raise ValueError(f'{PLATFORM} does not support the cell-specific repair {key}')
-            if key == 'ANTENNA_BUFFER_MACRO_OUTPUTS' and 'BUF_X4' in config.get('ADDITIONAL_DONT_USE_CELLS', []):
-                raise ValueError('ANTENNA_BUFFER_MACRO_OUTPUTS needs BUF_X4, excluded by frozen library policy')
-            if key=='ELECTRICAL_UPSIZE' and valid_repair(key,config[key]) and any(row['to'] in config.get('ADDITIONAL_DONT_USE_CELLS',[]) for row in config[key]):
-                raise ValueError('ELECTRICAL_UPSIZE target excluded by frozen library policy')
+            if key in ('ANTENNA_BUFFER_MACRO_OUTPUTS', 'ANTENNA_BUFFER_MACRO_TIES') and 'BUF_X4' in config.get('ADDITIONAL_DONT_USE_CELLS', []):
+                raise ValueError(f'{key} needs BUF_X4, excluded by frozen library policy')
+            if key in ('ELECTRICAL_UPSIZE','DRC_CELL_REPLACEMENTS') and valid_repair(key,config[key]) and any(row['to'] in config.get('ADDITIONAL_DONT_USE_CELLS',[]) for row in config[key]):
+                raise ValueError(key+' target excluded by frozen library policy')
             if not valid_repair(key,config[key]):
                 raise ValueError('Invalid structured repair: '+key)
             script = 'ANTENNA_REPAIR' if key in ANTENNA_HOOKS else key
@@ -420,6 +422,36 @@ def checkpoint_make_args(work, stage, *, probe=False):
     return shlex.join([*options,*goals])
 
 
+def cell_remap_commands(work, replacements):
+    """Remap only equivalent drive variants in the restored database before GRT."""
+    if (not valid_repair('DRC_CELL_REPLACEMENTS', replacements)
+            or library_replacements(work, replacements) != replacements):
+        raise ValueError('Cell replacement does not match the pinned LEF and Liberty functions')
+    pairs = ' '.join(row['from']+' '+row['to'] for row in replacements)
+    return [
+        'set chipgo_remap [dict create '+pairs+']',
+        # A master can be introduced by the GRT resizer after the CTS checkpoint.
+        # Keep it excluded even when the restored database has no such instance.
+        'foreach old [dict keys $chipgo_remap] {',
+        '  lappend ::env(DONT_USE_CELLS) $old',
+        '  set_dont_use $old',
+        '}',
+        'set chipgo_swaps {}',
+        'foreach inst [[ord::get_db_block] getInsts] {',
+        '  set old [[$inst getMaster] getName]',
+        '  if {[dict exists $chipgo_remap $old]} {lappend chipgo_swaps $inst}',
+        '}',
+        'foreach inst $chipgo_swaps {',
+        '  set old [[$inst getMaster] getName]',
+        '  set new [dict get $chipgo_remap $old]',
+        '  replace_cell [$inst getName] $new',
+        '  if {[[$inst getMaster] getName] ne $new} {error "CHIPGO_REPAIR_NOT_APPLIED: $old to $new"}',
+        '}',
+        'puts "ChipGO: remapped [llength $chipgo_swaps] instances of [dict keys $chipgo_remap]"',
+        'if {[llength $chipgo_swaps]} {global_connect; detailed_placement; check_placement -verbose}',
+    ]
+
+
 def freeze_stage_hooks(config, folder, probe_progress):
     if any(key in config for key in ROW_HALOS):
         # The pinned Nangate45 tapcell script ignores MACRO_ROWS_HALO_X/Y.
@@ -473,6 +505,8 @@ def freeze_stage_hooks(config, folder, probe_progress):
         commands=grt_margin_commands(config)
         if 'ELECTRICAL_UPSIZE' in config:
             commands.append('source /work/implementation/ELECTRICAL_UPSIZE.tcl')
+        if 'DRC_CELL_REPLACEMENTS' in config:
+            commands.extend(cell_remap_commands(folder.parent, config['DRC_CELL_REPLACEMENTS']))
         if 'ROUTING_LAYER_ADJUSTMENT' in config:
             adjustment=config['ROUTING_LAYER_ADJUSTMENT']
             low, high = TECHNOLOGY['routingLayers'].split('-')

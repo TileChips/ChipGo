@@ -22,6 +22,8 @@ from orfs_worker import local_worker
 
 
 def builtin_admission(config, input_dir):
+    if 'DRC_CELL_REPLACEMENTS' in config:
+        raise ValueError('DRC_CELL_REPLACEMENTS needs a reviewed failure and a sealed checkpoint')
     orfs.config_text(config, input_dir)
     controller = [*HERE.glob('*.py'), *HERE.glob('optimization/*.py'), *HERE.glob('verification/*.py'),
                   HERE/'simulation-protocol.json', HERE/'implementation-parameters.json', HERE/'flow-stages.json',
@@ -179,8 +181,9 @@ class OrfsAdapter:
             )
             return dict(returncode=0, artifacts=artifacts)
         worker = None if orfs.TCL_FIELDS.intersection(engine.config) else local_worker(engine)
-        if worker:
-            # Extract from the pristine image, before running any project code.
+        if worker or 'DRC_CELL_REPLACEMENTS' in engine.config:
+            # A restored run can resume at GRT without indexing an earlier stage.
+            # Always obtain the frozen library before validating a cell remap.
             stage_artifacts.snapshot_tools(engine.work)
         result = orfs.run_stage(engine.work, engine.config, step, engine.timeout, worker=worker)
         if step in ('floorplan', 'extracted_sta') and result.get('returncode') not in (0, 124, 125):

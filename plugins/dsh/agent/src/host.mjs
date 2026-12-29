@@ -79,7 +79,6 @@ export function applyHost(ctx,{community=false,probeResources,acceptancePrefligh
     installProtocolRecovery(ctx, store);
     installScopedFiles(ctx, store);
     installTaskCost(ctx, store);
-    installRunProgress(ctx,store);
     installQuestionAttribution(ctx,store);
   }
   const log = line => store.log(line);
@@ -89,7 +88,9 @@ export function applyHost(ctx,{community=false,probeResources,acceptancePrefligh
   // workspace creation may register it; activation must respect deleted projects.
 
   const tools = [];
-  registerEdaTools({ctx, store, pluginSha: profile => hostFingerprint(undefined, profile), toolsInventory: tools,probeResources,acceptancePreflight,drivingPinProbe,admissionWorkload,probeExecutionTarget});
+  const reattach = registerEdaTools({ctx, store, pluginSha: profile => hostFingerprint(undefined, profile), toolsInventory: tools,probeResources,acceptancePreflight,drivingPinProbe,admissionWorkload,probeExecutionTarget});
+
+  if (!community) installRunProgress(ctx,store,{reattach});
 
   // Also expose the raw host binding even when registration above partially
   // fails; this tool is intentionally dependency-free.

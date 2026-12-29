@@ -12,7 +12,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from tool_runtime import HERE, publish_path, read, save, sha
-from file_lock import exclusive_lock
+from file_lock import capacity_slot, exclusive_lock
+from controller_runtime import RUNTIME
 from script_adapter import ScriptFlow, artifact
 from task_cost import CostExhausted, effective_budget, reserve_remote, settle_remote
 
@@ -78,11 +79,18 @@ def sftp_path(value):
     return '"' + value.replace('\\', '\\\\').replace('"', '\\"') + '"'
 
 
+# Keep SFTP off the control socket even if the user's SSH config multiplexes
+# the host. Windowed transfers share the same limits across all run supervisors.
+SEPARATE_SOCKET = ['-o', 'ControlMaster=no', '-o', 'ControlPath=none']
+
+
 class SSHFlow(ScriptFlow):
     def __init__(self, profile):
         super().__init__(profile)
         self.server = profile['sshTarget']
         self.host_sample = None
+        host = hashlib.sha256(self.server['host'].casefold().encode()).hexdigest()[:24]
+        self.channels = RUNTIME/'ssh-channels'/host
         self.parent_pid = int(os.environ.get('CHIPGO_SSH_SUPERVISOR_PID', '0'))
         self.root = self.server['root'].rstrip('/')
         self.options = [
@@ -93,9 +101,9 @@ class SSHFlow(ScriptFlow):
             '-o',
             'ConnectTimeout=6',
             '-o',
-            'ServerAliveInterval=5',
+            'ServerAliveInterval=10',
             '-o',
-            'ServerAliveCountMax=2',
+            'ServerAliveCountMax=4',
             '-o',
             'ForwardAgent=no',
         ]
@@ -201,21 +209,31 @@ class SSHFlow(ScriptFlow):
 
     def ssh(self, args, body, timeout=25, *, cancelled=None):
         return self.process(
-            ['ssh', *self.options, self.server['host'], shlex.join(args)],
+            ['ssh', *(SEPARATE_SOCKET if cancelled else ()), *self.options, self.server['host'], shlex.join(args)],
             json.dumps(body),
             timeout,
             cancelled=cancelled,
         )
 
     def transfer(self, lines, timeout=900):
-        if lines:
+        if not lines:
+            return
+        with capacity_slot(self.channels, 'transfer', 2, self.check_supervisor):
             self.process(
-                ['sftp', '-q', '-b', '-', *self.options, self.server['host']],
+                ['sftp', '-q', '-b', '-', *SEPARATE_SOCKET, *self.options, self.server['host']],
                 '\n'.join(lines) + '\n',
                 timeout,
             )
 
     def receive(self, remote, partial, *, cancelled, idle_timeout=120, compress=True):
+        def check():
+            self.check_supervisor()
+            if cancelled():
+                raise TransportError('SSH evidence transfer cancelled')
+        with capacity_slot(self.channels, 'transfer', 2, check):
+            self._receive(remote, partial, cancelled, idle_timeout, compress)
+
+    def _receive(self, remote, partial, cancelled, idle_timeout, compress):
         compression = ['-C'] if compress else ['-o','Compression=no']
         command = 'reget' if partial.exists() else 'get'
         payload = command + ' ' + sftp_path(remote) + ' ' + sftp_path(partial) + '\n'
@@ -223,9 +241,8 @@ class SSHFlow(ScriptFlow):
             batch.write(payload.encode())
             batch.seek(0)
             # Bulk downloads must not queue supervisor polls behind a shared SSH socket.
-            separate = ['-o', 'ControlMaster=no', '-o', 'ControlPath=none']
             with subprocess.Popen(
-                ['sftp', *compression, '-q', '-b', '-', *separate, *self.options, self.server['host']],
+                ['sftp', *compression, '-q', '-b', '-', *SEPARATE_SOCKET, *self.options, self.server['host']],
                 stdin=batch, stdout=subprocess.DEVNULL, stderr=errors,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
             ) as child:

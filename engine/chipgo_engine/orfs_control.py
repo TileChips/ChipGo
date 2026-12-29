@@ -13,6 +13,7 @@ from routing_progress import compare_congestion
 from config_probe import memory_preflight
 from repair_policy import parameter_schema, validate_changes, change_plan
 from electrical import repair_observation
+from physical_repair import internal_drc_cells
 from optimization.repair import automatic_repair as automatic_repair, library_readmission
 from optimization.strategy import strategy_change
 import orfs_exploration
@@ -49,12 +50,24 @@ def repair_options(bridge, args, supervised):
     failure=bridge.stage_failure()
     candidate=bridge.automatic_repair(failure)
     pivot = strategy_change(e, failure, bridge.verdict)
-    readmission=library_readmission(e,bridge.verdict) if supervised and not failure else None
+    local = candidate and 'DRC_CELL_REPLACEMENTS' in candidate['changes']
     if candidate:
-        candidate={**candidate, 'expected_benefit':candidate['reason'],
-                   'risk':'May regress timing, area or another physical check; independent reacceptance required',
-                   'rollback':checkpoints.available(e,candidate['changes']),
-                   'authority':'suggestion-only; model review required'}
+        rollback=checkpoints.available(e,candidate['changes'])
+        if local:
+            # The source cells were observed in this exact implementation.
+            # A newer boundary from a different attempt is not interchangeable.
+            boundary=next((row for row in rollback.get('checkpoints',()) if row['attempt']==e.attempt), None)
+            if boundary:
+                rollback={**rollback, 'recommended':boundary}
+                candidate={**candidate, 'checkpoint':boundary['checkpoint']}
+            else:
+                local=False
+                candidate=None
+        if candidate:
+            candidate={**candidate, 'expected_benefit':candidate['reason'],
+                       'risk':'May regress timing, area or another physical check; independent reacceptance required',
+                       'rollback':rollback, 'authority':'suggestion-only; model review required'}
+    readmission=library_readmission(e,bridge.verdict) if supervised and not failure and not local else None
     lvs=(bridge.verdict or {}).get('lvs_verification') or {}
     gaps=[]
     if (lvs.get('well_tie_evidence') or {}).get('missing_contact_geometry'):
@@ -220,6 +233,19 @@ def restart(bridge, args, supervised):
         return bridge.blocked('ambiguous_recovery','eda_repair_policy')
     if args.get('comparison') is None:
         changes={key:value for key,value in changes.items() if before_config.get(key)!=value}
+    if 'DRC_CELL_REPLACEMENTS' in changes:
+        if not comparison or comparison.get('baseline_attempt') != e.attempt:
+            return bridge.blocked('cell_repair_checkpoint_required','eda_repair_policy')
+        verdict = bridge.verdict or {}
+        expected = []
+        if verdict.get('passed') is not False or 'route_or_klayout_drc' not in verdict.get('failed_physical', ()):
+            return bridge.blocked('cell_repair_evidence_required','eda_repair_policy')
+        internal_drc_cells(e.work, verdict, e.config, substitutions=expected)
+        if not expected or changes['DRC_CELL_REPLACEMENTS'] != expected:
+            return bridge.blocked('cell_repair_evidence_required','eda_repair_policy')
+        locks = read(e.work/'input/task-requirements.json').get('executionPolicy', {}).get('physical_locks', {})
+        if 'ADDITIONAL_DONT_USE_CELLS' in locks:
+            return bridge.blocked('library_policy_locked','eda_repair_policy')
     if supervised and comparison is None and checkpoints.available(e,changes)['checkpoints']:
         return bridge.blocked('checkpoint_selection_required','eda_repair_policy',
                             checkpoint_options=checkpoints.available(e,changes))

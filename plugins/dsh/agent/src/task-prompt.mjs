@@ -99,6 +99,9 @@ function stageAdvice(state, scripted, skill) {
       (category === 'power_grid_connectivity'
         ? 'Inspect the reported supply nets, macro rails, orientation and channel clearance. Recheck the grid at floorplan. '
         : '') +
+      (topic === 'physical-signoff-debug' && verdict?.antenna_sources?.markers
+        ? 'Prefer ["*"] for each affected buffer-isolation class on the first retry. Do not copy the sampled pin list. ' : '') +
+      (topic === 'electrical-closure' ? 'GRT_CAP_MARGIN_PCT and GRT_SLEW_MARGIN_PCT reserve headroom. Use 25 for a 75% target. ' : '') +
       layoutRepair +
       probe +
       'Inspect eda_repair_policy for measured candidates. After two consecutive failures of the same class, follow strategy_change and switch repair families. If it returns readmission_repair, review the proposed config merge before a checkpoint-only retry. Check design_summary(input={section:"relatedExperiments"}) before repeating a repair. ' +

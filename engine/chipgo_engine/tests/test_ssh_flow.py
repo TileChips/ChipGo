@@ -162,6 +162,101 @@ class ReceiptTests(unittest.TestCase):
             finally:
                 release.set()
 
+    def test_transient_transport_losses_do_not_repeat_the_stage_or_discard_its_receipt(self):
+        from itertools import count
+        with tempfile.TemporaryDirectory() as folder:
+            proxy = RemoteOrfs(profile({'host':'fixture', 'root':'/remote'}), 'fixture')
+            proxy.local = Path(folder)
+            request = {'id':123, 'action':'advance'}
+            pending = {'key':'fixture-key', 'request':request}
+            receipt = {'id':123, 'result':{'passed':True}}
+            lost = TransportError('connection closed')
+            # More than the former 40s for both a lost submit and a later sync.
+            with patch('orfs_ssh_bridge.time') as clock, \
+                 patch.object(proxy,'rpc',side_effect=[lost,lost,{'receipt':receipt}]) as rpc, \
+                 patch.object(proxy,'sync',side_effect=[lost,lost,{}]) as sync, \
+                 patch.object(proxy,'queue_checkpoint_views') as queue:
+                clock.monotonic.side_effect = count(1,55)
+                self.assertEqual(proxy.drive({},pending), receipt)
+            self.assertEqual([c.args[0] for c in rpc.call_args_list], ['submit','poll','poll'])
+            self.assertTrue(all(c.kwargs['key'] == pending['key'] for c in rpc.call_args_list))
+            self.assertEqual(sync.call_count,3)
+            queue.assert_called_once_with({})
+            self.assertEqual(read(proxy.local/'ssh-status.json')['state'],'finished')
+
+    def test_restore_polls_before_replay_and_checks_receipt_identity(self):
+        from itertools import count
+        with tempfile.TemporaryDirectory() as folder:
+            proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}), 'fixture')
+            proxy.local = Path(folder)
+            pending = {'key':'fixture-key','request':{'id':9,'action':'advance'}}
+            with patch.object(proxy,'rpc',return_value={'receipt':{'id':10}}) as rpc, \
+                 patch.object(proxy,'sync') as sync:
+                with self.assertRaisesRegex(ValueError,'receipt does not match'):
+                    proxy.drive({},pending,restoring=True)
+                rpc.assert_called_once_with('poll',key='fixture-key',cursor=None)
+                sync.assert_not_called()
+            with patch('orfs_ssh_bridge.time') as clock, \
+                 patch.object(proxy,'rpc',side_effect=[{'queued':False},{'receipt':{'id':9}}]) as rpc, \
+                 patch.object(proxy,'sync',return_value={}),patch.object(proxy,'queue_checkpoint_views'):
+                clock.monotonic.side_effect = count(1,4)
+                self.assertEqual(proxy.drive({},pending,restoring=True)['id'],9)
+            self.assertEqual([c.args[0] for c in rpc.call_args_list], ['poll','submit'])
+            self.assertEqual(rpc.call_args.kwargs['key'],pending['key'])
+
+    def test_control_during_reconnect_never_resubmits(self):
+        with tempfile.TemporaryDirectory() as folder:
+            proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}),'fixture')
+            proxy.local = Path(folder)
+            def disconnect(*args,**kwargs):
+                save(proxy.local/'desktop-control.json',{'action':'cancel'})
+                raise TransportError('fixture')
+            with patch.object(proxy,'rpc',side_effect=disconnect) as rpc,patch.object(proxy,'cancel') as cancel:
+                with self.assertRaises(SystemExit) as stop:
+                    proxy.drive({}, {'key':'one','request':{'id':7,'action':'advance'}})
+            self.assertEqual(stop.exception.code,130)
+            self.assertEqual(rpc.call_count,1)
+            cancel.assert_called_once_with({})
+
+    def test_eight_jobs_share_two_transfers_and_leave_control_available(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Lock, Event
+        from file_lock import capacity_slot
+        with tempfile.TemporaryDirectory() as folder:
+            flows=[SSHFlow(profile({'host':'fixture','root':'/remote'})) for _ in range(8)]
+            self.assertEqual(len({flow.channels for flow in flows}),1)
+            busy,release,mutex = Event(),Event(),Lock()
+            active = peak = 0
+            def transmit(argv, *_):
+                nonlocal active,peak
+                self.assertIn('ControlPath=none',argv)
+                with mutex:
+                    active += 1
+                    peak = max(peak,active)
+                    if active == 2:
+                        busy.set()
+                try:
+                    self.assertTrue(release.wait(5))
+                finally:
+                    with mutex:
+                        active -= 1
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for flow in flows:
+                    flow.channels=Path(folder)
+                    flow.process=transmit
+                futures=[pool.submit(flow.transfer,['get data']) for flow in flows]
+                try:
+                    self.assertTrue(busy.wait(3))
+                    with capacity_slot(Path(folder),'control',3,lambda:None):
+                        self.assertEqual(active,2)
+                    with self.assertRaises(TransportError):
+                        flows[0].receive('job/data',Path(folder)/'part',cancelled=lambda:True)
+                finally:
+                    release.set()
+                for future in futures:
+                    future.result()
+            self.assertEqual(peak,2)
+
     def test_disconnect_stops_local_prefetch_before_pool_join_and_preserves_pending(self):
         from threading import Event
         with tempfile.TemporaryDirectory() as tmp:
@@ -197,7 +292,7 @@ class ReceiptTests(unittest.TestCase):
                  patch('orfs_ssh_bridge.time') as clock, patch.object(proxy, 'install'), \
                  patch.object(proxy, 'sync', return_value=rows), patch.object(proxy, 'rpc', side_effect=rpc), \
                  patch.object(proxy.ssh, 'receive', side_effect=receive) as fetch, patch.object(proxy, 'cancel') as cancel:
-                clock.monotonic.side_effect = [10,51]
+                clock.monotonic.side_effect = [10, 911]
                 with self.assertRaises(SystemExit) as stopped:
                     proxy.serve()
             self.assertEqual(stopped.exception.code, 131)

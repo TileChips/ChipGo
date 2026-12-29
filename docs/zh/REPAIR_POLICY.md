@@ -28,7 +28,7 @@
 
 再把完全相同的 `checkpoint` 和 `exploration` 传给 `eda_route_probe`。`{}` 表示保留当前参数。`through` 可以是 `floorplan`、`placement`、`cts`、`global_route`、`route` 或 `extracted_sta`。`global_route` 只做至多 5 轮的初始全局布线。每个候选每阶段上限为任务超时和 600 秒中的较小值。
 
-每个候选最多调整 3 个未锁定的数值参数。同一批次按生效配置去重，包括默认参数。初始全局布线结束时尚未执行驱动修复。比较 `GRT_DESIGN_REPAIR_MAX_CAP_PCT` 或 `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` 时，至少运行至 `route`。
+每个候选最多调整 3 个未锁定的数值参数。同一批次按生效配置去重，包括默认参数。比较 `GRT_CAP_MARGIN_PCT` 或 `GRT_SLEW_MARGIN_PCT` 时，至少运行至 `route`。初始全局布线探测结束时尚未执行驱动修复。
 
 每次尝试的批量探索与单次布线探测共用 3 个候选名额。引擎按 CPU 和内存调整并发数，为每个候选提供独立目录和容器。每阶段开始时，活跃候选平分剩余核时预算，实际用量按分配核数和运行时间结算。
 
@@ -82,7 +82,15 @@
 | --- | --- |
 | `CELL_PAD_IN_SITES_GLOBAL_PLACEMENT` · `CELL_PAD_IN_SITES_DETAIL_PLACEMENT` | 从布局阶段重新执行，按布局站点为全局或详细布局预留单元左右间距。 |
 | `GPL_TIMING_DRIVEN=0` | 从布局阶段关闭全局布局时序驱动，用于核对可布线性。布线后仍执行 STA。 |
-| `GRT_DESIGN_REPAIR_MAX_CAP_PCT` · `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` | 从布线阶段重新执行，设置 0–99 的整数百分比为驱动修复留出裕量。验收仍检查实际 SPEF 和 Liberty 限值。 |
+| `GRT_CAP_MARGIN_PCT` · `GRT_SLEW_MARGIN_PCT` | 全局布线后，为电容或转换时间修复预留 0–99% 的余量。填写整数。填 `25` 表示目标为 Liberty 限值的 75%。 |
+| `ANTENNA_BUFFER_PORTS` · `ANTENNA_BUFFER_MACRO_OUTPUTS` · `ANTENNA_BUFFER_MACRO_TIES` | Nangate45 可从兼容的布局检查点恢复，在 CTS 后按违规来源类别插入隔离缓冲。 |
+| `DRC_CELL_REPLACEMENTS` | Nangate45 在全局布线前按经过评审的 `from`/`to` 对，将标准单元替换为逻辑功能相同、驱动强度不同的型号。 |
+
+用 `eda_repair_policy({repair_changes:{GRT_CAP_MARGIN_PCT:25}})` 预览单个参数。旧名称 `GRT_DESIGN_REPAIR_MAX_CAP_PCT` 和 `GRT_DESIGN_REPAIR_MAX_SLEW_PCT` 同样表示余量百分比。基础配置与本次改动合并后，每项只保留一种写法。数值越大，修复力度越高。签核仍以提取的寄生参数和原始 Liberty 限值为准。
+
+首次修复天线时，根据 `verdict.json` 中的 `antenna_sources`，对每个受影响类别优先填 `["*"]`，覆盖重新布线后可能出现违规的其他引脚。仅在约束或实测回退要求缩小范围时逐项指定。[来源分类与复验](FLOW_ADAPTERS.md#原生-lvs-和天线修复)
+
+若 KLayout 将间距违规定位到标准单元内部，先调用 `eda_repair_policy({repair_changes:{}})` 检查候选方案。ChipGO 依据冻结的 LEF 核对单元几何，再按 Liberty 核对引脚与逻辑功能。评审后，将返回的 `candidate.changes` 和 `candidate.checkpoint` 一起交给 `eda_restart`，复用出现该违规的同一次尝试的 CTS 检查点。若合并其他修改，按最早受影响的阶段选择更早的检查点。重新检查布局合法性、时序、电气限制和 DRC。只有缺少兼容替换方案或检查点时，才考虑排除该型号并重新综合。
 
 <a id="recovery"></a>
 

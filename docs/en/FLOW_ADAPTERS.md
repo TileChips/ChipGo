@@ -164,7 +164,7 @@ Starting from project defaults sets the first attempt. After a failure, use `eda
 
 The platform controls the acceptance scope. `LVS_MODE` in `orfs.json` cannot override it. Existing `auto`, `full` and `macro_blackbox` configurations retain their input checks. Historical black-box receipts cover macro boundary wiring and exclude internal transistors. The local FreePDK45 comparison deck is available for standalone research.
 
-For Nangate45 inspect `verdict.json` → `antenna_sources` and `measured_repairs`. Use `ANTENNA_BUFFER_PORTS` for affected top-level inputs or `ANTENNA_BUFFER_MACRO_OUTPUTS` for macro pins named `instance/path/pin`. Each parameter takes a list of names or `["*"]` for all eligible sources. Verify both timing and electrical limits again after each change.
+On Nangate45, inspect `antenna_sources` and `measured_repairs` in `verdict.json`. Match `ports` to `ANTENNA_BUFFER_PORTS`, `macro_outputs` to `ANTENNA_BUFFER_MACRO_OUTPUTS` and `macro_tie_inputs` to `ANTENNA_BUFFER_MACRO_TIES`. The last class requires a single constant driver feeding only verified macro inputs. Prefer `["*"]` for each affected class on the first retry. A narrower list takes port names or macro paths in `instance/path/pin` form. Recheck placement, timing, electrical limits and KLayout DRC.
 
 In a source environment, use the command below to compare a flattened SRAM layout with its reference and inspect `lvs.json`. Omit `--normalize` for already flat inputs. Qualify the full project through the complete acceptance flow.
 

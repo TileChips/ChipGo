@@ -4,6 +4,7 @@
 // Every call is optional: the same bundle also runs in a plain browser tab, where the
 // bridge is absent and the panel must stay readable instead of throwing.
 import {lz, tr} from './i18n.js';
+import {createSpecReader} from './workbench-cache.mjs';
 import {zhMission} from './locales-mission.js';
 
 /**
@@ -248,10 +249,12 @@ async function invokeResult(method, ...args) {
   }
 }
 
+const projectSpec=createSpecReader(cwd=>invokeResult('readSpec',cwd));
+
 /** Read the project spec file `<cwd>/eda-spec.json`; never throws. */
-export async function readSpec(cwd) {
+export async function readSpec(cwd, options) {
   if (typeof cwd !== 'string' || cwd === '') return {ok: false, code: 'invalid-cwd', message: text('bridge.invalidCwd')};
-  return await invokeResult('readSpec', cwd);
+  return projectSpec(cwd, options);
 }
 
 export async function resolveSpecSources(cwd, sources) {
@@ -264,7 +267,9 @@ export async function writeSpec(cwd, spec) {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) {
     return {ok: false, code: 'invalid-spec', message: text('bridge.invalidSpec')};
   }
-  return await invokeResult('writeSpec', cwd, spec);
+  const result = await invokeResult('writeSpec', cwd, spec);
+  if (result.ok) projectSpec.invalidate(cwd);
+  return result;
 }
 
 /** List bounded design-input files under one project directory; never throws. */

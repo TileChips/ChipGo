@@ -64,6 +64,10 @@ def compact_verdict(result):
         hints.append(sizing['guidance'])
     elif 'slew' in reasons or 'cap_violation' in reasons:
         hints.append('Inspect failing corner, final SPEF provenance, actual Resizer Liberty/parasitic corner order and repair margins. Follow the task SDC policy and retain acceptance checks; record one hypothesis per attempt.')
+    if any((result.get('electrical_checks') or {}).get(k, {}).get('status') == 'violations'
+           for k in ('max_cap', 'max_slew')):
+        hints.append('GRT_CAP_MARGIN_PCT and GRT_SLEW_MARGIN_PCT are reserved percentages. '
+                     'For a 75% target use 25. Preserve Liberty limits for acceptance.')
     scope = result.get('verification_scope') or {}
     sources = result.get('antenna_sources') or {}
     categories = (result.get('layout_verification') or {}).get('categories') or {}
@@ -71,9 +75,11 @@ def compact_verdict(result):
             or any('ANTENNA' in key.upper() and count for key, count in categories.items())):
         mode = scope.get('antenna_repair_mode')
         if mode == 'buffer_isolation' or scope.get('platform', result.get('platform')) == 'nangate45':
-            hints.append('Inspect antenna_sources and isolate the affected top-level inputs with ANTENNA_BUFFER_PORTS '
-                         'and hard macro outputs with ANTENNA_BUFFER_MACRO_OUTPUTS. Use ["*"] for all loaded sources '
-                         'of either class. Keep die/core and SDC fixed. Recheck detailed routing and KLayout DRC.')
+            hints.append('Inspect antenna_sources. Prefer ["*"] on the first retry for each affected class: '
+                         'ANTENNA_BUFFER_PORTS for inputs, ANTENNA_BUFFER_MACRO_OUTPUTS for hard macro outputs, '
+                         'ANTENNA_BUFFER_MACRO_TIES for tie-driven macro inputs. '
+                         'Explicit lists can miss new violations after rerouting. Keep die/core and SDC fixed. '
+                         'Recheck detailed routing and KLayout DRC.')
         elif mode == 'diode':
             hints.append('Check the platform antenna diode, its placement and actual violating nets. Verify zero antenna violations after routing.')
         else:

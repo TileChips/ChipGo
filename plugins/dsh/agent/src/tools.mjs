@@ -100,5 +100,5 @@ export function registerEdaTools({
   });
   registerStages({reportAttempt, store, probeResources, register});
   registerOptimization({ctx, store, probeResources, register, beginRun, autopilot});
-  registerVerification({ctx, store, probeResources, log, register});
+  return registerVerification({ctx, store, probeResources, log, register});
 }

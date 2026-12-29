@@ -45,7 +45,7 @@ async function fixture(t, access = 'workspace') {
   const session = store.forExec(exec);
   const definitions = new Map();
   let questions = 0;
-  registerEdaTools({
+  const reattach = registerEdaTools({
     store,
     pluginSha: 'fixture',
     probeResources: async () => ({admission: {ready: true, status: 'fixture'}}),
@@ -112,6 +112,8 @@ async function fixture(t, access = 'workspace') {
     start,
     questions: () => questions,
     definitions,
+    reattach,
+    store,
     exec,
     call: (name, args = {}, extra = {}) => definitions.get(name).execute(args, {...exec, ...extra}),
   };
@@ -654,6 +656,8 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
     idempotency_key: 'large-plan',
   };
   const compact = await f.call('eda_plan', plan);
+  const {snapshotJsonValue} = await import('@deepseek-ai/dsh-util-values');
+  assert.deepEqual(snapshotJsonValue(compact), compact);
   assert.equal(compact.truncated, true);
   assert.equal(compact.executionStatus, 'succeeded');
   assert.deepEqual(
@@ -679,6 +683,27 @@ test('indexed evidence selects worst corner, matches attempt deltas and bounds t
   } finally {
     store.dispose();
   }
+});
+
+test('single repair previews with empty budget placeholders remain lossless read-only queries', async (t) => {
+  const f = await fixture(t, 'read-only');
+  const {snapshotJsonValue} = await import('@deepseek-ai/dsh-util-values');
+  await f.start({begin: {tag: 'fixture', model_supervised: true}});
+  for (const repair_changes of [
+    {HOLD_SLACK_MARGIN: 0.05},
+    {GRT_DESIGN_REPAIR_MAX_CAP_PCT: 25},
+    {ANTENNA_BUFFER_PORTS: ['*']},
+    {ADDITIONAL_DONT_USE_CELLS: ['OAI221_X4']},
+  ]) {
+    const result = await f.call('eda_repair_policy', {changes: {}, repair_changes});
+    assert.deepEqual(snapshotJsonValue(result), result);
+    assert.equal(result.operationId, undefined);
+    assert.ok(result.readmission_repair);
+  }
+  const catalog = await f.call('eda_repair_policy', {parameters: ['CAP_MARGIN'], changes: {}});
+  assert.equal(catalog.parameters.CAP_MARGIN.stage, 'placement');
+  await assert.rejects(f.call('eda_repair_policy', {changes: {max_attempts: 20}}), /READ_ONLY/);
+  assert.equal(f.questions(), 0);
 });
 
 test('reviewed cell exclusions re-admit the original config without a checkpoint', async (t) => {
@@ -1417,4 +1442,170 @@ test('a paused run and an operator review do not implicitly submit a model stage
     f.runs.readRun(f.session, run).state.actions.filter((row) => row.action === 'advance').length,
     0,
   );
+});
+
+test('unattended SSH detach reconciles once through the registered recovery tool', async (t) => {
+  const f = await fixture(t);
+  const {supervisedRecovery} = await import('../src/supervised-recovery.mjs');
+  const job = f.runs.engineRunDir(f.root, 'fixture');
+  const runId = await f.start({
+    begin: {
+      tag: 'fixture',
+      model_supervised: true,
+      verificationPolicy: 'physical-signoff',
+      flowProfile: {id: 'orfs', runtime: 'ssh'},
+    },
+    bridgeCommand: [
+      process.execPath,
+      path.join(__dirname, 'fixtures/fake-bridge.mjs'),
+      '--detach-ssh',
+      job,
+    ],
+  });
+  f.events.push({type: 'step/start', seq: 1});
+  const review = await f.call(
+    'eda_review',
+    {
+      phase: 'input',
+      findings: 'Frozen input verified',
+      decision: {action: 'stage', stage: 'synthesis', reason: 'Inputs verified'},
+    },
+    {callId: 'initial-review'},
+  );
+  assert.equal(review.stageExecution.executionStatus, 'unknown');
+  const run = f.runs.readRun(f.session, runId);
+  assert.equal(run.state.closeReason, 'ssh-detached');
+  f.events.push({type: 'turn/end', data: {reason: {kind: 'completed'}}});
+  let now = 1000,
+    launch;
+  const options = {
+    agent: f.exec.agent,
+    session: f.session,
+    store: f.store,
+    signal: f.exec.signal,
+    now: () => now,
+    reattach: (...args) => (launch = f.reattach(...args)),
+  };
+  const tick = supervisedRecovery(options);
+  const file = path.join(run.paths.dir, 'automatic-recovery.json');
+  for (const access of ['read-only', 'confirm', 'workspace-write', 'auto-review']) {
+    supervisedRecovery({...options, store: {access}})(run, null, 'version');
+  }
+  for (const guard of [
+    {pauseRequested: true},
+    {cancelSource: 'user'},
+    {batchWait: {}},
+    {previousStatus: 'cancelling'},
+  ]) {
+    tick({...run, state: {...run.state, ...guard}}, null, 'version');
+  }
+  tick({...run, run: {...run.run, taskVersion: -1}}, null, 'version');
+  fs.writeFileSync(run.paths.controlFile, JSON.stringify({action: 'cancel'}));
+  tick(run, null, 'version');
+  fs.rmSync(run.paths.controlFile);
+  assert.equal(fs.existsSync(file), false);
+  tick(run, null, 'version');
+  now += 5500;
+  tick(run, null, 'version');
+  tick(run, null, 'version');
+  await delay(1);
+  assert.ok(launch);
+  const result = await launch;
+  assert.equal(result.reattaching, true);
+  assert.equal(f.questions(), 0);
+  fs.writeFileSync(path.join(job, 'resume-ready'), 'ready');
+  const end = Date.now() + 5000;
+  let active;
+  do {
+    await delay(25);
+    active = f.runs.readRun(f.session, runId);
+  } while (active.state.status !== 'idle' && Date.now() < end);
+  assert.equal(active.state.status, 'idle');
+  assert.equal(active.state.engineState.stage_index, 1);
+  assert.equal(active.state.actions.filter((row) => row.action === 'restore').length, 1);
+  assert.equal(JSON.parse(fs.readFileSync(file)).ssh.count, 1);
+  const op = await f.call('eda_operation', {operation_id: review.stageExecution.operationId});
+  assert.equal(op.executionStatus, 'succeeded');
+  assert.equal(op.actions.length, 1);
+});
+
+test('idle watchdog survives restart and follows only the unconsumed current supervised receipt', async (t) => {
+  const f = await fixture(t);
+  const {supervisedRecovery} = await import('../src/supervised-recovery.mjs');
+  const id = await f.start({begin: {tag: 'fixture', model_supervised: true}});
+  const run = f.runs.readRun(f.session, id);
+  const sent = [];
+  let now = 1000;
+  const agent = f.exec.agent;
+  agent.steer = (message) => sent.push(message);
+  const options = {
+    agent,
+    session: f.session,
+    store: f.store,
+    signal: f.exec.signal,
+    now: () => now,
+  };
+  const notice = {runId: id, id: 'op-one', version: 'a'};
+  const ended = {type: 'turn/end', data: {reason: {kind: 'completed'}}};
+  const time = {type: 'user/message', data: {source: {kind: 'time-context'}}};
+  f.events.push(
+    {
+      type: 'user/message',
+      data: {source: {kind: 'eda-execution', summary: 'eda-completed-op-one'}},
+    },
+    time,
+    {type: 'tool/call', data: {name: 'eda_inspect'}},
+    ended,
+    {type: 'telemetry'},
+  );
+  const tick = (version = 'a') => supervisedRecovery(options)(run, notice, version);
+  tick();
+  now += 10000;
+  tick('other');
+  assert.equal(sent.length, 0);
+  tick();
+  tick();
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].content[0].text, /eda_review/);
+  run.state.engineState.model_decision = {used: false, decision: {action: 'verify'}};
+  f.events.push(
+    {type: 'user/message', data: sent[0]},
+    time,
+    {type: 'tool/call', data: {name: 'eda_review'}},
+    ended,
+  );
+  now += 20000;
+  tick();
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].content[0].text, /eda_advance/);
+  now += 100000;
+  tick();
+  assert.equal(sent.length, 2);
+  run.state.engineState.current_verdict = {passed: true, acceptance_id: 'actual'};
+  for (const reason of [
+    {kind: 'aborted', reason: {kind: 'user'}},
+    {kind: 'error', error: {code: 'AUTH'}},
+    {kind: 'error', error: {code: 'HTTP_ERROR', status: 401}},
+    {kind: 'blocked'},
+  ]) {
+    f.events.push({type: 'turn/end', data: {reason}});
+    tick('b');
+    now += 10000;
+    tick('b');
+  }
+  assert.equal(sent.length, 2);
+  f.events.push({
+    type: 'turn/end',
+    data: {reason: {kind: 'error', error: {code: 'HTTP_ERROR', status: 500}}},
+  });
+  tick('b');
+  now += 9000;
+  tick('b');
+  assert.equal(sent.length, 3);
+  assert.match(sent[2].content[0].text, /eda_report/);
+  assert.match(sent[2].content[0].text, /model-recovery/);
+  f.events.push({type: 'user/message', data: {source: {kind: 'user'}}});
+  now += 30000;
+  tick('b');
+  assert.equal(sent.length, 3);
 });

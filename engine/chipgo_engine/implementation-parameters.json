@@ -129,6 +129,7 @@
   "firstUse": {
     "ABC_AREA": "yosys",
     "ANTENNA_BUFFER_MACRO_OUTPUTS": "cts_build",
+    "ANTENNA_BUFFER_MACRO_TIES": "cts_build",
     "ANTENNA_BUFFER_PORTS": "cts_build",
     "CAP_MARGIN": "resize",
     "CELL_PAD_IN_SITES_DETAIL_PLACEMENT": "detail_place",
@@ -140,6 +141,7 @@
     "CTS_DEFER_HOLD_REPAIR": "cts_build",
     "CTS_REPAIR_MAX_BUFFER_PERCENT": "cts_build",
     "DIE_AREA": "floorplan_init",
+    "DRC_CELL_REPLACEMENTS": "global_route",
     "ELECTRICAL_UPSIZE": "global_route",
     "FASTROUTE_TCL": "floorplan_init",
     "FOOTPRINT_TCL": "floorplan_init",
@@ -147,7 +149,9 @@
     "GPL_PLACE_IOS": "global_place_skip_io",
     "GPL_ROUTABILITY_DRIVEN": "global_place",
     "GPL_TIMING_DRIVEN": "global_place",
+    "GRT_CAP_MARGIN_PCT": "global_route",
     "GRT_DESIGN_REPAIR_MAX_CAP_PCT": "global_route",
+    "GRT_SLEW_MARGIN_PCT": "global_route",
     "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": "global_route",
     "HOLD_SLACK_MARGIN": "cts_build",
     "IO_CONSTRAINTS": "floorplan_init",
@@ -217,9 +221,14 @@
       "type": "integer"
     },
     "ANTENNA_BUFFER_MACRO_OUTPUTS": {
-      "description": "Unique instance/pin paths of hard macro output drivers. Use [\"*\"] for all loaded macro outputs.",
+      "description": "Unique instance/pin paths of hard macro output drivers. Prefer [\"*\"] on the first retry for all loaded macro outputs.",
       "stage": "cts",
       "type": "macro-output-list"
+    },
+    "ANTENNA_BUFFER_MACRO_TIES": {
+      "description": "Macro input paths on dedicated constant tie nets. Prefer [\"*\"] for all verified tie-driven macro inputs.",
+      "stage": "cts",
+      "type": "macro-tie-list"
     },
     "GPL_PLACE_IOS": {
       "maximum": 1,
@@ -301,7 +310,12 @@
     "ANTENNA_BUFFER_PORTS": {
       "stage": "cts",
       "type": "port-list",
-      "description": "Unique top-level inputs, including clock and multi-sink ports. Use [\"*\"] for all connected inputs."
+      "description": "Unique top-level inputs, including clock and multi-sink ports. Prefer [\"*\"] on the first retry for all connected inputs."
+    },
+    "DRC_CELL_REPLACEMENTS": {
+      "description": "Reviewed from/to drive variants for measured cell-internal KLayout errors. Select a sealed checkpoint before global routing. The engine checks frozen LEF and Liberty equivalence.",
+      "stage": "route",
+      "type": "cell-remap-list"
     },
     "ELECTRICAL_UPSIZE": {
       "stage": "route",
@@ -313,13 +327,31 @@
         "OAI21", "OAI22", "OAI211", "OAI221", "OAI222"
       ]
     },
+    "GRT_CAP_MARGIN_PCT": {
+      "description": "Post-global-route capacitance headroom in percent. 25 reserves 25% (target 75% of the Liberty limit). Larger values request more repair. Signoff limits are unchanged.",
+      "stage": "route",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99
+    },
     "GRT_DESIGN_REPAIR_MAX_CAP_PCT": {
+      "aliasFor": "GRT_CAP_MARGIN_PCT",
+      "description": "Legacy spelling of GRT_CAP_MARGIN_PCT. 25 means 25% headroom, not 25% of the limit. Use only one spelling.",
+      "stage": "route",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99
+    },
+    "GRT_SLEW_MARGIN_PCT": {
+      "description": "Post-global-route slew headroom in percent. 25 reserves 25% (target 75% of the Liberty limit). Larger values request more repair. Signoff limits are unchanged.",
       "stage": "route",
       "type": "integer",
       "minimum": 0,
       "maximum": 99
     },
     "GRT_DESIGN_REPAIR_MAX_SLEW_PCT": {
+      "aliasFor": "GRT_SLEW_MARGIN_PCT",
+      "description": "Legacy spelling of GRT_SLEW_MARGIN_PCT. 25 means 25% headroom, not 25% of the limit. Use only one spelling.",
       "stage": "route",
       "type": "integer",
       "minimum": 0,

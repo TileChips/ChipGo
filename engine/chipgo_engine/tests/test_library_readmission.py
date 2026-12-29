@@ -1,14 +1,17 @@
-"""Only independently attributed cell geometry can suggest a fresh synthesis."""
+"""An independently attributed cell defect should use the latest compatible checkpoint."""
 from pathlib import Path
+import shutil
 import tempfile
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
 from common import PLATFORM, TECHNOLOGY, save, sha
-from optimization.repair import library_readmission
-from orfs_control import repair_options
-from orfs_flow import config_text
+from optimization.repair import automatic_repair, library_readmission
+from physical_repair import measured_repairs
+from checkpoints import seal, restore, verify_reuse
+from orfs_control import repair_options, restart
+from orfs_flow import config_text, freeze_stage_hooks
 from repair_policy import validate_changes
 from test_verifier import fixture
 
@@ -26,22 +29,22 @@ class LibraryReadmissionTests(unittest.TestCase):
         save(work/'input/task-requirements.json', {'executionPolicy': {}})
         self.lock()
         self.assets = work/'stage-toolchain/platforms'/PLATFORM
-        assets = dict(cellLef='''MACRO LOGIC_X2
+        assets = dict(cellLef='''MACRO INV_X2
   CLASS CORE ;
   SIZE 3 BY 2 ;
   LAYER metal1 ;
   RECT 1.1 0.3 1.7 0.6 ;
   RECT 1.75 0.65 2.1 1.0 ;
-END LOGIC_X2
-MACRO LOGIC_X1
+END INV_X2
+MACRO INV_X1
   CLASS CORE ;
   SIZE 3 BY 2 ;
-END LOGIC_X1
-''', liberty='''cell (LOGIC_X1) {
+END INV_X1
+''', liberty='''cell (INV_X1) {
   pin (A) {direction : input;}
   pin (Y) {direction : output; function : "!A";}
 }
-cell (LOGIC_X2) {
+cell (INV_X2) {
   pin (A) {direction : input;}
   pin (Y) {direction : output; function : "!(!(!A))";}
 }
@@ -57,7 +60,7 @@ cell (LOGIC_X2) {
         trusted.start()
         self.addCleanup(trusted.stop)
         self.artifacts = {}
-        for key, data in [('def', 'COMPONENTS 1 ;\n- inst LOGIC_X2 + PLACED ( 0 0 ) N ;\nEND COMPONENTS\n'),
+        for key, data in [('def', 'COMPONENTS 1 ;\n- inst INV_X2 + PLACED ( 0 0 ) N ;\nEND COMPONENTS\n'),
                           ('gds', 'layout')]:
             target = work/f'final.{key}'
             target.write_text(data)
@@ -65,7 +68,7 @@ cell (LOGIC_X2) {
         self.report = work/'drc.lyrdb'
         self.report.write_text(f"""<report-database><top-cell>top</top-cell>
 <description>{TECHNOLOGY['drcDescription']}</description><items>
-<item><cell>LOGIC_X2</cell><category>'METAL1.5'</category>
+<item><cell>INV_X2</cell><category>'METAL1.5'</category>
 <values><value>edge-pair: (1.65,0.6;1.7,0.6)/(1.8,0.65;1.75,0.65)</value></values>
 </item></items></report-database>""")
         self.layout = dict(tool='KLayout', deck=TECHNOLOGY['files']['drc'], violations=1,
@@ -91,18 +94,66 @@ cell (LOGIC_X2) {
             self.assertNotIn('readmission_repair', repair_options(bridge, {}, False))
         self.assertEqual(before, inventory())
         self.assertNotIn('changes', plan)
-        self.assertEqual(plan['cells'], [dict(cell='LOGIC_X2', instances=1, markers=1, rules=['METAL1.5'])])
+        self.assertEqual(plan['cells'], [dict(cell='INV_X2', instances=1, markers=1, rules=['METAL1.5'])])
         merge = plan['config_merge']
-        self.assertEqual(merge['ANTENNA_BUFFER_PORTS'], ['clk', 'din[0]'])
-        self.assertEqual(merge['ADDITIONAL_DONT_USE_CELLS'], ['OLD_X1', 'LOGIC_X2'])
+        self.assertEqual(merge['ANTENNA_BUFFER_PORTS'], ['*'])
+        self.assertEqual(merge['ADDITIONAL_DONT_USE_CELLS'], ['OLD_X1', 'INV_X2'])
         with self.assertRaisesRegex(ValueError, 'READMISSION_REQUIRED'):
             validate_changes(merge)
         rendered = config_text({**self.e.config, **merge}, self.e.work/'input')
-        self.assertIn(' '.join([*TECHNOLOGY['defaultExclusions'], 'OLD_X1', 'LOGIC_X2']), rendered)
+        self.assertIn(' '.join([*TECHNOLOGY['defaultExclusions'], 'OLD_X1', 'INV_X2']), rendered)
+
+    def test_cell_only_drc_restores_cts_and_rechecks_frozen_geometry(self):
+        engine, work = self.e, self.e.work
+        final_def = work/'final.def'
+        final_def.write_text(final_def.read_text().replace('+ PLACED', '+ SOURCE TIMING + PLACED'))
+        self.artifacts['def']['sha256'] = sha(final_def)
+        changes = measured_repairs(work, self.verdict, 'top')
+        self.assertEqual(changes, {'DRC_CELL_REPLACEMENTS':[{'from':'INV_X2','to':'INV_X1'}]})
+        self.verdict['measured_repairs'] = changes
+        save(work/'verdict.json', self.verdict)
+        bridge = SimpleNamespace(engine=engine, verdict=self.verdict, stage_failure=lambda:None,
+                                 state=lambda:{}, blocked=lambda reason,*a,**kw:reason)
+        bridge.automatic_repair = lambda failure:automatic_repair(bridge, failure)
+        engine.flow_schema = 2
+        folder = work/'implementation/results'/PLATFORM/'top/base'
+        folder.mkdir(parents=True)
+        for stage,filename in [('synthesis','1_synth.odb'),('floorplan','2_floorplan.odb'),
+                               ('placement','3_place.odb'),('cts','4_cts.odb')]:
+            (folder/filename).write_text(filename)
+            save(work/f'{stage}-execution.json',dict(returncode=0, seconds=600))
+            seal(engine,stage)
+        plan=repair_options(bridge, {}, True)
+        self.assertNotIn('readmission_repair',plan)
+        candidate=plan['candidate']
+        self.assertEqual(candidate['changes'],changes)
+        boundary={'baseline_attempt':1,'checkpoint_stage':'cts'}
+        self.assertEqual(candidate['checkpoint'],boundary)
+        self.assertEqual(candidate['rollback']['recommended']['estimated_saved_seconds'],2400)
+        target=engine.job/'candidate'
+        shutil.copytree(work/'input',target/'input')
+        config={**engine.config, **changes}
+        save(target/'input/config.json',config)
+        receipt=restore(engine,target,boundary,config)
+        self.assertEqual(receipt['completed'],4)
+        verify_reuse(target)
+        freeze_stage_hooks(config,work/'implementation',False)
+        script=(work/'implementation/GLOBAL_ROUTE_RECOVERY.tcl').read_text()
+        self.assertIn('INV_X2 INV_X1',script)
+        self.assertIn('set_dont_use',script)
+        self.assertIn('check_placement',script)
+        self.assertEqual(restart(bridge,{'changes':changes},True),'cell_repair_checkpoint_required')
+        wrong={'DRC_CELL_REPLACEMENTS':[{'from':'INV_X2','to':'INV_X4'}]}
+        self.assertEqual(restart(bridge,{'changes':wrong,'checkpoint':boundary},True),'cell_repair_evidence_required')
+        with self.assertRaisesRegex(ValueError,'outside admitted'):
+            validate_changes({'DRC_CELL_REPLACEMENTS':[{'from':'INV_X2','to':'BUF_X1'}]})
+        (self.assets/TECHNOLOGY['files']['liberty']).write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'pinned LEF'):
+            freeze_stage_hooks(config,work/'implementation',False)
 
     def test_requires_exact_local_edges_and_def_placement(self):
         original = self.report.read_text()
-        for old, new in [('1.7,0.6', '1.72,0.6'), ('LOGIC_X2', 'top'), ('1.8,0.65', '3.1,0.65'),
+        for old, new in [('1.7,0.6', '1.72,0.6'), ('INV_X2', 'top'), ('1.8,0.65', '3.1,0.65'),
                          ('1.65,0.6', '1.65,0.5')]:
             self.report.write_text(original.replace(old, new))
             self.layout['report_sha256'] = sha(self.report)
@@ -110,7 +161,7 @@ cell (LOGIC_X2) {
         self.report.write_text(original)
         self.layout['report_sha256'] = sha(self.report)
         final = self.e.work/'final.def'
-        final.write_text(final.read_text().replace('LOGIC_X2', 'LOGIC_X1'))
+        final.write_text(final.read_text().replace('INV_X2', 'INV_X1'))
         self.artifacts['def']['sha256'] = sha(final)
         self.assertIsNone(library_readmission(self.e, self.verdict))
 

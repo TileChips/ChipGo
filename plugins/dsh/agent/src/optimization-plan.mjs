@@ -78,13 +78,19 @@ export function optimizationCatalog({root, attempt, sessionDir, runId}) {
     }));
     return {availability,parameters,mode:accepted?'new-run':'restart',identity,config,task,locked,profile,rules};
   }
-  const frozen = [...new Set([...orfsParameters().frozen,...Object.keys(locked)])];
-  const names = [...new Set([...Object.keys(orfsParameters().implementation),...frozen,...orfsParameters().readmission])]
-    .filter(key=>!orfsParameters().orfsTcl.includes(key) || Object.hasOwn(config ?? {},key));
-  const parameters = names.map(name => ({name, ...orfsParameters().implementation[name], value:config?.[name] ?? locked[name] ?? null,
-    allowedLayers:orfsParameters().implementation[name]?.layers?.[recordedOrfsPdk(config?.PDK)],
-    readOnly:frozen.includes(name) || orfsParameters().readmission.includes(name) || availability !== 'available' ||
-      ['ANTENNA_BUFFER_PORTS','ANTENNA_BUFFER_MACRO_OUTPUTS','ELECTRICAL_UPSIZE'].includes(name) && !technology?.cellRepairs.includes(name)}));
+  const {implementation,frozen,readmission,orfsTcl}=orfsParameters();
+  // Keep the spelling of a frozen run. New configurations see only the
+  // headroom names, and either spelling of a lock protects the same value.
+  const display=new Map(Object.entries(implementation).filter(([,spec])=>spec.aliasFor)
+    .map(([alias,spec])=>[spec.aliasFor,Object.hasOwn(config??{},alias)?alias:spec.aliasFor]));
+  const visible=key=>display.get(implementation[key]?.aliasFor??key)??key;
+  const fixed=new Map(Object.entries(locked).map(([key,value])=>[visible(key),value]));
+  const names = [...new Set([...Object.keys(implementation),...frozen,...fixed.keys(),...readmission].map(visible))]
+    .filter(key=>!orfsTcl.includes(key) || Object.hasOwn(config ?? {},key));
+  const parameters = names.map(name => ({name, ...implementation[name], value:config?.[name] ?? fixed.get(name) ?? null,
+    allowedLayers:implementation[name]?.layers?.[recordedOrfsPdk(config?.PDK)],
+    readOnly:frozen.includes(name) || fixed.has(name) || readmission.includes(name) || name==='DRC_CELL_REPLACEMENTS' || availability !== 'available' ||
+      ['ANTENNA_BUFFER_PORTS','ANTENNA_BUFFER_MACRO_OUTPUTS','ANTENNA_BUFFER_MACRO_TIES','DRC_CELL_REPLACEMENTS','ELECTRICAL_UPSIZE'].includes(name) && !technology?.cellRepairs.includes(name)}));
   return {availability, parameters, mode:accepted ? 'new-run' : 'restart', identity, config, task, locked};
 }
 

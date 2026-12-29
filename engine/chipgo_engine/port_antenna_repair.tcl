@@ -4,6 +4,7 @@
 namespace eval chipgo_antenna {
   variable inserted {}
   variable rows {}
+  variable ties {}
 }
 
 # Rows have already been cut around macros. Anchor on the nearest surviving
@@ -151,6 +152,47 @@ proc chipgo_buffer_port {port} {
   chipgo_antenna::isolate $term 0 0
 }
 
+# A constant-driven macro input is a load, never a macro output. Snapshot
+# qualified nets before splitting them so multiple requested loads on one
+# tie net cannot cause repeated insertion.
+proc chipgo_antenna::queue_tie {term} {
+  variable ties
+  if {$term eq "NULL" || [$term getIoType] ne "INPUT"} {return 0}
+  set net [$term getNet]
+  if {$net eq "NULL" || [$net isSpecial] || [$net getSigType] ne "SIGNAL" ||
+      [llength [$net getBTerms]]} {return 0}
+  if {[dict exists $ties $net]} {return 1}
+  set driver ""
+  foreach pin [$net getITerms] {
+    set master [[$pin getInst] getMaster]
+    if {[$pin getIoType] eq "INPUT" && [$master isBlock]} {continue}
+    if {$driver ne "" || [$pin getIoType] ne "OUTPUT" ||
+        [[$pin getMTerm] getName] ne "Z" ||
+        [$master getName] ni {LOGIC0_X1 LOGIC1_X1}} {return 0}
+    set driver $pin
+  }
+  if {$driver eq ""} {return 0}
+  dict set ties $net $driver
+  return 1
+}
+
+proc chipgo_buffer_macro_tie {name} {
+  set block [ord::get_db_block]
+  if {$name eq "*"} {
+    foreach inst [$block getInsts] {
+      if {![[$inst getMaster] isBlock]} {continue}
+      foreach term [$inst getITerms] {chipgo_antenna::queue_tie $term}
+    }
+    return
+  }
+  set sep [string last / $name]
+  set inst [chipgo_antenna::lookup $block findInst [string range $name 0 $sep-1]]
+  if {$inst eq "NULL" || ![[$inst getMaster] isBlock] ||
+      ![chipgo_antenna::queue_tie [chipgo_antenna::lookup $inst findITerm [string range $name $sep+1 end]]]} {
+    error "ChipGO antenna repair: expected a dedicated tie-driven macro input $name"
+  }
+}
+
 proc chipgo_buffer_macro_output {name} {
   set block [ord::get_db_block]
   if {$name eq "*"} {
@@ -181,6 +223,9 @@ proc chipgo_buffer_macro_output {name} {
 
 proc chipgo_finish_antenna_repair {} {
   upvar #0 ::chipgo_antenna::inserted inserted
+  foreach driver [dict values $::chipgo_antenna::ties] {
+    chipgo_antenna::isolate $driver 1 0
+  }
   if {![llength $inserted]} {error "ChipGO antenna repair: no driven sources matched"}
   global_connect
   detailed_placement

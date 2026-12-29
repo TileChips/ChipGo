@@ -62,10 +62,10 @@ function operationReply(result, id) {
       'stageExecution',
       'running',
       'failure_category',
+      'executionSummary',
     ]),
     state: select(result.state, ['phase', 'attempt', 'stage_index', 'failed', 'result_status']),
-    ...(result.probe ? {probe: result.probe, reused: result.reused} : {}),
-    executionSummary: result.executionSummary,
+    ...(result.probe ? select(result, ['probe', 'reused']) : {}),
     ...(typeof result.reason === 'string' ? {reason: result.reason.slice(0, 800)} : {}),
     evidence: [artifactReference(`operations/${id}/result.json`)],
     truncated: true,
@@ -494,6 +494,8 @@ export function createToolRegistration({ctx, store, toolsInventory, log}) {
       ...(spec.isConcurrencySafe ? {isConcurrencySafe: () => true} : {}),
       execute: async (args, exec) => {
         const {idempotency_key, ...input} = args ?? {};
+        if (spec.name === 'eda_repair_policy' && !requiresWriteAccess(spec.name, input))
+          delete input.changes;
         args = input;
         const session = store.forExec(exec);
         let started = Date.now();

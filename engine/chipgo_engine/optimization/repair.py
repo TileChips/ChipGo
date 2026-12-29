@@ -7,6 +7,7 @@ from common import TECHNOLOGY
 from optimization.strategy import strategy_change
 from orfs_flow import ANTENNA_HOOKS, DEFAULT_DENSITY, verified_inputs
 from physical_repair import internal_drc_cells, valid_repair
+from repair_policy import ALIASES, canonical_parameters
 from tool_runtime import read
 
 
@@ -164,24 +165,26 @@ def _stage_repair(e, failure, locks, pivot):
 
 
 def _sources(previous, affected):
-    # A wildcard is the complete set. Never turn it into a literal pin or
-    # replace an existing group when the verifier identifies another source.
-    names = set(previous).union(affected)
-    return ["*"] if "*" in names else sorted(names)
+    # Exact pins remain evidence in the verdict. A new route can expose
+    # different pins of the same class, so cover that class on the first retry.
+    return ["*"] if affected else previous
 
 
 def _measured_repairs(e, verdict, locks):
     key = "HOLD_SLACK_MARGIN"
     measured = {}
     for name, requested in (verdict.get("measured_repairs") or {}).items():
-        if name in locks or requested == e.config.get(name):
+        if name in locks:
             continue
         existing = e.config.get(name, [])
         if name in ANTENNA_HOOKS:
-            if name == "ANTENNA_BUFFER_MACRO_OUTPUTS" and "BUF_X4" in e.config.get("ADDITIONAL_DONT_USE_CELLS", []):
+            if "BUF_X4" in e.config.get("ADDITIONAL_DONT_USE_CELLS", []):
                 continue
             requested = _sources(existing, requested)
             if set(requested) == set(existing):
+                continue
+        elif name == "DRC_CELL_REPLACEMENTS":
+            if "ADDITIONAL_DONT_USE_CELLS" in locks or existing:
                 continue
         elif name == "ELECTRICAL_UPSIZE":
             by_instance = {row["instance"]: row for row in existing}
@@ -221,17 +224,21 @@ def _alternate_changes(e, category, verdict, locks):
     changes = {}
     if category == "antenna" and TECHNOLOGY["capabilities"]["antennaRepairMode"] == "buffer_isolation":
         sources = verdict.get("antenna_sources") or {}
-        for key, field in (("ANTENNA_BUFFER_PORTS", "ports"), ("ANTENNA_BUFFER_MACRO_OUTPUTS", "macro_outputs")):
+        for key, field in (("ANTENNA_BUFFER_PORTS", "ports"), ("ANTENNA_BUFFER_MACRO_OUTPUTS", "macro_outputs"),
+                           ("ANTENNA_BUFFER_MACRO_TIES", "macro_tie_inputs")):
             if key not in locks and sources.get(field) and e.config.get(key) != ["*"]:
                 if "BUF_X4" not in e.config.get("ADDITIONAL_DONT_USE_CELLS", []):
                     changes[key] = ["*"]
     elif category == "electrical":
+        locks = canonical_parameters(locks)
         for check, key, margin in (
-            ("max_cap", "GRT_DESIGN_REPAIR_MAX_CAP_PCT", "CAP_MARGIN"),
-            ("max_slew", "GRT_DESIGN_REPAIR_MAX_SLEW_PCT", "SLEW_MARGIN"),
+            ("max_cap", "GRT_CAP_MARGIN_PCT", "CAP_MARGIN"),
+            ("max_slew", "GRT_SLEW_MARGIN_PCT", "SLEW_MARGIN"),
         ):
             if key in locks or (verdict.get("electrical_checks") or {}).get(check, {}).get("status") != "violations":
                 continue
+            # Keep the existing spelling in old, already admitted configurations.
+            key = next((old for old, new in ALIASES.items() if new == key and old in e.config), key)
             current = e.config.get(key, e.config.get(margin, 0))
             step = next((value for value in (15, 25, 40, 60) if value > current), None)
             if step is not None:
@@ -286,7 +293,7 @@ def automatic_repair(bridge, failure):
             ],
         )
 
-    if pivot:
+    if pivot and not (verdict.get("measured_repairs") or {}).get("DRC_CELL_REPLACEMENTS"):
         changes = _alternate_changes(e, pivot["category"], verdict, locks)
         candidate = new_candidate(changes, pivot["instruction"])
         if candidate:
@@ -299,16 +306,22 @@ def automatic_repair(bridge, failure):
         # Keep the complete instance batch in verdict.json for review. Use
         # native load margins until the new routed netlist has been measured.
         deferred = None
-        if "ELECTRICAL_UPSIZE" in measured and len(measured) > 1:
+        if "ELECTRICAL_UPSIZE" in measured and measured.keys() - {"ELECTRICAL_UPSIZE", "DRC_CELL_REPLACEMENTS"}:
             deferred = dict(parameter="ELECTRICAL_UPSIZE", count=len(measured["ELECTRICAL_UPSIZE"]),
                             reason="CTS will be rebuilt. Remeasure the drivers before sizing individual instances.")
             measured = {k: v for k, v in measured.items() if k != "ELECTRICAL_UPSIZE"}
             measured.update(_alternate_changes(e, "electrical", verdict, locks))
         candidate = new_candidate(
             measured,
-            "Apply measured backend repairs for the current antenna, electrical or timing findings and rerun independent checks.",
+            "Use [\"*\"] for each affected antenna class to cover changes in routing. Check legality, timing, electrical limits and DRC."
+            if ANTENNA_HOOKS.keys() & measured.keys() else
+            "Apply measured backend repairs for the electrical or timing findings and rerun independent checks.",
         )
         if candidate:
+            if "DRC_CELL_REPLACEMENTS" in measured:
+                candidate["reason"] = ("Reuse the latest compatible checkpoint and remap only the proven cell-local "
+                                       "DRC masters before global routing. Recheck placement, timing, electrical and DRC.")
+                candidate["cells"] = verdict.get("cell_drc_sources", [])
             if deferred:
                 candidate["deferred"] = deferred
             return candidate

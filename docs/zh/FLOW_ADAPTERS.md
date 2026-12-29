@@ -164,7 +164,7 @@ lassign [dict get $r reportFiles] timingReport powerReport
 
 验收范围由平台决定，`orfs.json` 的 `LVS_MODE` 无法覆盖。已有的 `auto`、`full` 和 `macro_blackbox` 配置继续校验输入。历史宏黑盒回执仅覆盖宏边界连线，未比对内部晶体管。源码中的 FreePDK45 比对规则可用于独立研究。
 
-在 Nangate45 上查看 `verdict.json` 中的 `antenna_sources` 和 `measured_repairs`。对受影响的顶层输入口使用 `ANTENNA_BUFFER_PORTS`，对宏输出引脚使用 `ANTENNA_BUFFER_MACRO_OUTPUTS`，引脚名称格式为 `实例/路径/引脚`。两项都接受名称列表，也可用 `["*"]` 选择全部适用对象。每次修复后复查时序和电气限制。
+在 Nangate45 上，查看 `verdict.json` 中的 `antenna_sources` 和 `measured_repairs`。顶层输入 `ports` 对应 `ANTENNA_BUFFER_PORTS`，宏输出 `macro_outputs` 对应 `ANTENNA_BUFFER_MACRO_OUTPUTS`，常量驱动的宏输入 `macro_tie_inputs` 对应 `ANTENNA_BUFFER_MACRO_TIES`。最后一类要求单个常量单元仅驱动已核实的宏输入。首次重试时对每个受影响类别优先用 `["*"]`。需要缩小范围时，列出端口名或 `实例/路径/引脚` 形式的宏引脚名。修复后复查布局、时序、电气限制和 KLayout DRC。
 
 在源码环境中，可用以下命令核对单个 SRAM 宏的展平版图与参考网表，查看 `lvs.json`。已有展平输入时可省略 `--normalize`。工程仍需完成全流程验收。
 

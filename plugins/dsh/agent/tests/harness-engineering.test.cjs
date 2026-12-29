@@ -152,7 +152,7 @@ test('advance results remain lossless JSON when the bridge omits stage-specific 
   }
 });
 
-test('advance results report skipped LVS and bounded antenna attribution without dropping repair targets',async()=>{
+test('advance results report skipped LVS and bounded antenna attribution with class-wide repair targets',async()=>{
   const {compactAdvanceResult}=await import('../src/advance-result.mjs');
   const pins=Array.from({length:300},(_,i)=>'block/data['+i+']');
   const reason='skipped_non_native';
@@ -168,7 +168,8 @@ test('advance results report skipped LVS and bounded antenna attribution without
   assert.equal(compact.antenna_sources.macro_output_count,pins.length);
   assert.deepEqual(compact.antenna_sources.ports,['clk']);
   assert.ok(compact.antenna_sources.macro_outputs.length<pins.length);
-  assert.deepEqual(compact.measured_repairs.ANTENNA_BUFFER_MACRO_OUTPUTS,pins);
+  assert.deepEqual(compact.measured_repairs.ANTENNA_BUFFER_MACRO_OUTPUTS,['*']);
+  assert.deepEqual(current_verdict.measured_repairs.ANTENNA_BUFFER_MACRO_OUTPUTS,pins);
 });
 
 test('physical reports accept null functional status and comparisons require matching RTL',async t=>{

@@ -180,7 +180,8 @@ lines.on('line', line => {
   const respond = (result, error) => {
     if (sshJob && !error && ['stage', 'advance'].includes(request.action)) {
       saveJson(path.join(sshJob, 'ssh-status.json'), {state:'running'});
-      saveJson(path.join(sshJob, 'ssh-resume.json'), {state, reconciled:{
+      saveJson(path.join(sshJob, 'ssh-resume.json'), {state, inputId:'fixture-input',
+        pending:{key:'fixture-pending',request:{id:request.id,action:request.action}},reconciled:{
         request: request.provenance.request_id,
         action: result.executed?.action ?? request.action,
         args: result.executed?.arguments ?? request.arguments,

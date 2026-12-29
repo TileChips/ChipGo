@@ -347,3 +347,57 @@ test('a supervised SSH reattachment wakes its owner once, including after a host
   assert.equal(JSON.parse(notices[1].content[0].text).ok,false);
   assert.deepEqual(logs,[]);
 });
+
+test('restart follows an unused model decision on the original checkpoint, never a user queue or another stage', async t=>{
+  const {installRunProgress,progressVersion}=await import('../src/run-progress.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-wake-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const runId='run-test',folder=path.join(dir,'runs',runId);
+  fs.mkdirSync(folder,{recursive:true});
+  const session={dir,workspace:dir,currentRunId:runId,sessionId:'owner',runDir:()=>folder,taskDir:dir,
+    task:()=>({id:'task',version:1,requirementsStatus:'confirmed'}),log:()=>{}};
+  const save=(name,value)=>fs.writeFileSync(path.join(folder,name+'.json'),JSON.stringify(value));
+  save('run',{runId,tag:'test',sessionId:'owner',taskId:'task',taskVersion:1,begin:{model_supervised:true}});
+  save('heartbeat',{at:Date.now(),pid:process.pid});
+  const before={phase:'signoff',attempt:1,stage_index:5,checkpoint:{sha256:'current'}};
+  save('decision-snapshot',{runId,operationId:'op-a',progressVersion:progressVersion(runId,{...before,reviewed:[],progress_version:10}),
+    receiptBoundary:progressVersion(runId,before)});
+  const state={...before,reviewed:['signoff'],progress_version:11,
+    model_decision:{source:'model',used:false,decision:{action:'verify'}}};
+  save('state',{status:'idle',engineState:state});
+  const receipt={source:{kind:'eda-execution',summary:'eda-completed-op-a'}};
+  const events=[{type:'user/message',data:receipt},{type:'tool/call',data:{name:'eda_review'}},
+    {type:'turn/end',data:{reason:{kind:'completed'}}},{type:'user/message',data:{source:{kind:'time-context'}}}];
+  let tick,now=0,wakes=0;
+  const inbox={hasPending:false};
+  const hooks=new Map(),notices=[];
+  t.mock.method(globalThis,'setInterval',fn=>{tick=fn;return {};});
+  installRunProgress({on:(name,fn)=>hooks.set(name,fn)},{forExec:()=>session,access:'workspace'},{now:()=>now});
+  const attach=()=>hooks.get('agent/created')({agent:{session:{snapshotEvents:()=>events},inbox,
+    steer:message=>notices.push(message),wake:()=>wakes++}});
+  attach();tick();
+  now=9000;
+  attach();
+  save('state',{status:'idle',engineState:{...state,checkpoint:{sha256:'changed'}}});
+  tick();
+  save('state',{status:'idle',engineState:state});
+  Object.assign(inbox,{hasPending:true,nextStep:[receipt],nextTurn:[{source:{kind:'user'}}]});
+  tick();
+  assert.equal(wakes,0);
+  assert.equal(notices.length,0);
+  inbox.hasPending=false;
+  tick();tick();
+  assert.equal(notices.length,1);
+  assert.match(notices[0].content[0].text,/eda_advance/);
+  now+=20000;
+  state.model_decision.decision={action:'restart'};
+  save('state',{status:'idle',engineState:state});
+  events.push({type:'turn/end',data:{reason:{kind:'aborted',reason:{kind:'user'}}}});
+  tick();
+  assert.equal(notices.length,1);
+  events.push({type:'turn/start'},{type:'user/message',data:notices[0]},
+    {type:'tool/call',data:{name:'eda_review'}},{type:'turn/end',data:{reason:{kind:'completed'}}});
+  tick();
+  assert.equal(notices.length,2);
+  assert.match(notices[1].content[0].text,/eda_restart/);
+});

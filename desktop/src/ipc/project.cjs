@@ -28,6 +28,7 @@ function registerProject({handle, log, nativePathAllowed, uiText, workbenchWorks
     }
     try {
       const result = projectFiles.readSpecFile({cwd: payload.cwd});
+      if (result.code === 'not-found') return result;
       log(
         `read-spec ok=${result.ok === true} cwd=${logProjectPath(payload.cwd)}${result.ok ? ` bytes=${result.bytes}` : ` code=${result.code}`}`,
       );

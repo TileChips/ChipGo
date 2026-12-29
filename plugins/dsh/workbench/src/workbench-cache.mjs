@@ -5,6 +5,30 @@ export function workbenchSelectionKey(row, runId, project, locale) {
   return JSON.stringify([row.id, runId || null, row.cwd || project || '', project || row.cwd || '', locale]);
 }
 
+// Workbench progress refreshes can be frequent. Cache only the absence of
+// an optional file. Never keep a project's contents, permissions or errors.
+export function createSpecReader(read, {now=Date.now, ttl=30000, capacity=32}={}) {
+  const entries=new Map();
+  const lookup=(cwd, {background=false}={})=>{
+    const entry=entries.get(cwd);
+    if(background && entry && (entry.pending || now()<entry.until))return entry.result;
+    const next={pending:true};
+    next.result=Promise.resolve().then(()=>read(cwd)).then(result=>{
+      if(result?.code==='not-found' && result.ok===false)next.until=now()+ttl;
+      return result;
+    }).finally(()=>{
+      next.pending=false;
+      if(!next.until && entries.get(cwd)===next)entries.delete(cwd);
+    });
+    entries.delete(cwd);
+    entries.set(cwd,next);
+    while(entries.size>capacity)entries.delete(entries.keys().next().value);
+    return next.result;
+  };
+  lookup.invalidate=cwd=>entries.delete(cwd);
+  return lookup;
+}
+
 /** Bounded presentation snapshots; every explicit refresh still reads the Host. */
 export function createWorkbenchCache({read, keyOf, valid, now=Date.now, maxAge=30000, capacity=3, selectionChanged=()=>Error('Workbench selection changed during loading')}) {
   const snapshots=new Map(), inflight=new Map();

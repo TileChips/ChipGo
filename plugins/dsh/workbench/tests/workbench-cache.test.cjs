@@ -130,3 +130,37 @@ test('opening a workbench survives a locale switch without following a new proje
   locale = 'en';
   await assert.rejects(removed,{code:'WORKBENCH_SELECTION_CHANGED'});
 });
+
+test('background spec polls share misses without hiding saves, manual reads or access errors', async () => {
+  const {createSpecReader} = await import(modulePath);
+  let calls=0, now=0;
+  const missing={ok:false,code:'not-found'};
+  let result=missing;
+  const read=createSpecReader(async()=>{calls++;return result;},{now:()=>now,ttl:100});
+  const poll=cwd=>read(cwd,{background:true});
+  await Promise.all(Array.from({length:50},()=>poll('/a')));
+  await poll('/a');
+  assert.equal(calls,1);
+  await poll('/b');
+  now=101;
+  await poll('/a');
+  assert.equal(calls,3);
+  result={ok:true,spec:{version:1}};
+  assert.equal((await read('/a')).ok,true);
+  read.invalidate('/b');
+  assert.equal((await poll('/b')).ok,true);
+  result={ok:false,code:'permission-denied'};
+  await poll('/b');
+  result=missing;
+  assert.equal((await poll('/b')).code,'not-found');
+  const slow=deferred();
+  let first=true;
+  const raced=createSpecReader(()=>first?slow.promise:{ok:true});
+  const pending=raced('/c',{background:true});
+  await Promise.resolve();
+  raced.invalidate('/c');
+  first=false;
+  slow.resolve(missing);
+  await pending;
+  assert.equal((await raced('/c',{background:true})).ok,true);
+});

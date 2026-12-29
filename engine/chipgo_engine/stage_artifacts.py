@@ -218,7 +218,7 @@ def index_stage(work, config, stage, *, project=None, status=None, result=None, 
         copy('scripts',impl/'GPL_PLACE_IOS.tcl')
     if stage=='cts':
         copy('scripts',impl/'ANTENNA_REPAIR.tcl')
-        if 'ANTENNA_BUFFER_PORTS' in config or 'ANTENNA_BUFFER_MACRO_OUTPUTS' in config:
+        if config.keys() & {'ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS', 'ANTENNA_BUFFER_MACRO_TIES'}:
             copy('scripts',HERE/'port_antenna_repair.tcl')
         if 'CTS_REPAIR_MAX_BUFFER_PERCENT' in config or config.get('CTS_DEFER_HOLD_REPAIR'):
             copy('scripts',HERE/'cts_repair_budget.tcl')

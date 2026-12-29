@@ -49,7 +49,7 @@ export function validateTcl(text,platform,field,rules){
       throw Error(prefix+'dbGet requires Innovus. Use OpenDB via ord::get_db_block.');
     if(['puts','error','utl::info','utl::warn','utl::error'].includes(command))continue;
     if(isolation && (['repair_antennas','ANTENNA_X1'].includes(command)||args.some(word=>/\bANTENNA_X1\b/.test(word))))
-      throw Error(prefix+'repair_antennas / ANTENNA_X1 cannot repair this platform. Use ANTENNA_BUFFER_PORTS or ANTENNA_BUFFER_MACRO_OUTPUTS.');
+      throw Error(prefix+'repair_antennas / ANTENNA_X1 cannot repair this platform. Use ANTENNA_BUFFER_PORTS, ANTENNA_BUFFER_MACRO_OUTPUTS or ANTENNA_BUFFER_MACRO_TIES.');
     const flags=new Set(args.map(word=>word.replace(/^["{}]+|["{}]+$/g,'')));
     for(const [code,choices] of Object.entries(rules.exclusive[command]??{})){
       const conflict=choices.filter(flag=>flags.has(flag));

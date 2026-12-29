@@ -14,6 +14,14 @@ test('unconfirmed adapter cancellation cannot trigger the response retry hook',a
  const rows=[];for await(const row of boundedResponse(async function*(){await new Promise(resolve=>release=resolve);},request,5,5))rows.push(row);
  assert.equal(rows[0].reason.failure.code,'CHIPGO_MODEL_CANCELLATION_UNCONFIRMED');release();
 });
+test('transient retries recognize provider failures and exclude authentication, quota and user cancellation',async()=>{
+ const {transientModelFailure}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
+ for(const failure of [{code:'TIMEOUT'},{code:'TRANSPORT'},{code:'STREAM_CLOSED'},
+   {code:'SERVER',status:500},{code:'HTTP_503'},{message:'HTTP 500 Internal Server Error'}])
+   assert.equal(transientModelFailure(failure),true);
+ for(const code of ['AUTH','QUOTA','INVALID_REQUEST','ABORTED','RATE_LIMIT'])
+   assert.equal(transientModelFailure({code,message:'HTTP 500'}),false);
+});
 test('step preparation times out without dispatching another step',async t=>{
  const dir=temp(t), handlers={};
  const {installProtocolRecovery}=await import('../../plugins/dsh/agent/src/protocol-recovery.mjs');
@@ -149,7 +157,7 @@ test('physical-only mode prevents tool RTL edits and rejects modified RTL at adm
  assert.throws(()=>assertRtlPolicy(task,vault,{config:{VERILOG_FILES:['dir::top.v']},source_hashes:{'top.v':'bad'}}),/RTL_EDIT_FORBIDDEN/);
 });
 
-test('real DSH loop retries a malformed response without replaying tools or adding user prompts',async t=>{
+test('real DSH loop retries malformed responses, HTTP 500 and a stalled fetch without replaying tools',async t=>{
  const root=temp(t),{Context}=await import('@deepseek-ai/cordis');
  const {SessionStore}=await import('@deepseek-ai/dsh-session-store'),{SessionProjectionRegistry}=await import('@deepseek-ai/dsh-session-projection');
  const {AgentRegistry}=await import('@deepseek-ai/dsh-agent'),{AgentLoop}=await import('@deepseek-ai/dsh-agent-loop');
@@ -158,7 +166,7 @@ test('real DSH loop retries a malformed response without replaying tools or addi
  const ctx=new Context();new (await import('../../plugins/dsh/agent/tests/fixtures/harness.mjs')).FixtureData(ctx);new SessionProjectionRegistry(ctx);new SessionStore(ctx);const registry=new AgentRegistry(ctx);await registry[(await import('@deepseek-ai/cordis')).Service.init]();const prompt=new SystemPrompt(ctx,SystemPrompt.Config({includeHarnessIdentity:false}));await prompt[(await import('@deepseek-ai/cordis')).Service.init]();const tools=new ToolRuntime(ctx);
   tools.setRoot(new (await import('@deepseek-ai/dsh-tool-registry-native')).NativeToolRegistry());
   const llm=new LlmRuntime(ctx);
- let calls=0,executions=0;const routes=[];
+ let calls=0,executions=0,aborted=0;const routes=[];
  class Adapter extends LlmAdapter{async*stream(options){calls++;routes.push([options.provider,options.model]);
    if(calls===1){yield {type:'block-start',index:0,blockType:'tool-call'};yield {type:'tool-call-delta',index:0,id:'bad',name:'count',argumentsDelta:'{"bad":'};yield {type:'block-end',index:0,block:{type:'tool-call',id:'bad',name:'count',arguments:'{"bad":'}};yield {type:'finish',reason:{kind:'error',failure:{code:'MALFORMED_RESPONSE',message:'invalid JSON'}}};return;}
    if(calls===2){
@@ -169,13 +177,24 @@ test('real DSH loop retries a malformed response without replaying tools or addi
      }
      return;
    }
+   if(calls===5){
+     yield {type:'finish',reason:{kind:'error',failure:{code:'HTTP_ERROR',status:500,message:'service unavailable'}}};
+     return;
+   }
+   if(calls===6){
+     // A stage can finish while the model is waiting for an HTTP response.
+     handle.agent.steer({id:'receipt',role:'user',source:{kind:'eda-execution',form:'notice',summary:'eda-completed-op-a'},
+       content:[{type:'text',text:'stage completed'}]});
+     await new Promise(resolve=>options.signal.addEventListener('abort',()=>{aborted++;resolve();},{once:true}));
+     return;
+   }
    const block=calls===3?{type:'tool-call',id:'valid',name:'count',arguments:'{}'}:{type:'text',text:'done'};
    yield {type:'block-start',index:0,blockType:block.type};yield {type:'block-end',index:0,block};
    yield {type:'usage',usage:{inputTokens:4,cacheReadTokens:12,outputTokens:2}};
    yield {type:'finish',reason:{kind:calls===3?'tool-calls':'stop'}};
  }}
  llm.registerAdapter(['fixture'],new Adapter());tools.register(defineTool({name:'count',description:'count side effects',parameters:{},output:{schema:{type:'json'},render:()=>[]},execute:()=>({count:++executions})}));
- const trace=path.join(root,'trace');fs.mkdirSync(trace);installProtocolRecovery(ctx,{forExec:()=>({dir:root,traceDir:trace,taskDir:path.join(root,'task'),log:()=>{}})},{sleep:async()=>{},timeoutMs:120});
+ const trace=path.join(root,'trace');fs.mkdirSync(trace);installProtocolRecovery(ctx,{forExec:()=>({dir:root,traceDir:trace,taskDir:path.join(root,'task'),log:()=>{}})},{sleep:async()=>{},timeoutMs:120,cancelTimeoutMs:70});
  const {installScopedFiles}=await import('../../plugins/dsh/agent/src/scoped-files.mjs'),{SessionStore:EdaStore}=await import('../../plugins/dsh/agent/src/state.mjs');const edaStore=new EdaStore({workspace:root,access:'full-access'});installScopedFiles(ctx,edaStore);
  const {installTaskCost}=await import('../../plugins/dsh/agent/src/task-cost.mjs'),{costBudget}=await import('../../core/src/policy/cost-budget.mjs');installTaskCost(ctx,edaStore);
  const loop=new AgentLoop(ctx,AgentLoop.Config({maxParallelToolCalls:1}));
@@ -193,6 +212,29 @@ test('real DSH loop retries a malformed response without replaying tools or addi
   assert.equal(budget.unreportedModelCalls,2);
   assert.equal(budget.totals.cacheReadTokens,24);
   assert.equal(budget.totals.inputTokens,8);
+  handle.agent.steer({id:'user-two',role:'user',source:{kind:'user'},content:[{type:'text',text:'continue'}]});
+  await handle.agent.whenIdle();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(calls,6);
+  assert.equal(aborted,1);
+  const end=handle.agent.session.snapshotEvents().findLast(e=>e.type==='turn/end').data;
+  assert.equal(end.reason.reason?.reason,'CHIPGO_MODEL_CANCELLATION_UNCONFIRMED',JSON.stringify(end));
+  const {supervisedRecovery}=await import('../../plugins/dsh/agent/src/supervised-recovery.mjs');
+  let now=0;
+  const reconcile=supervisedRecovery({agent:handle.agent,session:{sessionId:'owner',currentRunId:'run-a',taskDir:root,log:()=>{},
+    task:()=>({id:'t',version:1,requirementsStatus:'confirmed'})},store:{access:'workspace'},signal:new AbortController().signal,now:()=>now});
+  const run={runId:'run-a',live:true,status:'idle',state:{engineState:{phase:'route'}},
+    run:{sessionId:'owner',begin:{model_supervised:true},taskId:'t',taskVersion:1},paths:{dir:root,controlFile:path.join(root,'control.json')}};
+  assert.equal(handle.agent.inbox.hasPending,true);
+  const notice={runId:'run-a',id:'op-a',version:'stable'};
+  reconcile(run,notice,'stable');now+=10000;reconcile(run,notice,'stable');
+  await handle.agent.whenIdle();
+  assert.equal(calls,7);
+  assert.equal(executions,1);
+  assert.equal(handle.agent.inbox.hasPending,false);
+  const messages=handle.agent.session.snapshotEvents().filter(e=>e.type==='user/message' && e.data.source.kind==='eda-execution');
+  assert.deepEqual(messages.map(m=>m.data.id),['receipt']);
+  assert.equal(handle.agent.session.snapshotEvents().findLast(e=>e.type==='turn/end').data.reason.kind,'completed');
  }finally{await handle.dispose();edaStore.dispose();}
 });
 

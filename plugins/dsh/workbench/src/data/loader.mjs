@@ -192,7 +192,7 @@ async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFi
     }
     if (typeof optionalBridge.readSpec === 'function') {
       try {
-        const read = await optionalBridge.readSpec(sessionCwd);
+        const read = await optionalBridge.readSpec(sessionCwd, {background:true});
         if (read && read.ok === true) result.spec = {status: 'ok', path: read.path, spec: read.spec, bytes: read.bytes, sha256: read.sha256, mtime: read.mtime};
         else if (read && read.code === 'not-found') result.spec = {status: 'missing', path: read.path || null};
         else result.spec = {status: 'error', path: read?.path || null, error: read?.message || lz('读取规格文件失败', 'Failed to read spec file')};

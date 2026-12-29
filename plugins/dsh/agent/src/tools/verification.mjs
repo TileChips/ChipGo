@@ -6,6 +6,7 @@ import {remember} from '../../../../../engine/runner/api/tasks.mjs';
 import {PHYSICAL_POLICY} from '@chipgo/core/policy/verification-policy';
 import {flowSchema, flowStages, isBuiltinOrfs, orfsCommandArgs, environmentCommand, linuxPath, runVerifierCommand} from '../../../../../engine/runner/api/execution.mjs';
 import {readJson} from '../state.mjs';
+import {canAutomaticallyReattach} from '../supervised-recovery.mjs';
 import {sendRunRequest, closeRun, canResumeRun, resumeRun, engineRunDir, recoverRun} from '../runs.mjs';
 import {scheduleClientStateRefresh} from '../read-model.mjs';
 import {runPort} from '../run-port.mjs';
@@ -135,12 +136,18 @@ function recoverySource(args, session, task, active, store) {
   return {prior, current, retryOriginalGlobalRoute, job, ordinal, attempt};
 }
 
+const automaticReattach = Symbol('automatic SSH reattachment');
+
 async function recoverOwnedRuns({ctx, store, probeResources}, args, {session, exec}) {
   if(args.resume===true){
     const task=session.task();
     if(!task || task.requirementsStatus!=='confirmed')throw Error('Task confirmation required');
     const active=args.run?runPort(session).readRun(args.run):runPort(session).currentRun();
     if(!active)throw Error('No owned run to restore');
+    // A concurrent manual restore or cancellation must never turn the observer's
+    // reconciliation request into a new checkpoint run.
+    if(exec[automaticReattach] && !canAutomaticallyReattach(session, active))
+      throw Error('SSH action is no longer eligible for automatic reconciliation');
     if(args.checkpoint_stage !== undefined &&
         !(active.run.begin?.flowProfile?.adapters ? flowStages : orfsCheckpointOrder()).includes(args.checkpoint_stage))
       throw Error('Unknown checkpoint for this flow');
@@ -266,7 +273,7 @@ export function registerVerification({ctx, store, probeResources, log, register}
     parameters: {run_id: {type: 'string', required: true}},
   }, (args, env) => reverifyRun(store, args, env));
 
-  register({
+  const recover = register({
     name: 'eda_recover',
     timeoutMs: 30*60*1000,
     description: 'Read durable run recovery status. Use resume:true to restore an idle-released worker or continue a stopped or interrupted supervised physical run from a verified checkpoint. Select any compatible sealed ORFS substep with checkpoint_stage. Omit it to resume the latest sealed boundary. After memory exhaustion, swap_mib requests a per-run upper bound from existing host swap.',
@@ -274,4 +281,5 @@ export function registerVerification({ctx, store, probeResources, log, register}
       baseline_attempt:{type:'number',description:'Use an earlier attempt from this run after reviewing its implementation failure'},
       swap_mib:{type:'number',description:'An integer from 0 to 32768 MiB'}},
   }, (args, env) => recoverOwnedRuns({ctx, store, probeResources}, args, env));
+  return (run,exec) => recover.execute({run,resume:true}, {...exec,name:'eda_recover',[automaticReattach]:true});
 }

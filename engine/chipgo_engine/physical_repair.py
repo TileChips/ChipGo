@@ -3,6 +3,7 @@ import re
 import xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
 
+from constraint_checks import TIE_CELLS
 from common import HERE, PLATFORM, TECHNOLOGY, manifest_path, read, sha
 
 
@@ -18,7 +19,7 @@ VIOLATING_PIN = re.compile(r'^(\S+)\s+[-+\d.eE]+\s+[-+\d.eE]+\s+[-+\d.eE]+\s+\(V
 def valid_repair(kind, value):
     if not isinstance(value, list) or not value:
         return False
-    if kind in ('ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS'):
+    if kind in ('ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS', 'ANTENNA_BUFFER_MACRO_TIES'):
         if value == ['*']:
             return True
         if any(not isinstance(name, str) for name in value) or len(set(value)) != len(value):
@@ -27,6 +28,14 @@ def valid_repair(kind, value):
             return all(PORT.fullmatch(name) for name in value)
         return all(INSTANCE.fullmatch(instance) and PORT.fullmatch(pin)
                    for instance, _, pin in (name.rpartition('/') for name in value))
+    if kind == 'DRC_CELL_REPLACEMENTS':
+        if not all(isinstance(row, dict) and set(row) == {'from', 'to'} and
+                   all(isinstance(v, str) and v in CELLS for v in row.values()) and
+                   row['from'][:-1] == row['to'][:-1] and row['to'] not in TECHNOLOGY['defaultExclusions']
+                   for row in value):
+            return False
+        old = {row['from'] for row in value}
+        return len(old) == len(value) and old.isdisjoint(row['to'] for row in value)
     if kind != 'ELECTRICAL_UPSIZE':
         return False
     return all(isinstance(row,dict) and set(row)=={'instance','from','to'} and
@@ -47,27 +56,59 @@ def _identifier(value):
     return value.replace('\\[', '[').replace('\\]', ']')
 
 
-def _macro_outputs(lefs):
-    """Only expose output pins declared by a hard macro's frozen LEF."""
-    outputs = {}
+def _macro_pins(lefs, dbu):
+    """Trust only explicit signal directions in the hard macros' frozen LEFs."""
+    directions = {}
     for path in lefs:
         text = re.sub(r'#.*', '', path.read_text(encoding='utf-8'))
         for master, body in re.findall(r'(?ms)^\s*MACRO\s+(\S+)\s+(.*?)^\s*END\s+\1\s*$', text):
             if not re.search(r'\bCLASS\s+BLOCK\b', body):
                 continue
-            if master in outputs:
+            if master in directions:
                 raise ValueError('Ambiguous hard macro: ' + master)
-            outputs[master] = {
-                _identifier(pin) for pin, spec in re.findall(r'(?ms)^\s*PIN\s+(\S+)\s+(.*?)^\s*END\s+\1\s*$', body)
-                if re.search(r'\bDIRECTION\s+OUTPUT\b', spec)
-                and not re.search(r'\bUSE\s+(?:POWER|GROUND)\b', spec)
-            }
-    return outputs
+            pins, rectangles = {}, {}
+            # LEF pin pads can contain lower metal shapes inside the macro GDS
+            # that never appear as routed segments in the top-level DEF.
+            size = re.search(r'\bSIZE\s+([\d.]+)\s+BY\s+([\d.]+)\s*;', body)
+            origin = re.search(r'\bORIGIN\s+([-\d.]+)\s+([-\d.]+)\s*;', body)
+            span = tuple(round(float(v)*dbu) for v in size.groups()) if size else None
+            if origin and any(map(float, origin.groups())):
+                span = None
+            directions[master] = pins, rectangles, span
+            for pin, spec in re.findall(r'(?ms)^\s*PIN\s+(\S+)\s+(.*?)^\s*END\s+\1\s*$', body):
+                direction = re.search(r'\bDIRECTION\s+(OUTPUT|INPUT)\b', spec)
+                if direction and not re.search(r'\bUSE\s+(?:POWER|GROUND)\b', spec):
+                    if _identifier(pin) in pins:
+                        raise ValueError('Ambiguous hard macro pin: '+pin)
+                    pins[_identifier(pin)] = direction[1]
+                    if span and direction[1] == 'INPUT':
+                        rectangles[_identifier(pin)] = [
+                            tuple(round(float(v)*dbu) for v in rect.split())
+                            for rect in re.findall(r'\bRECT\s+((?:[-\d.]+\s+){3}[-\d.]+)\s*;', spec)]
+    return directions
 
 
-def _def_nets(stream, outputs):
+def _placed_pads(record, geometry, pads):
+    """Project LEF rectangles through the DEF placement, ignoring unsupported transforms."""
+    _, rectangles, span = geometry
+    placement = re.search(r'\+\s+(?:FIXED|PLACED)\s+\(\s*(-?\d+)\s+(-?\d+)\s*\)\s+(FN|FS|N|S)\b', record)
+    if not placement or not span:
+        return
+    x, y, orient = int(placement[1]), int(placement[2]), placement[3]
+    w, h = span
+    name = _identifier(record.split(maxsplit=2)[1])
+    for pin, shapes in rectangles.items():
+        for a, b, c, d in shapes:
+            if orient in ('FN', 'S'):
+                a, c = w-c, w-a
+            if orient in ('FS', 'S'):
+                b, d = h-d, h-b
+            pads[name+'/'+pin].append((x+a, y+b, x+c, y+d))
+
+
+def _def_nets(stream, directions, pads):
     """Keep only the current DEF record, including wrapped fanout and route lines."""
-    macros, inputs = {}, set()
+    macros, inputs, ties = {}, set(), set()
     section, lines = None, []
     for raw in stream:
         line = raw.strip()
@@ -87,30 +128,47 @@ def _def_nets(stream, outputs):
                 continue
             if section == 'COMPONENTS':
                 _, name, master, *_ = record.split(maxsplit=3)
-                if master in outputs:
-                    macros[name] = outputs[master]
+                if master in directions:
+                    macros[name] = directions[master][0]
+                    _placed_pads(record, directions[master], pads)
+                elif master in TIE_CELLS:
+                    ties.add(name)
             elif section == 'PINS':
                 if re.search(r'\bDIRECTION\s+INPUT\b', record) and not re.search(r'\bUSE\s+(?:POWER|GROUND)\b', record):
                     inputs.add(record.split(maxsplit=2)[1])
             else:
                 header, _, route = record.partition('+')
                 connections = _CONNECTION.findall(header)
-                sources = []
+                sources, sinks = [], []
+                tie_count = 0
                 for inst, raw_pin in connections:
                     if inst == 'PIN' and raw_pin in inputs:
                         pin = _identifier(raw_pin)
-                        sources.append(('ports', pin) if PORT.fullmatch(pin) else None)
-                    elif inst in macros and _identifier(raw_pin) in macros[inst]:
+                        sources.append(('ports', (pin,)) if PORT.fullmatch(pin) else None)
+                    elif inst in ties and raw_pin == 'Z':
+                        tie_count += 1
+                    elif inst in macros:
                         name, pin = _identifier(inst), _identifier(raw_pin)
-                        sources.append(('macro_outputs', name+'/'+pin)
-                                       if INSTANCE.fullmatch(name) and PORT.fullmatch(pin) else None)
-                yield (sources[0] if len(sources) == 1 and len(connections) > 1 else None), route
+                        direction = macros[inst].get(pin)
+                        valid = INSTANCE.fullmatch(name) and PORT.fullmatch(pin)
+                        if direction == 'OUTPUT':
+                            sources.append(('macro_outputs', (name+'/'+pin,)) if valid else None)
+                        elif direction == 'INPUT' and valid:
+                            sinks.append(name+'/'+pin)
+                # Tie cells lack a diffusion area on this library. Match only a
+                # single known constant driver and exclusively verified macro loads.
+                source = None
+                if tie_count == 1 and sinks and len(sinks)+1 == len(connections):
+                    source = ('macro_tie_inputs', tuple(sinks))
+                elif not tie_count and len(sources) == 1 and len(connections) > 1:
+                    source = sources[0]
+                yield source, route
 
 
 def _markers(report, dbu, tile):
     """Bucket actual KLayout polygons by layer and position, independent of count."""
     index = defaultdict(lambda: defaultdict(list))
-    count = 0
+    count, properties, bounds = 0, {}, {}
     root = ET.parse(report).getroot()
     top = root.findtext('top-cell')
     for item in root.findall('./items/item'):
@@ -120,7 +178,11 @@ def _markers(report, dbu, tile):
         count += 1
         if top and item.findtext('cell', top) != top:
             continue
-        for value in item.findall('./values/value'):
+        values = item.findall('./values/value')
+        attributes = tuple(sorted(v.text for v in values if (v.text or '').startswith('[#')))
+        if all(any(a.startswith('[#'+key+'] float:') for a in attributes) for key in ('agate','ametal','ratio')):
+            properties[count] = layer[1], attributes
+        for value in values:
             if not (value.text or '').startswith('polygon:'):
                 continue
             points = [(round(float(x)*dbu), round(float(y)*dbu))
@@ -129,10 +191,30 @@ def _markers(report, dbu, tile):
                 continue
             x, y = zip(*points)
             box = min(x), min(y), max(x), max(y)
+            bounds[count] = box if count not in bounds else None
             for i in range(box[0]//tile, box[2]//tile+1):
                 for j in range(box[1]//tile, box[3]//tile+1):
                     index['metal'+layer[1]][i, j].append((count, box, points))
-    return count, index
+    return count, index, properties, bounds
+
+
+def _corroborate_pads(matches, properties, bounds, pads):
+    """Require both the same KLayout net measurements and containment in its actual macro pad."""
+    groups = {}
+    for marker, source in matches.items():
+        key = properties.get(marker)
+        if key:
+            groups[key] = source if groups.get(key, source) == source else None
+    inferred = 0
+    for marker in properties.keys() - matches.keys():
+        source = groups.get(properties[marker])
+        if not source or source[0] != 'macro_tie_inputs' or not bounds.get(marker):
+            continue
+        x, y, u, v = bounds[marker]
+        if any(a <= x < u <= c and b <= y < v <= d for pin in source[1] for a,b,c,d in pads.get(pin, ())):
+            matches[marker] = source
+            inferred += 1
+    return inferred
 
 
 def _crosses(box, points, x, y, a, b):
@@ -174,20 +256,27 @@ def antenna_sources(def_file, drc_file, macro_lefs=()):
         if not units or (dbu := int(units.split()[3])) <= 0:
             raise ValueError('Missing DEF distance units')
         tile = dbu*4
-        count, index = _markers(drc_file, dbu, tile)
+        count, index, properties, bounds = _markers(drc_file, dbu, tile)
         result = dict(markers=count, attributed=0, ports=[], macro_outputs=[])
         if not index:
             return result
-        matches = {}
-        for source, route in _def_nets(stream, _macro_outputs(macro_lefs)):
+        matches, pads = {}, defaultdict(list)
+        for source, route in _def_nets(stream, _macro_pins(macro_lefs, dbu), pads):
             # Several segments on one net corroborate the same finding. A
             # second net, even with an unknown driver, makes it ambiguous.
             for marker in set(_touched_markers(route, index, tile)):
                 matches[marker] = None if marker in matches else source
+    if corroborated := _corroborate_pads(matches, properties, bounds, pads):
+        result['corroborated_macro_markers'] = corroborated
     sources = [source for source in matches.values() if source]
     result['attributed'] = len(sources)
-    for key in ('ports', 'macro_outputs'):
-        result[key] = sorted({name for kind, name in sources if kind == key})
+    for key in ('ports', 'macro_outputs', 'macro_tie_inputs'):
+        names = {name for kind, pins in sources if kind == key for name in pins}
+        if names or key in result:
+            result[key] = sorted(names)
+    if count > len(sources):
+        result['unattributed'] = {'no_route_match': count-len(matches),
+                                  'ambiguous_or_unsupported': len(matches)-len(sources)}
     return result
 
 
@@ -306,7 +395,7 @@ def _internal_spacing(item, master):
             and any(b == high[0] and l <= high[1] and high[2] <= r for l,b,r,_ in rectangles))
 
 
-def internal_drc_cells(work, verdict, config):
+def internal_drc_cells(work, verdict, config, *, substitutions=None):
     """Return only placed, replaceable standard cells with proven cell-local spacing errors."""
     layout = verdict.get('layout_verification') or {}
     counts = layout.get('categories') or {}
@@ -347,7 +436,7 @@ def internal_drc_cells(work, verdict, config):
         for line in stream:
             if line.strip() == 'END COMPONENTS':
                 break
-            row = re.match(r'\s*- \S+ (\S+) \+ (?:PLACED|FIXED)\b', line)
+            row = re.match(r'\s*-\s+\S+\s+(\S+)\s+.*?\+\s+(?:PLACED|FIXED)\b', line)
             if row and row[1] in by_cell:
                 placed[row[1]] += 1
     platform = work/'stage-toolchain/platforms'/PLATFORM
@@ -365,7 +454,13 @@ def internal_drc_cells(work, verdict, config):
         for other in masters.keys() - forbidden - by_cell.keys():
             if re.fullmatch(re.escape(family)+r'_X[1-9]\d*',other):
                 alternatives.append({'from':name, 'to':other})
-    eligible = {row['from'] for row in library_replacements(work,alternatives)} if alternatives else set()
+    variants = library_replacements(work, alternatives) if alternatives else []
+    eligible = {row['from'] for row in variants}
+    if substitutions is not None:
+        for name in sorted(eligible):
+            choices = [row for row in variants if row['from'] == name and valid_repair('DRC_CELL_REPLACEMENTS', [row])]
+            if choices:
+                substitutions.append(min(choices, key=lambda row: (abs(int(row['to'][-1])-int(name[-1])), row['to'])))
     return [{'cell':name, 'instances':placed[name], 'markers':len(by_cell[name]),
              'rules':sorted({item.findtext('category').strip("'") for item in by_cell[name]})}
             for name in sorted(eligible)]
@@ -479,7 +574,20 @@ def measured_repairs(work, verdict, top):
                     changes['ANTENNA_BUFFER_PORTS'] = sources['ports']
                 if sources['macro_outputs']:
                     changes['ANTENNA_BUFFER_MACRO_OUTPUTS'] = sources['macro_outputs']
+                if sources.get('macro_tie_inputs'):
+                    changes['ANTENNA_BUFFER_MACRO_TIES'] = sources['macro_tie_inputs']
         except (OSError, ValueError, KeyError, TypeError, OverflowError, ET.ParseError):
+            pass
+    if layout.get('violations') and 'DRC_CELL_REPLACEMENTS' in TECHNOLOGY['cellRepairs']:
+        try:
+            config = read(work/'input/config.json')
+            replacements = []
+            cells = internal_drc_cells(work, verdict, config, substitutions=replacements)
+            if cells:
+                verdict['cell_drc_sources'] = cells
+            if replacements and len(replacements) == len(cells):
+                changes['DRC_CELL_REPLACEMENTS'] = replacements
+        except (OSError, ValueError, KeyError, TypeError, ET.ParseError):
             pass
     try:
         drivers = _electrical_repairs(work, verdict, top, final_def)
