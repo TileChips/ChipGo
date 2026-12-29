@@ -136,7 +136,6 @@ export function DeliveryPanel({run, layout, workspace, onRefresh, readArtifactFi
           </div>
         </Card>
           <Card title={tr('wbpanel.delivery.artifacts', 'Artifacts')} icon={IconPackage} className="eda-artifacts-card" data-eda-workbench-artifacts>
-            {pinned&&<p>{lz('已选交付','Selected delivery')} · {delivery.runId} / #{delivery.attempt} · {delivery.snapshot.slice(0,12)}</p>}
             {gdsList.length === 0 ? (
               <div className="eda-empty">
                 <strong>{tr('wbpanel.delivery.noArtifacts', 'No artifacts yet')}</strong>

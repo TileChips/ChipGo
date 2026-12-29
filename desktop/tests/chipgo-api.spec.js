@@ -1554,7 +1554,7 @@ test('physical signoff stages and scope in both languages',async()=>{
         await expect(lvs).toHaveAttribute('data-eda-gate-state',skipped?'skipped':'pass');
         if (skipped) {
           await expect(lvs.locator('[data-eda-badge-state=skipped]')).toHaveText(
-            locale==='zh'?'已跳过（无原生 LVS）':'Skipped (no native LVS)');
+            locale==='zh'?'已跳过':'Skipped');
           await expect(lvs.locator('svg')).toHaveCount(0);
         }
         if (lvsMode==='macro_blackbox') await expect(lvs).toContainText(locale==='zh'?'不比对内部电路':'internals excluded');

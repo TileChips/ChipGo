@@ -458,7 +458,7 @@ body[data-eda-appearance]:not([data-eda-appearance="classic"]) .eda-workbench :i
   border-radius: var(--cm-radius-card);
   corner-shape: superellipse(1.25);
 }
-body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent) {
+body[data-eda-appearance]:not([data-eda-appearance="classic"]) :is(.eda-workbench, .dsh-conversation__header, .eda-detail-dialog, .eda-task-dialog, .eda-modal, .eda-manual-controls) :is(.eda-btn, .eda-icon-button, .eda-context-select-trigger, .eda-input, .eda-textarea, .eda-segmented):not(.eda-btn-primary, .eda-btn-accent, .eda-input-preview-trigger) {
   border-radius: var(--cm-radius-control);
   corner-shape: superellipse(1.25);
   background: var(--cm-wb-sheen), var(--cm-wb-face);

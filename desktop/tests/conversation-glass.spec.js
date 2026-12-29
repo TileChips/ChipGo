@@ -2430,14 +2430,21 @@ test('EDA execution cards, progress, workbench swimlanes and phase bands share t
       await native('dismiss-dialog');
       const chart=lane.locator('.eda-execution-chart-scroll');
       await expect(chart).toHaveAttribute('data-execution-scale','shared');
-      if(await chart.evaluate(node=>node.scrollWidth-node.clientWidth>1)){
-        const label=routing.getByRole('rowheader');
-        const leftBefore=(await label.boundingBox()).x;
-        await chart.focus();
-        await page.keyboard.press('ArrowRight');
-        await expect.poll(()=>chart.evaluate(node=>node.scrollLeft)).toBeGreaterThan(0);
-        expect(Math.abs((await label.boundingBox()).x-leftBefore)).toBeLessThanOrEqual(1);
-      }
+      const zoom=lane.locator('.eda-execution-zoom');
+      const enlarge=zoom.getByRole('button',{name:locale==='zh'?'放大时间轴':'Zoom in'});
+      for(let i=0;i<3;i++)await enlarge.click();
+      await expect(zoom).toContainText('200%');
+      expect(await chart.evaluate(node=>node.scrollWidth-node.clientWidth)).toBeGreaterThan(1);
+      await chart.evaluate(node=>{node.scrollLeft=0;});
+      const label=routing.getByRole('rowheader');
+      const leftBefore=(await label.boundingBox()).x;
+      await chart.focus();
+      await page.keyboard.press('ArrowRight');
+      await expect.poll(()=>chart.evaluate(node=>node.scrollLeft)).toBeGreaterThan(0);
+      expect(Math.abs((await label.boundingBox()).x-leftBefore)).toBeLessThanOrEqual(1);
+      await zoom.getByText('200%').click();
+      await expect(zoom).toContainText('100%');
+      expect(await chart.evaluate(node=>node.scrollLeft)).toBe(0);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       const evidence=await native('workbench-action',{action:'execution-event-open',eventId:'req-1/0',destination:'evidence'});
       expect(evidence.event.evidencePath).toBe('attempt-01/placement-execution.json');

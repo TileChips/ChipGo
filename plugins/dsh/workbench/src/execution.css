@@ -349,6 +349,7 @@ body[data-ds-dark-theme] .eda-execution-timeline {
 .eda-execution-note { margin: 8px 0 0; color: var(--eda-text-2); font-size: var(--eda-type-13); }
 .eda-execution-legend {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 4px 16px;
   margin: 0 0 10px;
@@ -357,11 +358,39 @@ body[data-ds-dark-theme] .eda-execution-timeline {
 }
 .eda-execution-legend > span { display: inline-flex; align-items: center; gap: 6px; }
 .eda-execution-legend i { inline-size: 10px; block-size: 10px; }
+.eda-execution-zoom {
+  display: inline-flex;
+  align-items: center;
+  margin-inline-start: auto;
+  padding: 2px;
+  border-radius: var(--eda-radius);
+  background: var(--cmr-well, var(--eda-surface-sunken));
+}
+.eda-execution-zoom button {
+  min-inline-size: 28px;
+  block-size: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--eda-radius-sm);
+  background: transparent;
+  color: var(--eda-text);
+  font: 500 var(--eda-type-16)/1 var(--eda-font-sans);
+  cursor: pointer;
+}
+.eda-execution-zoom button:nth-child(2) {
+  min-inline-size: 50px;
+  font-size: var(--eda-type-12);
+  font-variant-numeric: tabular-nums;
+}
+.eda-execution-zoom button:hover:enabled { background: var(--eda-accent-soft); color: var(--eda-accent-text); }
+.eda-execution-zoom button:focus-visible { outline: var(--eda-focus); }
+.eda-execution-zoom button:disabled { opacity: .4; cursor: default; }
 .eda-execution-chart-scroll {
-  --execution-label-width: 11rem;
   container-type: inline-size;
   max-inline-size: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-color: var(--eda-border-strong) transparent;
   scroll-padding-inline-start: var(--execution-label-width);
 }
 .eda-execution-chart {
@@ -386,6 +415,7 @@ body[data-ds-dark-theme] .eda-execution-timeline {
   z-index: 3;
 }
 .eda-execution-chart thead .eda-execution-stage-column { padding-inline: 12px; }
+.eda-execution-chart [data-eda-execution-attempt] { vertical-align: bottom; }
 .eda-execution-chart tbody .eda-execution-stage-column { font-weight: 400; background: var(--eda-table-base); }
 .eda-execution-axis {
   position: relative;

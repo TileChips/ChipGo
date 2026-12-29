@@ -8,6 +8,14 @@ test('shared elapsed scale preserves the ratio of measured attempt durations',as
   assert.ok(widths.reduce((sum,width)=>sum+width.column,0)<=900);
   assert.ok(Math.abs(widths[0].track/widths[1].track-39/22)<1e-7);
   assert.ok(widths[2].column>=widths[2].track);
+  for (const zoom of [.5, 2, 8]) {
+    const scaled=executionWidths(durations,900,zoom);
+    scaled.forEach(({track,column},i)=>{
+      assert.equal(track,widths[i].track*zoom);
+      assert.ok(column>=138 && column>=track+32);
+    });
+    if (zoom>1) assert.ok(scaled.reduce((sum,item)=>sum+item.column,0)>900);
+  }
 });
 
 test('transcript cards keep detached status out of success and display measured zeros', async () => {

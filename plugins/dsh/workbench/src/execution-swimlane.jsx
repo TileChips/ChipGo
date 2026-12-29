@@ -1,4 +1,4 @@
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {IconArrowRight, IconFile, IconFlow, IconTag} from './icons.jsx';
 import {lz} from './i18n.js';
 import {attemptList, fmtByUnit, fmtDate, stageStates} from './format.mjs';
@@ -44,6 +44,60 @@ const ticksFor = (duration,step,width) => {
   if(width>=(durationLabel(0).length+durationLabel(duration).length)*7+8)ticks.push(duration);
   return ticks;
 };
+
+const labelWidth = 176;
+const zoomSteps = [50, 75, 100, 125, 150, 200, 300, 400, 600, 800];
+
+function TimelineZoom({scrollRef, zoom, setZoom}) {
+  const anchor = useRef(null);
+  const index = zoomSteps.indexOf(zoom);
+  const change = (next, pointerX) => {
+    const view = scrollRef.current;
+    if (!view || !next || next === zoom) return;
+    // Pin the same elapsed time, even when a short attempt hits its minimum column width.
+    const bounds = view.getBoundingClientRect();
+    const x = Math.max(bounds.left + labelWidth, pointerX ?? (bounds.left + labelWidth + bounds.right) / 2);
+    const axes = [...view.querySelectorAll('.eda-execution-axis')];
+    const axis = axes.find(node => node.getBoundingClientRect().right >= x) ?? axes.at(-1);
+    if (axis) {
+      const {left, width} = axis.getBoundingClientRect();
+      anchor.current = {axis, x, fraction: Math.max(0, Math.min(1, (x - left) / width))};
+    }
+    setZoom(next);
+  };
+  useLayoutEffect(() => {
+    if (!anchor.current) return;
+    const {axis, x, fraction} = anchor.current;
+    const {left, width} = axis.getBoundingClientRect();
+    scrollRef.current.scrollLeft += left + width * fraction - x;
+    anchor.current = null;
+  }, [zoom, scrollRef]);
+  useEffect(() => {
+    const view = scrollRef.current;
+    let delta = 0;
+    const wheel = event => {
+      if (!(event.ctrlKey || event.metaKey) || !event.deltaY) return;
+      event.preventDefault();
+      delta += event.deltaY;
+      if (Math.abs(delta) >= 12) {
+        change(zoomSteps[index - Math.sign(delta)], event.clientX);
+        delta = 0;
+      }
+    };
+    view.addEventListener('wheel', wheel, {passive:false});
+    return () => view.removeEventListener('wheel', wheel);
+  }, [scrollRef, index]);
+  const out = lz('缩小时间轴','Zoom out');
+  const reset = lz('重置时间轴缩放','Reset timeline zoom');
+  const expand = lz('放大时间轴','Zoom in');
+  return <div className="eda-execution-zoom" role="group" aria-label={lz('时间轴缩放','Timeline zoom')}>
+    <button type="button" aria-label={out} title={out} disabled={!index} onClick={() => change(zoomSteps[index-1])}>−</button>
+    <button type="button" aria-label={reset + ', ' + zoom + '%'} title={reset}
+      onClick={() => { setZoom(100); scrollRef.current.scrollLeft = 0; }}>{zoom}%</button>
+    <button type="button" aria-label={expand} title={expand} disabled={index === zoomSteps.length-1}
+      onClick={() => change(zoomSteps[index+1])}>+</button>
+  </div>;
+}
 
 function Gridlines({column}) {
   return column.ticks.map(tick=><span className="eda-execution-gridline" aria-hidden="true" key={tick}
@@ -129,14 +183,16 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
   const origin = Number.isFinite(started) ? started : events?.[0]?.startedAt ?? 0;
   const sampledAt = timeline?.sampledAt ?? origin;
   const [scrollRef,width]=useChartWidth(!!events?.length);
+  const [zoom,setZoom]=useState(100);
   const attemptMetrics=useMemo(()=>attemptList(run),[run]);
   const {attempts:observed, rows} = useMemo(() => organizeExecution(events || [], stageStates(run).map(stage => stage.key), sampledAt),
     [events, run, sampledAt]);
   const raw=[...observed,...attemptMetrics.filter(row=>!observed.some(column=>column.attempt===row.n)).map(row=>({
     attempt:row.n,start:0,end:0,duration:0,coverage:[],entries:[],lanes:new Map(),
   }))].sort((a,b)=>(a.attempt??0)-(b.attempt??0));
-  const widths=executionWidths(raw.map(column=>column.duration),width-176);
-  const sharedStep=chartScale([0,Math.max(1,...raw.map(column=>column.duration/1000))],{integer:true}).step*1000;
+  const widths=executionWidths(raw.map(column=>column.duration),width-labelWidth,zoom/100);
+  const longestSeconds=Math.max(1,...raw.map(column=>column.duration/1000));
+  const sharedStep=chartScale([0,longestSeconds*100/zoom],{integer:true}).step*1000;
   const attempts=raw.map((column,index)=>{
     const {track}=widths[index];
     return {...column,track,ticks:ticksFor(column.duration,sharedStep,track)};
@@ -186,11 +242,14 @@ export function ExecutionSwimlane({run, onEvent, onOpenReport, onCall}) {
     </> : <>
       <div className="eda-execution-legend">
         {Object.entries(labels).map(([mark,label]) => <span key={mark}><ExecutionMark mark={mark}/>{lz(...label)}</span>)}
+        <TimelineZoom scrollRef={scrollRef} zoom={zoom} setZoom={setZoom}/>
       </div>
       <div className="eda-data-surface eda-execution-chart-scroll" tabIndex={0} role="region" ref={scrollRef} data-execution-scale="shared"
+        style={{'--execution-label-width':labelWidth+'px'}}
         aria-label={lz('按阶段对照各次尝试','Compare attempts by stage')}>
-        <table className="eda-execution-chart" style={{inlineSize:176+widths.reduce((sum,item)=>sum+item.column,0)}}>
-          <colgroup><col style={{width:176}}/>{widths.map((item,index)=><col key={index} style={{width:item.column}}/>)}</colgroup>
+        <table className="eda-execution-chart" style={{inlineSize:Math.max(width,labelWidth+widths.reduce((sum,item)=>sum+item.column,0))}}>
+          <colgroup><col style={{width:labelWidth}}/>{widths.map((item,index)=>
+            <col key={index} style={{width:index===widths.length-1?'auto':item.column}}/>)}</colgroup>
           <thead><tr>
             <th scope="col" className="eda-execution-stage-column">{lz('阶段','Stage')}</th>
             {attempts.map(column => <th scope="col" key={column.attempt} data-eda-execution-attempt={column.attempt ?? 'run'}>

@@ -39,7 +39,7 @@ export function organizeExecution(events, stages, sampledAt) {
   return {attempts, rows};
 }
 
-export function executionWidths(durations,available) {
+export function executionWidths(durations,available,zoom=1) {
   const minimum=138, inset=32;
   const longest=Math.max(1,...durations);
   const room=Math.max(available,durations.length*minimum,250);
@@ -52,7 +52,7 @@ export function executionWidths(durations,available) {
     else upper=scale;
   }
   return durations.map(duration=>{
-    const track=Math.max(1,duration*lower);
+    const track=Math.max(1,duration*lower*zoom);
     return {track,column:Math.max(minimum,track+inset)};
   });
 }

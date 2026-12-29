@@ -288,7 +288,7 @@ test('LVS scope stays separate from the verdict and follows the current language
     assert.equal(lvs({lvsMode:'unrecognized'}).label,legacy);
     const skipped=lvs({acceptanceMetrics:{lvsMode:'skipped_non_native',lvsPass:null}});
     assert.equal(skipped.state,'skipped');
-    assert.equal(skipped.statusLabel,locale==='zh'?'已跳过（无原生 LVS）':'Skipped (no native LVS)');
+    assert.equal(skipped.statusLabel,locale==='zh'?'已跳过':'Skipped');
     const drc=lvs({lvsMode:'skipped_drc_failed',acceptanceMetrics:{lvsPass:null,layoutDrc:2}});
     assert.equal(drc.state,'skipped');
     assert.equal(drc.statusLabel,locale==='zh'?'已跳过（DRC 未通过）':'Skipped (DRC failed)');

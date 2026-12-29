@@ -22,7 +22,7 @@ export function EngineeringPanel({run, onOpenReport, mode='flow'}) {
     {mode==='flow' ? <>
       <div className="eda-row eda-inline-details" data-eda-runtime-context>
       {basis && <><span className="eda-meta-pill">PDK: {value(basis.pdk||analysis?.pdk)}</span><span className="eda-meta-pill">{value(basis.library||analysis?.library)}</span><span className="eda-meta-pill">{value(basis.clock)} ({value(basis.period)} ns)</span>{link(basis.inputLockPath,lz('输入快照','Input snapshot'))}{link(basis.configPath,lz('配置','Configuration'))}</>}
-      <DetailButton id="runtime-tools" title={lz('运行与工具','Runtime and tools')}>
+      <DetailButton id="runtime-tools" className="eda-btn-sm" title={lz('运行与工具','Runtime and tools')}>
         <dl className="eda-defs">
           <div><dt>{lz('最近响应','Last response')}</dt><dd>{fmtDate(run.heartbeatAt)}</dd></div>
           <div><dt>{lz('阶段时限 (s)','Stage timeout (s)')}</dt><dd>{value(run.provenance?.timeoutSeconds)}</dd></div>

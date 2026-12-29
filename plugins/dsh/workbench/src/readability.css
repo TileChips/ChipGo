@@ -135,7 +135,7 @@
 .eda-detail-trigger { margin-block: 4px 10px; }
 .eda-inline-details { margin-bottom: 10px; }
 .eda-inline-details > span { min-width: 0; overflow-wrap: anywhere; }
-.eda-inline-details > .eda-detail-trigger,
+.eda-inline-details > .eda-detail-trigger { margin-block: 0; }
 .eda-filter-select { width: min(300px, 100%); max-width: 100%; flex: 0 1 300px; }
 .eda-context-select-trigger { font: inherit; }
 .eda-context-select-option { min-height: 36px; padding: 7px 14px; font: inherit; line-height: 20px; }
