@@ -105,10 +105,22 @@ function hashFile(file, remaining = Infinity) {
 
 // Use the same traversal for capturing, checking, archiving and restoring.
 // Missing files and empty directories are part of the identity as well.
-function scan(root, paths) {
+function scan(root, paths, archive) {
   checkPaths(paths);
   const entries = new Map();
   function visit(relative) {
+    if (archive && relative === taskHistory) {
+      if (inspect(path.join(root, relative))) throw Error('SNAPSHOT_CHANGED');
+      for (const {name, data} of archive
+        .prepare('SELECT name, data FROM files ORDER BY rowid')
+        .iterate()) {
+        if (typeof name !== 'string' || !inHistory(name) || entries.has(name) ||
+            name.split('/').some(part => !part || part === '.' || part === '..' || /[\\:\0]/.test(part)))
+          throw Error('SNAPSHOT_CHANGED');
+        entries.set(name, data === null ? null : createHash('sha256').update(data).digest('hex'));
+      }
+      return;
+    }
     const target = path.join(root, relative);
     const stat = inspect(target);
     if (!stat) return;
@@ -124,16 +136,71 @@ function scan(root, paths) {
     }
   }
   for (const name of paths) {
-    if (directory(root, path.posix.dirname(name), false)) visit(name);
+    if ((archive && name === taskHistory) || directory(root, path.posix.dirname(name), false))
+      visit(name);
   }
   const hash = createHash('sha256').update(JSON.stringify(paths));
   for (const item of entries) hash.update(JSON.stringify(item));
   return {entries, hash: hash.digest('hex')};
 }
 
-function copyFile(from, to) {
+// A task can have thousands of cost and operation records. Persist their
+// directory tree in a single transaction, keeping the logical snapshot digest
+// identical to a loose tree. Old snapshots still use the original reader.
+const taskHistory = runtime + '/dsh';
+const inHistory = (name) => name === taskHistory || name.startsWith(taskHistory + '/');
+const historyFile = (dir) => path.join(dir, 'task-history.sqlite');
+
+function packHistory(root, dest, entries) {
+  const {DatabaseSync} = require('node:sqlite');
+  const db = new DatabaseSync(historyFile(dest));
+  try {
+    db.exec(
+      'PRAGMA synchronous=FULL; BEGIN; CREATE TABLE files(name TEXT UNIQUE NOT NULL, data BLOB) STRICT',
+    );
+    const insert = db.prepare('INSERT INTO files VALUES (?, ?)');
+    for (const [name, hash] of entries) {
+      if (!inHistory(name)) continue;
+      if (hash === null) insert.run(name, null);
+      else {
+        const fd = fs.openSync(
+          path.join(root, name),
+          fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW,
+        );
+        try {
+          insert.run(name, fs.readFileSync(fd));
+        } finally {
+          fs.closeSync(fd);
+        }
+      }
+    }
+    db.exec('COMMIT');
+  } finally {
+    db.close();
+  }
+  syncDirectory(dest);
+}
+
+function withHistory(dir, read) {
+  const file = historyFile(dir);
+  const stat = inspect(file);
+  if (!stat) return read(null);
+  if (!stat.isFile()) throw Error('SNAPSHOT_CHANGED');
+  const {DatabaseSync} = require('node:sqlite');
+  const db = new DatabaseSync(file, {readOnly: true});
+  try {
+    db.exec('PRAGMA trusted_schema=OFF; BEGIN');
+    return read(db);
+  } finally {
+    db.close();
+  }
+}
+
+function copyFile(from, to, data) {
   const temp = path.join(path.dirname(to), '.activation-' + randomUUID());
-  fs.copyFileSync(from, temp, fs.constants.COPYFILE_EXCL);
+  if (data === undefined)
+    fs.copyFileSync(from, temp, fs.constants.COPYFILE_EXCL | fs.constants.COPYFILE_FICLONE);
+  else fs.writeFileSync(temp, data, {mode: 0o600, flag: 'wx'});
   try {
     fs.chmodSync(temp, 0o600);
     const fd = fs.openSync(temp, 'r+');
@@ -149,12 +216,14 @@ function copyFile(from, to) {
   }
 }
 
-function copyTree(source, dest, entries) {
+function copyTree(source, dest, entries, archive) {
+  const lookup = archive?.prepare('SELECT data FROM files WHERE name=?');
   for (const [name, hash] of entries) {
     if (hash === null) directory(dest, name, true);
     else {
       directory(dest, path.posix.dirname(name), true);
-      copyFile(path.join(source, name), path.join(dest, name));
+      const data = lookup && inHistory(name) ? lookup.get(name).data : undefined;
+      copyFile(path.join(source, name), path.join(dest, name), data);
     }
   }
 }
@@ -166,30 +235,41 @@ function capture(root, paths, inspectEntries) {
   const dest = path.join(base, id);
   fs.mkdirSync(dest, {mode: 0o700});
   syncDirectory(base);
-  copyTree(root, dest, entries);
+  // Amortize SQLite setup for large histories only. Session files remain
+  // separate so the existing append-only trial checks can read their prefixes.
+  if (entries.size > 128 && entries.has(taskHistory)) {
+    packHistory(root, dest, entries);
+    copyTree(
+      root,
+      dest,
+      [...entries].filter(([name]) => !inHistory(name)),
+    );
+  } else copyTree(root, dest, entries);
   const snapshot = {id, hash, paths};
   const verified = checked(root, snapshot);
   inspectEntries?.(verified.entries);
   return snapshot;
 }
 
-function checked(root, snapshot) {
+function checked(root, snapshot, restoreInto) {
   if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(snapshot?.id))
     throw Error('INVALID_SNAPSHOT');
   const dir = directory(root, 'activation-snapshots/' + snapshot.id, false);
   if (!dir) throw Error('SNAPSHOT_MISSING');
-  const {entries, hash} = scan(dir, snapshot.paths);
-  if (hash !== snapshot.hash) throw Error('SNAPSHOT_CHANGED');
-  return {dir, entries};
+  return withHistory(dir, (db) => {
+    const {entries, hash} = scan(dir, snapshot.paths, db);
+    if (hash !== snapshot.hash) throw Error('SNAPSHOT_CHANGED');
+    if (restoreInto) copyTree(dir, restoreInto, entries, db);
+    return {dir, entries};
+  });
 }
 
 // The caller has durably archived the trial before the first replacement.
 // Keep the backup intact so replay after SIGKILL is idempotent.
 function restore(root, snapshot, archive) {
   checked(root, archive);
-  const {dir, entries} = checked(root, snapshot);
   const current = scan(root, snapshot.paths);
-  copyTree(dir, root, entries);
+  const {entries} = checked(root, snapshot, root);
   for (const [name, hash] of [...current.entries].reverse()) {
     if (entries.has(name)) continue;
     const target = path.join(root, name);

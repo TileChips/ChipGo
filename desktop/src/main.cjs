@@ -3,10 +3,6 @@ const {sessionIdentity} = require('../../plugins/dsh/shared/session-id.cjs');
 // Electron entry for the official DeepSeek Harness Web UI and ChipGO plugins.
 
 const {app, BrowserWindow, dialog, ipcMain, session, shell, nativeTheme, desktopCapturer, screen} = require('electron');
-// libuv sizes its shared pool on first use. Limit this default to the installed
-// Windows shell and drop it before launching Docker, the Host or user tools.
-const sizeWindowsPool = app.isPackaged && process.platform === 'win32' && process.env.UV_THREADPOOL_SIZE === undefined;
-if (sizeWindowsPool) process.env.UV_THREADPOOL_SIZE = String(require('./runtime/compatibility.cjs').windowsReadAhead);
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -95,7 +91,6 @@ const userData = app.getPath('userData');
 let componentSet = null;
 let preparedEngine;
 let dockerRuntime;
-let launchComposer;
 const {backgroundRuntime, hostEnvironment} = require('./runtime/background-runtime.cjs');
 let checkingComponents = false;
 if (!app.isPackaged) app.setPath('sessionData', userData);
@@ -713,7 +708,6 @@ async function waitForUiReadyAndReveal() {
   }
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   if (!ready) {
-    launchComposer?.close();
     await win.loadURL(errorPage(uiText('工作台加载超时，请重启应用。', 'Workbench loading timed out. Please restart the application.')));
     return;
   }
@@ -721,10 +715,6 @@ async function waitForUiReadyAndReveal() {
     await startupProgress('finishing');
     await wc.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
   } catch { return; }
-  if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
-  const composer = launchComposer;
-  await composer?.connect();
-  if (launchComposer === composer) launchComposer = undefined;
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
   await startupProgress('ready');
   if (documentId !== bootDocument || quitting || wc.isDestroyed()) return;
@@ -879,15 +869,8 @@ async function createWindow(url) {
   if (url) await win.loadURL(url);
   else {
     const window = win;
-    // Establish the primary document before attaching a secondary rendering
-    // surface. Accessibility clients and window discovery must see it first.
     await window.loadFile(path.join(__dirname, 'startup.html'));
     if (quitting || window.isDestroyed()) return;
-    launchComposer = require('./launch-view.cjs').launchView(window,
-      () => ({...bootAppearance(),locale:uiLanguage() === 'zh' ? 'zh-CN' : 'en'}),
-      data => presentationApi('launch-conversation',data));
-    await launchComposer.loaded;
-    log('composer ready ms=' + Math.round(performance.now() - startupAt));
     if (app.isPackaged) await Promise.race([painted, new Promise(resolve => setTimeout(resolve, 250))]);
     // The startup splash ships bilingual copy switched by `html[lang]`; adopt the
     // application locale before the first paint of the loading state.
@@ -899,7 +882,7 @@ async function createWindow(url) {
 
 function bootAppearance() {
   const prefs = profile.loadPrefs(userData);
-  return {launchComposer:!!launchComposer,appearanceTheme:prefs.appearanceTheme, reduceTransparency:prefs.reduceTransparency,
+  return {appearanceTheme:prefs.appearanceTheme, reduceTransparency:prefs.reduceTransparency,
     progress:bootProgress, stage:bootStage, startedAt:bootProgress<100 ? bootStartedAt : undefined,
     dark:prefs.appearanceColorScheme === 'dark' || (prefs.appearanceColorScheme !== 'light' && nativeTheme.shouldUseDarkColors)};
 }
@@ -913,7 +896,7 @@ ipcMain.on('eda:boot-appearance', (event) => {
     return;
   }
   event.returnValue = {
-    ...bootAppearance(), launchComposer: url === startupUrl || !!launchComposer,
+    ...bootAppearance(),
     fullScreen:win.isFullScreen(), locale:uiLanguage() === 'zh' ? 'zh-CN' : 'en',
     sessionIds:url === startupUrl ? [] : sessionStore.startupSessionIds(hostInfo.paths.dshHome),
   };
@@ -1241,20 +1224,11 @@ app.whenReady().then(async () => {
       if (!apiOnly) await createWindow();
       const started = performance.now();
       const {openComponents} = require('./runtime/component-startup.cjs');
-      const label = startupStages.components[uiLanguage() === 'zh' ? 'zh' : 'text'];
-      if (!apiOnly) await startupProgress('components');
       componentSet = await openComponents({
         resources:process.resourcesPath, userData,
         target:process.platform+'-'+process.arch,channel:privateCollaborators?'preview':'stable',
         apiOnly,rollback:process.argv.includes('--rollback-components'),
       }, {
-        onProgress({done,total}) {
-          if (apiOnly || quitting) return;
-          const start = startupStages.components.percent;
-          const range = startupStages.activation.percent - start - 1;
-          const percent = start + Math.floor(range * done / total);
-          void startupProgress('components',percent,label+' · '+done+' / '+total);
-        },
         onVerified(ms, mode) {
           log('Component verification ms=' + ms + ' mode=' + mode);
           if (!apiOnly && !quitting) void startupProgress('activation');
@@ -1263,8 +1237,6 @@ app.whenReady().then(async () => {
           log('Component lock lost: '+error.message);
           app.quit();
         },
-      }).finally(() => {
-        if (sizeWindowsPool) delete process.env.UV_THREADPOOL_SIZE;
       });
       if (quitting) { await componentSet.close(); return; }
       checkingComponents = componentSet.trial;
@@ -1311,7 +1283,6 @@ app.whenReady().then(async () => {
         : uiText('组件试启失败，请重新安装上次可用的版本。','Component trial failed. Reinstall the last healthy version.');
       error=new Error(guidance+' '+error.message);
     }
-    launchComposer?.close();
     log('startup failed: ' + (error.stack || error));
     if (apiOnly) { app.exit(1); return; }
     const logTail = uiText('日志：', 'Log: ') + logFile;

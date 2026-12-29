@@ -19,7 +19,6 @@ const protocols = Object.freeze({
   sessionWrite: 1,
 });
 const supervisor = 'app.asar.unpacked/engine/runner/supervisor.mjs';
-const windowsReadAhead = 16;
 const hex = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const version = (value) =>
   typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9a-zA-Z.-]+)?$/.test(value);
@@ -79,6 +78,7 @@ function validateComponentSet(record, {target, channel, now = Date.now()}) {
       'expiresAt',
       'components',
       'protocols',
+      ...(Object.hasOwn(record, 'startupSha256') ? ['startupSha256'] : []),
     ]) &&
       record.schema === 1 &&
       Number.isSafeInteger(record.sequence) &&
@@ -130,6 +130,7 @@ function validateComponentSet(record, {target, channel, now = Date.now()}) {
       typeof engine.imageId === 'string' && /^sha256:[a-f0-9]{64}$/.test(engine.imageId),
     'engine',
   );
+  if (Object.hasOwn(record, 'startupSha256')) check(hex(record.startupSha256), 'startup digest');
   check(record.id === componentSetId(record), 'id');
   return record;
 }
@@ -172,7 +173,7 @@ function componentOwner(name, target) {
     if (file.startsWith('node_modules/@chipgo/core/')) return 'core';
     if (
       /^(?:engine|plugins\/dsh|desktop\/(?:builtin-skills|examples)|node_modules)\//.test(file) ||
-      /^desktop\/src\/(?:agent-host\.cjs$|host(?:-bootstrap)?\.cjs$|profile\.cjs$|runtime\/(?:bindings|trial-gate|runtime-gate|host-preload)\.cjs$)/.test(
+      /^desktop\/src\/(?:(?:agent-host|host(?:-bootstrap)?|profile)\.cjs|runtime\/(?:(?:bindings|trial-gate|runtime-gate|host-preload)\.cjs|manifest-fs\.mjs))$/.test(
         file,
       )
     )
@@ -205,101 +206,34 @@ function listFiles(root) {
   return files.sort();
 }
 
-async function parallel(items, run) {
-  let next = 0;
-  async function consume() {
-    while (next < items.length) await run(items[next++]);
-  }
-  await Promise.all(Array.from({length: Math.min(windowsReadAhead, items.length)}, consume));
-}
-
-// NTFS directory traversal itself is expensive. Keep a bounded number of
-// independent reads in flight, then restore the same order as packaging.
-async function windowsFiles(root) {
-  let dirs = [''];
-  const files = [];
-  while (dirs.length) {
-    const level = dirs;
-    dirs = [];
-    await parallel(level, async relative => {
-      const entries = await fs.promises.readdir(path.join(root, relative), {withFileTypes: true});
-      collectEntries(entries, relative, name => dirs.push(name), files);
-    });
-  }
-  return files.sort();
-}
-
-// Prefix each stream with an unambiguous name, byte length and mode. Bound
-// memory independently of binary size and refuse a link swapped in at open.
-const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
-function fileDigest(metadata) {
+// Packaging and explicit verification hash the entire inventory. Launch uses
+// the same canonical byte format, restricted to the entry points below.
+function digestFiles(root, files) {
   const hash = createHash('sha256');
   const buffer = Buffer.allocUnsafe(512 * 1024);
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
   let size = 0;
-  return {
-    append(name, fd) {
-      try {
-        const stat = fs.fstatSync(fd, {bigint: true});
-        const lengthExpected = Number(stat.size);
-        check(stat.isFile() && Number.isSafeInteger(lengthExpected), name);
-        const critical = metadata?.add(name, stat);
-        hash.update(JSON.stringify([name, lengthExpected, Number(stat.mode) & 0o7777]) + '\n');
-        let length = 0;
-        while (length < lengthExpected) {
-          const bytes = fs.readSync(fd, buffer, 0, Math.min(lengthExpected - length, buffer.length));
-          check(bytes > 0, name);
-          hash.update(buffer.subarray(0, bytes));
-          critical?.update(buffer.subarray(0, bytes));
-          length += bytes;
-        }
-        check(fs.readSync(fd, buffer, 0, 1) === 0, name);
-        size += length;
-      } finally {
-        fs.closeSync(fd);
-      }
-    },
-    finish: () => ({size, sha256: hash.digest('hex')}),
-  };
-}
-
-function digestFiles(root, files, fileChecked, metadata) {
-  const digest = fileDigest(metadata);
   for (const name of files) {
-    digest.append(name, fs.openSync(path.join(root, name), readFlags));
-    fileChecked?.();
-  }
-  return digest.finish();
-}
-
-// On Windows most cold-start I/O time is spent opening thousands of small
-// files. Overlap the opens, but consume the same handles in canonical order.
-// Never buffer entire files or trust a previous installation's measurements.
-async function digestWithReadAhead(root, files, fileChecked, metadata) {
-  const digest = fileDigest(metadata);
-  const pending = [];
-  let next = 0;
-  function enqueue() {
-    const file = path.join(root, files[next++]);
-    pending.push(new Promise(resolve => {
-      fs.open(file, readFlags, (error, fd) => resolve({error, fd}));
-    }));
-  }
-  try {
-    while (next < files.length && pending.length < windowsReadAhead) enqueue();
-    for (const name of files) {
-      const {error, fd} = await pending.shift();
-      if (error) throw error;
-      digest.append(name, fd);
-      if (next < files.length) enqueue();
-      fileChecked();
+    const fd = fs.openSync(path.join(root, name), flags);
+    try {
+      const stat = fs.fstatSync(fd);
+      const expected = stat.size;
+      check(stat.isFile() && Number.isSafeInteger(expected) && expected >= 0, name);
+      hash.update(JSON.stringify([name, expected, stat.mode & 0o7777]) + '\n');
+      let length = 0;
+      while (length < expected) {
+        const bytes = fs.readSync(fd, buffer, 0, Math.min(expected - length, buffer.length));
+        check(bytes > 0, name);
+        hash.update(buffer.subarray(0, bytes));
+        length += bytes;
+      }
+      check(fs.readSync(fd, buffer, 0, 1) === 0, name);
+      size += expected;
+    } finally {
+      fs.closeSync(fd);
     }
-    return digest.finish();
-  } finally {
-    await Promise.all(pending.map(async opening => {
-      const {error, fd} = await opening;
-      if (!error) fs.closeSync(fd);
-    }));
   }
+  return {size, sha256: hash.digest('hex')};
 }
 
 function digestComponent(root) {
@@ -402,87 +336,65 @@ function verifyBundledSet(resources, options) {
   try {
     const approved = approval(resources, options);
     matchSet(approved, measureBundledSet(resources, options, {installed: true}));
+    if (approved.startupSha256 !== undefined)
+      check(approved.startupSha256 === startupDigest(resources), 'startup digest');
     return approved;
   } catch (error) {
     throw incompatible(error);
   }
 }
 
-// Check the shell, launcher and the executable Host preload by content even
-// on a warm start. The Node executable is also hashed by packagedNode before
-// spawn. The immutable approved set binds the complete bundle, not a version.
-function startupFile(name) {
-  return name === 'app.asar' || name === 'dsh-runtime/preload.zst' ||
-    name === 'host-runtime/runtime.json' || name.startsWith('chipgo-workbench/') ||
-    name.startsWith('app.asar.unpacked/desktop/src/') ||
-    name.startsWith('dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin');
+// Never enumerate Resources on launch. Some entry points are inside ASAR
+// depending on the target. The sealed digest binds both presence and content
+// of every loose entry. The Node executable is checked separately at spawn.
+const startupEntries = [
+  'app.asar',
+  'host-runtime/runtime.json',
+  'dsh-runtime/receipt.json',
+  'dsh-runtime/package.json',
+  'dsh-runtime/preload.zst',
+  'dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js',
+  'dsh-runtime/node_modules/@deepseek-ai/dsh/package.json',
+  'dsh-runtime/node_modules/@deepseek-ai/cordis/package.json',
+  'chipgo-workbench/package.json',
+  'chipgo-workbench/lib/client.js',
+  'eda-setup/engine-release.json',
+  'eda-engine/desktop/eda/orfs-lock.json',
+  supervisor,
+  'app.asar.unpacked/plugins/dsh/agent/host.mjs',
+  'app.asar.unpacked/node_modules/@chipgo/core/package.json',
+  'app.asar.unpacked/node_modules/@chipgo/core/src/index.mjs',
+  ...[
+    'main.cjs', 'preload.cjs', 'host.cjs', 'host-bootstrap.cjs', 'agent-host.cjs',
+    'profile.cjs', 'runtime/bindings.cjs', 'runtime/manifest-fs.mjs',
+    'runtime/host-preload.cjs', 'runtime/trial-gate.cjs', 'runtime/runtime-gate.cjs',
+  ].map(name => 'app.asar.unpacked/desktop/src/' + name),
+].sort();
+
+function startupDigest(resources) {
+  const parents = new Set();
+  const files = startupEntries.filter(name => {
+    let dir = resources;
+    for (const part of name.split('/').slice(0, -1)) {
+      dir = path.join(dir, part);
+      if (parents.has(dir)) continue;
+      const stat = fs.lstatSync(dir, {throwIfNoEntry: false});
+      if (!stat) return false;
+      check(stat.isDirectory(), name);
+      parents.add(dir);
+    }
+    const stat = fs.lstatSync(path.join(resources, name), {throwIfNoEntry: false});
+    if (!stat) return false;
+    check(stat.isFile() && stat.nlink === 1, name);
+    return true;
+  });
+  return digestFiles(resources, files).sha256;
 }
 
-function installation(resources, approved) {
-  const hash = createHash('sha256').update(JSON.stringify([path.resolve(resources), approved]));
-  let supported = true;
-  let precise = false;
-  return {
-    // During full verification these stats come from the very same handles
-    // as the measured bytes. Never seal a second, later snapshot of the tree.
-    add(name, stat) {
-      check(stat.isFile() && stat.nlink === 1n, name);
-      if (stat.ino === 0n || stat.ctimeNs <= 0n) supported = false;
-      if (stat.ctimeNs % 1000000n !== 0n) precise = true;
-      hash.update(JSON.stringify(name) + ' ' + [
-        stat.dev, stat.ino, stat.mode, stat.size, stat.birthtimeNs, stat.ctimeNs, stat.mtimeNs,
-      ].join(' ') + '\n');
-      return startupFile(name) ? hash : null;
-    },
-    finish: () => supported && precise ? hash.digest('hex') : null,
-  };
-}
-
-async function unchanged(resources, approved, files, checkpoint) {
-  const metadata = installation(resources, approved);
-  const critical = fileDigest(metadata);
-  const inventory = names.flatMap(name => files[name]);
-  const stats = new Map();
-  if (approved.target === 'win32-x64') {
-    await parallel(inventory, async name => {
-      if (!startupFile(name))
-        stats.set(name, await fs.promises.lstat(path.join(resources, name), {bigint: true}));
-    });
-  }
-  for (const name of inventory) {
-    const file = path.join(resources, name);
-    if (startupFile(name)) critical.append(name, fs.openSync(file, readFlags));
-    else metadata.add(name, stats.get(name) || fs.lstatSync(file, {bigint: true}));
-  }
-  return metadata.finish() === checkpoint.fingerprint;
-}
-
-// Runs only on the startup worker. Packaging keeps the synchronous API.
-async function verifyStartupSet(resources, options, onProgress, {checkpoint, onMeasured} = {}) {
+function verifyStartupSet(resources, options) {
   try {
     const approved = approval(resources, options);
-    const inventory = options.target === 'win32-x64' ? await windowsFiles(resources) : listFiles(resources);
-    const files = bundleFiles(resources, options, true, inventory);
-    const total = names.reduce((count, name) => count + files[name].length, 0);
-    let done = 0;
-    const checked = () => onProgress(++done, total);
-    onProgress(0, total);
-    if (checkpoint?.id === approved.id && checkpoint.sequence === approved.sequence && hex(checkpoint.fingerprint) &&
-        await unchanged(resources, approved, files, checkpoint)) {
-      onProgress(total, total);
-      onMeasured?.('metadata');
-      return approved;
-    }
-    const metadata = installation(resources, approved);
-    const components = inspectBundle(resources, options, files);
-    for (const name of names) {
-      const digest = options.target === 'win32-x64'
-        ? await digestWithReadAhead(resources, files[name], checked, metadata)
-        : digestFiles(resources, files[name], checked, metadata);
-      Object.assign(components[name], digest);
-    }
-    matchSet(approved, measuredSet(options, components));
-    onMeasured?.('full', metadata.finish());
+    check(approved.startupSha256 === startupDigest(resources), 'startup digest');
     return approved;
   } catch (error) {
     throw incompatible(error);
@@ -498,5 +410,5 @@ module.exports = {
   measureBundledSet,
   verifyBundledSet,
   verifyStartupSet,
-  windowsReadAhead,
+  startupDigest,
 };

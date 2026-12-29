@@ -12,11 +12,11 @@ Desktop bundles [Python 3.12](../../desktop/src/runtime/python-lock.json). Sourc
 | Ubuntu 26.04 LTS Desktop x64 | Use local Docker or follow the packaged app’s prompts to install dependencies and set up rootless Docker. |
 | Windows 11 x64 | Use Linux containers in Docker Desktop. Complete permission and restart prompts. Keep projects on a local drive accessible to Docker. |
 
-## Chat during startup
+## Startup and chat
 
-You can type before ChipGO finishes loading. Enter queues a message for a new chat in your default workspace. Esc cancels the queue and keeps the draft. Messages wait for the verified chat service. Opening the app without typing restores your usual session.
+The centered wafer animation shows startup progress. When loading finishes, ChipGO opens the chat directly so you can write and send messages in the usual editor. During upgrades, ChipGO batches writes to recovery snapshots to reduce disk I/O.
 
-ChipGO checks all application files on first launch, after an upgrade and when it detects changes. On later launches it can reuse a record protected by the operating system, check file metadata and verify essential startup files by content. If the record expires or secure storage is unavailable, ChipGO runs a full check.
+ChipGO checks the entire application inventory when building and verifying release packages. At launch it checks component versions, protocols and the contents of key entry points without walking the installation directory. It also checks the Node.js executable before starting the workspace process.
 
 Docker starts independently. You can review history and chat while the image is downloading. Local EDA tasks wait for a verified runtime. If preparation fails, choose **Retry** or run a full environment check in Settings.
 

@@ -21,9 +21,11 @@ function bindRuntime(shell = path.resolve(__dirname, '../..')) {
   const webHost = path.basename(path.dirname(shell)) === 'app.asar.unpacked' &&
     process.env.EDA_STUDIO_DSH_SHELL === '1' && process.send && require('node:worker_threads').isMainThread &&
     process.argv[1] === path.join(runtime, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
+  const preload = webHost && require('./host-preload.cjs').hostPreload(runtime);
   return registerHooks({
-    ...(webHost && require('./host-preload.cjs').hostPreload(runtime)),
+    ...preload,
     resolve(name, context, next) {
+      if (preload && name === 'node:fs') return preload.resolve(name, context, next);
       if (!name.startsWith('@deepseek-ai/') || !sources.some(prefix => context.parentURL?.startsWith(prefix)))
         return next(name, context);
       const resolved = next(name, {...context, parentURL: anchor});

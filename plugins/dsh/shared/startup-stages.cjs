@@ -4,7 +4,6 @@
 // measurable progress stays at its checkpoint until it finishes.
 const stages = {
   launch: {percent:0, zh:'准备启动', text:'Preparing to start'},
-  components: {percent:1, zh:'正在校验应用文件', text:'Verifying application files'},
   activation: {percent:22, zh:'正在准备工作区和会话', text:'Preparing workspaces and sessions'},
   'docker-check': {percent:25, zh:'正在检查本机 Docker', text:'Checking local Docker'},
   'docker-install': {percent:27, zh:'正在安装 Docker Desktop', text:'Installing Docker Desktop'},

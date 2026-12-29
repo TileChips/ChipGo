@@ -265,3 +265,35 @@ for (const readable of [false, true]) {
     assert.equal(read(addedFile), 'new');
   });
 }
+
+test('bulk history snapshots restore nested receipts, empty files and directories after interruption', t => {
+  const {root,workspace,store,write,read,reopen} = upgrade(t);
+  const folder = workspace + '/task/cost/v1';
+  for (let i=0;i<140;i++) write(folder + '/' + i + '.json', String(i));
+  write(workspace + '/operations/one/result.json','');
+  fs.mkdirSync(path.join(root,workspace,'empty'));
+  const trial = store.begin();
+  assert.equal(fs.existsSync(path.join(root,'activation-snapshots',trial.snapshot,'task-history.sqlite')),true);
+  write(folder + '/7.json','changed');
+  write(folder + '/new.json','new');
+  fs.rmSync(path.join(root,workspace,'operations'),{recursive:true});
+  fs.rmdirSync(path.join(root,workspace,'empty'));
+  assert.equal(reopen().state.phase,'idle');
+  for (let i=0;i<140;i++) assert.equal(read(folder,i+'.json'),String(i));
+  assert.equal(read(workspace,'operations/one/result.json'),'');
+  assert.equal(fs.statSync(path.join(root,workspace,'empty')).isDirectory(),true);
+  assert.equal(fs.existsSync(path.join(root,folder,'new.json')),false);
+});
+
+test('a damaged bulk history snapshot cannot replace live data', t => {
+  const {root,workspace,store,write,read} = upgrade(t);
+  for(let i=0;i<134;i++) write(workspace+'/operations/'+i+'/operation.json',String(i));
+  const trial=store.begin();
+  const backup=path.join(root,'activation-snapshots',trial.snapshot,'task-history.sqlite');
+  const db=new (require('node:sqlite').DatabaseSync)(backup);
+  try { db.exec("UPDATE files SET data=x'00' WHERE data IS NOT NULL"); } finally { db.close(); }
+  write(workspace+'/task/task.json','retain');
+  assert.throws(()=>store.healthy(),/SNAPSHOT_CHANGED/);
+  assert.equal(store.recover().phase,'diagnostic');
+  assert.equal(read(workspace,'task/task.json'),'retain');
+});

@@ -33,6 +33,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
             breathing:getComputedStyle(meter, '::before').animationName,
             reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches,
             width:rect.width, height:rect.height, x:rect.x, y:rect.y,
+            centerOffset:Math.abs(rect.y + rect.height / 2 - innerHeight / 2),
             wafer:document.querySelector('#eda-boot-overlay > canvas.eda-boot-wafer')?.dataset.renderer,
             hasHint:!!document.getElementById('eda-boot-hint'),
             background:getComputedStyle(card).backgroundColor,
@@ -79,6 +80,7 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
     expect(host.some(sample=>sample.stage===localized(sample,'正在加载 ChipGO 界面','Loading the ChipGO interface'))).toBe(true);
     expect(samples.some(sample=>sample.hasHint)).toBe(false);
     for (const item of samples) {
+      expect(item.centerOffset).toBeLessThanOrEqual(1);
       expect(item.fill).toMatch(/^linear-gradient\(90deg,/);
       expect(item.breathing).toBe(item.reducedMotion || item.progress === 100 ? 'none' : 'eda-startup-breathe');
     }

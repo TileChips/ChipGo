@@ -32,6 +32,7 @@ export function buildComponentSet(resources, {target, channel, sequence = Date.n
       sequence,
       expiresAt: expiry.toISOString(),
       ...measured,
+      startupSha256: compatibility.startupDigest(resources),
     },
     {target, channel},
   );

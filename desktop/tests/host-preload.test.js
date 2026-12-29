@@ -58,6 +58,46 @@ test('preload rejects escape paths, duplicate keys, truncated and trailing data'
   }
 });
 
+test('only the two matching scanners reuse verified UTF-8 manifests, never user files or global fs', async t => {
+  const {stagePreload} = await import('../scripts/stage-dsh-runtime.mjs');
+  const {root, write} = fixture(t);
+  const original = fs.readFileSync;
+  const bundle = write('dep/package.json', '{"version":"1"}');
+  const personal = path.join(root, 'package.json');
+  fs.writeFileSync(personal, 'profile');
+  const imports = [];
+  for (const pkg of ['dsh', 'dsh-app-boot', 'dsh-client-modules', 'other']) {
+    const name = '@deepseek-ai/' + pkg;
+    write(name + '/package.json', JSON.stringify({name, type:'module', version:'test'}));
+    imports.push(pathToFileURL(write(name + '/lib/index.js',
+      "import fs, {readFileSync} from 'node:fs'; export const readers = [readFileSync, fs.readFileSync];")).href);
+  }
+  stagePreload(root);
+  stagePreload(root, true);
+  const preload = hostPreload(root);
+  const handle = require('node:module').registerHooks(preload);
+  try {
+    for (const [i, url] of imports.entries()) {
+      for (const read of (await import(url)).readers) {
+        assert.equal(read === original, i === 0 || i === 3);
+        assert.equal(read(bundle, 'utf8'), '{"version":"1"}');
+        assert.deepEqual(read(bundle), original(bundle));
+        assert.equal(read(personal, 'utf8'), 'profile');
+      }
+    }
+    assert.equal(fs.readFileSync, original);
+    fs.writeFileSync(bundle, '{"version":"2"}');
+    assert.throws(() => stagePreload(root, true), /preload mismatch/);
+    assert.equal(original(bundle, 'utf8'), '{"version":"2"}');
+  } finally { handle.deregister(); }
+  const scanner = {parentURL:imports[1]};
+  for (const descriptor of ['{"name":"@deepseek-ai/dsh","type":"module","version":"different"}', '{']) {
+    write('@deepseek-ai/dsh/package.json', descriptor);
+    stagePreload(root);
+    assert.equal(hostPreload(root).resolve('node:fs', scanner, name => name), 'node:fs');
+  }
+});
+
 test('staging prunes compiled TS sources and upstream tests only in the reviewed packages', async t => {
   const {filterRuntimeFiles} = await import('../scripts/stage-dsh-runtime.mjs');
   const {root, write} = fixture(t);

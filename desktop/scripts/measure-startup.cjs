@@ -1,5 +1,6 @@
-// Record the first usable local input separately from the verified Host UI.
+// Time the real conversation editor from process launch, including the splash and its final fade.
 const launch = require('../tests/helpers/credential-launch.cjs');
+const connect = require('../tests/helpers/native-api.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const {setTimeout:delay} = require('node:timers/promises');
@@ -21,28 +22,26 @@ async function main() {
       ...(exe ? {executablePath:exe,args:[]} : {args:[path.join(desktop,'src/main.cjs')]})});
     try {
       const page = await app.firstWindow({timeout:180000});
-      let visibleMs, composerMs;
-      while (elapsed() < 180000 && (!visibleMs || !composerMs)) {
-        const sample = await app.evaluate(async ({BrowserWindow}) => {
-          const window = BrowserWindow.getAllWindows()[0];
-          const view = window?.contentView.children.find(child => child.webContents?.getURL().endsWith('/launch-composer.html'));
-          const input = view && await view.webContents.executeJavaScript(
-            'Boolean(document.querySelector("textarea:not([disabled]):not([readonly])")?.placeholder)');
-          return {visible:!!window?.isVisible(), input};
-        });
-        if (sample.visible) visibleMs ??= elapsed();
-        if (sample.visible && sample.input) composerMs ??= elapsed();
-        if (visibleMs && composerMs) break;
-        if (await page.locator('[data-phase=hero] [role=textbox]').count().catch(()=>0)) break;
+      while (!await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0]?.isVisible())) {
+        if (elapsed() >= 180000) throw Error('Main window was not shown');
         await delay(20);
       }
-      if (!composerMs) throw Error('Launch composer was not available');
-      await page.locator('[data-phase=hero] [contenteditable=true][role=textbox]').first().waitFor({timeout:180000});
+      const visibleMs = elapsed();
+      const editor = page.locator('[data-phase=hero] [contenteditable=true][role=textbox]').first();
+      await editor.waitFor({state:'visible',timeout:180000});
       await page.locator('#eda-boot-overlay').waitFor({state:'detached',timeout:180000});
+      // The isolated profile has no model account. Use the product's own
+      // dismissal action before checking that the real editor receives clicks.
+      const api = await connect(data);
+      try { await api.native('model-setup',{action:'dismiss'}); }
+      finally { api.close(); }
+      // Playwright verifies the editor actually receives pointer events, without changing the draft.
+      await editor.click({trial:true,timeout:30000});
+      if (!await editor.isEditable()) throw Error('The conversation editor is read-only');
       const readyMs = elapsed();
       const log = fs.readFileSync(path.join(data, 'dsh-shell.log'), 'utf8');
       const verification = [...log.matchAll(/Component verification ms=(\d+) mode=(\w+)/g)].at(-1);
-      results.push({mode,visibleMs,composerMs,readyMs,...(verification &&
+      results.push({mode,visibleMs,readyMs,...(verification &&
         {verificationMs:Number(verification[1]),verificationMode:verification[2]})});
       console.log(JSON.stringify(results.at(-1)));
     } finally { await app.close(); }

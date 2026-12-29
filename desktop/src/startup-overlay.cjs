@@ -211,7 +211,6 @@ function installBootOverlay(copyTable, brandMark, appearance, wordmarkSrc, sansF
   // Preserve the element id for loading-state/API compatibility; it has no
   // card surface, border, backdrop or enclosing shadow.
   const card = element('div', 'eda-boot-card', 'position:relative;display:flex;flex-direction:column;align-items:center;width:360px;max-width:calc(100vw - 48px);padding:24px 0;text-align:center;border:0;border-radius:0;background:transparent;backdrop-filter:none;box-shadow:none;box-sizing:border-box;');
-  if (appearance.launchComposer) card.style.transform = 'translateY(-104px)';
   const mark = element('img', 'eda-boot-mark', `display:block;width:72px;height:72px;margin-bottom:24px;filter:drop-shadow(0 8px 14px hsl(${hue} 35% 20% / ${dark ? '.24' : '.1'}));`);
   mark.setAttribute('src', brandMark);
   mark.setAttribute('alt', '');

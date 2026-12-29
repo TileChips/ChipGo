@@ -4,38 +4,20 @@
 // checking and restoring a large history must never block the native window.
 const {parentPort, workerData} = require('node:worker_threads');
 const {verifyStartupSet} = require('./compatibility.cjs');
-const {activeCheckpoint} = require('./activation.cjs');
 const {openDesktopSet} = require('./desktop-components.cjs');
 const {resources, userData, target, channel, apiOnly, rollback} = workerData;
 let components;
-let measurement;
 
 function state() {
   return {trial: components.trial, status: components.status()};
 }
 
-async function open() {
+function open() {
   const start = performance.now();
-  const checkpoint = rollback ? null : activeCheckpoint(userData, workerData.checkpoint);
-  let last = -Infinity;
-  let fingerprint;
-  function progress(done, total) {
-    const now = performance.now();
-    if (done !== total && now - last < 100) return;
-    last = now;
-    parentPort.postMessage({progress: {done, total}});
-  }
-  const verified = await verifyStartupSet(resources, {target, channel}, progress, {
-    checkpoint,
-    onMeasured(mode, value) {
-      fingerprint = value;
-      parentPort.postMessage({verifiedMs: Math.round(performance.now() - start), mode});
-    },
-  });
+  const verified = verifyStartupSet(resources, {target, channel});
+  parentPort.postMessage({verifiedMs: Math.round(performance.now() - start), mode: 'entries'});
   components = openDesktopSet(userData, verified, {apiOnly, rollback});
-  if (fingerprint) measurement = {id: verified.id, sequence: verified.sequence, fingerprint};
-  return {...state(), expectedSessions: components.expectedSessions,
-    measurement: components.trial ? null : measurement};
+  return {...state(), expectedSessions: components.expectedSessions};
 }
 
 function run(action, data) {
@@ -54,7 +36,7 @@ function run(action, data) {
       return require('../setup/managed-runtime.cjs').markRuntimeReady({...data, userData});
     case 'commit':
       components.commit();
-      return {...state(), measurement};
+      return state();
     case 'fail':
       components.fail('TRIAL_FAILED');
       return state();

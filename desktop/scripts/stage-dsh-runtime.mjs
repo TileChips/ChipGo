@@ -24,7 +24,7 @@ function receipt(platform, arch) {
 }
 
 // Keep original files for native resolution and detached launchers. Batch
-// small scripts so the packaged Host can load them with one sequential read.
+// small scripts and package manifests for one sequential read by the Host.
 export function stagePreload(runtime, check = false) {
   const file = path.join(runtime, 'preload.zst');
   const entries = check ? unpackHostPreload(fs.readFileSync(file)) : new Map();
@@ -33,7 +33,7 @@ export function stagePreload(runtime, check = false) {
     for (const item of fs.readdirSync(directory, {withFileTypes:true})) {
       const name = relative + item.name;
       if (item.isDirectory()) visit(name + '/');
-      else if (item.isFile() && /^[\w@./-]+\.[cm]?js$/.test(name)) {
+      else if (item.isFile() && /^[\w@./-]+(?:\.[cm]?js|\/package\.json)$/.test(name)) {
         const script = path.join(directory, item.name);
         if (fs.statSync(script).size > 16384) continue;
         const bytes = fs.readFileSync(script);

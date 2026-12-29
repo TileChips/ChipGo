@@ -77,16 +77,6 @@ function readState(file) {
   return validate(JSON.parse(fs.readFileSync(file, 'utf8')));
 }
 
-// This check only determines whether to force full verification. Activation
-// still acquires the exclusive lock and handles recovery independently.
-function activeCheckpoint(userData, checkpoint) {
-  if (!checkpoint || !inspect(userData)?.isDirectory() ||
-      inspect(path.join(userData, 'activation.journal'))) return null;
-  const state = readState(path.join(userData, 'activation.json'));
-  return state?.phase === 'idle' && state.active === checkpoint.id &&
-    state.highestSequence === checkpoint.sequence ? checkpoint : null;
-}
-
 function writeState(file, state) {
   const tmp = file + '.' + randomUUID();
   const fd = fs.openSync(tmp, 'wx', 0o600);
@@ -306,4 +296,4 @@ function openActivation(
   }
 }
 
-module.exports = {transition, openActivation, activeCheckpoint, DEFAULT_PATHS};
+module.exports = {transition, openActivation, DEFAULT_PATHS};

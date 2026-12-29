@@ -56,139 +56,92 @@ function windowsBundle(t) {
   return {root, resources, options, target, file, write, helper, image};
 }
 
-function testKeyring() {
-  const keys = new Map();
-  return {
-    getSelectedStorageBackend: () => 'gnome_libsecret',
-    isAsyncEncryptionAvailable: async () => true,
-    async encryptStringAsync(value) {
-      const token = crypto.randomBytes(32);
-      keys.set(token.toString('hex'), value);
-      return token;
-    },
-    async decryptStringAsync(token) {
-      return {result: keys.get(token.toString('hex'))};
-    },
-  };
+function startupBundle(t) {
+  const bundle = windowsBundle(t);
+  for (const name of [
+    'app.asar.unpacked/desktop/src/main.cjs',
+    'app.asar.unpacked/desktop/src/host-bootstrap.cjs',
+    'app.asar.unpacked/desktop/src/runtime/bindings.cjs',
+    'app.asar.unpacked/desktop/src/runtime/host-preload.cjs',
+    'app.asar.unpacked/desktop/src/runtime/manifest-fs.mjs',
+    'dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js',
+    'dsh-runtime/preload.zst',
+  ]) bundle.write(name, 'startup entry');
+  return bundle;
 }
 
-test('startup checkpoint requires secure storage, an intact record and an active, unchanged set', async t => {
+test('cold and repeat startup check entries without enumerating or opening loose dependencies', async t => {
   const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
-  const {openComponents} = require('../src/runtime/component-startup.cjs');
-  const {root, resources, options, file, helper, write} = windowsBundle(t);
-  const userData = path.join(root, 'profile');
-  const record = path.join(userData, 'component-checkpoint.json');
-  const storage = testKeyring();
-  const modes = [];
-  const start = (keyring = storage) => openComponents({...options, resources, userData}, {
-    storage: keyring, onVerified: (_ms, mode) => modes.push(mode),
-  });
-  async function check(mode, keyring) {
-    const instance = await start(keyring);
-    await instance.close();
-    assert.equal(modes.at(-1), mode);
-  }
-  write('dsh-runtime/preload.zst', 'preload');
+  const {verifyStartupSet, verifyBundledSet} = require('../src/runtime/compatibility.cjs');
+  const {resources, options, file, write} = startupBundle(t);
+  const loose = 'dsh-runtime/node_modules/fixture/lib';
+  for (let i = 0; i < 32; i++) write(loose + '/file-' + i + '.js', 'dependency');
   const approved = buildComponentSet(resources, options);
-  await check('full');
-  write(helper.replace(/\.exe$/, '.log'), 'diagnostic output');
-  await check('metadata');
-  const original = JSON.parse(fs.readFileSync(record, 'utf8'));
-  fs.writeFileSync(record, JSON.stringify({...original, fingerprint: '1'.repeat(64)}));
-  await check('full');
-  fs.writeFileSync(record, '{');
-  await check('full');
-  await check('full', null);
-  await check('full', {...storage, isAsyncEncryptionAvailable: async () => false});
-  await check('metadata');
-  fs.copyFileSync(path.join(userData, 'activation.json'), path.join(userData, 'activation.journal'));
-  await check('full');
-  const before = fs.statSync(file(helper));
-  write(helper, 'broken');
-  fs.utimesSync(file(helper), before.atime, before.mtime);
-  await assert.rejects(start(), /INCOMPATIBLE id/);
-  write(helper, 'helper');
-  await check('full');
-  const alias = path.join(root, 'linked-helper');
-  fs.linkSync(file(helper), alias);
-  await assert.rejects(start(), /INCOMPATIBLE/);
-  fs.unlinkSync(alias);
-  write('dsh-runtime/extra.js', 'unknown');
-  await assert.rejects(start(), /INCOMPATIBLE id/);
-  fs.unlinkSync(file('dsh-runtime/extra.js'));
-  fs.unlinkSync(file('dsh-runtime/preload.zst'));
-  await assert.rejects(start(), /INCOMPATIBLE id/);
-  write('dsh-runtime/preload.zst', 'changed');
-  await assert.rejects(start(), /INCOMPATIBLE id/);
-  fs.unlinkSync(file(helper.replace(/\.exe$/, '.log')));
-  const next = buildComponentSet(resources, {...options, sequence: approved.sequence + 1});
-  const trial = await start();
-  try {
-    assert.equal(trial.trial, true);
-    assert.equal(modes.at(-1), 'full');
-    assert.equal(JSON.parse(fs.readFileSync(record)).id, approved.id);
-    await assert.rejects(trial.prepareEngine(), /Incomplete ChipGO Python runtime/);
-    await trial.commit();
-    assert.equal(JSON.parse(fs.readFileSync(record)).id, next.id);
-  } finally {
-    await trial.close();
+  const access = ['readdirSync','lstatSync','statSync','openSync','readFileSync']
+    .map(name => [name, t.mock.method(fs, name)]);
+  const verify = () => verifyStartupSet(resources, options);
+  assert.deepEqual(verify(), approved);
+  assert.deepEqual(verify(), approved);
+  for (const [method, spy] of access) {
+    const calls = spy.mock.calls.map(call => call.arguments[0]).filter(name => typeof name === 'string');
+    spy.mock.restore();
+    assert.ok(!calls.some(name => name.startsWith(file('dsh-runtime/node_modules/fixture'))), method);
+    if (method === 'readdirSync') assert.ok(!calls.includes(file('dsh-runtime/node_modules')));
   }
-  await check('metadata');
+  write(loose + '/file-1.js', 'tampered');
+  assert.throws(() => verifyBundledSet(resources, options), /INCOMPATIBLE/);
 });
 
-test('startup metadata path avoids opening arbitrary dependencies and still hashes the launcher and preload', async t => {
+test('startup rejects modified or missing entry bytes and incompatible approvals', async t => {
   const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
   const {verifyStartupSet} = require('../src/runtime/compatibility.cjs');
-  const {resources, options, helper, write} = windowsBundle(t);
-  const entry = 'app.asar.unpacked/desktop/src/runtime/bindings.cjs';
-  write(entry, 'entry');
-  write('dsh-runtime/preload.zst', 'preload');
+  const {resources, options, file, write} = startupBundle(t);
   const approved = buildComponentSet(resources, options);
-  let checkpoint;
-  await verifyStartupSet(resources, options, () => {}, {
-    onMeasured: (mode, fingerprint) => { checkpoint = {...approved, fingerprint}; },
-  });
-  const opens = t.mock.method(fs, 'openSync');
-  let mode;
-  await verifyStartupSet(resources, options, () => {}, {
-    checkpoint, onMeasured: value => { mode = value; },
-  });
-  assert.equal(mode, 'metadata');
-  const paths = opens.mock.calls.map(call => path.relative(resources, call.arguments[0]).split(path.sep).join('/'));
-  assert.ok(paths.includes(entry));
-  assert.ok(paths.includes('dsh-runtime/preload.zst'));
-  assert.ok(!paths.includes(helper));
+  const verify = () => verifyStartupSet(resources, options);
+  assert.deepEqual(verify(), approved);
+  for (const name of ['app.asar', 'app.asar.unpacked/desktop/src/main.cjs',
+      'dsh-runtime/preload.zst', 'dsh-runtime/node_modules/@deepseek-ai/dsh/lib/bin.js',
+      'chipgo-workbench/lib/client.js', 'host-runtime/runtime.json']) {
+    const original = fs.readFileSync(file(name));
+    const before = fs.statSync(file(name));
+    write(name, 'x'.repeat(original.length));
+    fs.utimesSync(file(name), before.atime, before.mtime);
+    assert.throws(verify, /INCOMPATIBLE/, name);
+    fs.unlinkSync(file(name));
+    assert.throws(verify, /INCOMPATIBLE/, name);
+    fs.writeFileSync(file(name), original);
+  }
+  assert.deepEqual(verify(), approved);
+  assert.throws(() => verifyStartupSet(resources, {...options, channel:'preview'}), /INCOMPATIBLE/);
+  write('component-set.json', {...approved, expiresAt:'2000-01-01T00:00:00.000Z'});
+  assert.throws(verify, /INCOMPATIBLE/);
 });
 
-test('background startup verifies every file, retains the activation lock and rejects changed bytes', async t => {
+test('background startup verifies entries without file progress and retains the activation lock', async t => {
   const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
   const {openComponents} = require('../src/runtime/component-startup.cjs');
-  const {root, resources, options, file, write, helper} = windowsBundle(t);
+  const {root, resources, options, write} = startupBundle(t);
   const userData = path.join(root, 'profile');
   const start = callbacks => openComponents({...options, resources, userData}, callbacks);
-  for (let i = 0; i < 32; i++) write('dsh-runtime/file-' + i, String(i));
-  write('dsh-runtime/large', 'x'.repeat(600000));
   const approved = buildComponentSet(resources, options);
-  write(helper.replace(/\.exe$/, '.log'), 'runtime output');
   let ticking = false;
-  const progress = [];
+  const events = [];
   setImmediate(() => { ticking = true; });
-  const instance = await start({onProgress: item => progress.push({...item, ticking})});
+  const instance = await start({
+    onProgress: () => events.push('progress'),
+    onVerified: (ms, mode) => events.push({mode, ticking, measured:Number.isFinite(ms)}),
+    get storage() { throw Error('Startup must not request a credential service'); },
+  });
   try {
     assert.equal(instance.id, approved.id);
     assert.equal(instance.trial, false);
-    assert.equal(progress[0].done, 0);
-    assert.ok(progress[0].ticking);
-    assert.ok(progress[0].total > 32);
-    assert.equal(progress.at(-1).done, progress[0].total);
+    assert.deepEqual(events, [{mode:'entries', ticking:true, measured:true}]);
     await assert.rejects(start(), /ACTIVATION_LOCKED/);
   } finally {
     await instance.close();
   }
-  write(helper, 'broken');
-  await assert.rejects(start(), /INCOMPATIBLE id/);
-  write(helper, 'helper');
-  fs.unlinkSync(file(helper.replace(/\.exe$/, '.log')));
+  write('app.asar', 'broken');
+  await assert.rejects(start(), /INCOMPATIBLE/);
   write('app.asar', 'new shell');
   const next = buildComponentSet(resources, {...options, sequence:approved.sequence + 1});
   const trial = await start();
@@ -196,6 +149,7 @@ test('background startup verifies every file, retains the activation lock and re
     assert.equal(trial.id, next.id);
     assert.ok(trial.trial);
     assert.equal(trial.status().restart, true);
+    await assert.rejects(trial.prepareEngine(), /Incomplete ChipGO Python runtime/);
     await trial.commit();
     assert.equal(trial.trial, false);
     assert.equal(trial.status().restart, false);
