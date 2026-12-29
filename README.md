@@ -82,7 +82,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 [Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
 
-Keep the computer online during initial setup. Complete the Docker prompts, run the environment check and configure your model provider and credentials. Finish active tasks and back up projects, sessions and reports before upgrading. [Verify the installer](docs/en/RELEASING.md#verify-downloads) · [Local setup](docs/en/EDA_ENVIRONMENT.md) · [SSH execution](docs/en/SSH_BACKEND.md)
+Stay online during setup and grant any Docker permissions requested by the system. ChipGO automatically checks the local toolchain image and downloads it if missing. Configure your model provider and credentials in Settings. Finish active tasks and back up projects, sessions and reports before upgrading. [Verify the installer](docs/en/RELEASING.md#verify-downloads) · [Local setup](docs/en/EDA_ENVIRONMENT.md) · [SSH execution](docs/en/SSH_BACKEND.md)
 
 ## <img src="docs/brand/chipgo/readme/icons/example.svg" width="32" align="absmiddle" alt="">Run the bundled example
 

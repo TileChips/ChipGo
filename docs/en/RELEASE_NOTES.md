@@ -8,12 +8,13 @@ ChipGO Desktop separates the design engine, agent and Workbench into independent
 - **Antenna and electrical repair.** ChipGO traces KLayout markers to input ports and hard macro outputs. Nangate45 supports batch isolation after clock tree synthesis and driver sizing against measured loads. Timing limits, electrical checks and DRC remain in effect.
 - **Remote diagnosis.** ChipGO fetches small reports from SSH jobs on demand. When KLayout traces a spacing violation to a standard cell, the agent can propose excluding that cell, rerunning synthesis and repeating every signoff check.
 - **SSH recovery.** Layouts and large artifacts download over separate connections. After reconnecting, ChipGO checks the remote receipt and notifies the agent so it can continue without resubmitting completed work.
-- **First launch.** The loading screen shows download progress and the current stage as Docker pulls the toolchain image.
+- **Responsive startup.** ChipGO verifies application files and prepares session history in the background. The startup window shows verification progress. Windows opens multiple files at a time while preserving the order of the integrity checks.
+- **Docker setup.** ChipGO reuses the verified local image or downloads the pinned image automatically. The loading screen shows download progress. The image selector remains available on request.
 - **Parallel exploration.** For fixed RTL, the lead agent can compare up to three configurations from one checkpoint in local ORFS. ChipGO monitors routing progress and can stop a trial that consistently trails the same peer. Early stopping is off by default.
 - **Timing diagnosis.** Read-only specialists can trace a path through pins, nets and cells to available RTL sources. ChipGO separates cell and wire delay when connectivity and timing evidence support the calculation.
 - **Experiment history.** The agent retrieves comparable changes, their goals and regression limits. Missing or incompatible measurements leave the conclusion open. The selected configuration still requires a formal run and independent verification.
 
-Enable Linux containers in Docker. On first launch, pull the pinned toolchain from Docker Hub or build it locally with the bundled Dockerfile. ChipGO reuses the image after it passes verification.
+Enable Linux containers in Docker. Startup normally requires no image selection. To build from the bundled Dockerfile, schedule a build in Settings or start ChipGO with `--choose-image`.
 
 Check Docker and the active image in General → Execution environment. Finish active jobs before changing the job limit, memory reserve or image source. Save, restart the app and run the full environment check.
 

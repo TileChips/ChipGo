@@ -148,8 +148,12 @@ test('image choice respects the manifest, the previous selection and a new user 
   assert.equal(await imageSource({lock,manifest,preferred:'build',choose:unexpected}),'manifest');
   assert.equal(await imageSource({lock,previous:{source:'build'},choose:unexpected}),'build');
   assert.equal(await imageSource({lock,preferred:'pull',previous:{source:'build'},choose:unexpected}),'pull');
-  assert.equal(await imageSource({lock,choose:()=> 'build'}),'build');
-  assert.equal(await imageSource({lock,choose:()=> 'cancel'}),'cancel');
+  assert.equal(await imageSource({lock,choose:unexpected}),'pull');
+  assert.equal(await imageSource({lock,previous:null,choose:unexpected}),'pull');
+  assert.equal(await imageSource({lock,askAgain:true,previous:{source:'pull'},choose:()=> 'build'}),'build');
+  assert.equal(await imageSource({lock,askAgain:true,choose:()=> 'cancel'}),'cancel');
+  assert.equal(await imageSource({lock,askAgain:true,preferred:'pull',choose:unexpected}),'pull');
+  assert.equal(await imageSource({lock,askAgain:true,manifest,choose:unexpected}),'manifest');
   assert.equal(await imageSource({lock}),'pull');
   assert.equal(await imageSource({lock:{},choose:unexpected}),'build');
   await assert.rejects(imageSource({lock:{},preferred:'pull'}),/No published/);

@@ -14,7 +14,7 @@ Desktop bundles [Python 3.12](../../desktop/src/runtime/python-lock.json). Sourc
 
 ## Select and check an image
 
-1. During initial setup, pull the pinned digest from [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) or build from the bundled [Dockerfile](../../toolchain/Dockerfile). Building downloads upstream dependencies. Desktop remembers the verified image.
+1. ChipGO checks the platform and digest of the local image automatically. If no matching image is available, it pulls the pinned image from [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) and shows download progress. You can also request a local build from the bundled [Dockerfile](../../toolchain/Dockerfile).
 2. Open **General → Execution environment**. The quick check reads Docker capacity, image ID and platform. The full check also runs tools. Run the full check before starting a design.
 3. Finish active jobs before adjusting the job limit, reserving memory or scheduling a pull or rebuild. Save and restart. To reopen the image selector, quit and start with `--choose-image`.
 4. If setup fails, check the Docker service, Linux container mode, free space and network. Retry or choose another source. A failed verification preserves the last verified record.

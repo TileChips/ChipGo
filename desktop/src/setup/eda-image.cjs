@@ -64,12 +64,14 @@ function hubImage(lock, repository) {
   return {...lock, image:'docker.io/'+name+'@'+lock.image_id};
 }
 
-async function imageSource({manifest, lock, repository, preferred, previous, choose}) {
+async function imageSource({manifest, lock, repository, preferred, previous, choose, askAgain = false}) {
   if (manifest !== undefined) return 'manifest';
   if (preferred && !['pull','build'].includes(preferred)) throw Error('CHIPGO_EDA_IMAGE_SOURCE must be pull or build');
   const canPull = lock.build?.published === true || !!repository;
-  const source = preferred || previous?.source ||
-    (canPull ? (choose ? await choose() : 'pull') : 'build');
+  // A missing receipt (including a changed daemon endpoint) is a normal first
+  // launch. The pull path inspects the pinned local image before any download.
+  const source = preferred || (!askAgain && previous?.source) ||
+    (canPull ? (askAgain && choose ? await choose() : 'pull') : 'build');
   if (source === 'pull' && !canPull)
     throw Error('No published image configured. Set CHIPGO_EDA_REPOSITORY or build locally.');
   if (!['pull','build','cancel'].includes(source)) throw Error('Choose pull or build for the EDA image');

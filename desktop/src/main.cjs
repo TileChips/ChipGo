@@ -3,6 +3,10 @@ const {sessionIdentity} = require('../../plugins/dsh/shared/session-id.cjs');
 // Electron entry for the official DeepSeek Harness Web UI and ChipGO plugins.
 
 const {app, BrowserWindow, dialog, ipcMain, session, shell, nativeTheme, desktopCapturer, screen} = require('electron');
+// libuv sizes its shared pool on first use. Limit this default to the installed
+// Windows shell and drop it before launching Docker, the Host or user tools.
+const sizeWindowsPool = app.isPackaged && process.platform === 'win32' && process.env.UV_THREADPOOL_SIZE === undefined;
+if (sizeWindowsPool) process.env.UV_THREADPOOL_SIZE = String(require('./runtime/compatibility.cjs').windowsReadAhead);
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -905,7 +909,9 @@ async function qualifyDesktop() {
   },pid,componentSet.expectedSessions);
   if (quitting || !win || win.isDestroyed() || current.proc?.pid!==pid || current!==host)
     throw Error('TRIAL_INTERRUPTED');
-  componentSet.commit();
+  await componentSet.commit();
+  if (quitting || !win || win.isDestroyed() || current !== host || current.proc?.pid !== pid)
+    throw Error('TRIAL_INTERRUPTED');
   await current.openTrial(componentSet.id);
   checkingComponents=false;
   log('Component trial healthy '+componentSet.id);
@@ -1139,16 +1145,35 @@ app.whenReady().then(async () => {
       // No Host, engine or downloaded component runs before verification.
       if (!apiOnly) await createWindow();
       const started = performance.now();
-      const {verifyBundledSet} = require('./runtime/compatibility.cjs');
-      const approved = verifyBundledSet(process.resourcesPath, {
+      const {openComponents} = require('./runtime/component-startup.cjs');
+      const label = startupStages.components[uiLanguage() === 'zh' ? 'zh' : 'text'];
+      if (!apiOnly) await startupProgress('components');
+      componentSet = await openComponents({
+        resources:process.resourcesPath, userData,
         target:process.platform+'-'+process.arch,channel:privateCollaborators?'preview':'stable',
-      });
-      log('Component verification ms=' + Math.round(performance.now() - started));
-      componentSet = require('./runtime/desktop-components.cjs').openDesktopSet(userData, approved, {
         apiOnly,rollback:process.argv.includes('--rollback-components'),
+      }, {
+        onProgress({done,total}) {
+          if (apiOnly || quitting) return;
+          const start = startupStages.components.percent;
+          const range = startupStages.activation.percent - start - 1;
+          const percent = start + Math.floor(range * done / total);
+          void startupProgress('components',percent,label+' · '+done+' / '+total);
+        },
+        onVerified(ms) {
+          log('Component verification ms=' + ms);
+          if (!apiOnly && !quitting) void startupProgress('activation');
+        },
+        onFailure(error) {
+          log('Component lock lost: '+error.message);
+          app.quit();
+        },
+      }).finally(() => {
+        if (sizeWindowsPool) delete process.env.UV_THREADPOOL_SIZE;
       });
+      if (quitting) { await componentSet.close(); return; }
       checkingComponents = componentSet.trial;
-      log('Verified desktop component set '+approved.id+' trial='+checkingComponents);
+      log('Verified desktop component set '+componentSet.id+' trial='+checkingComponents+' ms='+Math.round(performance.now()-started));
     }
     let firstLaunch = false;
     if (app.isPackaged || (!process.env.EDA_STUDIO_TEST_DATA && process.env.EDA_WORKSPACE)) {
@@ -1171,7 +1196,7 @@ app.whenReady().then(async () => {
         } : null,
         resources:app.isPackaged ? process.resourcesPath : null,
         userData, version:appVersion(), sourceWorkspace,
-        engine:app.isPackaged ? require('../../engine/runner/api/runtime.cjs').packagedEngine(process.resourcesPath) : undefined,
+        prepareEngine:componentSet?.prepareEngine,
         onStage:stage=>{
           if (stage !== 'docker-check') firstLaunch=true;
           log('Docker setup step='+stage);
@@ -1199,6 +1224,7 @@ app.whenReady().then(async () => {
         });
         return response === 0 && !quitting;
       });
+      if (quitting) return;
       if (!runtime) { app.quit(); return; }
       const {EDA_WORKSPACE:engineRoot,...dockerEnv}=runtime.env;
       Object.assign(process.env,dockerEnv);
@@ -1216,6 +1242,7 @@ app.whenReady().then(async () => {
       if (checkingComponents) await qualifyDesktop();
     }
   } catch (error) {
+    if (quitting) return;
     if (checkingComponents) {
       const committed=!componentSet.trial;
       try {
@@ -1223,7 +1250,7 @@ app.whenReady().then(async () => {
         const child=current?.proc;
         await current?.stop();
         if (child && child.exitCode===null && !child.signalCode) throw Error('ACTIVATION_BUSY');
-        componentSet.fail('TRIAL_FAILED');
+        await componentSet.fail();
       } catch (recovery) {log('Component recovery deferred: '+recovery.message);}
       host=null;
       checkingComponents=false;
@@ -1246,12 +1273,12 @@ app.whenReady().then(async () => {
 
 app.on('window-all-closed', () => { if (!apiOnly) app.quit(); });
 app.on('before-quit', event => {
+  quitting = true;
   workbenchProjection.close();
   if (hostStopFinished || !host) return;
   event.preventDefault();
   const current = host;
   host = null;
-  quitting = true;
   void current.stop().finally(() => {hostStopFinished = true; app.quit();});
 });
 process.on('uncaughtException', error => {

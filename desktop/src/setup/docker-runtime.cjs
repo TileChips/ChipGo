@@ -73,11 +73,18 @@ async function existingDocker(sourceWorkspace) {
   return env;
 }
 
-async function setupDocker({resources,userData,version,engine:reference,sourceWorkspace,onStage=()=>{},onProgress=()=>{},chooseImage,askAgain=false}) {
+async function setupDocker({resources,userData,version,engine:reference,prepareEngine,sourceWorkspace,onStage=()=>{},onProgress=()=>{},chooseImage,askAgain=false}) {
   onStage('docker-check');
   const {cli,endpoint,architecture}=await ensureDocker({onStage,linuxFallback:()=>prepareLinux({resources,userData,version,sourceWorkspace,onProgress,onStage})});
-  if (!sourceWorkspace) stageEngine(resources,userData,reference);
-  const workspace=sourceWorkspace || prepareEngineWorkspace(userData,reference);
+  let workspace = sourceWorkspace;
+  if (!sourceWorkspace) {
+    if (prepareEngine) {
+      ({engine:reference, workspace} = await prepareEngine());
+    } else {
+      stageEngine(resources,userData,reference);
+      workspace=prepareEngineWorkspace(userData,reference);
+    }
+  }
   const engine=engineDirectory(workspace);
   fs.mkdirSync(path.join(workspace, EDA_RUNTIME_RELATIVE),{recursive:true});
   const lock=JSON.parse(fs.readFileSync(path.join(engine,'orfs-lock.json'),'utf8'));
@@ -91,7 +98,7 @@ async function setupDocker({resources,userData,version,engine:reference,sourceWo
     ? require('../profile.cjs').takeImageRequest(userData) : null;
   const next=askAgain ? null : request;
   const source=await imageSource({manifest:manifestImage,lock,repository,
-    preferred:process.env.CHIPGO_EDA_IMAGE_SOURCE || next,previous:!askAgain && previous ? receipt.runtime : null,choose:chooseImage});
+    preferred:process.env.CHIPGO_EDA_IMAGE_SOURCE || next,previous:previous ? receipt.runtime : null,choose:chooseImage,askAgain});
   if (source==='cancel') return null;
   const recipe = source==='build' ? fs.readFileSync(sourceWorkspace
     ? path.join(sourceWorkspace,'toolchain/Dockerfile') : path.join(resources,'eda-setup/Dockerfile')) : null;

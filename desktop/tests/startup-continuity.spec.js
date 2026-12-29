@@ -102,8 +102,8 @@ test('launch keeps progress and unboxed brand geometry across the splash/Host ha
       await api.native('set-appearance',{theme,colorScheme});
       await api.native('set-window',{width,height:860,zoomFactor:1});
       const [stage, message, percent] = {
-        glacier: locale==='zh' ? ['online-files','正在下载并校验工具链文件','8%']
-          : ['docker-install','Installing Docker Desktop','4%'],
+        glacier: locale==='zh' ? ['online-files','正在下载并校验工具链文件','31%']
+          : ['docker-install','Installing Docker Desktop','27%'],
         jade: colorScheme==='dark' ? ['image-pull','正在准备 EDA 镜像','61%'] : ['images','正在检查 Python 和本地 EDA 镜像','52%'],
         amber: colorScheme==='light' ? ['image-pull','Preparing the EDA image','61%'] : ['verify','Checking the installed EDA tools','72%'],
         iris: ['interface',locale==='zh'?'正在加载 ChipGO 界面':'Loading the ChipGO interface','86%'],

@@ -14,7 +14,7 @@
 
 ## 选择与检查镜像
 
-1. 首次配置可从 [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) 按摘要拉取，或使用内置 [Dockerfile](../../toolchain/Dockerfile) 本地构建。构建需要联网获取上游依赖。通过检查后，桌面端记住已验证的镜像。
+1. 正常启动无需选择镜像来源。ChipGO 自动检查本地镜像，匹配平台和固定摘要后直接复用。缺少匹配镜像时按摘要从 [Docker Hub](https://hub.docker.com/r/chipgo/chipgo-toolchain) 拉取，加载页显示下载进度。如需使用内置 [Dockerfile](../../toolchain/Dockerfile) 构建，可手动选择本地构建。
 2. 在「通用设置 → 运行环境」查看镜像和资源。快速检查读取 Docker 容量、镜像 ID 和平台。完整自检还会运行工具。首次运行设计前，确认自检通过。
 3. 结束活动任务后，可调整并行任务数和预留内存，或预约下次启动重新拉取或构建。保存并重启。也可以退出应用后以 `--choose-image` 启动。
 4. 如果准备失败，检查 Docker 服务、Linux 容器模式、磁盘空间和网络，再重试或切换来源。失败的镜像不会替代已验证的记录。

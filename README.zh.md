@@ -82,7 +82,7 @@ irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 
 [下载 EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe)，校验后运行安装程序，从「开始」菜单打开应用。
 
-首次启动请保持联网，完成 Docker 配置和环境自检。在模型设置中填写服务地址和凭据。升级前结束运行中的任务并备份工程、会话和报告。[校验安装包](docs/zh/RELEASING.md#verify-downloads) · [本机环境](docs/zh/EDA_ENVIRONMENT.md) · [SSH 远程执行](docs/zh/SSH_BACKEND.md)
+首次启动请保持联网，按需完成 Docker 的系统授权。ChipGO 自动检查并复用本地工具镜像，缺失时自动下载，无需选择来源。在模型设置中填写服务地址和凭据。升级前结束运行中的任务并备份工程、会话和报告。[校验安装包](docs/zh/RELEASING.md#verify-downloads) · [本机环境](docs/zh/EDA_ENVIRONMENT.md) · [SSH 远程执行](docs/zh/SSH_BACKEND.md)
 
 ## <img src="docs/brand/chipgo/readme/icons/example.svg" width="32" align="absmiddle" alt="">运行内置示例
 

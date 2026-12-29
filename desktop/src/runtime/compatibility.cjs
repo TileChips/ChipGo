@@ -19,6 +19,7 @@ const protocols = Object.freeze({
   sessionWrite: 1,
 });
 const supervisor = 'app.asar.unpacked/engine/runner/supervisor.mjs';
+const windowsReadAhead = 16;
 const hex = (value) => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const version = (value) =>
   typeof value === 'string' && /^\d+\.\d+\.\d+(?:-[0-9a-zA-Z.-]+)?$/.test(value);
@@ -201,33 +202,72 @@ function listFiles(root) {
 
 // Prefix each stream with an unambiguous name, byte length and mode. Bound
 // memory independently of binary size and refuse a link swapped in at open.
-function digestFiles(root, files) {
+const readFlags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0);
+function fileDigest() {
   const hash = createHash('sha256');
   const buffer = Buffer.allocUnsafe(512 * 1024);
   let size = 0;
-  for (const name of files) {
-    const fd = fs.openSync(
-      path.join(root, name),
-      fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0),
-    );
-    try {
-      const stat = fs.fstatSync(fd);
-      check(stat.isFile(), name);
-      hash.update(JSON.stringify([name, stat.size, stat.mode & 0o7777]) + '\n');
-      let length = 0;
-      while (length < stat.size) {
-        const bytes = fs.readSync(fd, buffer, 0, Math.min(stat.size - length, buffer.length));
-        check(bytes > 0, name);
-        hash.update(buffer.subarray(0, bytes));
-        length += bytes;
+  return {
+    append(name, fd) {
+      try {
+        const stat = fs.fstatSync(fd);
+        check(stat.isFile(), name);
+        hash.update(JSON.stringify([name, stat.size, stat.mode & 0o7777]) + '\n');
+        let length = 0;
+        while (length < stat.size) {
+          const bytes = fs.readSync(fd, buffer, 0, Math.min(stat.size - length, buffer.length));
+          check(bytes > 0, name);
+          hash.update(buffer.subarray(0, bytes));
+          length += bytes;
+        }
+        check(fs.readSync(fd, buffer, 0, 1) === 0, name);
+        size += length;
+      } finally {
+        fs.closeSync(fd);
       }
-      check(fs.readSync(fd, buffer, 0, 1) === 0, name);
-      size += length;
-    } finally {
-      fs.closeSync(fd);
-    }
+    },
+    finish: () => ({size, sha256: hash.digest('hex')}),
+  };
+}
+
+function digestFiles(root, files, fileChecked) {
+  const digest = fileDigest();
+  for (const name of files) {
+    digest.append(name, fs.openSync(path.join(root, name), readFlags));
+    fileChecked?.();
   }
-  return {size, sha256: hash.digest('hex')};
+  return digest.finish();
+}
+
+// On Windows most cold-start I/O time is spent opening thousands of small
+// files. Overlap the opens, but consume the same handles in canonical order.
+// Never buffer entire files or trust a previous installation's measurements.
+async function digestWithReadAhead(root, files, fileChecked) {
+  const digest = fileDigest();
+  const pending = [];
+  let next = 0;
+  function enqueue() {
+    const file = path.join(root, files[next++]);
+    pending.push(new Promise(resolve => {
+      fs.open(file, readFlags, (error, fd) => resolve({error, fd}));
+    }));
+  }
+  try {
+    while (next < files.length && pending.length < windowsReadAhead) enqueue();
+    for (const name of files) {
+      const {error, fd} = await pending.shift();
+      if (error) throw error;
+      digest.append(name, fd);
+      if (next < files.length) enqueue();
+      fileChecked();
+    }
+    return digest.finish();
+  } finally {
+    await Promise.all(pending.map(async opening => {
+      const {error, fd} = await opening;
+      if (!error) fs.closeSync(fd);
+    }));
+  }
 }
 
 function digestComponent(root) {
@@ -240,7 +280,7 @@ function digestComponent(root) {
 const windowsHelperLog =
   'dsh-runtime/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-x64/dsh-cua-windows.log';
 
-function measureBundledSet(resources, {target, channel}, {installed = false} = {}) {
+function inspectBundle(resources, {target}, installed) {
   check(targets.includes(target), 'target');
   const files = Object.fromEntries(names.map((name) => [name, []]));
   for (const file of listFiles(resources)) {
@@ -292,25 +332,64 @@ function measureBundledSet(resources, {target, channel}, {installed = false} = {
       toolchainSha256: sha(bytes('eda-setup/toolchain-linux-x64.json')),
     },
   };
-  for (const name of names) Object.assign(components[name], digestFiles(resources, files[name]));
+  return {files, components};
+}
+
+function measuredSet({target, channel}, components) {
   const actual = {target, channel, components, protocols};
   return {id: componentSetId(actual), ...actual};
 }
 
+function measureBundledSet(resources, options, {installed = false} = {}) {
+  const {files, components} = inspectBundle(resources, options, installed);
+  for (const name of names) Object.assign(components[name], digestFiles(resources, files[name]));
+  return measuredSet(options, components);
+}
+
 // This manifest is sealed by the enclosing signed installer. Never use a
 // downloaded record or the writable component cache as a bundled approval.
+function approval(resources, options) {
+  const file = path.join(resources, 'component-set.json');
+  check(fs.lstatSync(resources).isDirectory(), 'resources');
+  const stat = fs.lstatSync(file);
+  check(stat.isFile() && stat.size < 64 * 1024, 'manifest');
+  return validateComponentSet(JSON.parse(fs.readFileSync(file, 'utf8')), options);
+}
+
+function incompatible(error) {
+  if (error.message.startsWith('INCOMPATIBLE')) return error;
+  return Error('INCOMPATIBLE packaged components', {cause: error});
+}
+
 function verifyBundledSet(resources, options) {
   try {
-    const file = path.join(resources, 'component-set.json');
-    check(fs.lstatSync(resources).isDirectory(), 'resources');
-    const stat = fs.lstatSync(file);
-    check(stat.isFile() && stat.size < 64 * 1024, 'manifest');
-    const approved = validateComponentSet(JSON.parse(fs.readFileSync(file, 'utf8')), options);
+    const approved = approval(resources, options);
     matchSet(approved, measureBundledSet(resources, options, {installed: true}));
     return approved;
   } catch (error) {
-    if (error.message.startsWith('INCOMPATIBLE')) throw error;
-    throw Error('INCOMPATIBLE packaged components', {cause: error});
+    throw incompatible(error);
+  }
+}
+
+// Runs only on the startup worker. Packaging keeps the synchronous API.
+async function verifyStartupSet(resources, options, onProgress) {
+  try {
+    const approved = approval(resources, options);
+    const {files, components} = inspectBundle(resources, options, true);
+    const total = names.reduce((count, name) => count + files[name].length, 0);
+    let done = 0;
+    const checked = () => onProgress(++done, total);
+    onProgress(0, total);
+    for (const name of names) {
+      const digest = options.target === 'win32-x64'
+        ? await digestWithReadAhead(resources, files[name], checked)
+        : digestFiles(resources, files[name], checked);
+      Object.assign(components[name], digest);
+    }
+    matchSet(approved, measuredSet(options, components));
+    return approved;
+  } catch (error) {
+    throw incompatible(error);
   }
 }
 
@@ -322,4 +401,6 @@ module.exports = {
   digestComponent,
   measureBundledSet,
   verifyBundledSet,
+  verifyStartupSet,
+  windowsReadAhead,
 };

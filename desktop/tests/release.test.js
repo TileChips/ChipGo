@@ -18,9 +18,7 @@ test('an individually valid UI digest cannot be mixed into another set', () => {
   assert.throws(() => matchSet(a,{...a,protocols:{...a.protocols,sessionWrite:2}}),/INCOMPATIBLE/);
 });
 
-test('installer manifest measures all six components and rejects changes after first launch', async t => {
-  const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
-  const {verifyBundledSet, digestComponent} = require('../src/runtime/compatibility.cjs');
+function windowsBundle(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-bundle-'));
   t.after(() => fs.rmSync(root, {recursive:true, force:true}));
   const resources = path.join(root, 'resources');
@@ -55,6 +53,67 @@ test('installer manifest measures all six components and rejects changes after f
   write('eda-setup/engine-release.json',{version:'1.0.0',imageId:image});
   write('eda-setup/toolchain-linux-x64.json','{}');
   write('eda-setup/chipgo-manuals.json',{toolchain:{image_id:image}});
+  return {root, resources, options, target, file, write, helper, image};
+}
+
+test('background startup verifies every file, retains the activation lock and rejects changed bytes', async t => {
+  const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
+  const {openComponents} = require('../src/runtime/component-startup.cjs');
+  const {root, resources, options, file, write, helper} = windowsBundle(t);
+  const userData = path.join(root, 'profile');
+  const start = callbacks => openComponents({...options, resources, userData}, callbacks);
+  for (let i = 0; i < 32; i++) write('dsh-runtime/file-' + i, String(i));
+  write('dsh-runtime/large', 'x'.repeat(600000));
+  const approved = buildComponentSet(resources, options);
+  write(helper.replace(/\.exe$/, '.log'), 'runtime output');
+  let ticking = false;
+  const progress = [];
+  setImmediate(() => { ticking = true; });
+  const instance = await start({onProgress: item => progress.push({...item, ticking})});
+  try {
+    assert.equal(instance.id, approved.id);
+    assert.equal(instance.trial, false);
+    assert.equal(progress[0].done, 0);
+    assert.ok(progress[0].ticking);
+    assert.ok(progress[0].total > 32);
+    assert.equal(progress.at(-1).done, progress[0].total);
+    await assert.rejects(start(), /ACTIVATION_LOCKED/);
+  } finally {
+    await instance.close();
+  }
+  write(helper, 'broken');
+  await assert.rejects(start(), /INCOMPATIBLE id/);
+  write(helper, 'helper');
+  fs.unlinkSync(file(helper.replace(/\.exe$/, '.log')));
+  write('app.asar', 'new shell');
+  const next = buildComponentSet(resources, {...options, sequence:approved.sequence + 1});
+  const trial = await start();
+  try {
+    assert.equal(trial.id, next.id);
+    assert.ok(trial.trial);
+    assert.equal(trial.status().restart, true);
+    await trial.commit();
+    assert.equal(trial.trial, false);
+    assert.equal(trial.status().restart, false);
+  } finally {
+    await trial.close();
+  }
+  write('app.asar', 'bad release');
+  buildComponentSet(resources, {...options, sequence:next.sequence + 1});
+  const failed = await start();
+  try {
+    await failed.fail();
+    assert.equal(failed.trial, false);
+  } finally {
+    await failed.close();
+  }
+  await assert.rejects(start(), /COMPONENT_REJECTED/);
+});
+
+test('installer manifest measures all six components and rejects changes after first launch', async t => {
+  const {buildComponentSet} = await import('../scripts/build-component-set.mjs');
+  const {verifyBundledSet, digestComponent} = require('../src/runtime/compatibility.cjs');
+  const {root, resources, options, target, file, write, helper, image} = windowsBundle(t);
   const manifest = buildComponentSet(resources,options);
   const verify = () => verifyBundledSet(resources,options);
   assert.deepEqual(verify(),manifest);
