@@ -362,6 +362,9 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
     row.engineering.paths=row.engineering.paths.map((record,i)=>({...record,type:i%2?'min':'max',slack:20-i,arrival:1,required:2}));
     await app.evaluate(({ipcMain},{root,row,baseline})=>{globalThis.__edaSummaryReads=0;ipcMain.removeHandler('eda-desktop:read-workbench-summary');ipcMain.handle('eda-desktop:read-workbench-summary',()=>{globalThis.__edaSummaryReads++;return {ok:true,workspace:root,summary:{status:'ok',rows:[row,baseline],sessions:[]}};});},{root:path.dirname(desktop),row,baseline});
     await native('navigate',{panel:'workbench',sessionId:sid,runId:row.id,tab:'overview'});
+    // The fixture was written outside the app after its first directory scan.
+    // Read it now instead of depending on the background cache expiring.
+    await native('workbench-action',{action:'refresh'});
     await native('set-window',{width:1440,height:860,zoomFactor:1});
     await native('set-locale',{locale:'zh'});
     await native('workbench-action',{action:'detail-open',detail:'input:overview:counter.sv'});
@@ -550,6 +553,7 @@ test('ChipGO API covers native view, locale, reports, drafts, geometry and captu
         expect(Math.abs(inputs.height-constraints.height)).toBeLessThan(1);
         expect(form.width).toBeCloseTo(aside.width,0);
         if(Math.abs(form.top-aside.top)<1)expect(Math.abs(form.bottom-constraints.bottom)).toBeLessThan(1);
+        await expect(page.locator('.eda-design-inputs .eda-file-row').filter({hasText:'input_39.v'})).toHaveCount(1);
         inputRowHeight=await page.locator('.eda-design-inputs .eda-file-row').first().evaluate(node=>node.getBoundingClientRect().height);
         const scroll=await native('workbench-action',{action:'scroll-section',section:'design-inputs',top:10000});
         expect(scroll.result.value.top).toBeGreaterThan(0);
