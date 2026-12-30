@@ -5,7 +5,7 @@ import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {windowsInstallDirectories} from './agent-api-discovery.mjs';
-import {restoreInstallerProfile} from '../src/data-dir.cjs';
+import {restoreInstallerProfile} from '../tooling/local.mjs';
 
 const {GITHUB_ACTIONS, RUNNER_ENVIRONMENT, RUNNER_TEMP} = process.env;
 assert.ok(process.platform === 'win32' && GITHUB_ACTIONS === 'true' &&

@@ -1,13 +1,12 @@
 // Direct GitHub Release publication. No Actions dispatch or hosted runner required.
 import {checkReleaseDocuments,checkedTree} from './release-source.mjs';
 import fs from 'node:fs';
-import integrity from '../src/update-integrity.cjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {parseArgs} from 'node:util';
 import {INTEGRITY,installerUploads,verifySetupRelease,verifySetupUpload} from './verify-setup-release.mjs';
-import {manifest, releaseSeries} from '../tooling/setup.mjs';
+import {manifest, releaseSeries, updateIntegrity as integrity} from '../tooling/setup.mjs';
 import {verifyRegistry} from './verify-registry.mjs';
 import repositories from '../harness/repositories.json' with {type:'json'};
 

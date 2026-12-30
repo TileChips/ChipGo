@@ -1,10 +1,9 @@
 import fs from 'node:fs';
-import integrity from '../src/update-integrity.cjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {manifest, releaseSeries} from '../tooling/setup.mjs';
+import {manifest, releaseSeries, updateIntegrity as integrity} from '../tooling/setup.mjs';
 import {INTEGRITY, setupReleaseInventory} from './verify-setup-release.mjs';
 
 const [directory,keyFile,distribution,...extra] = process.argv.slice(2);
