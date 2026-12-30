@@ -560,7 +560,6 @@ export function createRunAdmission({
       if (conflict) return conflict;
     }
     await confirmRepeat(args, {exec, session, task, previous, tag, admitted});
-    if (previous && !rerun) await closeRun(session, previous.runId, {signal: exec.signal});
     const begin = {
       ...(donor ? {handoff_source: donor.run.tag} : {}),
       tag,
@@ -606,6 +605,9 @@ export function createRunAdmission({
       stage: {enabled: true, sourceDir: admitted.dir},
       signal: exec.signal,
     });
+    // A rejected Tcl probe must leave the reviewed donor available for another
+    // checkpoint selection. No stages run until the new admission is reviewed.
+    if (previous && !rerun) await closeRun(session, previous.runId, {signal: exec.signal});
     const planApplied = await applyPendingPlan(session, started, exec);
     session.currentIdentity = taskIdentity;
     session.remainingAttempts = remainingAttempts;

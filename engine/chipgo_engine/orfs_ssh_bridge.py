@@ -23,9 +23,6 @@ from orfs_ssh_worker import identifier
 from ssh_flow import SSHFlow, TransportError, sftp_path
 
 
-# A prolonged outage eventually hands the still-pending request back to
-# the supervisor. The remote worker remains the sole owner of tool deadlines.
-RECONNECT_WINDOW = 15 * 60
 TRANSFER_BATCH_BYTES = 16 * 1024 * 1024
 FINAL_ARTIFACT = re.compile(r'attempt-\d+/input/runs/flow/final/(gds|nl|def|odb|sdc|spef|lef)/[^/]+')
 
@@ -145,6 +142,22 @@ class RemoteOrfs:
         self.ssh.transfer(['put '+sftp_path(archive)+' '+sftp_path(f'{self.remote}/incoming/{name}')])
         return name
 
+    def cancellation_requested(self):
+        if not self.local:
+            return False
+        try:
+            return read(self.local/'desktop-control.json').get('action') == 'cancel'
+        except FileNotFoundError:
+            return False
+
+    def retry_delay(self, seconds):
+        # A network outage is not a tool deadline. Keep the durable request
+        # alive, with jitter across jobs and prompt local cancellation.
+        until = time.monotonic() + seconds * random.uniform(0.85, 1.15)
+        while time.monotonic() < until and not self.cancellation_requested():
+            self.ssh.check_supervisor()
+            time.sleep(min(.5, max(0, until-time.monotonic())))
+
     def rpc(self, op, timeout=60, **body):
         # Bound the number of readers hashing artifacts and concurrent SSH
         # handshakes. A cancellation never has to queue behind either pool.
@@ -152,7 +165,7 @@ class RemoteOrfs:
             control = op in ('poll', 'submit')
             def check():
                 self.ssh.check_supervisor()
-                if control and self.local and (self.local/'desktop-control.json').is_file():
+                if control and self.cancellation_requested():
                     raise TransportError('SSH control requested')
             with capacity_slot(self.ssh.channels, 'control' if control else 'catalog', 3 if control else 2, check):
                 return self._rpc(op, timeout, body)
@@ -374,9 +387,8 @@ class RemoteOrfs:
             for old in staging.glob(key+'-*.part'):
                 if old != partial:
                     old.unlink()
-            control = self.local/'desktop-control.json'
             def cancelled():
-                return self.ssh.parent_pid and control.is_file()
+                return self.ssh.parent_pid and self.cancellation_requested()
 
             for attempt in range(2):
                 resumed = partial.is_file()
@@ -441,10 +453,11 @@ class RemoteOrfs:
                 directory = receipt.get('directory','')
                 if (re.fullmatch(r'layout-data-[a-f0-9]{24}',directory)
                         and receipt.get('checkpointStamp') == row['stamp']
-                        and receipt.get('format') == 'json'
-                        and receipt.get('exporter') == sha(self.engine_directory/'export_layout_view.py')
-                        and (source.parent/directory/'summary.json').is_file()):
-                    return
+                        and receipt.get('exporter') == sha(self.engine_directory/'export_layout_view.py')):
+                    marker = self.checked_destination(source.parent, directory) / (
+                        'summary.json' if receipt.get('format') == 'json' else 'summary.json.gz')
+                    if marker.is_file() and not marker.is_symlink() and marker.stat().st_size > 0:
+                        return
             # At most one speculative layout export per host. It cannot occupy
             # both transfer slots or queue behind another run's control socket.
             self.ssh.channels.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -459,7 +472,7 @@ class RemoteOrfs:
             raise ValueError('Invalid layout checkpoint')
         work = self.checked_destination(self.local,attempt)
         work.mkdir(parents=True,exist_ok=True)
-        with exclusive_lock(work/f'.ssh-layout-{stage}.lock', check_cancelled=self.check_checkpoint_cancelled):
+        with exclusive_lock(work/f'.ssh-layout-{stage}.lock', cleanup=True, check_cancelled=self.check_checkpoint_cancelled):
             return self.receive_checkpoint_view(attempt,stage,work)
 
     def receive_checkpoint_view(self, attempt, stage, work):
@@ -472,10 +485,12 @@ class RemoteOrfs:
         if not re.fullmatch(r'layout-data-[a-f0-9]{24}',directory) or row['bundle'] != f'{attempt}/.{directory}.tar':
             raise ValueError('Invalid remote checkpoint view receipt')
         target = self.checked_destination(work,directory)
-        with exclusive_lock(work/('.'+directory+'.download.lock'), check_cancelled=check_cancelled):
+        with exclusive_lock(work/('.'+directory+'.download.lock'), cleanup=True, check_cancelled=check_cancelled):
             check_cancelled()
             marker = target/('summary.json' if detail.get('format') == 'json' else 'summary.json.gz')
-            cached = marker.is_file()
+            if target.is_symlink() or marker.is_symlink():
+                raise ValueError('Invalid checkpoint geometry destination')
+            cached = marker.is_file() and marker.stat().st_size > 0
             if not cached:
                 with tempfile.TemporaryDirectory(dir=work,prefix='.checkpoint-view-') as tmp:
                     staging = Path(tmp)
@@ -505,8 +520,13 @@ class RemoteOrfs:
                                     check_cancelled()
                                     dest.write(chunk)
                     check_cancelled()
-                    if not (output/marker.name).is_file():
+                    if not (output/marker.name).is_file() or not (output/marker.name).stat().st_size:
                         raise ValueError('Checkpoint geometry summary is missing')
+                    if target.is_dir() and not cached:
+                        # Preserve any concurrent completed export. Only retire a
+                        # partial directory after the replacement has verified.
+                        if not any(p.is_file() and p.stat().st_size for p in (target/'summary.json',target/'summary.json.gz')):
+                            target.rename(staging/'incomplete')
                     publish_path(output,target)
         receipt = {**detail,'checkpointStamp':row['checkpointStamp'],'transferredBytes':0 if cached else row['bytes']}
         save(work/f'ssh-layout-{stage}-source.json',receipt)
@@ -519,7 +539,6 @@ class RemoteOrfs:
                                           'target':self.server['id'],'adapter':self.profile})
 
     def drive(self, binding, pending, *, restoring=False):
-        uncertain = None
         sent = restoring
         receipt = None
         failures = 0
@@ -527,7 +546,7 @@ class RemoteOrfs:
         while True:
             try:
                 self.ssh.check_supervisor()
-                if (self.local/'desktop-control.json').is_file():
+                if self.cancellation_requested():
                     self.cancel(binding)
                     raise SystemExit(130)
                 if receipt is not None:
@@ -575,7 +594,7 @@ class RemoteOrfs:
                     receipt = response['receipt']
                     if not isinstance(receipt,dict) or receipt.get('id') != pending['request']['id']:
                         raise ValueError('SSH receipt does not match the pending request')
-                    uncertain, failures = None, 0
+                    failures = 0
                     continue
                 if response.get('stopped'):
                     self.status('failed', pending['request'])
@@ -583,27 +602,21 @@ class RemoteOrfs:
                 if response.get('queued') is False:
                     sent = False
                 self.status('running', pending['request'])
-                uncertain, failures = None, 0
+                failures = 0
             except TransportError:
-                if uncertain is None:
-                    uncertain = time.monotonic()
                 failures += 1
                 self.status('reconnecting', pending['request'])
-                if time.monotonic() - uncertain >= RECONNECT_WINDOW:
-                    raise SystemExit(131)
-            # Spread retries across concurrent jobs and stay responsive to cancellation.
-            wait = min(30, 2 ** min(failures, 5)) if failures else interval
-            until = time.monotonic() + wait * random.uniform(0.85, 1.15)
-            while time.monotonic() < until and not (self.local/'desktop-control.json').exists():
-                self.ssh.check_supervisor()
-                time.sleep(min(.5,max(0,until-time.monotonic())))
+            self.retry_delay(min(60, 2 ** min(failures, 6)) if failures else interval)
 
     def cancel(self, binding):
         until = time.monotonic() + 45
         while time.monotonic() < until:
             try:
                 if self.rpc('cancel', timeout=15)['stopped']:
-                    self.sync(binding)
+                    # A completed begin already synchronized admission. No
+                    # stage evidence exists to fetch on a never-started run.
+                    if not binding.get('admissionOnly') or binding.get('pending'):
+                        self.sync(binding)
                     self.status('cancel_confirmed')
                     return
             except TransportError:
@@ -628,13 +641,32 @@ class RemoteOrfs:
             self.layout_stop.clear()
 
     def serve_requests(self):
-        self.install()
+        record = self.local/'ssh-resume.json'
+        # A supervisor may restart during the outage. Bootstrap must not burn
+        # through all reattachment attempts before the network comes back.
+        failures = 0
+        while True:
+            self.ssh.check_supervisor()
+            try:
+                self.install()
+                break
+            except TransportError:
+                saved = read(record) if record.is_file() else {}
+                pending = saved.get('pending')
+                if not pending or self.cancellation_requested():
+                    raise
+                failures += 1
+                self.status('reconnecting', pending['request'])
+                self.retry_delay(min(60, 2 ** min(failures, 6)))
+            except ValueError:
+                if record.is_file():
+                    self.status('failed')
+                raise
         try:
             self.local.mkdir(parents=True)
             owner = self.local.stat()
         except FileExistsError:
             owner = None
-        record = self.local/'ssh-resume.json'
         binding = read(record) if record.is_file() else {'inputId':uuid4().hex}
         rejected = False
         submitted = False
@@ -650,6 +682,7 @@ class RemoteOrfs:
             try:
                 if not action:
                     raise ValueError('Missing SSH action')
+                binding.pop('admissionOnly', None)
                 if action == 'restore' and message['arguments'].get('remote'):
                     expected = message['arguments'].get('resumeSha256')
                     if expected and sha(record) != expected:
@@ -679,6 +712,8 @@ class RemoteOrfs:
                     submitted = True
                     response = self.drive(binding, pending)
                     binding.pop('pending', None)
+                    if action == 'begin' and response.get('result') and owner:
+                        binding['admissionOnly'] = True
                 save(record, binding)
             except (OSError, ValueError, KeyError) as error:
                 response = {'id':message['id'], 'error':str(error)}
@@ -687,7 +722,7 @@ class RemoteOrfs:
             elif action == 'close' and rejected and (response.get('result') or {}).get('closed'):
                 discard_rejected_admission(self.local, owner, mirror_id=binding['inputId'])
             print(json.dumps(response, ensure_ascii=False), flush=True)
-        if (self.local/'desktop-control.json').is_file():
+        if self.cancellation_requested():
             self.cancel(binding)
 
 

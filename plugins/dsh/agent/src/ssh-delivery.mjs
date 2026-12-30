@@ -71,7 +71,7 @@ export async function sshDelivery(workspace, run, request, execute = runOrfsSshD
     const receipt=readJson(confined(root,`${attempt}/ssh-layout-${stage}-source.json`,true),{});
     const summaryExists=record=>typeof record?.geometry==='string' &&
       path.posix.basename(record.geometry)===checkpointName && /^layout-data-[a-f0-9]{24}$/.test(record.directory) &&
-      fs.existsSync(confined(root,`${attempt}/${record.directory}/summary.json${record.format==='json'?'':'.gz'}`,true));
+      fs.statSync(confined(root,`${attempt}/${record.directory}/summary.json${record.format==='json'?'':'.gz'}`,true),{throwIfNoEntry:false})?.size>0;
     if (summaryExists(receipt) && receipt.exporter===digest(path.join(engineDirectory(workspace), 'export_layout_view.py'))) {
       const checkpoint=readJson(index,{})?.files?.find(item=>item.path===`${attempt}/${receipt.geometry}`);
       const live=readJson(confined(root,`${attempt}/ssh-stage-outputs.json`,true),{})?.[checkpointName];

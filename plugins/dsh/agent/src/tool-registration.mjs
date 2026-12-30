@@ -74,7 +74,16 @@ function operationReply(result, id) {
 }
 
 function textRenderer(_args, value) {
-  return [{type: 'text', text: JSON.stringify(value)}];
+  // Keep native operator results usable while omitting private host paths
+  // from the model's report, including nested autopilot/operation replies.
+  const text = JSON.stringify(value, (_key, item) =>
+    typeof item === 'string' &&
+    /[\\/]trace[\\/]verified-reports[\\/][^\\/]+$/.test(item) &&
+    !item.includes('\n')
+      ? item.split(/[\\/]/).at(-1)
+      : item,
+  );
+  return [{type: 'text', text}];
 }
 
 function appendTrajectory(

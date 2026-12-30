@@ -3,6 +3,7 @@
 # Resolve names through OpenDB, never through Tcl patterns or get_pins globs.
 namespace eval chipgo_antenna {
   variable inserted {}
+  variable inset_um 1
   variable rows {}
   variable ties {}
 }
@@ -42,7 +43,8 @@ proc chipgo_antenna::location {master x y} {
 
 proc chipgo_antenna::anchor {source macro master} {
   set block [ord::get_db_block]
-  set inset [expr {5*[$block getDbUnitsPerMicron]}]
+  variable inset_um
+  set inset [expr {round($inset_um*[$block getDbUnitsPerMicron])}]
   if {$macro} {
     # OpenDB returns the oriented pin position, not the untransformed LEF pin.
     lassign [$source getAvgXY] ok x y
@@ -64,7 +66,9 @@ proc chipgo_antenna::anchor {source macro master} {
     set x [expr {max([$core xMin]+$inset,min([$core xMax]-$inset-[$master getWidth],$x))}]
     set y [expr {max([$core yMin]+$inset,min([$core yMax]-$inset-[$master getHeight],$y))}]
   }
-  return [location $master $x $y]
+  # Measure from the pin projected onto the core/macro boundary. Snapping
+  # to a row can itself move a buffer far away, before legalization even runs.
+  return [list [location $master $x $y] [list [ord::dbu_to_microns $x] [ord::dbu_to_microns $y]]]
 }
 
 proc chipgo_antenna::isolate {source macro all} {
@@ -97,7 +101,7 @@ proc chipgo_antenna::isolate {source macro all} {
   }
   set master [[ord::get_db] findMaster $cell]
   if {$master eq "NULL"} {error "ChipGO antenna repair: missing $cell"}
-  set pos [anchor $source $macro $master]
+  lassign [anchor $source $macro $master] pos target
   # Buffer the entire fanout once. Passing the net object keeps escaped bus
   # identifiers and hierarchical separators intact.
   set result [insert_buffer -buffer_cell $cell -net [sta::db_net_to_sta $net] \
@@ -118,7 +122,7 @@ proc chipgo_antenna::isolate {source macro all} {
     $trunk setSigType CLOCK
     $branch setSigType CLOCK
   }
-  lappend inserted $buffer
+  lappend inserted [list $buffer $name $target $source $macro]
   puts "ChipGO: isolated $name with [$buffer getName] ($cell) at $pos, [llength $loads] loads"
 }
 
@@ -230,7 +234,33 @@ proc chipgo_finish_antenna_repair {} {
   global_connect
   detailed_placement
   check_placement -verbose
-  foreach buffer $inserted {
+  # Displacement is a routing risk indicator, not a design rule. Dense buses
+  # can legitimately use several rows. Bound log volume to one worst example.
+  set distant 0
+  set worst 0.0
+  foreach entry $inserted {
+    lassign $entry buffer name anchor source macro
+    # Allow for the required setback of an IO or a pin inside a hard macro.
+    lassign [$buffer getLocation] bx by
+    lassign $anchor ax ay
+    set dx [expr {abs([ord::dbu_to_microns $bx]-$ax)}]
+    set dy [expr {abs([ord::dbu_to_microns $by]-$ay)}]
+    if {$macro} {
+      lassign [$source getAvgXY] ok x y
+    } else {
+      lassign [$source getFirstPinLocation] ok x y
+    }
+    if {!$ok} {error "ChipGO antenna repair: lost source $name"}
+    set distance [ord::dbu_to_microns [expr {abs($bx-$x)+abs($by-$y)}]]
+    set displacement [expr {$dx+$dy}]
+    if {$displacement > 10.0} {
+      incr distant
+      if {$displacement > $worst} {
+        set worst $displacement
+        set example [format "%s for %s moved %.2f um from projected pin, %.2f um from source" \
+                     [$buffer getName] $name $displacement $distance]
+      }
+    }
     foreach pin [$buffer getITerms] {
       set type [$pin getSigType]
       if {$type ni {POWER GROUND}} {continue}
@@ -239,6 +269,9 @@ proc chipgo_finish_antenna_repair {} {
         error "ChipGO antenna repair: missing supply on [$pin getName]"
       }
     }
+  }
+  if {$distant} {
+    puts "CHIPGO_ANTENNA_DISPLACEMENT: $distant of [llength $inserted] buffers moved over 10 um. Worst: $example. Check routed antenna results."
   }
   puts "ChipGO: legalized [llength $inserted] source isolation buffers"
 }

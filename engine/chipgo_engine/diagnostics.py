@@ -78,7 +78,8 @@ def compact_verdict(result):
             hints.append('Inspect antenna_sources. Prefer ["*"] on the first retry for each affected class: '
                          'ANTENNA_BUFFER_PORTS for inputs, ANTENNA_BUFFER_MACRO_OUTPUTS for hard macro outputs, '
                          'ANTENNA_BUFFER_MACRO_TIES for tie-driven macro inputs. '
-                         'Explicit lists can miss new violations after rerouting. Keep die/core and SDC fixed. '
+                         'If wildcard isolation still leaves port or macro output markers, try '
+                         'ANTENNA_BUFFER_INSET_UM=0. Keep die/core and SDC fixed. '
                          'Recheck detailed routing and KLayout DRC.')
         elif mode == 'diode':
             hints.append('Check the platform antenna diode, its placement and actual violating nets. Verify zero antenna violations after routing.')

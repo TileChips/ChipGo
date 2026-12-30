@@ -257,7 +257,11 @@ async function invokeResult(method, ...args) {
   }
 }
 
-const projectSpec=createSpecReader(cwd=>invokeResult('readSpec',cwd));
+const projectSpec=createSpecReader(cwd=>invokeResult('readSpec',cwd),{successTtl:10000});
+const projectInputs=createSpecReader(key=>{
+  const [cwd,sessionId]=JSON.parse(key);
+  return invokeResult('listDesignInputs',cwd,sessionId ?? undefined);
+},{successTtl:10000,capacity:12});
 
 /** Read the project spec file `<cwd>/eda-spec.json`; never throws. */
 export async function readSpec(cwd, options) {
@@ -276,14 +280,14 @@ export async function writeSpec(cwd, spec) {
     return {ok: false, code: 'invalid-spec', message: text('bridge.invalidSpec')};
   }
   const result = await invokeResult('writeSpec', cwd, spec);
-  if (result.ok) projectSpec.invalidate(cwd);
+  if (result.ok) { projectSpec.invalidate(cwd); projectInputs.clear(); }
   return result;
 }
 
 /** List bounded design-input files under one project directory; never throws. */
-export async function listDesignInputs(cwd, sessionId) {
+export async function listDesignInputs(cwd, sessionId, options) {
   if (typeof cwd !== 'string' || cwd === '') return {ok: false, code: 'invalid-cwd', message: text('bridge.invalidCwd')};
-  return await invokeResult('listDesignInputs', cwd, sessionId);
+  return projectInputs(JSON.stringify([cwd,sessionId,options?.workspace]),options);
 }
 
 export async function readDesignInput(cwd, path, sessionId, reportWindow) {

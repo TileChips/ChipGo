@@ -1,6 +1,6 @@
 # Installer verification and upgrades
 
-[Install Desktop](../../README.md#installation) · [Release notes](RELEASE_NOTES.md) · [Validation scope](VALIDATION-0.1.0.md)
+[Install Desktop](../../README.md#installation) · [Release notes](RELEASE_NOTES.md) · [Validation scope](VALIDATION-0.1.1.md)
 
 ## Verify downloads
 

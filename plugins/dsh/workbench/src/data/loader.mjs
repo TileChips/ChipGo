@@ -164,7 +164,7 @@ async function attachRunFiles(result, {chosen, files, sessionId, workspace, nati
   }
 }
 
-async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFiles}) {
+async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFiles, workspace, refresh}) {
   if (sessionCwd) {
     const scopedFiles=getWorkspaceFiles();
     if(typeof scopedFiles?.list==='function'&&typeof scopedFiles?.read==='function'){
@@ -182,7 +182,7 @@ async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFi
     }
     if (typeof optionalBridge.listDesignInputs === 'function') {
       try {
-        const listed = await optionalBridge.listDesignInputs(sessionCwd, sessionId);
+        const listed = await optionalBridge.listDesignInputs(sessionCwd, sessionId, {background:!refresh,workspace});
         result.designInputs = listed && listed.ok === true
           ? {status: 'ok', cwd: sessionCwd, sessionId, entries: Array.isArray(listed.entries) ? listed.entries : []}
           : {status: 'error', cwd: sessionCwd, error: listed?.message || listed?.error?.message || lz('读取项目文件失败', 'Failed to read project files')};
@@ -192,7 +192,7 @@ async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFi
     }
     if (typeof optionalBridge.readSpec === 'function') {
       try {
-        const read = await optionalBridge.readSpec(sessionCwd, {background:true});
+        const read = await optionalBridge.readSpec(sessionCwd, {background:!refresh});
         if (read && read.ok === true) result.spec = {status: 'ok', path: read.path, spec: read.spec, bytes: read.bytes, sha256: read.sha256, mtime: read.mtime};
         else if (read && read.code === 'not-found') result.spec = {status: 'missing', path: read.path || null};
         else result.spec = {status: 'error', path: read?.path || null, error: read?.message || lz('读取规格文件失败', 'Failed to read spec file')};
@@ -205,7 +205,7 @@ async function attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFi
 }
 
 export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () => undefined) {
-  const read = async (selection = {}) => {
+  const read = async (selection = {}, {refresh=false}={}) => {
     // Archive/deletion state can change through another surface or the local API.
     // Re-read it instead of retaining the startup snapshot for this renderer.
     let bootstrap = await loadBootstrap({refresh: true});
@@ -316,7 +316,7 @@ export function createWorkbenchLoader(ctx, getSessionId, getWorkspaceFiles = () 
       } catch (error) { if (!missingArtifact(error)) result.memory = {status:'error', error:errorMessage(error)}; }
     }
     await attachRunFiles(result, {chosen, files, sessionId, workspace, nativeFiles, remote});
-    await attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFiles});
+    await attachProjectFiles(result, {sessionId, sessionCwd, getWorkspaceFiles, workspace, refresh});
     return result;
   };
   const visible=()=>visibleSessionCatalog(ctx.sessions?.list?.getSnapshot(),ctx.workspaces?.list?.getSnapshot()?.archivedSessionIds || [],getDeletedSessionIds());

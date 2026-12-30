@@ -20,23 +20,70 @@ import {confirmPhysicalRerun} from '../adapters/questions.mjs';
 
 import {ownedTags, bindTag, requireLiveRun} from './support.mjs';
 
+// Free-form diagnoses carry no evidence or quantitative claims. Preserve them
+// as the repair reason without fabricating a structured comparison record.
+export function normalizeRestart(args) {
+  const {evidence_ids:ids,evidence_refs:refs,hypothesis:input}=args;
+  const nestedRefs=input?.evidence_refs;
+  if (input!=null && (ids!=null || refs!=null || nestedRefs!=null)) {
+    const hypothesis=typeof input==='string' ? {cause:input} : {...input};
+    const aliases=[nestedRefs,ids,refs];
+    if ([hypothesis.evidence_ids,...aliases].some(group=>group!=null && !Array.isArray(group)))
+      throw Error('Invalid hypothesis evidence_ids: use an array of ev1 IDs or attempt-relative paths');
+    if (!hypothesis.evidence_ids?.length)
+      hypothesis.evidence_ids=[...new Set(aliases.flatMap(group=>group ?? []))];
+    delete hypothesis.evidence_refs;
+    const normalized={...args,hypothesis};
+    delete normalized.evidence_ids;
+    delete normalized.evidence_refs;
+    return normalized;
+  }
+  if (typeof args.hypothesis !== 'string' || args.comparison != null) return args;
+  const note=args.hypothesis.trim();
+  if (!note || note.length>1600) throw Error('Invalid hypothesis text');
+  const {hypothesis, ...rest}=args;
+  const reason=[...new Set([args.reason?.trim(),note].filter(Boolean))].join('\n');
+  if (reason.length>2400) throw Error('Keep the combined repair reason and hypothesis within 2400 characters');
+  return {...rest,reason};
+}
+
 export function registerOptimization({ctx, store, probeResources, register, beginRun, autopilot}) {
   register({
     name: 'eda_restart',
-    description: 'After a model failure review, select a compatible checkpoint and implementation changes, or design for input re-admission. Each subsequent stage requires a fresh model decision. Use eda_repair_policy for supported controls and rollback points.',
+    description: 'Review the failure with eda_review first. Supply reason and exactly one of changes (parameter patch) or design (edited files). Use checkpoint for ordinary retries. Each subsequent stage requires a fresh model decision. Use eda_repair_policy for supported controls and rollback points.',
     timeoutMs:24*3600*1000,
-    parameters: {candidate_id:{type:'string',description:'Evidence-backed candidate from eda_repair_policy.'},changes: {type: 'json'}, design:{type:'json',description:'Re-admit repaired files using the same design schema as eda_begin.'},reason: {type: 'string'},
+    parameters: {evidence_ids:{type:'array',items:{type:'string'},description:'Fallback for hypothesis.evidence_ids.'},
+      evidence_refs:{type:'array',items:{type:'string'},description:'Current-run attempt paths or ev1 IDs.'},candidate_id:{type:'string',description:'Evidence-backed candidate from eda_repair_policy.'},changes: {type: 'json'}, design:{type:'json',description:'Re-admit repaired files using the same design schema as eda_begin.'},reason: {type: 'string'},
       checkpoint:{type:'json',description:'Choose {baseline_attempt,checkpoint_stage} from eda_repair_policy choices. Explain why this point is safe in reason. Earlier compatible points are allowed. Use with design for changed Tcl files, changes for parameters.'},
       expected_config:{type:'json',description:'Only for design re-admission.'},timeout:{type:'number',description:'New timeout for design re-admission; a changes retry inherits its run timeout.'},autonomous:{type:'boolean',description:'Legacy compatibility only. Supervised runs return for model review after creating an attempt.'},
-      hypothesis:{type:'json',description:'cause, evidence_ids, optional target, observation, counterevidence and effect_evidence strings, side_effects, falsify. Ordinary repairs may omit expected for a qualitative hypothesis. For quantified benefit, comparison or transfer, provide expected:{metric,min_gain>0} and guardrails:[{metric,max_regression}]. Optionally transfer_from:{evidence_id,attempt} for a controlled test of another owned run hypothesis. Metrics: setupNs, holdNs, slewViolations, capViolations.'},
+      hypothesis:{type:'json',description:'Optional. Ordinary repairs can use a plain text reason alone or {cause,evidence_ids:["attempt-01/verdict.json"]} with a real current-run path. For quantitative claims include side_effects and falsify. For quantified benefit, comparison or transfer, provide expected:{metric,min_gain>0} and guardrails:[{metric,max_regression}]. Optionally transfer_from:{evidence_id,attempt} for a controlled test of another owned run hypothesis. Metrics: setupNs, holdNs, slewViolations, capViolations.'},
       comparison:{type:'json',description:'{baseline_attempt,checkpoint_stage} for 1–3 changes from a sealed compatible baseline. Requires hypothesis.'}},
   }, restartImplementation);
-  async function restartImplementation(args, {exec, session}) {
+  async function restartImplementation(raw, context) {
+    try {
+      return await applyRestart(normalizeRestart(raw), context);
+    } catch (error) {
+      if (/^Read the report and call eda_review/.test(error.message))
+        return {started:false,blocked:true,failure_category:'failure_review_required',
+          next_action:{name:'eda_review',arguments:{phase:'failure'}},instruction:error.message};
+      if (error.message.includes('TCL_PREFLIGHT:'))
+        return {started:false,blocked:true,failure_category:'tcl_preflight_failed',attempt_consumed:false,
+          error:error.message,next_actions:['project_edit','eda_restart(design, reason, checkpoint)']};
+      if (/^(Provide 1–6 supporting evidence IDs|Invalid hypothesis |Use a supported metric|Guardrails require|Controlled comparison requires)/.test(error.message))
+        return {started:false,blocked:true,failure_category:'invalid_repair_hypothesis',error:error.message,
+          next_action:{name:'eda_evidence',arguments:{}},
+          instruction:'For a normal retry use reason and omit hypothesis. Comparisons need evidence_ids, cause, side_effects, falsify, expected and guardrails.'};
+      throw error;
+    }
+  }
+  async function applyRestart(args, {exec, session}) {
     if(args.checkpoint!=null && args.comparison!=null)
       return {blocked:true,failure_category:'ambiguous_recovery',next_action:{name:'eda_restart',arguments:{checkpoint:args.checkpoint,changes:args.changes,reason:args.reason}},instruction:'Use checkpoint for a patch to the current configuration; comparison is for a baseline-controlled experiment.'};
     if(args.design!==undefined){
       if(args.changes!==undefined || args.comparison!==undefined || args.candidate_id!==undefined)
-        throw Error('Choose design for re-admission or changes for a parameter patch. comparison requires changes.');
+        return {started:false,blocked:true,failure_category:'ambiguous_recovery',
+          instruction:'Choose design for edited files or changes for a parameter patch. To combine both, edit the project config and supply design with expected_config assertions.',
+          next_actions:['eda_restart(design, reason)','eda_restart(changes, reason)']};
       const previous=runPort(session).currentRun();
       if(!previous)throw Error('Use eda_begin for the first admission');
       if(typeof args.reason!=='string' || !args.reason.trim() || args.reason.length>2400)

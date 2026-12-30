@@ -343,20 +343,25 @@ export class AgentCore {
           items: recall(v, s, null, (row) => this.ports.validate(row)),
         };
       }
-      if (q.section) {
-        if (
-          ![
-            'hypothesis',
-            'experiment',
-            'conclusion',
-            'evaluationHistory',
-            'decision',
-            'feedback',
-            'timeline',
-            'reservation',
-          ].includes(q.section)
-        )
-          throw Error('Invalid SDS section');
+      if (q.section && !['summary', 'budget', 'snapshots'].includes(q.section)) {
+        const sections = [
+          'hypothesis',
+          'experiment',
+          'conclusion',
+          'evaluationHistory',
+          'decision',
+          'feedback',
+          'timeline',
+          'reservation',
+        ];
+        if (!sections.includes(q.section))
+          return {
+            ...header,
+            blocked: true,
+            failure_category: 'unknown_summary_section',
+            sections: ['summary', 'budget', 'snapshots', 'relatedExperiments', ...sections],
+            next_action: {name: 'design_summary', arguments: {input: {}}},
+          };
         return {...header, section: q.section, ...page(v[q.section], q)};
       }
       const {items, ...paging} = page(v.snapshot.map(summary), q, 16000);

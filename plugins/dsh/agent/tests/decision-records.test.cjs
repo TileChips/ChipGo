@@ -199,6 +199,9 @@ test('ordinary congestion repairs preserve qualitative hypotheses; controlled co
   const input={cause:'Global routing exhausted its deadline',side_effects:'Increased wire length',
     falsify:'Formal route hits the same deadline',evidence_ids:[artifactReference(receipt,tag).evidenceId]};
   const result=repairHypothesis(session,input,tag);
+  const minimal=repairHypothesis(session,{cause:input.cause,evidence_ids:input.evidence_ids},tag);
+  assert.equal(minimal.evidence[0].path,receipt);
+  assert.equal(minimal.sideEffects,undefined);
   assert.equal(result.cause,input.cause);
   assert.deepEqual(result.guardrails,[]);
   assert.equal(result.evidence[0].path,receipt);
@@ -400,4 +403,70 @@ test('restart follows an unused model decision on the original checkpoint, never
   tick();
   assert.equal(notices.length,2);
   assert.match(notices[1].content[0].text,/eda_restart/);
+});
+
+test('plain repair notes stay qualitative and comparisons cannot bypass the evidence contract',async()=>{
+  const {normalizeRestart}=await import('../src/tools/optimization.mjs');
+  const args={changes:{CAP_MARGIN:20},reason:'preserve clocks',hypothesis:'reduce cap violations'};
+  assert.deepEqual(normalizeRestart(args),{changes:args.changes,reason:'preserve clocks\nreduce cap violations'});
+  const comparison={...args,comparison:{baseline_attempt:1,checkpoint_stage:'cts'}};
+  assert.equal(normalizeRestart(comparison),comparison);
+});
+
+test('scoped aliases resolve only owned reports and reject traversal, symlinks and foreign IDs',async t=>{
+  const {fileAliases}=await import('../src/scoped-files.mjs');
+  const {artifactReference}=await import('../src/session-artifacts.mjs');
+  const {engineRunDir}=await import('../src/runs.mjs');
+  const workspace=fs.mkdtempSync(path.join(os.tmpdir(),'owned-reports-'));
+  t.after(()=>fs.rmSync(workspace,{recursive:true,force:true}));
+  const tag='owned',root=path.join(workspace,'project'),job=engineRunDir(workspace,tag);
+  fs.mkdirSync(root);
+  const session={workspace,dir:workspace,sessionFile:path.join(workspace,'session.json'),projectOrThrow:()=>({root})};
+  fs.writeFileSync(session.sessionFile,JSON.stringify({boundTags:[tag]}));
+  const relative='attempt-01/route.log',file=path.join(job,relative);
+  fs.mkdirSync(path.dirname(file),{recursive:true});
+  fs.writeFileSync(file,'header\nroute failed\nend');
+  const tools=Object.fromEntries(fileAliases(session).map(t=>[t.name,t.run]));
+  const id=artifactReference(relative,tag).evidenceId;
+  for(const name of [relative,file,id]){
+    const read=await tools.read({file_path:name,offset:2,limit:1});
+    assert.equal(read.text,'route failed');
+    assert.equal(read.evidenceId,id);
+  }
+  assert.equal(tools.grep({path:relative,pattern:'failed'}).results[0].line,2);
+  assert.deepEqual(tools.glob({path:path.dirname(file),pattern:'*.log'}).files,[relative]);
+  fs.writeFileSync(file,'padding\n'.repeat(20000)+'last report line');
+  assert.equal((await tools.read({file_path:id,offset:20001,limit:1})).text,'last report line');
+  for(const name of [artifactReference(relative,'foreign').evidenceId, path.join(workspace,'foreign.log'),
+    'attempt-01/../manifest.json','attempt-01/.env']){
+    await assert.rejects(async()=>tools.read({file_path:name}));
+  }
+  if(process.platform!=='win32'){
+    fs.symlinkSync(file,path.join(job,'attempt-01/link.log'));
+    assert.throws(()=>tools.read({file_path:'attempt-01/link.log'}),/symlinks/);
+  }
+});
+
+test('restart accepts top-level evidence aliases without changing nested or caller evidence',async()=>{
+  const {normalizeRestart}=await import('../src/tools/optimization.mjs');
+  const hypothesis={cause:'measured load'};
+  const args={hypothesis,evidence_ids:['ev1-a'],evidence_refs:['ev1-a','attempt-01/verdict.json']};
+  assert.deepEqual(normalizeRestart(args).hypothesis.evidence_ids,['ev1-a','attempt-01/verdict.json']);
+  assert.deepEqual(hypothesis,{cause:'measured load'});
+  assert.deepEqual(normalizeRestart({...args,hypothesis:{...hypothesis,evidence_ids:['ev1-b']}}).hypothesis.evidence_ids,['ev1-b']);
+  assert.throws(()=>normalizeRestart({...args,evidence_refs:'wrong'}),/array/);
+});
+
+test('restart normalizes nested evidence_refs, deduplicates aliases and keeps explicit IDs authoritative',async()=>{
+  const {normalizeRestart}=await import('../src/tools/optimization.mjs');
+  const cause='measured load';
+  const hypothesis=Object.freeze({cause,evidence_refs:Object.freeze(['ev1-a','ev1-a'])});
+  const expected={hypothesis:{cause,evidence_ids:['ev1-a']}};
+  assert.deepEqual(normalizeRestart({hypothesis}),expected);
+  assert.deepEqual(normalizeRestart({hypothesis:{...hypothesis,evidence_ids:[]},
+    evidence_ids:['ev1-b'],evidence_refs:['ev1-a','ev1-c']}),
+    {hypothesis:{cause,evidence_ids:['ev1-a','ev1-b','ev1-c']}});
+  assert.deepEqual(normalizeRestart({hypothesis:{...hypothesis,evidence_ids:['ev1-c']}}),
+    {hypothesis:{cause,evidence_ids:['ev1-c']}});
+  assert.throws(()=>normalizeRestart({hypothesis:{cause,evidence_refs:'ev1-a'}}),/array/);
 });

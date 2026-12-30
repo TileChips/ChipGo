@@ -131,6 +131,7 @@
     "ANTENNA_BUFFER_MACRO_OUTPUTS": "cts_build",
     "ANTENNA_BUFFER_MACRO_TIES": "cts_build",
     "ANTENNA_BUFFER_PORTS": "cts_build",
+    "ANTENNA_BUFFER_INSET_UM": "cts_build",
     "CAP_MARGIN": "resize",
     "CELL_PAD_IN_SITES_DETAIL_PLACEMENT": "detail_place",
     "CELL_PAD_IN_SITES_GLOBAL_PLACEMENT": "global_place_skip_io",
@@ -139,6 +140,8 @@
     "CORE_MARGIN": "floorplan_init",
     "CORE_UTILIZATION": "floorplan_init",
     "CTS_DEFER_HOLD_REPAIR": "cts_build",
+    "CTS_CLUSTER_SIZE": "cts_build",
+    "CTS_CLUSTER_DIAMETER": "cts_build",
     "CTS_REPAIR_MAX_BUFFER_PERCENT": "cts_build",
     "DIE_AREA": "floorplan_init",
     "DRC_CELL_REPLACEMENTS": "global_route",
@@ -307,6 +310,13 @@
       "minimum": 1,
       "maximum": 16777216
     },
+    "ANTENNA_BUFFER_INSET_UM": {
+      "stage": "cts",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "Source isolation offset in microns (default 1). For residual port or macro output violations after wildcard isolation, try 0 for the nearest legal row. Requires active port or macro output buffering."
+    },
     "ANTENNA_BUFFER_PORTS": {
       "stage": "cts",
       "type": "port-list",
@@ -320,6 +330,8 @@
     "ELECTRICAL_UPSIZE": {
       "stage": "route",
       "type": "driver-list",
+      "description": "Verified same-family driver swaps before global routing. CLKBUF follows X1 to X2 to X3. Recheck setup, hold, skew and electrical limits.",
+      "driveSteps": {"CLKBUF_X1": "CLKBUF_X2", "CLKBUF_X2": "CLKBUF_X3"},
       "families": [
         "INV", "BUF", "AND2", "AND3", "AND4", "OR2", "OR3", "OR4",
         "NAND2", "NAND3", "NAND4", "NOR2", "NOR3", "NOR4",
@@ -428,6 +440,14 @@
       "type": "number",
       "minimum": 0,
       "maximum": 1
+    },
+    "CTS_CLUSTER_SIZE": {
+      "stage": "cts", "type": "integer", "minimum": 2, "maximum": 64,
+      "description": "ORFS maximum sinks per clock cluster. Reduce it for overloaded maximum-drive clock leaves, then recheck extracted timing and electrical limits."
+    },
+    "CTS_CLUSTER_DIAMETER": {
+      "stage": "cts", "type": "number", "minimum": 1, "maximum": 500,
+      "description": "Maximum sink cluster diameter in microns. Smaller clusters shorten leaf wires and can add buffers."
     },
     "CTS_REPAIR_MAX_BUFFER_PERCENT": {
       "stage": "cts",

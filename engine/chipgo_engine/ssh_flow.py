@@ -72,6 +72,20 @@ class TransportError(OSError):
     pass
 
 
+def transfer_failure(returncode, message, *, sftp=False):
+    # Authentication and server identity failures require user intervention.
+    # Never weaken host verification or keep retrying rejected credentials.
+    detail = message.lower()
+    if any(part in detail for part in ('permission denied', 'host key verification failed',
+                                       'remote host identification has changed', 'bad configuration option',
+                                       'too many authentication failures', 'no matching host key type')):
+        raise ValueError(message)
+    if returncode == 255 or sftp and any(part in detail for part in
+                                         ('connection', 'broken pipe', 'closed', 'timed out', 'network is unreachable')):
+        raise TransportError(message or 'SSH connection closed')
+    raise ValueError(message or 'Remote command failed')
+
+
 def sftp_path(value):
     value = str(value).replace('\\', '/')
     if any(c in value for c in '\r\n\0'):
@@ -198,13 +212,7 @@ class SSHFlow(ScriptFlow):
             raise TransportError('SSH transport timed out') from error
         if result.returncode:
             message = result.stderr.decode(errors='replace')[-1800:].strip()
-            if (
-                result.returncode == 255
-                or argv[0] == 'sftp'
-                and any(s in message.lower() for s in ('connection', 'broken pipe', 'closed'))
-            ):
-                raise TransportError(message)
-            raise ValueError(message or 'Remote command failed')
+            transfer_failure(result.returncode, message, sftp=argv[0] == 'sftp')
         return result.stdout.decode('utf8', errors='replace')
 
     def ssh(self, args, body, timeout=25, *, cancelled=None):
@@ -268,9 +276,7 @@ class SSHFlow(ScriptFlow):
                 if child.returncode:
                     errors.seek(max(0, errors.seek(0, os.SEEK_END) - 1800))
                     message = errors.read().decode(errors='replace').strip()
-                    if child.returncode == 255 or any(word in message.lower() for word in ('connection', 'closed', 'broken pipe')):
-                        raise TransportError(message or 'SSH evidence connection closed')
-                    raise ValueError(message or 'SFTP evidence download failed')
+                    transfer_failure(child.returncode, message, sftp=True)
 
     def binding(self, job):
         return read(job / 'ssh-binding.json')['owner']

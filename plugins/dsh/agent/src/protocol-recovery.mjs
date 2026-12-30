@@ -16,7 +16,7 @@ export const hasPendingCancellation = agent => pendingCancellation.has(agent);
 export function transientModelFailure(failure) {
   if (!failure) return false;
   if (['AUTH','INVALID_REQUEST','ABORTED','QUOTA','RATE_LIMIT','CONTEXT_WINDOW_EXCEEDED'].includes(failure.code))return false;
-  if ([STALLED_RESPONSE, CANCELLATION_UNCONFIRMED, 'STREAM_CLOSED', 'STREAM_IDLE_TIMEOUT',
+  if ([STALLED_RESPONSE, CANCELLATION_UNCONFIRMED, 'MALFORMED_RESPONSE', 'STREAM_CLOSED', 'STREAM_IDLE_TIMEOUT',
        'TIMEOUT', 'TRANSPORT', 'REQUEST_TIMEOUT', 'ETIMEDOUT', 'ECONNRESET'].includes(failure.code)) return true;
   // Some providers attach the HTTP status, others only expose a protocol code.
   const status = failure.status ?? failure.httpStatus ?? failure.statusCode ??
@@ -179,7 +179,7 @@ export function installProtocolRecovery(ctx,store,{sleep=delay,timeoutMs=180_000
       }
       return;
     }
-    if(code!=='MALFORMED_RESPONSE'&&!transientModelFailure(failure))return next();
+    if(!transientModelFailure(failure))return next();
     const session=store.forExec({agent:payload.agent});
     const file=path.join(session.dir,'protocol-recovery.json');
     const policy=executionPolicy(session.task?.(),session.taskDir);

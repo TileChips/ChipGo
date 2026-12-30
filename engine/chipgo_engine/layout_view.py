@@ -55,7 +55,7 @@ def prepare(work, stage=None, detail=None):
     view = work / 'layout-view.json.gz'
     receipt = work / 'layout-view-source.json'
     exporter = HERE / 'export_layout_view.py'
-    with exclusive_lock(work / '.layout-view.lock'):
+    with exclusive_lock(work / '.layout-view.lock', cleanup=True):
         config = read_json(work / 'input/config.json')
         top = config.get('DESIGN_NAME')
         platform = config.get('PDK') or DEFAULT_PDK

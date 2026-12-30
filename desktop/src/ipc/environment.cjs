@@ -6,6 +6,7 @@ const profile = require('../profile.cjs');
 
 function registerEnvironment({
   handle,
+  log,
   state,
   apiDiscoveryFile,
   app,
@@ -64,6 +65,20 @@ function registerEnvironment({
     return manuals[args.action](args);
   });
   handle('eda-desktop:ssh-evidence', async (_event, incoming = {}) => {
+    try {
+      return await fetchSshEvidence(incoming);
+    } catch (error) {
+      if (incoming?.action === 'checkpoint-view') {
+        const {layoutOutcome} = require('./files.cjs');
+        const {error: reason} = layoutOutcome(null, error, '', 'checkpoint-view');
+        log?.('render-layout ssh ok=false ' + JSON.stringify({
+          runId: incoming.runId, attempt: incoming.attempt, stage: incoming.stage, error: reason,
+        }));
+      }
+      throw error;
+    }
+  });
+  async function fetchSshEvidence(incoming) {
     const contract = require('../../../plugins/dsh/shared/desktop-contract.cjs');
     contract.validate('ssh-evidence', incoming);
     const discovery = apiDiscoveryFile();
@@ -91,7 +106,7 @@ function registerEnvironment({
         result.error?.message || uiText('无法读取远端证据', 'SSH evidence is unavailable'),
       );
     return {ok: true, ...result};
-  });
+  }
   handle('eda-desktop:execution-target', async (_event, incoming = {}) => {
     require('../../../plugins/dsh/shared/desktop-contract.cjs').validate(
       'execution-target',

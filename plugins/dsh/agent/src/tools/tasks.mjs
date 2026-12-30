@@ -247,6 +247,8 @@ export function registerTasks({ctx, store, probeExecutionTarget, intakeIntent, i
     taskOf(session);
     if (!Array.isArray(args.evidence_refs) || !args.evidence_refs.length || args.evidence_refs.length>6 || args.evidence_refs.some(r=>typeof r!=='string'))
       throw Error('Cite 1–6 project: original-source/correction files');
+    if(args.evidence_refs.some(ref=>/^(?:project:)?ev1-/.test(ref)))
+      throw Error('ADMISSION_PROJECT_EVIDENCE_REQUIRED: use a project-relative source file such as project:config.json. ev1 IDs identify run reports. Read those with eda_read.');
     const references=args.evidence_refs.map(ref=>readProjectReport(session,ref.startsWith('project:')?ref.slice(8):ref));
     const ids = [session.runsDir, path.join(session.runsDir, '_archived-cancelled-runs')].flatMap(dir =>
       fs.existsSync(dir) ? fs.readdirSync(dir, {withFileTypes:true})

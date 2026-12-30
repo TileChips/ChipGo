@@ -29,6 +29,32 @@ def canonical_parameters(values):
     return result
 
 
+def inherited_parameters(previous, effective, config, task):
+    """Three-way merge: a new project edit, deletion or lock beats a prior repair."""
+    before, after = map(canonical_parameters, (previous, config))
+    fixed = set(canonical_parameters((task.get('executionPolicy') or {}).get('physical_locks') or {}))
+    requirements = task.get('requirements') or {}
+    if (requirements.get('definition', requirements).get('physical') or {}).get('die_area_um'):
+        fixed.add('DIE_AREA')
+    spelling = {ALIASES.get(key, key): key for key in config}
+    result = {}
+    for key, value in effective.items():
+        name = ALIASES.get(key, key)
+        if (name in IMPLEMENTATION and name not in fixed and before.get(name) == after.get(name)
+                and value != after.get(name)):
+            result[spelling.get(name, key)] = value
+    # A new outline and implicit utilization are mutually exclusive in ORFS.
+    if 'DIE_AREA' in config or 'CORE_AREA' in config:
+        for key in ('CORE_UTILIZATION', 'CORE_ASPECT_RATIO', 'CORE_MARGIN'):
+            result.pop(key, None)
+    elif any(key in config for key in ('CORE_UTILIZATION', 'CORE_ASPECT_RATIO', 'CORE_MARGIN')):
+        for key in ('DIE_AREA', 'CORE_AREA'):
+            result.pop(key, None)
+    if not any(result.get(key) or config.get(key) for key in ('ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS')):
+        result.pop('ANTENNA_BUFFER_INSET_UM', None)
+    return result
+
+
 def change_plan(changes):
     if not isinstance(changes, dict):
         raise ValueError('Repair changes must be an object')

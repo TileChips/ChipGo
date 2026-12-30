@@ -78,3 +78,25 @@ test('paged routing keeps all fragments of a supply, filters viewport crossings 
   await model.pages([0],()=>{visited=true;},()=>false);
   assert.equal(visited,false);
 });
+
+test('layout failures preserve stage and bounded diagnostics even after a success line',()=>{
+  const {layoutOutcome}=require('../src/ipc/files.cjs');
+  const result=layoutOutcome({ok:true},{signal:'SIGTERM',killed:true},'x'.repeat(1800)+' token=secret','read-odb');
+  assert.equal(result.ok,false);
+  assert.equal(result.phase,'read-odb');
+  assert.equal(result.signal,'SIGTERM');
+  assert.ok(result.error.length<=1200);
+  assert.doesNotMatch(result.error,/secret/);
+  assert.equal(layoutOutcome({ok:false,error:'missing checkpoint'},null,'','launch').error,'missing checkpoint');
+  assert.equal(layoutOutcome({ok:true},null,'','export').ok,true);
+});
+
+test('remote checkpoint failures log the affected attempt without swallowing the error',async()=>{
+  const {registerEnvironment}=require('../src/ipc/environment.cjs');
+  const handlers=new Map(),logs=[];
+  registerEnvironment({handle:(id,fn)=>handlers.set(id,fn),log:line=>logs.push(line),
+    apiDiscoveryFile:()=>null,uiText:(_zh,en)=>en});
+  const request={action:'checkpoint-view',runId:'run-fixture',sessionId:'session-fixture',attempt:'attempt-03',stage:'route'};
+  await assert.rejects(handlers.get('eda-desktop:ssh-evidence')(null,request));
+  assert.match(logs[0],/render-layout ssh ok=false.*attempt-03.*route.*error/);
+});

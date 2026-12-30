@@ -198,6 +198,9 @@ lines.on('line', line => {
   if (request.action === 'exit') { respond({exiting: true}); setTimeout(() => process.exit(0), 10); return; }
   try {
     const delay = Number(request.arguments?.delayMs);
+    if (sshJob && request.action === 'review' && delay) {
+      saveJson(path.join(sshJob, 'ssh-resume.json'), {inputId:'fixture-input',pending:{key:'review',request}});
+    }
     if (request.action==='stage' && request.arguments?.renew) {
       const job=engineJob(state.tag);
       saveJson(path.join(job,'status.json'),{attempt:state.attempt});

@@ -185,6 +185,10 @@ def apply_numeric_parameters(config, rows):
             integer_required = IMPLEMENTATION[key]['type']=='integer'
             if value is None or not limits[0] <= value <= limits[1] or (integer_required and int(value)!=value):
                 raise ValueError('ORFS parameter out of range: ' + key)
+            if key=='ANTENNA_BUFFER_INSET_UM':
+                if not (config.get('ANTENNA_BUFFER_PORTS') or config.get('ANTENNA_BUFFER_MACRO_OUTPUTS')):
+                    raise ValueError('ANTENNA_BUFFER_INSET_UM requires port or macro output isolation')
+                continue
             if key=='CTS_REPAIR_MAX_BUFFER_PERCENT':
                 rows['PRE_CTS_TCL']='/repo/desktop/eda/cts_repair_budget.tcl'
             elif key=='CTS_DEFER_HOLD_REPAIR':
@@ -482,6 +486,8 @@ def freeze_stage_hooks(config, folder, probe_progress):
         # Inserting a root clock buffer before TritonCTS makes it skip both
         # branches (CTS-0110/0105). Isolate the already synthesized tree once.
         commands = ['source /chipgo/port_antenna_repair.tcl']
+        if 'ANTENNA_BUFFER_INSET_UM' in config:
+            commands.append('set chipgo_antenna::inset_um '+str(float(config['ANTENNA_BUFFER_INSET_UM'])))
         for key, proc in ANTENNA_HOOKS.items():
             commands.extend(proc+' {'+name+'}' for name in config.get(key, []))
         commands.append('chipgo_finish_antenna_repair')
@@ -538,6 +544,24 @@ def freeze_stage_hooks(config, folder, probe_progress):
         freeze_script(folder/'GLOBAL_ROUTE_RECOVERY.tcl',commands)
 
 
+def stage_asset_args(config):
+    # Both the disposable preflight and the formal invocation must see
+    # exactly the same pinned helpers and platform assets.
+    argv = []
+    for asset in TECHNOLOGY.get('implementationAssets',{}):
+        argv += ['-v',f'{HERE/"platforms"/asset}:/chipgo/{asset}:ro']
+    if 'CTS_REPAIR_MAX_BUFFER_PERCENT' in config or config.get('CTS_DEFER_HOLD_REPAIR'):
+        argv += ['-v',f'{HERE/"cts_repair_budget.tcl"}:/repo/desktop/eda/cts_repair_budget.tcl:ro',
+                 '-e','CHIPGO_CTS_MAX_BUFFER_PERCENT='+str(config.get('CTS_REPAIR_MAX_BUFFER_PERCENT',20)),
+                 '-e','CHIPGO_CTS_DEFER_HOLD='+str(config.get('CTS_DEFER_HOLD_REPAIR',0))]
+    argv += ['-v', f'{HERE/"pdn_connectivity.tcl"}:/chipgo/pdn_connectivity.tcl:ro']
+    if ANTENNA_HOOKS.keys() & config.keys():
+        argv += ['-v',f'{HERE/"port_antenna_repair.tcl"}:/chipgo/port_antenna_repair.tcl:ro']
+    if any(config.get(key) for key in CONSTRAINT_KEYS):
+        argv += ['-v',f'{HERE/TCL_HELPER}:/chipgo/{TCL_HELPER}:ro']
+    return argv
+
+
 def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None, policy=None,
               probe_flow=False, patrol=None):
     verified_inputs(work)
@@ -572,19 +596,9 @@ def run_stage(work, config, stage, timeout, *, probe_progress=None, worker=None,
     if isolated_power_inputs(work, config):
         # Measurement-only files cannot have contributed to the sealed layout.
         argv += ['--tmpfs','/input/tests/power:ro','--tmpfs','/work/input/tests/power:ro']
-    for asset in TECHNOLOGY.get('implementationAssets',{}):
-        argv += ['-v',f'{HERE/"platforms"/asset}:/chipgo/{asset}:ro']
     if stage == 'synthesis' and (work/'input/hex').is_dir():
         argv += ['-v', f'{work/"input/hex"}:{ORFS_ROOT}/flow/hex:ro']
-    if 'CTS_REPAIR_MAX_BUFFER_PERCENT' in config or config.get('CTS_DEFER_HOLD_REPAIR'):
-        argv += ['-v',f'{HERE/"cts_repair_budget.tcl"}:/repo/desktop/eda/cts_repair_budget.tcl:ro',
-                 '-e','CHIPGO_CTS_MAX_BUFFER_PERCENT='+str(config.get('CTS_REPAIR_MAX_BUFFER_PERCENT',20)),
-                 '-e','CHIPGO_CTS_DEFER_HOLD='+str(config.get('CTS_DEFER_HOLD_REPAIR',0))]
-    argv += ['-v', f'{HERE/"pdn_connectivity.tcl"}:/chipgo/pdn_connectivity.tcl:ro']
-    if ANTENNA_HOOKS.keys() & config.keys():
-        argv += ['-v',f'{HERE/"port_antenna_repair.tcl"}:/chipgo/port_antenna_repair.tcl:ro']
-    if any(config.get(key) for key in CONSTRAINT_KEYS):
-        argv += ['-v',f'{HERE/TCL_HELPER}:/chipgo/{TCL_HELPER}:ro']
+    argv += stage_asset_args(config)
     argv += ['--entrypoint', 'bash', IMAGE, '-c', script, 'orfs-stage', STAGE_TARGETS.get('grt','grt') if probe_progress else STAGE_TARGETS[stage]]
     log = work/f'{stage}.log'
     started_ns=time.time_ns()

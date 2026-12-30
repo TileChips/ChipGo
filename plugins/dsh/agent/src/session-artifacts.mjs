@@ -31,7 +31,8 @@ export function decodeArtifactId(id) {
     let decoded;
     try { decoded=JSON.parse(Buffer.from(id.slice(4),'base64url').toString('utf8')); }
     catch { throw invalidEvidenceId(); }
-    if (!Array.isArray(decoded) || decoded.length!==2 || typeof decoded[1]!=='string' ||
+    if (!Array.isArray(decoded) || decoded.length!==2 || typeof decoded[1]!=='string' || path.isAbsolute(decoded[1]) || path.win32.isAbsolute(decoded[1]) ||
+        decoded[1].split(/[\\/]/).includes('..') ||
         (decoded[0]!==null && !/^[A-Za-z0-9_-]{1,60}$/.test(decoded[0])))
       throw invalidEvidenceId();
     return decoded;
@@ -89,7 +90,8 @@ export function readSessionArtifact(session,args) {
   const stat=fs.statSync(file);
   if(stat.isDirectory())return {...identity,path:file,scope,directory:true,entries:fs.readdirSync(file,{withFileTypes:true}).filter(e=>!e.isSymbolicLink()).slice(0,200).map(e=>({name:e.name,path:path.join(file,e.name),directory:e.isDirectory()}))};
   const isText=TEXT_REPORT.test(file);
-  const metadata={...identity,path:reference,absolutePath:file,scope,bytes:stat.size,sha256:digest(file),binary:!isText};
+  const location=scope==='session-verified-report' ? {path:path.basename(file)} : {path:reference,absolutePath:file};
+  const metadata={...identity,...location,scope,bytes:stat.size,sha256:digest(file),binary:!isText};
   const live=identity.tag && /^attempt-(\d+)\/ssh-live\.log$/.exec(reference);
   if (live) {
     // The bridge prefixes the rolling tail with its source filename. It is
@@ -110,11 +112,30 @@ export function readSessionArtifact(session,args) {
   return {...metadata,...reportText(file,args)};
 }
 
-export const PRESENT_FILES_DESCRIPTION='Array of paths, evidence IDs, or {evidenceId,path,run,description} objects. Supply either evidenceId or path; run is optional for an owned run path.';
+export const PRESENT_FILES_DESCRIPTION='Array of owned file paths, ev1 IDs or {evidenceId,description} objects. A matching path from an evidence receipt is accepted.';
 export function presentArtifacts(session,files) {
-  if(!Array.isArray(files)||files.length>30)throw Error('Provide at most 30 owned files');
-  files=files.map((item,index)=>{if(typeof item==='string')return {path:item};if(item&&(typeof item.path==='string'||typeof item.evidenceId==='string'))return item;throw Error('PRESENT_FILES_INVALID at '+index+': '+PRESENT_FILES_DESCRIPTION);});
-  return {files:files.map(item=>{const {file,scope,evidenceId}=resolveSessionArtifact(session,item.path,{projectFirst:true,run:item.run,evidenceId:item.evidenceId});
-    if(!fs.statSync(file).isFile())throw Error('Select a file');
-    return {path:file,description:item.description||path.basename(file),scope,...(evidenceId?{evidenceId}:{}),bytes:fs.statSync(file).size,sha256:digest(file)};}),scope:'current-session-owned-evidence'};
+  if(!Array.isArray(files)||!files.length||files.length>30)throw Error('Provide 1–30 owned files');
+  return {files:files.map((value,index)=>{
+    const item=typeof value==='string'?{path:value}:value;
+    const id=item?.evidenceId??item?.evidence_id;
+    if(!item || typeof item.path!=='string' && typeof id!=='string')
+      throw Error('PRESENT_FILES_INVALID at '+index+': '+PRESENT_FILES_DESCRIPTION);
+    const source=id!=null ? resolveSessionArtifact(session,undefined,{evidenceId:id}) :
+      resolveSessionArtifact(session,item.path,{projectFirst:true,run:item.run});
+    const {file,scope,evidenceId,tag}=source;
+    if(id!=null && item.path!=null && ![id,source.path,file,path.basename(file)].includes(item.path))
+      throw Error('Presented path does not match the evidence ID');
+    if(id!=null && item.run!=null && item.run!==tag && readRun(session,item.run).run.tag!==tag)
+      throw Error('Presented run does not match the evidence ID');
+    const stat=fs.statSync(file);
+    if(!stat.isFile())throw Error('Select a file');
+    const sha256=digest(file);
+    if(item.sha256!=null && item.sha256!==sha256)throw Error('Presented evidence changed');
+    // Internal paths are neither stable user links nor project files.
+    const name=path.basename(file);
+    const description=typeof item.description==='string' && !item.description.includes(file) &&
+      !/trace[\\/]verified-reports[\\/]/.test(item.description) ? item.description : name;
+    return {path:evidenceId?name:file,description:description||name,scope,
+      ...(evidenceId?{evidenceId}:{}),bytes:stat.size,sha256};
+  }),scope:'current-session-owned-evidence'};
 }

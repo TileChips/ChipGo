@@ -125,7 +125,18 @@ function registerStageReports({reportAttempt, store, register}) {
     isConcurrencySafe: true,
   }, (args, ctx) => readOwnedReport({...args,mode:args.mode||'metadata'},ctx));
 
-  register({name:'eda_present',description:'Present metadata and paths of files owned by this session; no publication or cross-session access.',parameters:{files:{type:'json',required:true,description:PRESENT_FILES_DESCRIPTION}},isConcurrencySafe:true},(args,{session})=>presentArtifacts(session,args.files));
+  register({
+    name:'eda_present',description:'Present owned files or one evidence ID from this session.',
+    parameters:{files:{type:'json',description:PRESENT_FILES_DESCRIPTION},
+      evidenceId:{type:'string',description:'Single evidence ID, instead of files.'},
+      evidence_id:{type:'string',description:'Alias for evidenceId.'}},
+    isConcurrencySafe:true,
+  },(args,{session})=>{
+    const id=args.evidenceId ?? args.evidence_id;
+    if (id!=null && (args.files!=null || args.evidence_id!=null && args.evidenceId!=null))
+      throw Error('Provide files or one evidence ID');
+    return presentArtifacts(session,id==null ? args.files : [{evidenceId:id}]);
+  });
 
 }
 

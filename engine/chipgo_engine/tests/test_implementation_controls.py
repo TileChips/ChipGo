@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import unittest
 
 import checkpoints
-from common import save
+from common import read, save
 from optimization.repair import _measured_repairs, automatic_repair
 from orfs_flow import config_text, freeze_stage_hooks
 from repair_policy import validate_changes
@@ -28,6 +28,91 @@ class ImplementationControls(unittest.TestCase):
         self.engine = SimpleNamespace(work=self.work, job=self.job, config=self.config,
                                       attempt=1, max_attempts=4, physical_only=True)
         self.bridge = SimpleNamespace(engine=self.engine, verdict={})
+
+    def test_cts_reclustering_does_not_replay_old_instance_names(self):
+        from orfs_control import _clock_rebuild_base
+        batch = drivers(0, 1)
+        base = {**self.config, 'ELECTRICAL_UPSIZE': batch}
+        change = {'CTS_CLUSTER_SIZE': 4}
+        self.assertEqual(_clock_rebuild_base(self.engine, base, change), self.config)
+        self.assertIs(_clock_rebuild_base(self.engine, base, {'CAP_MARGIN': 10}), base)
+        self.assertIs(_clock_rebuild_base(self.engine, base, {**change, 'ELECTRICAL_UPSIZE': batch}), base)
+        save(self.work/'input/task-requirements.json', {'executionPolicy': {'physical_locks': {'ELECTRICAL_UPSIZE':batch}}})
+        with self.assertRaisesRegex(ValueError, 'USER_PHYSICAL_LOCK'):
+            _clock_rebuild_base(self.engine, base, change)
+
+    def test_saturated_clock_rebuilds_cts_under_locks(self):
+        self.bridge.verdict = {'electrical_repair': {'overloaded_clock_buffers': 2}}
+        for knob, value in [('CTS_CLUSTER_SIZE', 8), ('CTS_CLUSTER_SIZE', 4), ('CTS_CLUSTER_DIAMETER', 40)]:
+            changes = automatic_repair(self.bridge, None)['changes']
+            self.assertEqual(changes, {knob: value})
+            validate_changes(changes)
+            self.assertEqual(checkpoints.latest_allowed(changes), 'placement')
+            self.config.update(changes)
+            self.assertIn(f'export {knob} = {value}', config_text(self.config, self.work/'input', folder=self.folder))
+            if value == 4:
+                save(self.work/'input/task-requirements.json',
+                     {'executionPolicy': {'physical_locks': {'CTS_CLUSTER_SIZE': 4}}})
+
+    def test_future_hooks_use_static_checks_without_replaying_stages(self):
+        from unittest.mock import patch
+        from orfs_preflight import probe_global_route, CONTRACT
+        from common import PLATFORM
+        script = self.work/'input/trial.tcl'
+        for stage, hooks in [('placement', ['POST_CTS_TCL', 'PRE_GLOBAL_ROUTE_TCL', 'POST_GLOBAL_ROUTE_TCL']),
+                             ('cts', ['POST_GLOBAL_ROUTE_TCL'])]:
+            paths = {f"implementation/results/{PLATFORM}/{self.config['DESIGN_NAME']}/base/{name}": 'abc'
+                     for name in CONTRACT['orfsCheckpoints'][stage]['files']}
+            with self.subTest(stage=stage), patch('orfs_preflight.docker') as docker, \
+                    patch('orfs_preflight.command') as run:
+                config = {**self.config, **dict.fromkeys(hooks, 'dir::trial.tcl')}
+                script.write_text('error "this hook requires the formal stage"\n')
+                probe_global_route(self.work, config, paths, 300, stage)
+                receipt = read(self.work/'tcl-preflight.json')
+                self.assertEqual(receipt['static_only'], hooks)
+                self.assertEqual(receipt['probed'], [])
+                self.assertNotIn('log_sha256', receipt)
+                with self.assertRaisesRegex(ValueError, 'sealed'):
+                    probe_global_route(self.work, config, {}, 300, stage)
+                script.write_text('dbGet top.insts\n')
+                for hook in hooks:
+                    with self.assertRaisesRegex(ValueError, 'TCL_PREFLIGHT: '+hook+'.*dbGet'):
+                        probe_global_route(self.work, {**self.config, hook:'dir::trial.tcl'}, paths, 300, stage)
+                docker.assert_not_called()
+                run.assert_not_called()
+
+    def test_mixed_hooks_only_probe_the_pre_route_hook_on_sealed_cts(self):
+        from unittest.mock import patch
+        from orfs_preflight import probe_global_route, CONTRACT
+        from common import PLATFORM
+        (self.work/'input/trial.tcl').write_text('puts ready\n')
+        config = {**self.config, 'PRE_GLOBAL_ROUTE_TCL':'dir::trial.tcl',
+                  'POST_GLOBAL_ROUTE_TCL':'dir::trial.tcl', 'ANTENNA_BUFFER_PORTS':['*']}
+        files = {f"implementation/results/{PLATFORM}/{config['DESIGN_NAME']}/base/{name}": 'abc'
+                 for name in CONTRACT['orfsCheckpoints']['cts']['files']}
+
+        def run(args, log, timeout):
+            self.assertEqual(timeout, 180)
+            self.assertIn('--read-only', args)
+            self.assertIn('/work:rw,size=4g,mode=1777', args)
+            self.assertTrue(any(s.endswith(':/chipgo/port_antenna_repair.tcl:ro') for s in args))
+            self.assertTrue(any(s.endswith(':/input:ro') for s in args))
+            folder = Path(next(s.split(':/probe:ro')[0] for s in args if s.endswith(':/probe:ro')))
+            script = (folder/'probe.tcl').read_text()
+            self.assertIn('load_design 4_cts.odb 4_cts.sdc', script)
+            self.assertIn('source_step_tcl PRE GLOBAL_ROUTE', script)
+            for forbidden in ('/cts.tcl', '/global_route.tcl', 'source_step_tcl POST'):
+                self.assertNotIn(forbidden, script)
+            log.write_text('CHIPGO_HOOK_OK\n')
+            return {'returncode': 0}
+
+        with patch('resources.resource_policy', return_value=dict(cpus=2, memoryMiB=4096)), \
+                patch('orfs_preflight.command', side_effect=run) as command:
+            probe_global_route(self.work, config, files, 300)
+            command.assert_called_once()
+        receipt = read(self.work/'tcl-preflight.json')
+        self.assertEqual(receipt['static_only'], ['POST_GLOBAL_ROUTE_TCL'])
+        self.assertEqual(receipt['probed'], ['PRE_GLOBAL_ROUTE_TCL'])
 
     def test_structured_controls_map_to_consumed_orfs_inputs(self):
         controls = dict(ABC_AREA=1, GPL_PLACE_IOS=1, MACRO_ROWS_HALO_X=6, MACRO_ROWS_HALO_Y=10,
@@ -152,3 +237,28 @@ class ImplementationControls(unittest.TestCase):
         self.assertEqual(repair['changes'], {'GRT_CAP_MARGIN_PCT': 15})
         self.engine.max_attempts = 2
         self.assertIsNone(automatic_repair(self.bridge, None))
+
+    def test_residual_antenna_uses_nearest_legal_row_after_wildcard(self):
+        self.config['ANTENNA_BUFFER_PORTS'] = ['*']
+        verdict = dict(passed=False, antenna_sources={'ports':['clk'], 'markers':3},
+                       measured_repairs={'ANTENNA_BUFFER_PORTS':['clk']})
+        key = 'ANTENNA_BUFFER_INSET_UM'
+        self.assertEqual(_measured_repairs(self.engine, verdict, {}), {key:0})
+        self.config[key] = 1
+        self.assertEqual(_measured_repairs(self.engine, verdict, {}), {key:0})
+        self.assertEqual(_measured_repairs(self.engine, verdict, {key:1}), {})
+        self.config[key] = 0
+        self.assertEqual(_measured_repairs(self.engine, verdict, {}), {})
+        self.assertEqual(checkpoints.latest_allowed({key:0}), 'placement')
+        freeze_stage_hooks(self.config, self.folder, False)
+        self.assertIn('set chipgo_antenna::inset_um 0.0', (self.folder/'ANTENNA_REPAIR.tcl').read_text())
+
+    def test_inheritance_handles_locks_aliases_deletions_and_new_outline(self):
+        from repair_policy import inherited_parameters
+        old = dict(PLACE_DENSITY=.5, CORE_MARGIN=3, CAP_MARGIN=8)
+        effective = dict(old, PLACE_DENSITY=.6, CAP_MARGIN=12, CORE_MARGIN=4,
+                         GRT_DESIGN_REPAIR_MAX_CAP_PCT=25, GRT_SLEW_MARGIN_PCT=18)
+        task = {'executionPolicy': {'physical_locks': {'GRT_CAP_MARGIN_PCT':0}}}
+        new = dict(PLACE_DENSITY=.5, DIE_AREA=[0,0,200,200], CORE_AREA=[1,1,199,199])
+        self.assertEqual(inherited_parameters(old, effective, new, task),
+                         dict(PLACE_DENSITY=.6, GRT_SLEW_MARGIN_PCT=18))

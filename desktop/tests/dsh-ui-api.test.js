@@ -284,3 +284,23 @@ test('desktop view actions accept only supported editors, layout targets and sec
     ['workbench-action',{action:'task-section',group:'other',expanded:false}],
   ]) assert.throws(()=>validate(method,args),method);
 });
+
+test('UI receipt rotation removes only expired or excess completed calls',async t=>{
+  const {pruneUiReceipts}=await import('../../plugins/dsh/agent/src/ui-api.mjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ui-rotation-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const now=Date.now(), active=new Map();
+  function add(n,age,status='finished'){
+    const id=String(n).padStart(64,'0'), file=path.join(dir,id+'.json');
+    fs.writeFileSync(file,JSON.stringify({status}));
+    fs.utimesSync(file,new Date(now-age),new Date(now-age));
+    return file;
+  }
+  const keep=add(1,10),excess=add(2,100),old=add(3,10000),running=add(4,20000,'running'),busy=add(5,30000);
+  active.set('5'.padStart(64,'0'),true);
+  const rotate=()=>pruneUiReceipts(dir,active,{now,ttl:5000,capacity:1});
+  assert.equal(await rotate(),2);
+  assert.equal(await rotate(),0);
+  for(const file of [keep,running,busy])assert.ok(fs.existsSync(file));
+  for(const file of [old,excess])assert.ok(!fs.existsSync(file));
+});

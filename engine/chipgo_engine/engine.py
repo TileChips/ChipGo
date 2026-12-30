@@ -79,6 +79,7 @@ class Engine:
         previous = None
         initial={'PLACE_DENSITY':.30} if scenario=='placement-pressure' else {}
         if self.physical_only and recovery_job:
+            inherit = False
             try:
                 previous=read(recovery_job/'manifest.json')
                 required=('verificationPolicy','inputs','tool_identity','admitted_config')
@@ -98,7 +99,16 @@ class Engine:
                 # restore() verifies the complete input delta against that attempt.
                 readmitted = (not self.adapter and recovery_checkpoint and not optimization_experiment
                               and previous.get('inputs') != manifest['inputs'])
-                if readmitted:
+                # A full restart can inherit knobs without reusing any physical
+                # files. Keep the original project baseline in admitted_config
+                # so successive script-only edits do not erase earlier repairs.
+                task, prior_task = manifest.get('task') or {}, previous.get('task') or {}
+                same_task = (task.get('id') and task.get('version') is not None
+                             and all(task.get(k) == prior_task.get(k) for k in ('id', 'version'))
+                             and all(previous['admitted_config'].get(k) == config.get(k)
+                                     for k in ('DESIGN_NAME', 'PDK', 'STD_CELL_LIBRARY')))
+                inherit = not self.adapter and not optimization_experiment and same_task
+                if readmitted or inherit:
                     required = ('verificationPolicy','tool_identity','flowSchema')
                 if all(previous.get(key)==manifest.get(key) for key in required):
                     ordinal=(recovery_checkpoint or {}).get('baseline_attempt',read(recovery_job/'status.json')['attempt'])
@@ -107,11 +117,26 @@ class Engine:
                     if sha(attempt/'input'/relative)!=read(attempt/'input-lock.json')[relative]:
                         raise ValueError('Previous effective configuration changed')
                     effective=read(attempt/'input'/relative)
-                    initial={k:v for k,v in effective.items() if manifest['admitted_config'].get(k)!=v
-                             and (not readmitted or previous['admitted_config'].get(k)==config.get(k))}
+                    if inherit or readmitted:
+                        from repair_policy import inherited_parameters
+                        initial = inherited_parameters(previous['admitted_config'], effective, config, task)
+                        # Measured instance IDs and cell substitutions are valid
+                        # only on their sealed physical database.
+                        from checkpoints import ORDER
+                        if not recovery_checkpoint or recovery_checkpoint['checkpoint_stage'] not in ORDER[ORDER.index('cts'):]:
+                            deferred = sorted(initial.keys() & {'ELECTRICAL_UPSIZE', 'DRC_CELL_REPLACEMENTS'})
+                            for name in deferred:
+                                del initial[name]
+                            if deferred:
+                                manifest['remeasure_after_routing'] = deferred
+                        manifest['inherited_parameters'] = sorted(initial)
+                        save(self.job/'manifest.json', manifest)
+                    else:
+                        initial={k:v for k,v in effective.items() if config.get(k)!=v}
                     self.recovery_job=recovery_job
             except (OSError,ValueError,KeyError,TypeError):
-                pass
+                if recovery_checkpoint or inherit:
+                    raise
         if self.adapter and recovery_job and not recovery_checkpoint and not optimization_experiment:
             previous=read(recovery_job/'manifest.json')
             # Admission metadata includes the new task version. Every design

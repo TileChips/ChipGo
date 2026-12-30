@@ -111,6 +111,7 @@
 }
 
 .eda-context-select-trigger {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -1508,7 +1509,6 @@
 }
 .eda-wb-page-select .eda-context-select-option { padding-inline: 7px; gap: 2px; }
 .eda-wb-page-select .eda-context-select-option small { font-size: var(--eda-type-11); }
-.eda-wb-run-select .eda-context-select-menu { width: min(320px, 92cqw); }
 .eda-wb-run-select .eda-context-select-option small { margin-top: 3px; }
 
 @container workbench (max-width: 960px) {

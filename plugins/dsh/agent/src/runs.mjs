@@ -161,6 +161,10 @@ function readRecoveryRecord(file) {
   }
 }
 
+// Wall time jumps after system sleep. Let a still-owned supervisor refresh
+// its heartbeat before making a destructive recovery decision.
+const staleHeartbeats = new Map();
+
 /**
  * Idempotent recovery of one run directory. A run whose supervisor heartbeat is
  * gone is marked `interrupted` exactly once; its orphaned bridge tree is killed
@@ -181,7 +185,19 @@ export function recoverRun(session, runId, {now = Date.now(), staleMs = HEARTBEA
   }
   let verdict = classifyRun({state, heartbeat, now, staleMs, alive});
   // A delegated report read must never reconcile a run or stop its processes.
-  if (session.observeOnly || verdict.live || verdict.terminal) return {runId, ...verdict, run, state, heartbeat, paths};
+  if (session.observeOnly || verdict.live || verdict.terminal) {
+    if (!session.observeOnly) staleHeartbeats.delete(paths.dir);
+    return {runId, ...verdict, run, state, heartbeat, paths};
+  }
+  if (heartbeat?.pid && heartbeat.pid===state?.supervisorPid && alive(heartbeat.pid) &&
+      (heartbeat.bridgePid==null || alive(heartbeat.bridgePid)) && now-heartbeat.at>staleMs) {
+    const prior=staleHeartbeats.get(paths.dir);
+    if (!prior || prior.at!==heartbeat.at || prior.pid!==heartbeat.pid)
+      staleHeartbeats.set(paths.dir,{pid:heartbeat.pid,at:heartbeat.at,since:now});
+    if (now-staleHeartbeats.get(paths.dir).since < staleMs)
+      return {runId, status:'starting', live:false, terminal:false, heartbeatPending:true, run, state, heartbeat, paths};
+  }
+  staleHeartbeats.delete(paths.dir);
   // A process can exit after publishing a final receipt while we probe its
   // PID. Recheck before replacing that receipt or terminating a worker.
   heartbeat = readRecoveryRecord(paths.heartbeatFile);
@@ -719,7 +735,18 @@ export async function cancelRun(session, runId, {waitMs = 30000,source=actionOri
     atomicJsonWrite(control, {action: 'cancel', at: new Date().toISOString(), reason: 'dsh host requested stop'});
   } catch {}
   if(recovered.state?.closeReason==='ssh-detached')await resumeRun(session,runId);
-  if(run.begin?.flowProfile?.runtime==='ssh')return {...summarizeRun(readRun(session,runId)),remoteCancellation:'pending'};
+  if(run.begin?.flowProfile?.runtime==='ssh'){
+    // An idle bridge normally acknowledges EOF immediately. Give the owner a
+    // bounded chance to publish the real terminal receipt, never infer one.
+    const until=Date.now()+(recovered.status==='idle'?Math.min(waitMs,5000):0);
+    let next=readRun(session,runId);
+    while(!next.terminal && Date.now()<until){
+      await new Promise(resolve=>setTimeout(resolve,75));
+      next=readRun(session,runId);
+    }
+    return next.terminal && !canResumeRun(next) ? summarizeRun(next) :
+      {...summarizeRun(next),remoteCancellation:'pending'};
+  }
   const deadline = Date.now() + waitMs;
   while (Date.now() < deadline) {
     const next = readRun(session, runId);

@@ -265,10 +265,10 @@ export function registerInspection({store, toolsInventory, probeResources, regis
   }, async (args, {session}) => {
     const recovered = typeof args.run === 'string' && args.run ? runPort(session).readRun(args.run) : runPort(session).currentRun();
     if (!recovered) return {cancelled: false, reason: 'No EDA run in this session'};
-    if (recovered.terminal && !canResumeRun(recovered)) return {cancelled: false, alreadyTerminal: true, run: summarizeRun(recovered)};
+    if (recovered.terminal && !canResumeRun(recovered)) return {cancelled: recovered.status==='cancelled', alreadyTerminal: true, run: summarizeRun(recovered)};
     const summary = await runPort(session).cancelRun(recovered.runId);
     if (summary.status === 'cancelling'||summary.remoteCancellation==='pending') return {cancelled: false, stopping: true, run: summary, instruction: 'Stopping. Check final status with eda_status.'};
-    return {cancelled: recovered.run.begin?.flowProfile?.runtime==='ssh'?summary.status==='cancelled':true, run: summary};
+    return {cancelled: summary.status==='cancelled', run: summary};
   });
 
   // ── Owned-run evidence (classic run_report/run_summary semantics) ────────

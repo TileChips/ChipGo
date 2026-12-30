@@ -14,7 +14,12 @@ export function useWorkbenchRuns({loadData, scopeId, executionFeed}) {
   const [tick, setTick] = useState(0);
   const [runOverride, setRunOverride] = useState(null);
   const loadedSelection = useRef(null);
+  const manual = useRef(false);
   const refresh = useCallback(() => setTick((value) => value + 1), []);
+  const rescan = useCallback(() => {
+    manual.current = true;
+    refresh();
+  }, [refresh]);
   useEffect(() => loadData.subscribe?.(refresh), [loadData, refresh]);
   useEffect(() => {
     const selectionKey = JSON.stringify([runOverride]);
@@ -26,7 +31,9 @@ export function useWorkbenchRuns({loadData, scopeId, executionFeed}) {
     setData((current) =>
       current.status === 'loading' ? current : {...current, status: 'refreshing'},
     );
-    loadData({sessionId: scopeId, runId: runOverride || undefined})
+    const force=manual.current;
+    manual.current=false;
+    loadData({sessionId: scopeId, runId: runOverride || undefined},{refresh:force})
       .then((value) => {
         if (alive) setData({status: 'ready', ...value});
       })
@@ -94,6 +101,6 @@ export function useWorkbenchRuns({loadData, scopeId, executionFeed}) {
     runOverride,
     setRunOverride,
     loadedSelection,
-    refresh,
+    refresh: rescan,
   };
 }

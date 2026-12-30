@@ -37,6 +37,36 @@ def profile(server):
 
 
 class ReceiptTests(unittest.TestCase):
+    def test_idle_cancel_requires_remote_ack_but_not_redundant_transfer(self):
+        proxy = RemoteOrfs(profile({'host':'fixture', 'root':'/remote'}), 'fixture')
+        with patch.object(proxy, 'rpc', return_value={'stopped':True}) as rpc, \
+                patch.object(proxy, 'sync') as sync, patch.object(proxy, 'status') as status:
+            proxy.cancel({'admissionOnly':True})
+            rpc.assert_called_once_with('cancel', timeout=15)
+            sync.assert_not_called()
+            status.assert_called_once_with('cancel_confirmed')
+            proxy.cancel({'pending':{'key':'stage'}})
+            sync.assert_called_once()
+
+    def test_layout_lock_recovers_after_abrupt_exit_and_exception(self):
+        from file_lock import exclusive_lock
+        with tempfile.TemporaryDirectory() as folder:
+            guard = Path(folder)/'.layout-view.lock'
+            code = ('from file_lock import exclusive_lock; import os,sys; '
+                    'ctx=exclusive_lock(sys.argv[1], cleanup=True); ctx.__enter__(); os._exit(7)')
+            child = subprocess.run([sys.executable, '-c', code, str(guard)], cwd=Path(__file__).resolve().parents[1])
+            self.assertEqual(child.returncode, 7)
+            with self.assertRaisesRegex(ValueError, 'cancelled'):
+                with exclusive_lock(guard, cleanup=True, wait=False):
+                    with self.assertRaises(BlockingIOError):
+                        with exclusive_lock(guard, cleanup=True, wait=False):
+                            self.fail('two owners')
+                    raise ValueError('cancelled')
+            if os.name != 'nt':
+                self.assertFalse(guard.exists())
+            with exclusive_lock(guard, cleanup=True, wait=False):
+                pass
+
     def test_locked_windows_live_log_does_not_hide_remote_receipt(self):
         with tempfile.TemporaryDirectory() as tmp:
             proxy=RemoteOrfs(profile({'host':'fixture','root':'/remote'}),'fixture')
@@ -171,12 +201,12 @@ class ReceiptTests(unittest.TestCase):
             pending = {'key':'fixture-key', 'request':request}
             receipt = {'id':123, 'result':{'passed':True}}
             lost = TransportError('connection closed')
-            # More than the former 40s for both a lost submit and a later sync.
+            # Cross the former 15-minute cutoff during both submit and sync.
             with patch('orfs_ssh_bridge.time') as clock, \
                  patch.object(proxy,'rpc',side_effect=[lost,lost,{'receipt':receipt}]) as rpc, \
                  patch.object(proxy,'sync',side_effect=[lost,lost,{}]) as sync, \
                  patch.object(proxy,'queue_checkpoint_views') as queue:
-                clock.monotonic.side_effect = count(1,55)
+                clock.monotonic.side_effect = count(1,1801)
                 self.assertEqual(proxy.drive({},pending), receipt)
             self.assertEqual([c.args[0] for c in rpc.call_args_list], ['submit','poll','poll'])
             self.assertTrue(all(c.kwargs['key'] == pending['key'] for c in rpc.call_args_list))
@@ -203,6 +233,48 @@ class ReceiptTests(unittest.TestCase):
                 self.assertEqual(proxy.drive({},pending,restoring=True)['id'],9)
             self.assertEqual([c.args[0] for c in rpc.call_args_list], ['poll','submit'])
             self.assertEqual(rpc.call_args.kwargs['key'],pending['key'])
+
+    def test_ssh_restarts_while_offline_and_resumes_original_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}),'fixture')
+            proxy.local = Path(tmp)
+            pending = {'key':'original','request':{'id':9,'action':'advance'}}
+            save(proxy.local/'ssh-resume.json', {'inputId':'frozen', 'pending':pending})
+            message = json.dumps({'action':'restore','id':2,'arguments':{'remote':True}})
+            offline = TransportError('connection timed out')
+            with patch('sys.stdin',iter([message])), patch('builtins.print') as output, \
+                 patch.object(proxy,'install',side_effect=[offline]*5+[None]), \
+                 patch.object(proxy,'retry_delay') as wait, patch.object(proxy,'sync',return_value={}), \
+                 patch.object(proxy,'rpc',side_effect=[{'receipt':{'id':9,'result':{}}},
+                    {'receipt':{'id':0,'result':{'phase':'route'}}}]) as rpc:
+                proxy.serve_requests()
+            self.assertEqual(wait.call_count,5)
+            self.assertEqual(rpc.call_args_list[0].args,('poll',))
+            self.assertEqual(rpc.call_args_list[0].kwargs['key'],'original')
+            self.assertEqual(rpc.call_args_list[1].kwargs['request']['action'],'state')
+            self.assertNotIn('pending',read(proxy.local/'ssh-resume.json'))
+            self.assertEqual(json.loads(output.call_args.args[0])['result']['state']['phase'],'route')
+
+    def test_ssh_pause_and_resume_are_not_cancellation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            proxy = RemoteOrfs(profile({'host':'fixture','root':'/remote'}),'fixture')
+            proxy.local = Path(tmp)
+            for action in ('pause','resume'):
+                save(proxy.local/'desktop-control.json', {'action':action})
+                with patch.object(proxy,'rpc',return_value={'receipt':{'id':9}}), \
+                     patch.object(proxy,'cancel') as cancel, patch.object(proxy,'sync',return_value={}):
+                    self.assertEqual(proxy.drive({}, {'key':'original','request':{'id':9}}),{'id':9})
+                    cancel.assert_not_called()
+
+    def test_ssh_credentials_and_host_identity_fail_closed(self):
+        ssh = SSHFlow(profile({'host':'fixture','root':'/remote'}))
+        for problem in (b'Permission denied (publickey)', b'Host key verification failed.'):
+            with patch('ssh_flow.subprocess.run',return_value=subprocess.CompletedProcess([],255,b'',problem)):
+                with self.assertRaises(ValueError):
+                    ssh.process(['ssh'],'',1)
+        with patch('ssh_flow.subprocess.run',return_value=subprocess.CompletedProcess([],1,b'',b'timed out')):
+            with self.assertRaises(TransportError):
+                ssh.process(['sftp'],'',1)
 
     def test_control_during_reconnect_never_resubmits(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -289,10 +361,9 @@ class ReceiptTests(unittest.TestCase):
                 raise ValueError('prefetch was not interrupted')
             messages = [json.dumps({'action':'advance', 'id':i}) for i in (1,2)]
             with patch('sys.stdin', iter(messages)), patch('builtins.print'), \
-                 patch('orfs_ssh_bridge.time') as clock, patch.object(proxy, 'install'), \
+                 patch.object(proxy, 'retry_delay', side_effect=SystemExit(131)), patch.object(proxy, 'install'), \
                  patch.object(proxy, 'sync', return_value=rows), patch.object(proxy, 'rpc', side_effect=rpc), \
                  patch.object(proxy.ssh, 'receive', side_effect=receive) as fetch, patch.object(proxy, 'cancel') as cancel:
-                clock.monotonic.side_effect = [10, 911]
                 with self.assertRaises(SystemExit) as stopped:
                     proxy.serve()
             self.assertEqual(stopped.exception.code, 131)
@@ -399,6 +470,11 @@ class ReceiptTests(unittest.TestCase):
                 with self.assertRaisesRegex(TransportError,'geometry changed'):
                     proxy.fetch_checkpoint_view(attempt,'cts')
                 self.assertFalse((proxy.local/attempt/directory).exists())
+                self.assertFalse(list((proxy.local/attempt).glob('.*.lock')))
+                # A crash can leave an empty partial cache and unlocked guard.
+                (proxy.local/attempt/directory).mkdir()
+                (proxy.local/attempt/directory/source.name).touch()
+                (proxy.local/attempt/('.'+directory+'.download.lock')).touch()
                 with patch.object(proxy,'rpc',return_value=receipt):
                     # Normal EOF still finishes a queued prefetch. The on-demand path reuses it.
                     catalog = {'files':[{'kind':'stage', 'stamp':receipt['checkpointStamp'],

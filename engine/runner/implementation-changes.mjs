@@ -167,12 +167,17 @@ export function validateImplementationPatch(base,changes,{locks={}}={}){
     if(spec.type==='driver-list' && (!Array.isArray(value) || value.length<1 ||
         new Set(value.map(row=>row?.instance)).size!==value.length || value.some(row=>{
           const master=typeof row?.from==='string' && /^([A-Z0-9]+)_X([12])$/.exec(row.from);
-          return !master || !spec.families.includes(master[1]) || !technology?.cellRepairs.includes(key) ||
+          const target=Object.hasOwn(spec.driveSteps,row?.from) ? spec.driveSteps[row.from] :
+            master && spec.families.includes(master[1]) ? master[1]+'_X'+Number(master[2])*2 : null;
+          return !target || !technology?.cellRepairs.includes(key) ||
             technology.defaultExclusions.includes(row.to) || base.ADDITIONAL_DONT_USE_CELLS?.includes(row.to) ||
             Object.keys(row).length!==3 || typeof row.instance!=='string' ||
-            !/^[A-Za-z0-9_.$/\[\]-]+$/.test(row.instance) || row.to!==master[1]+'_X'+Number(master[2])*2;
+            !/^[A-Za-z0-9_.$/\[\]-]+$/.test(row.instance) || row.to!==target;
         }))) throw Error('INVALID_IMPLEMENTATION_VALUE: '+key);
   }
+  if (Object.hasOwn(combined,'ANTENNA_BUFFER_INSET_UM') &&
+      !(combined.ANTENNA_BUFFER_PORTS?.length || combined.ANTENNA_BUFFER_MACRO_OUTPUTS?.length))
+    throw Error('ANTENNA_BUFFER_INSET_UM requires port or macro output isolation');
   if(plan.implementation.some(key=>implementation[key].check==='geometry')){
     const config={...base,...changes},die=rectangle(config.DIE_AREA),core=rectangle(config.CORE_AREA);
     if(!die || !core)throw Error('An explicit ORFS floorplan requires DIE_AREA and CORE_AREA');

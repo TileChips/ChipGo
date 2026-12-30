@@ -1106,6 +1106,7 @@ app.whenReady().then(async () => {
   });
   require('./ipc/environment.cjs').registerEnvironment({
     handle,
+    log,
     state,
     apiDiscoveryFile,
     app,

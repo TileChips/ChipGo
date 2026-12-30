@@ -4,6 +4,7 @@ import {unifiedLock} from './backends.cjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import {StringDecoder} from 'node:string_decoder';
 import {fileURLToPath} from 'node:url';
 import {spawn} from 'node:child_process';
 import {toolEnvironment,linuxPath,stageDirectory,syncDirectory,environmentCommand} from './transport.mjs';
@@ -41,8 +42,17 @@ function stripWslHostDiagnostics(buffer){
   return text ? Buffer.from(text+(decoded.endsWith('\n')?'\n':''),'utf8') : null;
 }
 export function confined(root,relative,create=false){
+  const supplied=path.resolve(root);
   root=fs.realpathSync(root);
-  if(typeof relative!=='string'||path.isAbsolute(relative)||relative.includes('\0')||relative.split(/[\\/]/).some(blocked))throw Error('Invalid path or restricted credential or dependency directory');
+  if(typeof relative!=='string'||relative.includes('\0'))throw Error('Invalid project path');
+  if(path.isAbsolute(relative)){
+    if(relative.split(/[\\/]/).includes('..'))throw Error('Path outside the project or ambiguous parent traversal');
+    const fromRoot=path.relative(root,relative);
+    relative=fromRoot==='..'||fromRoot.startsWith('..'+path.sep)||path.isAbsolute(fromRoot)
+      ? path.relative(supplied,relative) : fromRoot;
+    if(path.isAbsolute(relative)||relative==='..'||relative.startsWith('..'+path.sep))throw Error('Path outside the project');
+  }
+  if(relative.split(/[\\/]/).some(blocked))throw Error('Invalid path or restricted credential or dependency directory');
   const target=path.resolve(root,relative),inside=p=>p===root||p.startsWith(root+path.sep);
   if(!inside(target))throw Error('Path outside the project');
   for(let part=target;part!==root;part=path.dirname(part)){try{if(fs.lstatSync(part).isSymbolicLink())throw Error('Project paths cannot traverse symlinks');}catch(e){if(e.code!=='ENOENT')throw e;}}
@@ -51,14 +61,62 @@ export function confined(root,relative,create=false){
   if (!inside(real) || path.relative(root,real).split(path.sep).some(blocked)) throw Error('Project boundary or credential directory violation');
   return target;
 }
+// Index only character boundaries and the full digest. Pages retain the
+// same JS character offsets as a small read, including split UTF-8 sequences.
+function largeTextPage(file,offset,limit,cache){
+  const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NONBLOCK|fs.constants.O_NOFOLLOW);
+  try {
+    const stat=fs.fstatSync(fd);
+    if(!stat.isFile())throw Error('Select a regular file');
+    const version=s=>[s.dev,s.ino,s.size,s.mtimeMs,s.ctimeMs].join(':');
+    const stamp=version(stat);
+    let index=cache.get(file);
+    const buffer=Buffer.allocUnsafe(128*1024);
+    if(!index || index.stamp!==stamp){
+      const decoder=new StringDecoder('utf8'), hash=crypto.createHash('sha256');
+      const points=[];
+      let characters=0;
+      for(let pos=0;pos<stat.size;){
+        const count=fs.readSync(fd,buffer,0,Math.min(buffer.length,stat.size-pos),pos);
+        if(!count)throw Error('File changed during read');
+        const chunk=buffer.subarray(0,count);
+        if(chunk.includes(0))throw Error('Binary file. Use attachment_info or a project command to parse it.');
+        points.push([characters,pos-(decoder.lastNeed ? decoder.lastTotal-decoder.lastNeed : 0)]);
+        hash.update(chunk);
+        characters+=decoder.write(chunk).length;
+        pos+=count;
+      }
+      characters+=decoder.end().length;
+      index={stamp,points,characters,sha256:hash.digest('hex')};
+    }
+    const [character,byte]=index.points.findLast(([at])=>at<=offset)??[0,0];
+    const decoder=new StringDecoder('utf8');
+    let text='',position=byte;
+    while(position<stat.size && character+text.length<offset+limit){
+      const count=fs.readSync(fd,buffer,0,Math.min(buffer.length,stat.size-position),position);
+      if(!count)throw Error('File changed during read');
+      text+=decoder.write(buffer.subarray(0,count));
+      position+=count;
+    }
+    if(position===stat.size)text+=decoder.end();
+    if(stamp!==version(fs.fstatSync(fd)))throw Error('File changed during read');
+    cache.set(file,index);
+    if(cache.size>8)cache.delete(cache.keys().next().value);
+    return {text:text.slice(offset-character,offset-character+limit),offset,
+      nextOffset:offset+limit<index.characters?offset+limit:null,totalCharacters:index.characters,
+      bytes:stat.size,sha256:index.sha256};
+  }finally{fs.closeSync(fd);}
+}
+
 export class ProjectTools{
+  textIndexes=new Map();
   constructor(spec,notify=()=>{}){this.spec=spec;this.root=fs.realpathSync(spec.projectFolder);this.notify=notify;this.running=new Set();this.staged=null;this.disposed=false;this.queue=Promise.resolve();this.failedCommands=new Map();this.readHashes=new Map();}
   list({path:relative=''}){const p=confined(this.root,relative);const all=fs.readdirSync(p,{withFileTypes:true}).filter(e=>!e.isSymbolicLink()&&!blocked(e.name));return {path:relative,entries:all.slice(0,500).map(e=>({name:e.name,directory:e.isDirectory()})),truncated:all.length>500};}
   read({path:relative,offset=0,limit=16000}){const p=confined(this.root,relative);const result=this.readText(p,{path:relative},offset,limit);if(offset===0 && result.nextOffset===null)this.readHashes.set(p,result.sha256);return result;}
   readText(p,meta,offset=0,limit=16000){
-    if (!Number.isInteger(offset) || offset<0 || !Number.isInteger(limit) || limit<1 || limit>60000) throw Error('Invalid read range');
+    if (!Number.isSafeInteger(offset) || offset<0 || !Number.isInteger(limit) || limit<1 || limit>60000) throw Error('Invalid read range');
     const bytes = readFileWithin(p, MAX_TEXT_BYTES);
-    if (!bytes) throw Error('Text files are limited to 8 MB');
+    if (!bytes) return {...meta,...largeTextPage(p,offset,limit,this.textIndexes)};
     if (bytes.subarray(0,8192).includes(0)) throw Error('Binary file. Use attachment_info or a project command to parse it.');
     const text = bytes.toString('utf8');
     return {...meta, text:text.slice(offset,offset+limit), offset, nextOffset:offset+limit<text.length?offset+limit:null,

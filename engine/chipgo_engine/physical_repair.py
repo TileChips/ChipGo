@@ -9,8 +9,10 @@ from common import HERE, PLATFORM, TECHNOLOGY, manifest_path, read, sha
 
 PORT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*(?:\[[0-9]+\])?')
 INSTANCE = re.compile(r'[A-Za-z0-9_.$/\[\]-]+')
-DRIVER_FAMILIES = read(HERE/'implementation-parameters.json')['implementation']['ELECTRICAL_UPSIZE']['families']
-DRIVER = re.compile(rf'({"|".join(DRIVER_FAMILIES)})_X(1|2)')
+DRIVER_RULE = read(HERE/'implementation-parameters.json')['implementation']['ELECTRICAL_UPSIZE']
+DRIVER_FAMILIES = DRIVER_RULE['families']
+DRIVE_STEPS = {f'{family}_X{size}': f'{family}_X{size*2}' for family in DRIVER_FAMILIES for size in (1, 2)}
+DRIVE_STEPS.update(DRIVER_RULE['driveSteps'])
 CELLS = {f'{family}_X{size}' for family in DRIVER_FAMILIES for size in (1, 2, 4)}
 ELECTRICAL_HEADINGS = {'max slew':'max_slew', 'max capacitance':'max_cap', 'max fanout':'max_fanout'}
 VIOLATING_PIN = re.compile(r'^(\S+)\s+[-+\d.eE]+\s+[-+\d.eE]+\s+[-+\d.eE]+\s+\(VIOLATED\)')
@@ -41,8 +43,7 @@ def valid_repair(kind, value):
     return all(isinstance(row,dict) and set(row)=={'instance','from','to'} and
                isinstance(row['instance'],str) and INSTANCE.fullmatch(row['instance']) and
                isinstance(row['from'],str) and isinstance(row['to'],str) and
-               row['from'] in CELLS and row['to'] in CELLS and row['to'] not in TECHNOLOGY['defaultExclusions'] and
-               row['from'][:-1]==row['to'][:-1] and int(row['from'][-1])*2==int(row['to'][-1])
+               DRIVE_STEPS.get(row['from']) == row['to'] and row['to'] not in TECHNOLOGY['defaultExclusions']
                for row in value) and len({row['instance'] for row in value})==len(value)
 
 
@@ -531,15 +532,23 @@ def _electrical_repairs(work, verdict, top, final_def):
         master = instances.get(name)
         if not master:
             skipped['unmatched_instance'] += 1
-        elif not (cell := DRIVER.fullmatch(master)):
+        elif master in DRIVER_RULE['driveSteps'].values() and master not in DRIVE_STEPS:
+            # Use the same frozen Liberty/LEF output check as swaps. A
+            # maximum-drive leaf is an observation, never a self replacement.
+            candidates.append({'instance':name, 'from':master, 'to':master, 'pins':terminals})
+        elif master not in DRIVE_STEPS:
             skipped['unsupported_or_maximum_drive'] += 1
-        elif (target := f'{cell[1]}_X{int(cell[2])*2}') in excluded:
+        elif (target := DRIVE_STEPS[master]) in excluded:
             skipped['excluded_target'] += 1
         else:
             candidates.append({'instance': name, 'from': master, 'to': target, 'pins': terminals})
     eligible = library_replacements(work, candidates) if candidates else []
     if len(eligible) < len(candidates):
         skipped['unverified_output_or_library'] += len(candidates) - len(eligible)
+    saturated = sorted(row['instance'] for row in eligible if row['from'] == row['to'])
+    eligible = [row for row in eligible if row['from'] != row['to']]
+    if saturated:
+        summary.update(overloaded_clock_buffers=len(saturated), clock_buffer_examples=saturated[:12])
     summary.update(eligible_instances=len(eligible), skipped=dict(skipped))
     guidance = 'Apply instance changes only to the same CTS drivers. Repeat extracted timing and independent acceptance.'
     if not eligible or skipped or (reported and reported > len(endpoints)):
@@ -547,6 +556,9 @@ def _electrical_repairs(work, verdict, top, final_def):
         guidance = (f'{len(eligible)} verified driver changes for {len(endpoints)} reported pins. '
                     f'Inspect the remaining loads and fanout. Tune {" and ".join(margins)} or the corresponding '
                     'global-route repair margins without changing the SDC or Liberty limits. ' + guidance)
+    if saturated:
+        guidance = ('Maximum-drive clock outputs violate slew or capacitance. Reduce CTS_CLUSTER_SIZE '
+                    'or CTS_CLUSTER_DIAMETER from placement and recheck skew, setup, hold and DRV. ' + guidance)
     summary['guidance'] = guidance
     return [{key: row[key] for key in ('instance', 'from', 'to')}
             for row in sorted(eligible, key=lambda row: row['instance'])]

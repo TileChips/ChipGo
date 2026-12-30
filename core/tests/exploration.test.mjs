@@ -172,3 +172,14 @@ test('recall follows enriched sealed controls while keeping the original constra
     assert.deepEqual(query(h), []);
   }
 });
+
+test('summary sections expose budget and actionable guidance for unknown queries', async () => {
+  const core = new AgentCore({}, {}, {validate: () => {}, confirmedTask: () => ({})});
+  core.sync = async () => history();
+  core.budget = () => ({attempts: {remaining: 4}, cost: {}});
+  const result = await core.execute('design_summary', {section: 'budget'});
+  assert.equal(result.budget.attempts.remaining, 4);
+  const invalid = await core.execute('design_summary', {section: 'unknown'});
+  assert.equal(invalid.blocked, true);
+  assert.ok(invalid.sections.includes('relatedExperiments'));
+});

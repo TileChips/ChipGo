@@ -4,6 +4,13 @@ const path = require('node:path');
 const {spawn} = require('node:child_process');
 const profile = require('../profile.cjs');
 
+function layoutOutcome(detail, error, stderr, phase) {
+  if (!error && detail?.ok===true) return {ok:true,detail,error:null};
+  const reason=String(detail?.error || stderr?.trim() || error?.message || 'Missing layout export receipt')
+    .replace(/[\r\n\t]+/g,' ').replace(/(authorization|token|password)([=: ]+)\S+/ig,'$1$2[redacted]').slice(-1200);
+  return {ok:false,detail,error:reason,phase,code:error?.code ?? null,signal:error?.signal ?? null,killed:!!error?.killed};
+}
+
 function registerFiles({
   handle,
   state,
@@ -164,6 +171,7 @@ function registerFiles({
     if (layoutJobs.has(key)) return layoutJobs.get(key);
     const {execFile} = require('node:child_process');
     const job = new Promise((resolve) => {
+      let lastPhase='launch';
       const child = execFile(
         command.executable,
         command.args,
@@ -187,13 +195,12 @@ function registerFiles({
                 }
               })
               .findLast((line) => typeof line?.ok === 'boolean') ?? null;
-          log(`render-layout ${evidenceDir}/${attempt} ok=${detail?.ok === true}`);
-          resolve({
-            ok: detail?.ok === true,
-            detail,
-            error:
-              detail?.error || (error ? String(stderr || '').trim() || error.message : null),
-          });
+          const outcome=layoutOutcome(detail,error,stderr,lastPhase);
+          const {detail:receipt,...diagnostic}=outcome;
+          if (!outcome.ok) log('render-layout '+evidenceDir+'/'+attempt+' ok=false '+JSON.stringify({
+            stage:stage || 'latest',interactive:!!interactive,...diagnostic,
+          }));
+          resolve(outcome);
         },
       );
       require('node:readline')
@@ -202,6 +209,7 @@ function registerFiles({
           let phase;
           try {
             phase = JSON.parse(line)?.layout_progress;
+            if (typeof phase==='string') lastPhase=phase.slice(0,80);
           } catch {
             return;
           }
@@ -239,4 +247,4 @@ function registerFiles({
   // Host is restarted, and the window reloads onto the fresh Host.
 }
 
-module.exports = {registerFiles};
+module.exports = {registerFiles,layoutOutcome};

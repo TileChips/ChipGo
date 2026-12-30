@@ -244,6 +244,46 @@ END logic_cell
         for bad in ['pin', 'inst/', '/Q', r'inst\[1\]/Q', 'inst/*', 'untrusted}/Q', 'm/Q[*]']:
             self.assertFalse(valid_repair('ANTENNA_BUFFER_MACRO_OUTPUTS', [bad]))
 
+    @unittest.skipUnless(shutil.which('tclsh'), 'requires tclsh')
+    def test_legalization_summarizes_dense_bus_displacement_but_still_checks_supplies(self):
+        hook = Path(__file__).resolve().parents[1]/'port_antenna_repair.tcl'
+        script = self.work/'legalize.tcl'
+        script.write_text('''
+source [lindex $argv 0]
+namespace eval ord {proc dbu_to_microns {v} {expr {$v/1000.0}}}
+proc global_connect {} {}
+proc detailed_placement {} {}
+proc check_placement {args} {}
+proc src {op} {return {1 1000 1000}}
+proc buf {op} {
+  if {$op eq "getLocation"} {return [list $::x 1000]}
+  if {$op eq "getName"} {return buffer}
+  if {$op eq "getITerms" && $::broken} {return supply}
+  return {}
+}
+proc supply {op} {return [dict get {getSigType POWER getNet NULL getName VDD} $op]}
+set broken 0
+foreach macro {0 1} {
+  set ::chipgo_antenna::inserted [list [list buf pin {2 1} src $macro]]
+  set x 3000
+  chipgo_finish_antenna_repair
+  set x 42000
+  set ::chipgo_antenna::inserted [lrepeat 512 [lindex $::chipgo_antenna::inserted 0]]
+  chipgo_finish_antenna_repair
+}
+set broken 1
+if {![catch {chipgo_finish_antenna_repair} msg] || ![string match {*missing supply*VDD*} $msg]} {
+  error "missed supply failure: $msg"
+}
+''')
+        result = subprocess.run(['tclsh', script, hook], check=True, timeout=10, text=True, capture_output=True)
+        warnings = [line for line in result.stdout.splitlines() if 'CHIPGO_ANTENNA_DISPLACEMENT' in line]
+        self.assertEqual(len(warnings), 2)
+        for line in warnings:
+            self.assertIn('512 of 512', line)
+            self.assertIn('pin moved 40.00 um', line)
+            self.assertIn('41.00 um from source', line)
+
     def test_many_upsize_candidates_reach_library_validation(self):
         count = 129
         self.layout.write_text(''.join(f'- u{i} BUF_X1 + PLACED ( 0 0 ) N ;\n' for i in range(count))

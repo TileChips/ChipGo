@@ -29,7 +29,7 @@ def next_step(name):
 
 
 GENERATED_HOOKS = {
-    'ANTENNA_REPAIR.tcl': ('ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS', 'ANTENNA_BUFFER_MACRO_TIES'),
+    'ANTENNA_REPAIR.tcl': ('ANTENNA_BUFFER_INSET_UM', 'ANTENNA_BUFFER_PORTS', 'ANTENNA_BUFFER_MACRO_OUTPUTS', 'ANTENNA_BUFFER_MACRO_TIES'),
     'MACRO_ROWS_HALO.tcl': ('MACRO_ROWS_HALO_X', 'MACRO_ROWS_HALO_Y'),
     'GPL_PLACE_IOS.tcl': ('GPL_PLACE_IOS',),
     'ELECTRICAL_UPSIZE.tcl': ('ELECTRICAL_UPSIZE',),
@@ -378,7 +378,7 @@ def admission_changes(source, target_input, old, new, before, after):
                 rel = Path(config[key].removeprefix('dir::').replace('\\','/')).as_posix()
                 paths.setdefault(rel, set()).add(key)
     different = {rel for rel in old.keys() | new.keys() if old.get(rel) != new.get(rel)}
-    for rel in different:
+    for rel in sorted(different, key=lambda path: path == 'benchmark-spec.json'):
         if rel == 'config.json':
             continue
         if rel in old and sha(manifest_path(source/'input', rel)) != old[rel]:
@@ -395,6 +395,13 @@ def admission_changes(source, target_input, old, new, before, after):
                 right.pop('implementationHash', None)
                 if left == right:
                     continue
+            elif rel == 'benchmark-spec.json' and changed:
+                # The runner derives this digest from the admitted config, not
+                # the effective attempt. All other contract/oracle fields and
+                # the independent input locks must still match.
+                hashes = [record.pop('config_hash', None) for record in (left, right)]
+                if left == right and all(isinstance(h, str) and re.fullmatch('[0-9a-f]{64}', h) for h in hashes):
+                    continue
             elif rel == 'implementation-intent.json':
                 for record in (left, right):
                     record.pop('expected', None)
@@ -409,7 +416,9 @@ def admission_changes(source, target_input, old, new, before, after):
                   and left.get('DESIGN_NAME') == right.get('DESIGN_NAME') == before['DESIGN_NAME']
                   and 'VERILOG_FILES' in left and 'VERILOG_FILES' in right):
                 keys = {k for k in left.keys() | right.keys() if left.get(k) != right.get(k)}
-                if keys <= changed:
+                # A project edit may persist an already effective repair.
+                if keys <= CONTRACT['firstUse'].keys() and all(
+                        key in changed or right.get(key) == after.get(key) for key in keys):
                     continue
         raise ValueError('Checkpoint inputs changed: '+rel)
     return changed

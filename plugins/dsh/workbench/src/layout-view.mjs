@@ -187,3 +187,16 @@ export function layoutFocus(model, kind, item) {
   partial:kind==='path' && (!nets.length || nets.length < new Set(netNames.map(name).filter(Boolean)).size ||
     instances.length < new Set(instanceNames.map(name).filter(Boolean)).size)};
 }
+
+/** Remote verdicts can precede the actual database by several minutes. */
+export function layoutSelection(run, selected) {
+  const {stageViews=[],layoutProvider,layoutCheckpoint}=run?.engineering || {};
+  const odb=run?.artifacts?.odb;
+  const finalReady=!!odb?.path && odb.local!==false;
+  const adapter=layoutProvider==='adapter';
+  const fallback=adapter || (!finalReady && !layoutCheckpoint);
+  const stageView=selected || (fallback && stageViews.at(-1));
+  const available=adapter ? stageView?.format==='chipgo-v1' :
+    finalReady || !!layoutCheckpoint || !!stageView || (!odb && !!run?.engineering?.layoutAvailable);
+  return {finalReady,stageView,available};
+}

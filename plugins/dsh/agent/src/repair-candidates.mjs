@@ -23,7 +23,7 @@ export function repairHypothesis(session,value,tag,{comparison=false}={}) {
     return entry.trim();
   };
   if(!Array.isArray(value?.evidence_ids)||value.evidence_ids.length<1||value.evidence_ids.length>6)
-    throw Error('Provide 1–6 supporting evidence IDs');
+    throw Error('Provide 1–6 supporting evidence IDs in hypothesis: {cause, evidence_ids:["attempt-01/verdict.json"]}');
   const references=value.evidence_ids.map(id=>{
     const source=typeof id==='string'&&/^attempt-\d+\//.test(id)
       ? resolveSessionArtifact(session,id,{run:tag})
@@ -58,7 +58,9 @@ export function repairHypothesis(session,value,tag,{comparison=false}={}) {
       fingerprint:hypothesisFingerprint(repair.hypothesis,repair.diff),changes:repair.diff};
   }
   const diagnosis=Object.fromEntries(['target','observation','counterevidence','effect_evidence'].filter(key=>value[key]!=null).map(key=>[key,text(key)]));
-  return {...diagnosis,cause:text('cause'),sideEffects:text('side_effects'),falsify:text('falsify'),evidence: references,
+  return {...diagnosis,cause:text('cause'),evidence:references,
+    ...(quantitative || value.side_effects!=null ? {sideEffects:text('side_effects')} : {}),
+    ...(quantitative || value.falsify!=null ? {falsify:text('falsify')} : {}),
     ...(transferFrom?{transferFrom}:{}),
     expected:expected?{metric:expected.metric,min_gain:expected.min_gain}:null,guardrails:guardrails.map(({metric,max_regression})=>({metric,max_regression}))};
 }

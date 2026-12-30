@@ -170,6 +170,15 @@ def _sources(previous, affected):
     return ["*"] if affected else previous
 
 
+def _closer_isolation(config, locks, changes):
+    key = "ANTENNA_BUFFER_INSET_UM"
+    if key not in locks:
+        for inset in (1, 0):
+            if inset < config.get(key, 1):
+                changes[key] = inset
+                break
+
+
 def _measured_repairs(e, verdict, locks):
     key = "HOLD_SLACK_MARGIN"
     measured = {}
@@ -182,6 +191,8 @@ def _measured_repairs(e, verdict, locks):
                 continue
             requested = _sources(existing, requested)
             if set(requested) == set(existing):
+                if existing == ["*"] and name != "ANTENNA_BUFFER_MACRO_TIES" and verdict.get("antenna_sources"):
+                    _closer_isolation(e.config, locks, measured)
                 continue
         elif name == "DRC_CELL_REPLACEMENTS":
             if "ADDITIONAL_DONT_USE_CELLS" in locks or existing:
@@ -229,6 +240,8 @@ def _alternate_changes(e, category, verdict, locks):
             if key not in locks and sources.get(field) and e.config.get(key) != ["*"]:
                 if "BUF_X4" not in e.config.get("ADDITIONAL_DONT_USE_CELLS", []):
                     changes[key] = ["*"]
+            elif sources.get(field) and e.config.get(key) == ["*"] and field != "macro_tie_inputs":
+                _closer_isolation(e.config, locks, changes)
     elif category == "electrical":
         locks = canonical_parameters(locks)
         for check, key, margin in (
@@ -293,6 +306,20 @@ def automatic_repair(bridge, failure):
             ],
         )
 
+    if (verdict.get("electrical_repair") or {}).get("overloaded_clock_buffers") and "ELECTRICAL_UPSIZE" not in locks:
+        # A new CTS invalidates instance names. Do not combine this with a
+        # measured per-instance patch from the previous tree.
+        for knob, steps in (("CTS_CLUSTER_SIZE", (8, 4, 2)), ("CTS_CLUSTER_DIAMETER", (40, 20, 10, 5))):
+            if knob in locks:
+                continue
+            for value in steps:
+                if value < e.config.get(knob, float("inf")):
+                    proposal = new_candidate({knob:value},
+                        "Share the load on maximum-drive clock outputs by tightening sink clustering. "
+                        "Resume from placement and recheck skew, setup, hold, DRV and DRC.")
+                    if proposal:
+                        return proposal
+
     if pivot and not (verdict.get("measured_repairs") or {}).get("DRC_CELL_REPLACEMENTS"):
         changes = _alternate_changes(e, pivot["category"], verdict, locks)
         candidate = new_candidate(changes, pivot["instruction"])
@@ -318,6 +345,9 @@ def automatic_repair(bridge, failure):
             "Apply measured backend repairs for the electrical or timing findings and rerun independent checks.",
         )
         if candidate:
+            if "ANTENNA_BUFFER_INSET_UM" in measured:
+                candidate["reason"] = ("Wildcard isolation left antenna violations. Move isolation buffers closer "
+                                       "to the source, legalize, reroute and repeat independent signoff.")
             if "DRC_CELL_REPLACEMENTS" in measured:
                 candidate["reason"] = ("Reuse the latest compatible checkpoint and remap only the proven cell-local "
                                        "DRC masters before global routing. Recheck placement, timing, electrical and DRC.")

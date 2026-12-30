@@ -1068,3 +1068,16 @@ test('warm history reopens visible rows and invalidates replaced, malformed and 
   fs.unlinkSync(file);
   assert.deepEqual(list(),['tag-2']);
 });
+
+test('synchronized verdict does not imply final ODB availability before complete delivery',async()=>{
+  const workspace=makeWorkspace('deferred-odb');
+  durableRun(workspace);
+  const attempt=path.join(runDir(workspace,'dsh-fixed-1'),'attempt-02');
+  writeJson(path.join(attempt,'verdict.json'),{passed:true,artifacts:{odb:{path:'final.odb',bytes:4}}});
+  const delivered=async()=> (await build(workspace)).runs.find(row=>row.id==='run-1000-abc').artifacts.odb.local;
+  assert.equal(await delivered(),false);
+  write(path.join(attempt,'final.odb'),'ab');
+  assert.equal(await delivered(),false);
+  write(path.join(attempt,'final.odb'),'abcd');
+  assert.equal(await delivered(),true);
+});

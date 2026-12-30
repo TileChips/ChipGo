@@ -208,7 +208,16 @@ async function bridgeRequest(action, args = {}, timeoutOverride = null) {
             progress.expires_at_ms>now)
           deadline=Math.max(deadline,progress.expires_at_ms+35000);
       }
-      if(remoteAction)deadline=now+30000; // The detached remote monitor enforces its frozen deadline.
+      // The remote monitor owns the stage deadline. A lost SSH reply to a
+      // review, restart or state snapshot must not cancel the entire run.
+      if(remoteAction)deadline=now+30000;
+      else if(now>=deadline && cfg.begin?.flowProfile?.runtime==='ssh' &&
+              !cfg.begin.flowProfile.adapters && !finalizing && state.status!=='cancelling'){
+        const saved=readJson(path.join(runtime,'runs',cfg.tag,'ssh-resume.json'));
+        const request=saved?.pending?.request;
+        if(saved?.pending?.key && request?.id===id && request.action===action &&
+           request.provenance?.request_id===executionRequest?.id)deadline=now+30000;
+      }
       if (now < deadline) {
         timer=setTimeout(tick,Math.min(renewable?1000:timeoutMs,deadline-now));
         return;
@@ -324,7 +333,7 @@ async function handleAction(action, args, request) {
         throw Error('SSH restore returned state for a different run');
       if (result.reconciled) reconcileRemoteResponse(request, result);
     }
-    saveState({engineState:result.state,resumeAvailable:false,closeReason:null,lifecycleNote:null,completedAt:null,lastError:null});
+    saveState({engineState:result.state,resumeAvailable:false,closeReason:null,lifecycleNote:null,completedAt:null,shutdownStartedAt:null,lastError:null});
     return result;
   }
   if (action === 'cancel') {
@@ -579,7 +588,10 @@ function maybeIdleClose() {
   if (Date.now() - lastActivity < idleMs) return;
   log('idle timeout: releasing the background worker without changing acceptance');
   saveState({closeReason: 'idle-timeout', lifecycleNote: 'Released idle resources. Acceptance unchanged.'});
-  const accepted=state.verdict?.passed === true || state.engineState?.current_verdict?.passed === true;
+  // A supervised PASS still needs its finish review. Preserve that pending
+  // decision across idle release, just like a stage or repair receipt.
+  const accepted=!cfg.begin?.model_supervised &&
+    (state.verdict?.passed === true || state.engineState?.current_verdict?.passed === true);
   finalize(accepted?'completed':'closed',null,!accepted && !!state.engineState);
 }
 

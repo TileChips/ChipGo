@@ -455,9 +455,11 @@ test('glass themes persist, preserve workbench geometry and operate in both loca
           await native('workbench-action',{action:'select-open',control:'run'});
           const menu=await page.locator('.eda-context-select-menu').evaluate(node=>{
             const r=node.getBoundingClientRect(),p=node.closest('[data-eda-workspace-island]').getBoundingClientRect();
-            return {inside:r.left>=p.left && r.right<=p.right && r.top>=p.top && r.bottom<=p.bottom};
+            const trigger=node.parentElement.querySelector('.eda-context-select-trigger').getBoundingClientRect();
+            return {inside:r.left>=p.left && r.right<=p.right && r.top>=p.top && r.bottom<=p.bottom,
+              aligned:Math.abs(r.left-trigger.left)<1 && Math.abs(r.right-trigger.right)<1};
           });
-          expect(menu.inside).toBe(true);
+          expect(menu).toEqual({inside:true,aligned:true});
           await native('workbench-action',{action:'select-close'});
           await native('sidebar-toggle');
         }

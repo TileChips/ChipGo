@@ -12,7 +12,7 @@ All seven stages, independent DRC, applicable native LVS and power analysis run 
 
 Within one local runtime, jobs using the same SSH alias share two SFTP transfer slots. ChipGO prefetches one layout preview at a time. Transfers use separate connections with the configured authentication and host key checks, leaving SSH available for status and cancellation.
 
-After a transport failure, the bridge retries with backoff for up to 15 minutes. A lost submission reply triggers a lookup by the original request key. Once the receipt arrives, ChipGO retries only the file synchronization. If the bridge detaches, the owning session can automatically call `eda_recover({run,resume:true})` up to three times per pending request on an eligible, confirmed, model-supervised run. Paused or cancelled work stays stopped. Check `eda_status` and `eda_operation` for the original receipt before resubmitting work.
+For submitted built-in ORFS operations, the local bridge retries SSH timeouts with backoff. Remote tool deadlines still apply. If a submission reply is lost, ChipGO checks the original request key first. Once the receipt arrives, only file synchronization is retried. If the bridge exits unexpectedly, the owning session can call `eda_recover({run,resume:true})` automatically for an eligible, confirmed, model-supervised task. Recovery follows the original request. Pauses, cancellations and pending approvals block automatic progress. Resolve authentication or host key errors before reconnecting. Use `eda_status` and `eda_operation` to check the stage and receipt.
 
 On shared hosts, set per-job limits in `resource-policy.json` in the remote workspace, for example `{"maxCpus":16,"reservedMemoryMiB":4096}`.
 

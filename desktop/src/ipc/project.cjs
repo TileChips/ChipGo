@@ -29,9 +29,7 @@ function registerProject({handle, log, nativePathAllowed, uiText, workbenchWorks
     try {
       const result = projectFiles.readSpecFile({cwd: payload.cwd});
       if (result.code === 'not-found') return result;
-      log(
-        `read-spec ok=${result.ok === true} cwd=${logProjectPath(payload.cwd)}${result.ok ? ` bytes=${result.bytes}` : ` code=${result.code}`}`,
-      );
+      if (!result.ok) log(`read-spec failed cwd=${logProjectPath(payload.cwd)} code=${result.code}`);
       return result;
     } catch (error) {
       log(`read-spec internal error cwd=${logProjectPath(payload.cwd)} ${error?.message || error}`);
@@ -114,9 +112,7 @@ function registerProject({handle, log, nativePathAllowed, uiText, workbenchWorks
         sessionId: payload.sessionId,
         workspace: workbenchWorkspace(),
       });
-      log(
-        `list-design-inputs ok=${result.ok === true} cwd=${logProjectPath(payload.cwd)}${result.ok ? ` entries=${result.entries.length}` : ` code=${result.code}`}`,
-      );
+      if (!result.ok) log(`list-design-inputs failed cwd=${logProjectPath(payload.cwd)} code=${result.code}`);
       return result;
     } catch (error) {
       log(

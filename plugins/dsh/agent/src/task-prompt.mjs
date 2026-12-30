@@ -67,6 +67,8 @@ function stageAdvice(state, scripted, skill) {
       lvs +
       finish
     );
+  if (state.status === 'closed' && state.closeReason === 'idle-timeout' && state.resumeAvailable)
+    return 'The idle executor was released. Inspect eda_status and the saved receipt. Continue the pending review or unused approved action on this run. Do not start a new attempt.';
   if (['cancelled', 'cancelling', 'closed', 'interrupted'].includes(state.status))
     return 'Inspect the recorded run status and last receipt. Respect cancellation and the requested scope before resuming work.';
   if (failure || engine.failed || verdict?.passed === false || state.status === 'failed') {
@@ -208,7 +210,7 @@ export function taskGuidance({
     lead +
     next +
     (run ? '' : ' ' + budgetGuidance) +
-    ' In eda_review, copy the run-relative stageReceipt.evidence.path from eda_evidence exactly. Use a fresh idempotency key after correcting arguments. Keep ssh-live.log for monitoring. A model review selecting a stage or independent verify submits that action. Report a background start only when stageExecution confirms it is running. Preserve project inputs and mark missing evidence as unreported. ' +
+    ' In eda_review, copy the run-relative stageReceipt.evidence.path from eda_evidence exactly. Use a fresh idempotency key after correcting arguments. Keep ssh-live.log for monitoring. A model review selecting a stage or independent verify submits that action. Report a background start only when stageExecution confirms it is running. wait_agent only waits for agents. An idle executor needs the pending review or approved action, never an invented operation ID. Preserve project inputs and mark missing evidence as unreported. ' +
     clock +
     (optimize ? ' ' + comparison : '')
   );

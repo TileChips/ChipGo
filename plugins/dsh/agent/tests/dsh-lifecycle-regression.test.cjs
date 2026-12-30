@@ -310,6 +310,19 @@ test('eda_report delivers an accepted single-run baseline through the tool regis
   assert.match(read.text, /Implementation baseline report/);
   const presented = await f.call('eda_present', {files: [evidenceId]});
   assert.equal(presented.files[0].sha256, report.sha256);
+  assert.equal((await f.call('eda_present', {evidenceId})).files[0].sha256, report.sha256);
+  assert.equal(read.absolutePath, undefined);
+  for (const item of [
+    {evidenceId},
+    {evidence_id: evidenceId},
+    {evidenceId, path: read.path},
+    report.file,
+  ]) {
+    const receipt = await f.call('eda_present', {files: [item]});
+    assert.equal(receipt.files[0].evidenceId, evidenceId);
+    assert.equal(receipt.files[0].path, path.basename(report.file));
+    assert.doesNotMatch(JSON.stringify(receipt), /verified-reports/);
+  }
   await assert.rejects(
     f.call('eda_report', {run_id: id, baseline_run_id: id}),
     /Choose single-run or comparison mode/,
@@ -1236,6 +1249,10 @@ test('initial admission correction preserves contracts with unknown prior execut
   await assert.rejects(f.call('task_correct_admission', args), /ADMISSION_ALREADY_EXECUTED/);
   assert.equal(f.session.task().version, task.version);
   fs.writeFileSync(trace, '');
+  await assert.rejects(
+    f.call('task_correct_admission', {...args, evidence_refs: ['ev1-invalid']}),
+    /ADMISSION_PROJECT_EVIDENCE_REQUIRED/,
+  );
   const corrected = await f.call('task_correct_admission', args);
   assert.equal(corrected.corrected, true);
   assert.equal(corrected.task.version, task.version + 1);
@@ -1292,6 +1309,16 @@ test('eda_read resolves deferred SSH reports by owned path and evidence ID, keep
   const first = await f.call('eda_read', {run: id, path: report, offset: 0, limit: 8});
   assert.equal(first.text, 'verified');
   assert.equal(first.evidenceId, artifactReference(report, tag).evidenceId);
+  const delivered = await f.call('eda_present', {
+    files: [{evidenceId: first.evidenceId, path: first.path, sha256: first.sha256}],
+  });
+  assert.equal(delivered.files[0].path, path.basename(report));
+  assert.equal(delivered.files[0].evidenceId, first.evidenceId);
+  assert.doesNotMatch(JSON.stringify(delivered), /\.runtime/);
+  await assert.rejects(
+    f.call('eda_present', {files: [{evidenceId: first.evidenceId, path: stats}]}),
+    /does not match/,
+  );
   assert.equal(
     (await f.call('eda_read', {evidence_id: first.evidenceId, offset: first.nextOffset})).text,
     ' text',
@@ -1608,4 +1635,263 @@ test('idle watchdog survives restart and follows only the unconsumed current sup
   now += 30000;
   tick('b');
   assert.equal(sent.length, 3);
+});
+
+test('completed waits cannot stand in for dispatch, even after idle release', async (t) => {
+  const f = await fixture(t);
+  const {supervisedRecovery} = await import('../src/supervised-recovery.mjs');
+  const id = await f.start({begin: {tag: 'fixture', model_supervised: true}, idleMs: 1000});
+  const run = f.runs.readRun(f.session, id);
+  const agent = f.exec.agent;
+  const sent = [];
+  agent.steer = (message) => sent.push(message);
+  const notice = {runId: id, id: 'op-stage', version: 'cts'};
+  let now = 0;
+  const tick = supervisedRecovery({
+    agent,
+    session: f.session,
+    store: f.store,
+    signal: f.exec.signal,
+    now: () => now,
+  });
+  const ended = {type: 'turn/end', data: {reason: {kind: 'completed'}}};
+  f.events.push(
+    {
+      type: 'user/message',
+      data: {source: {kind: 'eda-execution', summary: 'eda-completed-op-stage'}},
+    },
+    {type: 'tool/call', data: {name: 'wait_agent'}},
+    {type: 'tool/result', data: {timedOut: true}},
+    {type: 'assistant/message', data: {text: 'Next stage is running'}},
+    ended,
+  );
+  tick(run, notice, 'cts');
+  now += 9000;
+  for (const patch of [
+    {action: 'stage'},
+    {pauseRequested: true},
+    {batchWait: {}},
+    {shutdownStartedAt: 'releasing'},
+    {terminalDecision: {}},
+    {cancelSource: 'user'},
+  ]) {
+    tick({...run, state: {...run.state, ...patch}}, notice, 'cts');
+  }
+  tick(run, notice, 'newer-stage');
+  assert.equal(sent.length, 0);
+  const deadline = Date.now() + 6000;
+  let parked;
+  do {
+    await delay(40);
+    parked = f.runs.readRun(f.session, id);
+  } while (parked.status !== 'closed' && Date.now() < deadline);
+  assert.equal(parked.state.closeReason, 'idle-timeout');
+  tick({...parked, state: {...parked.state, resumeAvailable: false}}, notice, 'cts');
+  assert.equal(sent.length, 0);
+  tick(parked, notice, 'cts');
+  tick(parked, notice, 'cts');
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].content[0].text, /eda_review/);
+  assert.equal(f.runs.readRun(f.session, id).status, 'closed', 'a reminder cannot launch a stage');
+  const restored = await f.runs.resumeRun(f.session, id);
+  assert.equal(restored.state.shutdownStartedAt, null);
+  assert.equal(restored.status, 'idle');
+  f.events.push(
+    {type: 'user/message', data: sent[0]},
+    {type: 'tool/call', data: {name: 'ask_user'}},
+    ended,
+  );
+  now += 30000;
+  tick(restored, notice, 'cts');
+  assert.equal(sent.length, 1);
+});
+
+test('synchronous model receipts recover only within their originating turn and task', async (t) => {
+  const f = await fixture(t);
+  const {supervisedRecovery} = await import('../src/supervised-recovery.mjs');
+  const id = await f.start({begin: {tag: 'fixture', model_supervised: true}});
+  const run = f.runs.readRun(f.session, id);
+  const agent = f.exec.agent;
+  const sent = [];
+  agent.steer = (message) => sent.push(message);
+  let now = 0;
+  const tick = supervisedRecovery({
+    agent,
+    session: f.session,
+    store: f.store,
+    signal: f.exec.signal,
+    now: () => now,
+  });
+  const ended = {type: 'turn/end', data: {reason: {kind: 'completed'}}};
+  f.events.push(
+    {type: 'turn/start'},
+    {type: 'step/start', seq: 12},
+    {type: 'tool/call', data: {name: 'eda_review'}},
+    ended,
+  );
+  run.state.engineState.next_actions = ['review:cts'];
+  run.state.actions = [
+    {source: 'model', modelStep: f.session.sessionId + ':12', action: 'advance', ok: true},
+  ];
+  tick(run, null, 'stage');
+  now += 9000;
+  tick({...run, run: {...run.run, taskVersion: -1}}, null, 'stage');
+  tick({...run, status: 'running'}, null, 'stage');
+  assert.equal(sent.length, 0);
+  tick(run, null, 'stage');
+  assert.equal(sent.length, 1);
+  now += 20000;
+  f.events.push(
+    {type: 'turn/start'},
+    {type: 'user/message', data: {source: {kind: 'user'}}},
+    ended,
+  );
+  tick(run, null, 'stage');
+  assert.equal(sent.length, 1);
+});
+
+test('sleep and wake do not kill a live executor before its heartbeat can refresh', async (t) => {
+  const f = await fixture(t);
+  const id = 'run-1000-sleep';
+  const paths = f.runs.runPaths(f.session, id);
+  fs.mkdirSync(paths.dir, {recursive: true});
+  const write = (file, value) => fs.writeFileSync(file, JSON.stringify(value));
+  write(paths.runFile, {runId: id, tag: 'sleep'});
+  write(paths.stateFile, {status: 'running', supervisorPid: 81, action: 'stage'});
+  const heartbeat = {pid: 81, bridgePid: 82, at: 1000};
+  write(paths.heartbeatFile, heartbeat);
+  const killed = [];
+  const check = (now) =>
+    f.runs.recoverRun(f.session, id, {
+      now,
+      staleMs: 5000,
+      alive: () => true,
+      kill: (pid) => killed.push(pid),
+    });
+  assert.equal(check(3600000).heartbeatPending, true);
+  write(paths.heartbeatFile, {...heartbeat, at: 3601000});
+  assert.equal(check(3601100).live, true);
+  assert.deepEqual(killed, []);
+  assert.equal(check(3700000).heartbeatPending, true);
+  assert.equal(check(3705100).status, 'interrupted');
+  assert.deepEqual(killed.sort(), [81, 82]);
+});
+
+test('a supervised verifier PASS remains reviewable after releasing an idle worker', async (t) => {
+  const f = await fixture(t);
+  const id = await f.start({begin: {tag: 'fixture', model_supervised: true}, idleMs: 1000});
+  await f.runs.sendRunRequest(f.session, id, 'verify');
+  const deadline = Date.now() + 6000;
+  let run;
+  do {
+    await delay(40);
+    run = f.runs.readRun(f.session, id);
+  } while (!run.terminal && Date.now() < deadline);
+  assert.equal(run.state.engineState.current_verdict.passed, true);
+  assert.equal(run.status, 'closed');
+  assert.equal(f.runs.canResumeRun(run), true);
+  const restored = await f.runs.resumeRun(f.session, id);
+  assert.equal(restored.state.engineState.current_verdict.passed, true);
+  assert.equal(restored.state.actions.filter((row) => row.action === 'verify').length, 1);
+});
+
+test('a long SSH outage reattaches the same pending action with backoff and honors cancellation', async (t) => {
+  const f = await fixture(t);
+  const {supervisedRecovery} = await import('../src/supervised-recovery.mjs');
+  const id = await f.start({begin: {tag: 'fixture', model_supervised: true}});
+  const run = f.runs.readRun(f.session, id);
+  run.run.begin.flowProfile = {runtime: 'ssh'};
+  run.status = 'interrupted';
+  run.live = false;
+  run.state = {
+    ...run.state,
+    status: 'interrupted',
+    closeReason: 'ssh-detached',
+    resumeAvailable: true,
+  };
+  const root = f.runs.engineRunDir(f.root, 'fixture');
+  fs.mkdirSync(root, {recursive: true});
+  const save = (name, value) =>
+    fs.writeFileSync(path.join(root, name + '.json'), JSON.stringify(value));
+  save('ssh-resume', {
+    inputId: 'frozen',
+    pending: {key: 'original', request: {action: 'advance', id: 7}},
+  });
+  save('ssh-status', {state: 'reconnecting', jobId: 'fixture'});
+  f.events.push({type: 'turn/end', data: {reason: {kind: 'completed'}}});
+  const launches = [];
+  let now = 0;
+  const tick = supervisedRecovery({
+    agent: f.exec.agent,
+    session: f.session,
+    store: f.store,
+    signal: f.exec.signal,
+    now: () => now,
+    reattach: (runId) => launches.push(runId),
+  });
+  tick(run);
+  for (let i = 1; i <= 5; i++) {
+    now += 180000;
+    tick(run);
+    tick(run);
+    await delay(1);
+    tick(run);
+    assert.deepEqual(launches, Array(i).fill(id));
+  }
+  save('desktop-control', {action: 'cancel'});
+  now += 180000;
+  tick(run);
+  await delay(1);
+  assert.equal(launches.length, 5);
+});
+
+test('a durable SSH review outlives the local reply timeout without sending cancel', async (t) => {
+  const f = await fixture(t);
+  const job = f.runs.engineRunDir(f.root, 'fixture');
+  const id = await f.start({
+    begin: {tag: 'fixture', model_supervised: true, flowProfile: {runtime: 'ssh'}},
+    actionTimeoutMs: 250,
+    bridgeCommand: [
+      process.execPath,
+      path.join(__dirname, 'fixtures/fake-bridge.mjs'),
+      '--detach-ssh',
+      job,
+    ],
+  });
+  const receipt = await f.runs.sendRunRequest(f.session, id, 'review', {
+    phase: 'input',
+    delayMs: 600,
+  });
+  assert.equal(receipt.phase, 'input');
+  assert.equal(f.runs.readRun(f.session, id).status, 'idle');
+  assert.equal(fs.existsSync(path.join(job, 'desktop-control.json')), false);
+});
+
+test('a timed-out wait gets an immediate correction only while the EDA worker is idle', async (t) => {
+  const f = await fixture(t);
+  const {installRunProgress} = await import('../src/run-progress.mjs');
+  const hooks = new Map();
+  installRunProgress({on: (name, fn) => hooks.set(name, fn)}, f.store);
+  const id = await f.start({begin: {tag: 'fixture', model_supervised: true}});
+  const wait = (timedOut) =>
+    hooks.get('tools/post-execute')(
+      {...f.exec, name: 'wait_agent'},
+      {value: {timedOut}},
+      async () => ({kind: 'accept'}),
+    );
+  assert.equal((await wait(false)).additionalContexts, undefined);
+  assert.match((await wait(true)).additionalContexts[0].content[0].text, /eda_review/);
+  const stage = f.runs.sendRunRequest(f.session, id, 'stage', {name: 'route', delayMs: 600});
+  await delay(240);
+  assert.equal((await wait(true)).additionalContexts, undefined);
+  await stage;
+});
+
+test('an admitted idle run cancels without waiting for a stage and remains cancelled', async (t) => {
+  const f = await fixture(t);
+  const id = await f.start({begin: {tag: 'fixture', flowProfile: {runtime: 'ssh'}}});
+  const result = await f.call('eda_cancel', {run_id: id});
+  assert.equal(result.cancelled, true);
+  assert.equal(result.run.status, 'cancelled');
+  assert.equal((await f.call('eda_cancel', {run_id: id})).cancelled, true);
 });

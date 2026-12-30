@@ -1061,6 +1061,8 @@ function durableResults({run, state, tag, includeDetails}, engineDir, attempt, p
   const layoutMetadata = layoutRel ? readJson(path.join(engineDir,attempt,'layout-preview.json'),null) : null;
   const layout=artifacts?.gds ?? (artifacts?.layout?.format==='gds'?artifacts.layout:null);
   const gdsRel = layout?.path ? `${attempt}/${layout.path}` : null;
+  const odb=artifacts?.odb;
+  const odbStat=attempt && !progressOnly && odb?.path ? safeStat(path.join(engineDir,attempt,odb.path)) : null;
   const gdsStat = gdsRel && !progressOnly ? safeStat(path.join(engineDir,gdsRel)) : null;
   return {profile, scripted, verdict, fields: {
     ...(scripted ? {acceptanceProtocol:'registered'} : {}),
@@ -1093,6 +1095,8 @@ function durableResults({run, state, tag, includeDetails}, engineDir, attempt, p
     power: projectPower(recordedPower),
     artifacts: artifacts
       ? Object.fromEntries(Object.entries(artifacts).map(([kind, entry]) => [kind, {
+        ...(kind==='odb' && !progressOnly ? {local:!!(odbStat?.isFile() && odbStat.size>0 &&
+          (!Number.isFinite(odb.bytes) || odb.bytes===odbStat.size))} : {}),
         path: typeof entry?.path === 'string' ? `${attempt}/${entry.path}` : null,
         bytes: Number.isFinite(entry?.bytes) ? entry.bytes : null,
         sha256: typeof entry?.sha256 === 'string' ? entry.sha256 : null,

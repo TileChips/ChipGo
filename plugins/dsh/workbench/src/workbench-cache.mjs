@@ -5,15 +5,15 @@ export function workbenchSelectionKey(row, runId, project, locale) {
   return JSON.stringify([row.id, runId || null, row.cwd || project || '', project || row.cwd || '', locale]);
 }
 
-// Workbench progress refreshes can be frequent. Cache only the absence of
-// an optional file. Never keep a project's contents, permissions or errors.
-export function createSpecReader(read, {now=Date.now, ttl=30000, capacity=32}={}) {
+// Only background polls may reuse a read. Writes and explicit scans take precedence.
+export function createSpecReader(read, {now=Date.now, ttl=30000, successTtl=0, capacity=32}={}) {
   const entries=new Map();
   const lookup=(cwd, {background=false}={})=>{
     const entry=entries.get(cwd);
     if(background && entry && (entry.pending || now()<entry.until))return entry.result;
     const next={pending:true};
     next.result=Promise.resolve().then(()=>read(cwd)).then(result=>{
+      if(result?.ok===true && successTtl>0)next.until=now()+successTtl;
       if(result?.code==='not-found' && result.ok===false)next.until=now()+ttl;
       return result;
     }).finally(()=>{
@@ -26,6 +26,7 @@ export function createSpecReader(read, {now=Date.now, ttl=30000, capacity=32}={}
     return next.result;
   };
   lookup.invalidate=cwd=>entries.delete(cwd);
+  lookup.clear=()=>entries.clear();
   return lookup;
 }
 
@@ -45,7 +46,7 @@ export function createWorkbenchCache({read, keyOf, valid, now=Date.now, maxAge=3
   const load=(selection={}, {preferCache=false,refresh=false}={})=>{
     if(preferCache){const value=peek(selection,true);if(value)return Promise.resolve(value);}
     const key=keyOf(selection);
-    if(!key)return Promise.resolve().then(()=>read(selection));
+    if(!key)return Promise.resolve().then(()=>read(selection,{refresh}));
     const previous=inflight.get(key);
     if(previous && !refresh)return previous;
     const checkSelection=()=>{
@@ -54,7 +55,7 @@ export function createWorkbenchCache({read, keyOf, valid, now=Date.now, maxAge=3
     // A scan already in progress can predate the change that triggered an
     // explicit refresh. Queue a new read after it, even if that scan failed.
     const ready=previous ? previous.then(checkSelection,checkSelection) : Promise.resolve();
-    const pending=ready.then(()=>read(selection)).then(value=>{
+    const pending=ready.then(()=>read(selection,{refresh})).then(value=>{
       // A deleted/archived session or changed project must not be repopulated
       // by a late background response. It also cannot supply foreground data.
       checkSelection();

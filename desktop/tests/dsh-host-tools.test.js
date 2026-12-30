@@ -417,7 +417,9 @@ test('project_read returns text + sha256 and rejects unsafe paths', async () => 
   assert.equal(ranged.totalCharacters, result.totalCharacters);
   assert.equal(ranged.nextOffset, 7);
 
-  for (const unsafe of [path.join(mainWorkspace, 'README.md'), '../outside.txt', '.env', 'node_modules/pkg/index.js']) {
+  const absolute=await call(mainTools,'project_read',{path:path.join(mainWorkspace,'README.md')},sessionA);
+  assert.equal(absolute.sha256,result.sha256);
+  for (const unsafe of [path.resolve(mainWorkspace, '..', 'README.md'), '../outside.txt', '.env', 'node_modules/pkg/index.js']) {
     await assert.rejects(call(mainTools, 'project_read', {path: unsafe}, sessionA), /Invalid path|outside the project|credential/);
   }
   for (const args of [{path:''},{}]) {

@@ -131,7 +131,7 @@ def prepare_docker_command(argv):
 command = partial(run_command, prepare=prepare_docker_command)
 
 
-def docker(job, name=None, *, policy=None):
+def docker(job, name=None, *, policy=None, scratch=False):
     args = ['docker', 'run', '--rm', '--platform', PINS['architecture'], '--network', 'none',
             *docker_resources(policy), '--cap-drop=ALL', '--security-opt', 'no-new-privileges',
             '--pids-limit', '512', '-e', 'QT_QPA_PLATFORM=offscreen']
@@ -139,4 +139,9 @@ def docker(job, name=None, *, policy=None):
         args += ['--name', name]
     for script in ('klayout_stream_check.py','render_layout.py','layout_check.py'):
         args += ['-v',f'{HERE/script}:/repo/desktop/eda/{script}:ro']
-    return args + ['-v', f'{job}:/work', '-w', '/work', '--entrypoint']
+    if scratch:
+        args += ['--read-only', '--tmpfs', '/tmp:rw,size=256m', '--tmpfs', '/work:rw,size=4g,mode=1777',
+                 '-e', 'HOME=/tmp']
+    else:
+        args += ['-v', f'{job}:/work']
+    return args + ['-w', '/work', '--entrypoint']

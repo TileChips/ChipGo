@@ -1,5 +1,5 @@
 import {isAnalyst} from './collaboration.mjs';
-import {mayNotify,missedReview,stopped,supervisedRecovery} from './supervised-recovery.mjs';
+import {mayNotify,missedReview,recoveryInstruction,reviewWindow,stopped,supervisedRecovery} from './supervised-recovery.mjs';
 import {createHash} from 'node:crypto';
 import {createUserMessage} from '@deepseek-ai/dsh-llm';
 import fs from 'node:fs';
@@ -32,7 +32,7 @@ function completionInstruction(response){
     ? 'SSH reattached. Check eda_status and the recovered decision. If idle with an unused approved stage or verification decision, call eda_advance once. Use eda_review only if a review is missing. Do not repeat submitted work.'
     : 'SSH reattachment failed. Check eda_status and eda_operation before deciding on recovery. Do not resubmit the interrupted action.';
   if(response.action==='route_probe')return 'Use the probe receipt and comparable samples for the next decision; repeat only with different settings.';
-  return 'This receipt closes only the named operation. No following stage is implied. Review the stage now with eda_review using these measurements and current ev1 evidence IDs. Confirm a new dispatch receipt before waiting.';
+  return 'This receipt closes only the named operation. No following stage is implied. Review the stage now with eda_review using these measurements and current ev1 evidence IDs. Do not use wait_agent for EDA. Only a new dispatch receipt confirms the next stage is running.';
 }
 
 export function installRunProgress(ctx,store,{reattach,now}={}) {
@@ -65,7 +65,7 @@ export function installRunProgress(ctx,store,{reattach,now}={}) {
         if(!supervised)return;
         const run=currentRun(session);
         if(!run?.run?.begin?.model_supervised || run.runId!==checkedRunId ||
-           !['idle','interrupted'].includes(run.state?.status))return;
+           (!reviewWindow(run) && run.state?.status!=='interrupted'))return;
         const interrupted=run.state?.status==='interrupted';
         if(interrupted && run.state.closeReason!=='ssh-detached')return;
         if(stopped(run))return;
@@ -171,7 +171,21 @@ export function installRunProgress(ctx,store,{reattach,now}={}) {
   });
   ctx.on?.('tools/post-execute',async(exec,result,next)=>{
     const decision=await next();
-    if(!exec.agent || !drives.has(exec.name))return decision;
+    if(!exec.agent)return decision;
+    // Correct a mistaken wait in the same model turn. A real subagent wait
+    // still runs normally and its result is never replaced.
+    if(exec.name==='wait_agent' && result.value?.timedOut && !isAnalyst(exec.agent)){
+      const session=store.forExec(exec);
+      if(!session.currentRunId || session.observeOnly)return decision;
+      const run=currentRun(session);
+      if(!reviewWindow(run) || !run.run.begin?.model_supervised || run.state.action ||
+         !run.state.engineState || stopped(run) || !mayNotify(exec.agent,session,run))return decision;
+      return {...decision,additionalContexts:[...decision.additionalContexts??[],createUserMessage({
+        content:[{type:'text',text:'wait_agent timed out waiting for agents. '+recoveryInstruction(run.state.engineState)}],
+        source:{kind:'repeat-tool-reminder',form:'notice',summary:'EDA executor idle'},
+      })]};
+    }
+    if(!drives.has(exec.name))return decision;
     const value=result.value;
     let run;
     try {

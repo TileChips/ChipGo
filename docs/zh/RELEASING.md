@@ -1,6 +1,6 @@
 # 安装包校验与升级
 
-[安装桌面应用](../../README.zh.md#安装) · [发行说明](RELEASE_NOTES.md) · [验证范围](VALIDATION-0.1.0.md)
+[安装桌面应用](../../README.zh.md#安装) · [发行说明](RELEASE_NOTES.md) · [验证范围](VALIDATION-0.1.1.md)
 
 <a id="verify-downloads"></a>
 

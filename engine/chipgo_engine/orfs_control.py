@@ -187,6 +187,19 @@ def _comparison_baseline(e, args, supervised, changes, comparison, base):
     return comparison, base
 
 
+def _clock_rebuild_base(engine, base, changes):
+    # A previous route's per-instance names have no meaning in a new tree.
+    # Never discard an explicitly requested or frozen patch.
+    if not ({'CTS_CLUSTER_SIZE', 'CTS_CLUSTER_DIAMETER'} & changes.keys()
+            and 'ELECTRICAL_UPSIZE' in base and 'ELECTRICAL_UPSIZE' not in changes):
+        return base
+    task = engine.work/'input/task-requirements.json'
+    locks = read(task).get('executionPolicy', {}).get('physical_locks', {}) if task.is_file() else {}
+    if 'ELECTRICAL_UPSIZE' in locks:
+        raise ValueError('USER_PHYSICAL_LOCK: ELECTRICAL_UPSIZE requires the original CTS tree')
+    return {key:value for key,value in base.items() if key != 'ELECTRICAL_UPSIZE'}
+
+
 def _stale_driver_batch(engine, verdict, proposed, checkpoint):
     """Generated instance names can be recycled by a different synthesis run."""
     batch = proposed.get('ELECTRICAL_UPSIZE')
@@ -258,6 +271,9 @@ def restart(bridge, args, supervised):
         if feedback.get('status')=='physical_only_scope_exhausted':raise ValueError('SCOPE_BLOCKED: task forbids RTL edits; inspect backend evidence or request a scope/budget change. No proof of infeasibility.')
         raise ValueError('RTL_REVISION_REQUIRED: task permits RTL edits; inspect state.frontend_feedback and revalidate a candidate with frozen requirements.')
     validate_changes(changes)
+    previous_base = base
+    if args.get('comparison') is None:
+        base = _clock_rebuild_base(e, base, changes)
     orfs_config={**base,**changes}
     if getattr(e,'input_dir',None):
         validate_changes(changes,orfs_config)
@@ -286,6 +302,8 @@ def restart(bridge, args, supervised):
             return bridge.blocked('synthesis_memory_limit','eda_repair_policy',memory=measurement)
     change_record=dict(schema=1,reason=args.get('reason') or 'structured repair requested after reviewed failure',
                        diff=changes,change_plan=change_plan(changes),hypothesis=args.get('hypothesis'),comparison=controlled)
+    if base is not previous_base:
+        change_record['removed_parameters'] = sorted(previous_base.keys() - base.keys())
     if supervised:
         review=model_supervision.decision(e)
         change_record['evidence_refs']=review.get('evidence',[]) if review else []
@@ -300,6 +318,8 @@ def restart(bridge, args, supervised):
             model_supervision.authorize(e,action,args)
         result=e.new_attempt(changes,base_config=base,controlled_checkpoint=controlled,change_record=change_record)
     except ValueError as error:
+        if str(error).startswith('TCL_PREFLIGHT:'):
+            return bridge.blocked('tcl_preflight_failed', 'eda_repair_policy', error=str(error), attempt_consumed=False)
         if str(error).startswith('MODEL_REVIEW_REQUIRED'):
             return bridge.blocked('model_review_required','eda_review',error=str(error))
         if args.get('checkpoint') and str(error) == 'Checkpoint is downstream of the changed dependency' and not getattr(e,'adapter',None):

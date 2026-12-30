@@ -102,3 +102,24 @@ test('implementation settings respect platform layers, stage boundaries and expl
     {SLEW_MARGIN:61}, {CAP_MARGIN:NaN}, {ABC_AREA:.4}, {GPL_PLACE_IOS:2},
   ]) assert.throws(()=>validateImplementationPatch(base,bad), /INVALID_IMPLEMENTATION_VALUE/);
 });
+
+test('clock buffers use real drive variants and residual isolation resumes before CTS', () => {
+  const swap = (from,to) => validateImplementationPatch(base,{
+    ELECTRICAL_UPSIZE:[{instance:'clock/b',from,to}],
+  });
+  assert.equal(swap('CLKBUF_X1','CLKBUF_X2').latestAllowed,'cts');
+  assert.equal(swap('CLKBUF_X2','CLKBUF_X3').latestAllowed,'cts');
+  assert.throws(()=>swap('CLKBUF_X2','CLKBUF_X4'),/INVALID_IMPLEMENTATION_VALUE/);
+  const change = {ANTENNA_BUFFER_INSET_UM:0};
+  assert.throws(()=>validateImplementationPatch(base,change),/requires port/);
+  assert.equal(validateImplementationPatch({...base,ANTENNA_BUFFER_PORTS:['*']},change).latestAllowed,'placement');
+});
+
+test('clock load control rebuilds CTS and respects physical locks',()=>{
+  for(const [key,value] of [['CTS_CLUSTER_SIZE',8],['CTS_CLUSTER_DIAMETER',20]]){
+    assert.equal(validateImplementationPatch(base,{[key]:value}).latestAllowed,'placement');
+    assert.throws(()=>validateImplementationPatch(base,{[key]:0}),/INVALID_IMPLEMENTATION_VALUE/);
+    assert.throws(()=>validateImplementationPatch(base,{[key]:value},{locks:{[key]:value+1}}),/FROZEN_TASK_PARAMETER/);
+  }
+  assert.throws(()=>validateImplementationPatch(base,{CTS_CLUSTER_SIZE:4.5}),/INVALID_IMPLEMENTATION_VALUE/);
+});

@@ -527,3 +527,43 @@ test('IPC verifies the current sender and applies trial restrictions to native j
   assert.throws(nativeHandlers.get('eda-desktop:write-spec'), /COMPONENT_TRIAL/);
   assert.equal(nativeHandlers.get('eda-desktop:settings')(),42);
 });
+
+test('desktop background scans cache successful inputs and spec, manual scans bypass and writes invalidate',async t=>{
+  const bridge=await bridgePromise;
+  const previous=global.window;
+  t.after(()=>{global.window=previous;});
+  let specs=0,lists=0;
+  global.window={__EDA_DESKTOP__:{
+    readSpec:async()=>({ok:true,number:++specs}),
+    listDesignInputs:async()=>({ok:true,number:++lists}),
+    writeSpec:async()=>({ok:true}),
+  }};
+  const bg={background:true,workspace:'isolated'};
+  const cwd='project-cache-check';
+  const poll=()=>Promise.all([bridge.readSpec(cwd,bg),bridge.listDesignInputs(cwd,'s',bg)]);
+  await Promise.all([poll(),poll(),poll()]);
+  assert.deepEqual([specs,lists],[1,1]);
+  await bridge.listDesignInputs(cwd,'other',bg);
+  await bridge.listDesignInputs(cwd,'s');
+  await bridge.readSpec(cwd);
+  assert.deepEqual([specs,lists],[2,3]);
+  await bridge.writeSpec(cwd,{top:'top'});
+  await poll();
+  assert.deepEqual([specs,lists],[3,4]);
+});
+
+test('successful project IPC reads do not flood the shell log',t=>{
+  const dir=tmp('project-logs-');
+  t.after(()=>rm(dir));
+  const handlers=new Map(),messages=[];
+  const {registerProject}=require('../src/ipc/project.cjs');
+  registerProject({handle:(k,v)=>handlers.set(k,v),log:s=>messages.push(s),workbenchWorkspace:()=>dir,uiText:(_zh,en)=>en});
+  fs.writeFileSync(path.join(dir,'eda-spec.json'),JSON.stringify(validSpec()));
+  for(const name of ['read-spec','list-design-inputs']){
+    const read=handlers.get('eda-desktop:'+name);
+    assert.equal(read(null,{cwd:dir}).ok,true);
+    assert.equal(messages.length,0);
+    assert.equal(read(null,null).ok,false);
+    assert.match(messages.pop(),/rejected/);
+  }
+});

@@ -10,7 +10,8 @@ import {canResumeRun, engineRunDir} from './runs.mjs';
 import {CANCELLATION_UNCONFIRMED, hasPendingCancellation, transientModelFailure} from './protocol-recovery.mjs';
 
 const reads = new Set(['eda_evidence','eda_read','eda_status','eda_state','eda_operation','eda_inspect',
-  'eda_qor','eda_flow_profiles','design_metrics','design_summary','skill','tool_search','todo_write']);
+  'eda_qor','eda_flow_profiles','design_metrics','design_summary','skill','tool_search','todo_write',
+  'wait_agent','list_agents','eda_report','eda_repair_policy','eda_repair_candidates','eda_compare','task_budget']);
 const questions = new Set(['ask_user','ask_user_question','request_user_input','eda_pause','eda_cancel','eda_stop']);
 const advanceActions = new Set(['stage','verify','power']);
 
@@ -30,7 +31,7 @@ function lastTurn(events) {
 
 function transientTurn(reason) {
   return (reason?.kind==='error' && transientModelFailure(reason.error)) ||
-    (reason?.kind==='aborted' && reason.reason?.kind==='hook' && reason.reason.reason===CANCELLATION_UNCONFIRMED);
+    (reason?.kind==='aborted' && reason.reason?.kind==='hook' && [CANCELLATION_UNCONFIRMED,'CHIPGO_STEP_PREPARATION_TIMEOUT'].includes(reason.reason.reason));
 }
 
 function outstandingQuestion(events) {
@@ -46,20 +47,58 @@ function outstandingQuestion(events) {
   return false;
 }
 
-export function missedReview(events,run,opId){
+// Releasing an idle executor is a resource optimization. A sealed, restorable
+// checkpoint can still require the exact same review as a live idle executor.
+export function reviewWindow(run) {
+  if(!run?.state || run.heartbeatPending)return false;
+  const status=run.status??run.state.status;
+  if(run.state.status && run.state.status!==status)return false;
+  if(status==='idle')return run.live && !run.state.shutdownStartedAt;
+  return status==='closed' && canResumeRun(run) && Boolean(run.state.resumeSha256);
+}
+
+function actionable(state){
+  const decision=pendingDecision(state);
+  return advanceActions.has(decision) || decision==='restart' || decision==='route_probe' ||
+    state?.next_actions?.some(action=>typeof action==='string' && action.startsWith('review:'));
+}
+
+// Some short operations return synchronously, with no asynchronous notice.
+// Bind these to the actual session step in this turn, never a prior task.
+function inlineReceipt(events,run){
+  if(!actionable(run.state.engineState))return false;
+  const action=run.state.actions?.findLast(row=>!['read','inspect','next','state'].includes(row.action));
+  if(action?.source!=='model' || !action.modelStep ||
+     !['begin','advance','stage','verify','power','restart','route_probe','review'].includes(action.action))return false;
+  for(let i=events.length-1;i>=0;i--){
+    const {type,data,seq}=events[i];
+    if(type==='step/start' && action.modelStep===run.run.sessionId+':'+seq)return true;
+    if(type==='turn/start' || type==='user/message' && data?.source?.kind!=='time-context' ||
+       type==='agent/inbox/spliced' || type==='tool/call' && questions.has(data?.name))return false;
+  }
+  return false;
+}
+
+export function missedReview(events,run,opId,version){
   const state=run?.state;
-  if(!run?.live || state?.status!=='idle' || state.action || state.pauseRequested || state.batchWait ||
+  if(!reviewWindow(run) || state.action || state.pauseRequested || state.batchWait || state.terminalDecision ||
      lastTurn(events)?.reason?.kind!=='completed')return false;
-  const decision=pendingDecision(state.engineState);
-  const awaitingDispatch=advanceActions.has(decision) || decision==='restart' || decision==='route_probe';
+  const needsReview=actionable(state.engineState);
   for(let i=events.length-1;i>=0;i--){
     const {type,data}=events[i];
-    if(type==='tool/call' && !reads.has(data?.name) && !(awaitingDispatch && data?.name==='eda_review'))return false;
+    if(type==='tool/call'){
+      const name=data?.name;
+      if(!name || questions.has(name))return false;
+      // A tool call (including a rejected dispatch) is not proof of progress.
+      // The caller matched the receipt against the current engine version.
+      if(!needsReview && !reads.has(name))return false;
+    }
     const messages=type==='user/message'?[data]:type==='agent/inbox/spliced'?data?.inserted??[]:[];
     for(let j=messages.length-1;j>=0;j--){
       const source=messages[j]?.source;
-      if(source?.kind==='time-context')continue;
+      if(['time-context','repeat-tool-reminder'].includes(source?.kind))continue;
       if(source?.kind && source.kind!=='eda-execution')return false;
+      if(!opId)return Boolean(version && needsReview && source?.summary==='eda-model-recovery-'+version);
       return source?.summary==='eda-completed-'+opId || source?.summary==='eda-review-pending-'+opId;
     }
   }
@@ -78,9 +117,12 @@ export function canAutomaticallyReattach(session,run) {
       !run.run.begin.model_supervised || session.observeOnly || session.currentRunId!==run.runId ||
       !ownedTask(session,run) || stopped(run))return false;
   const root=engineRunDir(session.workspace,run.run.tag);
-  if(fs.existsSync(path.join(root,'desktop-control.json')))return false;
+  const control=path.join(root,'desktop-control.json');
+  if(fs.existsSync(control) && readJson(control)?.action!=='resume')return false;
   const record=readJson(path.join(root,'ssh-resume.json'));
-  return Boolean(record?.inputId && record.pending?.key && record.pending.request?.id!=null);
+  const request=record?.pending?.request;
+  return Boolean(record?.inputId && record.pending?.key && request?.id!=null &&
+    !['park','close','cancel'].includes(request.action));
 }
 
 export function stopped(run) {
@@ -109,14 +151,14 @@ export function mayNotify(agent,session,run) {
   return !outstandingQuestion(events);
 }
 
-function instruction(state) {
+export function recoveryInstruction(state) {
   const pending=pendingDecision(state);
   if(pending==='restart')return 'Check eda_status and eda_repair_policy. Continue only the unused reviewed repair with eda_restart and its compatible checkpoint. Respect locks, confirmation and budget.';
   if(pending==='route_probe')return 'Check eda_operation and eda_status. Only submit the unused approved probe with eda_route_probe and its reviewed settings.';
   if(state.current_verdict)return 'A verifier receipt is available. Read eda_status and eda_report. Review the actual verdict with eda_review for acceptance or repair. Never rerun verification merely because the model disconnected.';
   if(advanceActions.has(pending))
     return 'Check eda_status. If the approved decision is still unused, call eda_advance once. Do not review or submit it twice.';
-  return 'Check eda_status and the latest eda_operation first. Use the existing evidence for eda_review or the required repair. Do not repeat any submitted work or override locks.';
+  return 'The executor has no running stage. Check eda_status and eda_operation now. Use eda_review with current evidence or the required repair. Never infer a dispatch from a prior reply or wait_agent. Respect locks, confirmations and budget.';
 }
 
 // This file is scoped to a run. The key changes on a real stage transition,
@@ -152,9 +194,15 @@ export function supervisedRecovery({agent,session,store,reattach,signal,now=Date
     if(!turn || (!failure && turn.reason?.kind!=='completed') || outstandingQuestion(events))return;
     if(run.status==='interrupted'){
       if(!reattach || agent.inbox?.hasPending || planModeActive({agent}) || !canAutomaticallyReattach(session,run))return;
-      const saved=readJson(path.join(engineRunDir(session.workspace,run.run.tag),'ssh-resume.json'));
+      const root=engineRunDir(session.workspace,run.run.tag);
+      const saved=readJson(path.join(root,'ssh-resume.json'));
+      if(!saved?.pending?.key)return;
       const key=createHash('sha256').update([run.runId,saved.inputId,saved.pending.key].join('/')).digest('hex');
-      const count=reserve(run,'ssh',key,3,now(),5000);
+      // Older frozen bridges detach on a long network outage. Reattach only
+      // the same pending key. Non-transport failures retain a finite budget.
+      const remote=readJson(path.join(root,'ssh-status.json'));
+      const reconnecting=remote?.state==='reconnecting' && remote.jobId===run.run.tag;
+      const count=reserve(run,'ssh',key,reconnecting?Infinity:3,now(),5000);
       if(!count)return;
       pending=true;
       session.log('[recovery] eda_recover resume=true run='+run.runId+' attempt='+count);
@@ -163,13 +211,13 @@ export function supervisedRecovery({agent,session,store,reattach,signal,now=Date
         .finally(()=>{pending=false;});
       return;
     }
-    if(!run.live || run.status!=='idle' || run.state.action)return;
+    if(!reviewWindow(run) || run.state.action)return;
     const state=run.state.engineState;
-    if(!state || ['finish','terminate'].includes(pendingDecision(state)))return;
+    if(!state || ['finish','terminate'].includes(state.model_decision?.decision?.action))return;
     const id=notice?.runId===run.runId && notice.version===version ? notice.id : null;
     const queued=agent.inbox?.hasPending;
     if(queued && !queuedReceipt(agent,id))return;
-    if(!failure && !queued && !(id && missedReview(events,run,id)))return;
+    if(!failure && !queued && !missedReview(events,run,id,version) && !inlineReceipt(events,run))return;
     const task=ownedTask(session,run);
     if(!task || planModeActive({agent}))return;
     const policy=executionPolicy(task,session.taskDir);
@@ -180,7 +228,7 @@ export function supervisedRecovery({agent,session,store,reattach,signal,now=Date
     session.log('[recovery] '+kind+' run='+run.runId+' attempt='+count);
     if(queued)return agent.wake();
     agent.steer(createUserMessage({content:[{type:'text',text:JSON.stringify({event:kind,runId:run.runId,
-      operationId:id,phase:state.phase,instruction:instruction(state)})}],
+      operationId:id,phase:state.phase,instruction:recoveryInstruction(state)})}],
       source:{kind:'eda-execution',form:'notice',summary:id?'eda-review-pending-'+id:'eda-model-recovery-'+version}}));
   };
 }

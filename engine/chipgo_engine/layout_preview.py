@@ -35,7 +35,7 @@ def render_preview(work, tag, gds, timeout=180, progress=None):
     renderer_digest = sha(Path(__file__).with_name('render_layout.py'))
     image = work / 'layout.png'
     receipt = work / 'layout-preview.json'
-    with exclusive_lock(work / '.layout-preview.lock'):
+    with exclusive_lock(work / '.layout-preview.lock', cleanup=True):
         digest = sha(source)
         die = die_from_def(work, source)
         try:

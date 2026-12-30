@@ -54,6 +54,8 @@ export function flowState(recovered) {
   const ssh=recovered.run?.begin?.flowProfile?.runtime==='ssh';
   const remote=ssh?readJson(path.join(engineRunDir(recovered.run.workspace,recovered.run.tag),'ssh-status.json')):null;
   const detached=ssh && recovered.state?.closeReason==='ssh-detached' && !recovered.live;
+  const reviewDue=recovered.run.begin?.model_supervised && state?.next_actions?.some(action=>action.startsWith('review:')) &&
+    (!state.model_decision || state.model_decision.used);
   return {
     ...summary,
     ...(ssh?{remoteExecution:detached?{...remote,lastObserved:remote?.state,state:remote?.state==='cancel_pending'?'cancel_pending':'disconnected'}:remote}:{}),
@@ -61,7 +63,7 @@ export function flowState(recovered) {
     engineState,
     recentActions: (recovered.state?.actions || []).slice(-12),
     ...(detached?{next_action:{name:'eda_recover',arguments:{run:recovered.runId,resume:true}}}:summary.taskStatus==='diagnosing'?{next_action:{name:'eda_evidence',arguments:{run:recovered.runId}}}:
-      canResumeRun(recovered)?{next_action:{name:'eda_advance',arguments:{run:recovered.runId}}}:{}),
+      canResumeRun(recovered)?{next_action:{name:reviewDue?'eda_evidence':'eda_advance',arguments:{run:recovered.runId}}}:{}),
     lastError: recovered.state?.lastError ?? recovered.state?.error ?? null,
     note: canResumeRun(recovered) ? 'Executor released. The next advance or repair restores this attempt.' : recovered.live
       ? 'Persistent run active in the background. Use eda_state after closing the UI or starting a new turn.'

@@ -86,8 +86,27 @@ class ElectricalRepairTests(unittest.TestCase):
         self.assertEqual([r['to'] for r in self.measure()], ['OAI22_X2'])
         summary = self.verdict['electrical_repair']
         self.assertEqual(summary['reported_violations'], len(cells))
-        self.assertEqual(summary['skipped'], {'excluded_target': 1, 'unsupported_or_maximum_drive': 4})
+        self.assertEqual(summary['skipped'], {'excluded_target': 1, 'unsupported_or_maximum_drive': 3, 'unverified_output_or_library': 1})
         self.assertIn('CAP_MARGIN', summary['guidance'])
+
+    def test_clock_buffers_follow_verified_library_steps(self):
+        self.freeze(['CLKBUF_X1', 'CLKBUF_X2', 'CLKBUF_X3'])
+        self.report_drivers([(f'leaf{n}', f'CLKBUF_X{n}') for n in (1, 2, 3)])
+        values = self.measure()
+        self.assertEqual([row['to'] for row in values], ['CLKBUF_X2', 'CLKBUF_X3'])
+        self.assertTrue(valid_repair('ELECTRICAL_UPSIZE', values))
+        self.assertFalse(valid_repair('ELECTRICAL_UPSIZE', [dict(values[1], to='CLKBUF_X4')]))
+
+    def test_saturated_clock_leaf_requires_verified_output(self):
+        self.freeze(['CLKBUF_X3'])
+        for heading in ('max capacitance', 'max slew'):
+            for pin in ('OUT', 'IN'):
+                self.report_drivers([('leaf', 'CLKBUF_X3')], heading, pin)
+                self.assertEqual(self.measure(), [])
+                detail = self.verdict['electrical_repair']
+                self.assertEqual(detail.get('overloaded_clock_buffers', 0), int(pin == 'OUT'))
+                if pin == 'OUT':
+                    self.assertIn('CTS_CLUSTER_SIZE', detail['guidance'])
 
     def test_modified_or_unproven_evidence_cannot_authorize_a_repair(self):
         self.freeze(['OAI221_X1', 'OAI221_X2'])

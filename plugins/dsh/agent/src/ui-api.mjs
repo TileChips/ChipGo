@@ -75,6 +75,38 @@ function inbox() {
   };
 }
 
+// Only completed idempotency records rotate. A running record can outlive a
+// crash and must keep blocking a second execution until explicitly reconciled.
+export async function pruneUiReceipts(directory, active, {now=Date.now(),ttl=7*86400000,capacity=4096}={}) {
+  const entries=await fs.promises.readdir(directory,{withFileTypes:true});
+  const rows=[];
+  for(let i=0;i<entries.length;i+=32){
+    await Promise.all(entries.slice(i,i+32).map(async entry=>{
+      if(!entry.isFile()||!/^[0-9a-f]{64}\.json$/.test(entry.name))return;
+      const id=entry.name.slice(0,-5);
+      if(active.has(id))return;
+      const file=path.join(directory,entry.name);
+      const stat=await fs.promises.lstat(file).catch(()=>null);
+      if(stat?.isFile())rows.push({id,file,time:stat.mtimeMs});
+    }));
+  }
+  rows.sort((a,b)=>b.time-a.time);
+  let removed=0;
+  for(let i=0;i<rows.length;i++){
+    const {file,id,time}=rows[i];
+    if((i<capacity && now-time<ttl)||active.has(id))continue;
+    if(i%32===0)await new Promise(resolve=>setImmediate(resolve));
+    try {
+      const stat=fs.lstatSync(file);
+      if(!active.has(id)&&stat.isFile()&&stat.mtimeMs===time&&readJson(file)?.status==='finished'){
+        fs.unlinkSync(file);
+        removed++;
+      }
+    }catch(error){if(error.code!=='ENOENT')throw error;}
+  }
+  return removed;
+}
+
 export function createUiApi({ctx, directory}) {
   const peer = ctx.connection.createPeer({principal: {kind: 'owner'}, interactions: 'answer'});
   const fetcher = ctx.connection.createSharedFetchHandler('/api');
@@ -82,6 +114,13 @@ export function createUiApi({ctx, directory}) {
   const calls = new Map();
   const receipts = path.join(directory, 'ui-receipts');
   fs.mkdirSync(receipts, {recursive: true, mode: 0o700});
+  let sweep=null,finished=0;
+  const rotate=()=>{
+    if(!sweep)sweep=pruneUiReceipts(receipts,calls)
+      .catch(error=>{if(error.code!=='ENOENT')console.warn('UI receipt rotation failed',error.code);})
+      .finally(()=>{sweep=null;});
+  };
+  rotate();
   const nativeResults = path.join(directory, 'desktop-jobs');
   fs.mkdirSync(nativeResults, {recursive: true, mode: 0o700});
   const isDeleted = (value) => {
@@ -225,6 +264,7 @@ export function createUiApi({ctx, directory}) {
       .then(action)
       .then((result) => {
         atomicJsonWrite(file, {hash, status: 'finished', result});
+        if(++finished%256===0)rotate();
         return result;
       })
       .finally(() => calls.delete(id));

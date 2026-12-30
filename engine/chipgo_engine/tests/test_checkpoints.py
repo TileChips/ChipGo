@@ -334,3 +334,70 @@ class CheckpointTests(unittest.TestCase):
             save(target_job/'desktop-task.json',{'sessionId':'different'})
             with self.assertRaisesRegex(ValueError,'different session'):
                 verify_reuse(target)
+
+    def test_backend_config_hash_does_not_invalidate_cts_but_oracle_still_does(self):
+        with tempfile.TemporaryDirectory() as root:
+            source, target = self.fixture(Path(root)/'source')
+            save(source.job/'status.json', {'attempt': 1})
+            config = dict(source.config, PRE_GLOBAL_ROUTE_TCL='dir::fix.tcl', GRT_CAP_MARGIN_PCT=25)
+            save(target/'input/config.json', config)
+            (target/'input/fix.tcl').write_text('puts ready')
+            def lock(folder, digest, oracle='frozen'):
+                save(folder/'input/benchmark-spec.json', dict(config_hash=digest, oracle_hash=oracle))
+                save(folder/'input-lock.json', {p.name:sha(p) for p in (folder/'input').iterdir() if p.is_file()})
+            lock(source.work, 'a'*64)
+            record = source.work/'checkpoints/cts.json'
+            save(record, dict(read(record), inputs=read(source.work/'input-lock.json')))
+            selection = dict(baseline_attempt=1, checkpoint_stage='cts')
+            for invalid, oracle in [('b'*64,'changed'), ('bad','frozen')]:
+                lock(target, invalid, oracle)
+                with self.assertRaisesRegex(ValueError, 'benchmark-spec'):
+                    restore(source, target, selection, config, source_job=source.job)
+            lock(target, 'b'*64)
+            result = restore(source, target, selection, config, source_job=source.job)
+            self.assertEqual(result['resume_step'], 'global_route')
+            self.assertEqual(result['first_use'], {'GRT_CAP_MARGIN_PCT':'global_route','PRE_GLOBAL_ROUTE_TCL':'global_route'})
+
+    def test_repeated_readmissions_keep_effective_knobs_and_obey_project_edits(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source = root/'project'
+            config = dict(DESIGN_NAME='top', PLACE_DENSITY=.51, CAP_MARGIN=10, PRE_GLOBAL_ROUTE_TCL='dir::fix.tcl')
+            save(source/'config.json', config)
+            save(source/'task-requirements.json', dict(id='task', version=1))
+            hook = source/'fix.tcl'
+            hook.write_text('puts original')
+            with (patch('orfs_adapter.OrfsAdapter.preflight', return_value={}),
+                  patch('orfs_flow.config_text'), patch('engine.physical_only', return_value=True)):
+                def admit(name, previous=None):
+                    return Engine(root/name, 'fixture', 'eda-harness', input_dir=source,
+                                  recovery_job=previous.job if previous else None)
+                old = admit('baseline')
+                old.new_attempt(dict(PLACE_DENSITY=.60, CAP_MARGIN=20, GRT_CAP_MARGIN_PCT=25))
+                hook.write_text('puts revised')
+                revised = admit('revised', old)
+                self.assertEqual(revised.config, old.config)
+                save(source/'config.json', dict(config, CAP_MARGIN=15))
+                updated = admit('updated', revised)
+                self.assertEqual(updated.config, dict(old.config, CAP_MARGIN=15))
+                self.assertEqual(read(source/'config.json'), dict(config, CAP_MARGIN=15))
+                save(source/'task-requirements.json', dict(id='task', version=2))
+                self.assertEqual(admit('new-version', updated).config, dict(config, CAP_MARGIN=15))
+
+    def test_rejected_tcl_probe_never_publishes_an_attempt(self):
+        from orfs_adapter import OrfsAdapter
+        with tempfile.TemporaryDirectory() as root:
+            source, _ = self.fixture(root)
+            engine = Engine.__new__(Engine)
+            engine.__dict__.update(vars(source), max_attempts=3, input_dir=source.work/'input',
+                                   adapter=None, timeout=90, flow_schema=2, flow_profile={})
+            with (patch.object(Engine, 'release_worker'), patch.object(OrfsAdapter, 'validate_attempt'),
+                  patch('checkpoints.restore', return_value={'stage':'cts','files':{}}),
+                  patch('orfs_preflight.probe_global_route', side_effect=ValueError('TCL_PREFLIGHT: no driver'))):
+                with self.assertRaisesRegex(ValueError, 'no driver'):
+                    engine.new_attempt({'PRE_GLOBAL_ROUTE_TCL':'dir::check.tcl'},
+                                       controlled_checkpoint=dict(baseline_attempt=1, checkpoint_stage='cts'))
+            self.assertEqual(engine.attempt, 1)
+            self.assertFalse((engine.job/'attempt-02').exists())
+            self.assertFalse(list(engine.job.glob('.attempt-*')))
+            self.assertTrue((engine.work/'checkpoints/cts.json').exists())

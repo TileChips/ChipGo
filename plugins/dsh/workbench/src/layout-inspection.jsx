@@ -2,7 +2,7 @@ import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {desktopBridge, readWorkbenchBytes, renderLayout, sshEvidence} from './bridge.js';
 import {lz} from './i18n.js';
 import {readLayoutJson, loadLayoutRows, layoutPages, netGeometry, visiblePages, visibleRows} from './layout-chunks.mjs';
-import {layoutFocus, normalizeLayoutName, placementDensity, searchLayoutNames} from './layout-view.mjs';
+import {layoutSelection, layoutFocus, normalizeLayoutName, placementDensity, searchLayoutNames} from './layout-view.mjs';
 import {drawLayout, layoutGeometry, layoutHighlight} from './layout-drawing.mjs';
 import {prioritizedTimingPaths} from './physical-locations.mjs';
 import {absolutePath} from './runs.js';
@@ -34,15 +34,15 @@ export function useLayoutInspection(run, workspace, visible) {
   const stageViews = run?.engineering?.stageViews || [];
   const selected = choice?.dir === dir && stageViews.find(item=>item.stage===choice.stage);
   const registered=run?.engineering?.layoutProvider==='adapter';
-  const stageView = selected || ((registered || (!run?.artifacts?.odb?.path && !run?.engineering?.layoutCheckpoint)) && stageViews.at(-1));
+  const {stageView,finalReady,available:hasSource}=layoutSelection(run,selected);
   const direct=stageView?.format==='chipgo-v1';
-  const latestLabel = registered ? lz('最新视图','Latest view') : run?.artifacts?.odb?.path ? lz('最终版图','Final layout') : lz('最新检查点','Latest checkpoint');
+  const latestLabel = registered ? lz('最新视图','Latest view') : finalReady ? lz('最终版图','Final layout') : lz('最新检查点','Latest checkpoint');
   const congestionStamp = (!stageView || stageView.stage==='route') && stageViews.find(view=>view.stage==='route')?.congestionStamp;
-  const key = JSON.stringify([workspace,run?.id,dir,stageView?.stage,stageView?.stamp,stageView?.sha256,stageView?.remoteStamp,stageView?.odb?.stamp,run?.artifacts?.odb?.sha256,run?.engineering?.layoutCheckpoint?.stamp,congestionStamp]);
+  const key = JSON.stringify([workspace,run?.id,dir,finalReady,stageView?.stage,stageView?.cached,stageView?.stamp,stageView?.sha256,stageView?.remoteStamp,stageView?.odb?.stamp,run?.artifacts?.odb?.sha256,run?.engineering?.layoutCheckpoint?.stamp,congestionStamp]);
   const remoteView=!!(stageView && !stageView.odb && run?.sshEvidence && run.sessionId &&
     (stageView.cached || stageView.remoteStamp || (stageView.path && stageView.odbPath)));
   const available = !!(workspace && dir && /(?:^|\/)desktop\/eda\/\.runtime\/runs\//.test(dir.replaceAll('\\','/'))
-    && (registered ? direct : run?.artifacts?.odb?.path || run?.engineering?.layoutAvailable));
+    && hasSource);
   const current = useRef(null);
   if (current.current?.key !== key) current.current = {key, state:stageView ? {...EMPTY, mode:'interactive'} : EMPTY, pending:null, requested:null};
   const scope = current.current;
@@ -81,7 +81,7 @@ export function useLayoutInspection(run, workspace, visible) {
         result={ok:true,detail:{stage:stageView.stage,geometry:stageView.path,sampled:true}};
       } else if (remoteView) {
         const detail=await sshEvidence({sessionId:run.sessionId,runId:run.id,action:'checkpoint-view',attempt,stage:stageView.stage});
-        result={ok:detail.ok,detail:{...detail,stage:stageView.stage}};
+        result={ok:detail.ok,error:detail.error || detail.message,detail:{...detail,stage:stageView.stage}};
       } else {
         result=await renderLayout({evidenceDir:run.evidenceDir,attempt,interactive:true,workspace,stage:stageView?.stage});
       }

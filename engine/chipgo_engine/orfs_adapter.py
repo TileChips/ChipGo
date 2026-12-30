@@ -139,7 +139,12 @@ class OrfsAdapter:
 
     @staticmethod
     def restore(engine, target, selection, source_job):
-        return checkpoints.restore(engine, target, selection, read(target/'input/config.json'), source_job=source_job)
+        config = read(target/'input/config.json')
+        receipt = checkpoints.restore(engine, target, selection, config, source_job=source_job)
+        if receipt['stage'] in ('placement', 'cts'):
+            from orfs_preflight import probe_global_route
+            probe_global_route(target, config, receipt['files'], engine.timeout, receipt['stage'])
+        return receipt
 
     @staticmethod
     def timing_results(engine):
