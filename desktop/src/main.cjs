@@ -1011,6 +1011,7 @@ app.whenReady().then(async () => {
   nativeTheme.on('updated',updateCaptionColors);
   await pruneStaleAuthCookies();
   const state = {
+    maintenance: null,
     get win() {
       return win;
     },
@@ -1068,6 +1069,9 @@ app.whenReady().then(async () => {
     workbenchTarget,
   });
   require('./ipc/settings.cjs').registerSettings({
+    apiDiscoveryFile,
+    beginQuit,
+    shell,
     handle,
     state,
     app,

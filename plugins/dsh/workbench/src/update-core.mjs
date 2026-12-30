@@ -58,22 +58,67 @@ export function normalizeReleaseApi(value) {
   return /^https?:\/\/\S+$/i.test(text) ? text : DEFAULT_RELEASE_API;
 }
 
+// Split before truncating. The public release lists English first and can easily
+// fill an entire excerpt before the Chinese section starts. Keep plain text only.
+function releaseSections(body) {
+  const text = String(body || '').replace(/<!--[\s\S]*?(?:-->|$)/g, '').replace(/\r\n?/g, '\n');
+  const sections = {common: [], en: [], zh: []};
+  let language = 'common';
+  let fence = '';
+  for (const line of text.split('\n')) {
+    const marker = /^\s*(```|~~~)/.exec(line)?.[1];
+    if (marker) {
+      if (!fence || fence === marker) fence = fence ? '' : marker;
+      continue;
+    }
+    if (fence) continue;
+    const heading = line.trim().replace(/^#{1,6}\s+/, '').replace(/\*\*/g, '').trim();
+    if (/^(?:English|En|Changelog\s*\(English\)|Release notes\s*\(English\))$/i.test(heading)) {
+      language = 'en';
+    } else if (/^(?:简体中文|中文|zh(?:[-_]CN)?|(?:更新日志|发布说明)[（(]中文[）)])$/i.test(heading)) {
+      language = 'zh';
+    } else if (/^#{1,6}\s+/.test(line) && /^(?:Downloads?(?:\s*\/\s*安装包)?|安装包(?:\s*\/\s*Downloads?)?)$/i.test(heading)) {
+      break;
+    } else {
+      sections[language].push(line);
+    }
+  }
+  return sections;
+}
+
 /** Bound and normalize release notes for the in-app summary. */
 export function releaseNotesExcerpt(body, limit = NOTES_EXCERPT_LIMIT) {
-  const text = String(body || '').replace(/<!-- chipgo-(?:release-schema:\d+|integrity:[A-Za-z0-9+/=]+) -->/g, '')
-    .replace(/\r\n?/g, '\n').trim();
-  if (!text) return '';
-  // The prompt renders plain text, not markdown: strip heading/list markers so the
-  // summary does not show raw `##`/`-` syntax, and drop the redundant version banner
-  // a GitHub release body usually starts with (the modal already shows the version).
-  const plain = text
+  const plain = String(body || '')
+    .replace(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .replace(/\r\n?/g, '\n')
     .replace(/^[ \t]{0,3}#{1,6}[ \t]*/gm, '')
-    .replace(/^[ \t]*[-*][ \t]+/gm, '• ')
+    .replace(/^[ \t]*(?:[-*+]|\d+\.)[ \t]+/gm, '• ')
+    .replace(/^[ \t]*(?:---+|___+|\|.*\|)[ \t]*$/gm, '')
+    .replace(/!\[[^\]\n]*\]\([^\n)]*\)/g, '')
+    .replace(/\[([^\]\n]+)\]\([^\n)]*\)/g, '$1')
+    .replace(/<\/?[a-z][^<>\n]*>/gi, '')
+    .replace(/\*\*|__|`/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
     .replace(/^(?:ChipGO|EDA-Agent)[ \t]+v?\d[^\n]*\n+/i, '')
     .trim();
-  if (!plain) return '';
   const max = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : NOTES_EXCERPT_LIMIT;
   return plain.length <= max ? plain : `${plain.slice(0, max).trimEnd()}…`;
+}
+
+function releaseNotes(body) {
+  const {common, en, zh} = releaseSections(body);
+  const notesEn = releaseNotesExcerpt(en.join('\n'));
+  const notesZh = releaseNotesExcerpt(zh.join('\n'));
+  return {
+    notes: notesEn || notesZh || releaseNotesExcerpt(common.join('\n')),
+    ...(notesEn && {notesEn}),
+    ...(notesZh && {notesZh}),
+  };
+}
+
+export function localizedNotes(release, locale) {
+  return (locale === 'zh' ? release.notesZh : release.notesEn) || release.notes || '';
 }
 
 /** Human-readable installer size for the download rows. */
@@ -187,7 +232,7 @@ export function parseRelease(value) {
     ...(setupSchema === undefined ? {} : {setupSchema}),
     version,
     url,
-    notes: releaseNotesExcerpt(value.body),
+    ...releaseNotes(value.body),
     assets: pickReleaseAssets(value.assets, version, setupSchema),
     publishedAt: typeof value.published_at === 'string' ? value.published_at : '',
   };

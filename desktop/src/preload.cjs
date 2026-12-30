@@ -176,6 +176,7 @@ const bridge = {
   pickFiles: options => ipcRenderer.invoke('eda-desktop:pick-files', options || {}),
   // Conversation/data directory: the profile can move off AppData to a user-selected
   // directory (packaged default: <install dir>/user-data).
+  uninstallApp: options => ipcRenderer.invoke('eda-desktop:uninstall-app', options),
   getStorageInfo: () => ipcRenderer.invoke('eda-desktop:storage-info'),
   chooseStorageDir: () => ipcRenderer.invoke('eda-desktop:storage-choose'),
   setStorageDir: dir => ipcRenderer.invoke('eda-desktop:storage-set', {dir}),
@@ -206,6 +207,13 @@ const bridge = {
   restartHost: () => ipcRenderer.invoke('eda-desktop:restart-host'),
   installUpdate: asset => ipcRenderer.invoke('eda-desktop:install-update', asset || {}),
   checkUpdate: () => ipcRenderer.invoke('eda-desktop:check-update'),
+  getUpdateReceipt: () => ipcRenderer.invoke('eda-desktop:update-receipt'),
+  acknowledgeUpdate: version => ipcRenderer.invoke('eda-desktop:acknowledge-update', version),
+  onUpdateProgress: callback => {
+    const listener = (_event, progress) => callback(progress);
+    ipcRenderer.on('eda-desktop:update-progress', listener);
+    return () => ipcRenderer.removeListener('eda-desktop:update-progress', listener);
+  },
   // Permanently delete one conversation's local Session directory (the renderer
   // archives the Session first, which also stops its running work).
   deleteConversation: sessionId => ipcRenderer.invoke('eda-desktop:delete-session', {sessionId}),

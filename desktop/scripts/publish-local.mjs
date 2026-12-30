@@ -1,6 +1,7 @@
 // Direct GitHub Release publication. No Actions dispatch or hosted runner required.
 import {checkReleaseDocuments,checkedTree} from './release-source.mjs';
 import fs from 'node:fs';
+import integrity from '../src/update-integrity.cjs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
@@ -57,7 +58,7 @@ if (!remote.split('\n').some(line => line.split(/\s+/)[0] === exec('git',['rev-p
 const directory = path.resolve(values.assets);
 const schemaVersion = releaseSeries.schemaVersion;
 const rows = await verifySetupRelease(directory,{version:pkg.version,sourceCommit,schemaVersion,
-  publicKey:manifest.readStableSetupPublicKey(),privateCollaborators});
+  publicKey:manifest.readStableSetupPublicKey(),installerPublicKey:integrity.installerPublicKey(pkg.version,releaseSeries.channel),privateCollaborators});
 const appRows = installerUploads(rows,pkg.version,schemaVersion);
 await verifyRegistry(directory);
 let release;

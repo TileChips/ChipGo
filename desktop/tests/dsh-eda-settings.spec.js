@@ -218,3 +218,80 @@ test('general settings share native control styling and open separate configurat
     await app.close();
   }
 });
+
+test('uninstall options are opt-in and scoped to the active platform', async () => {
+  test.setTimeout(150000);
+  const data = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'chipgo-maintenance-ui-'));
+  const env = {...process.env, EDA_WORKSPACE: root, EDA_STUDIO_TEST_DATA: data};
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app = await electron.launch({args:[path.join(desktop, 'src/main.cjs')], env, cwd:desktop});
+  let api;
+  try {
+    const page = await app.firstWindow();
+    await require('./helpers/surfaces.cjs').home(page);
+    await require('./helpers/dismiss-onboarding.cjs')(page, data, {locale:'zh'});
+    api = await require('./helpers/native-api.cjs')(data);
+    const {native} = api;
+    // Exercise actual settings and preload, never an OS uninstaller or Docker.
+    await app.evaluate(({ipcMain}, dataDir) => {
+      globalThis.uninstallCalls = [];
+      ipcMain.removeHandler('eda-desktop:storage-info');
+      ipcMain.handle('eda-desktop:storage-info', () => ({
+        ok:true, dataDir, canRelocate:true, uninstall:globalThis.plan,
+      }));
+      ipcMain.removeHandler('eda-desktop:uninstall-app');
+      ipcMain.handle('eda-desktop:uninstall-app', (_event, options) => {
+        globalThis.uninstallCalls.push(options);
+        return globalThis.uninstallCalls.length % 2 === 1
+          ? {ok:false, cancelled:true} : {ok:false, message:'Maintenance unavailable'};
+      });
+    }, data);
+    for (const platform of ['darwin', 'win32', 'linux']) {
+      await app.evaluate((_, platform) => {
+        globalThis.plan = {platform, canTrashData:platform !== 'win32', canRemoveImage:true};
+      },platform);
+      await native('set-locale', {locale:platform === 'win32' ? 'en' : 'zh'});
+      await native('set-appearance', {theme:'glacier', colorScheme:platform === 'win32' ? 'dark' : 'light'});
+      await native('settings-open', {section:'general'});
+      const open = page.locator('[data-eda-settings-open=uninstall]');
+      await open.click();
+      const dialog = page.locator('.eda-uninstall-dialog');
+      const dataOption = dialog.locator('#eda-uninstall-data');
+      const imageOption = dialog.locator('#eda-uninstall-image');
+      const submit = dialog.locator('[data-eda-uninstall-confirm]');
+      await expect(imageOption).not.toBeChecked();
+      if (platform === 'win32') {
+        await expect(dataOption).toHaveCount(0);
+        await expect(dialog).toContainText('Windows uninstaller');
+      } else {
+        await expect(dataOption).not.toBeChecked();
+        await expect(dialog).toContainText(data);
+      }
+      await dialog.screenshot({path:path.join(data,'uninstall-'+platform+'.png')});
+      await submit.click();
+      await expect(submit).toBeEnabled();
+      await expect.poll(() => app.evaluate(() => globalThis.uninstallCalls.at(-1))).toEqual({trashData:false, cleanupImage:false});
+      await expect(dialog.locator('[role=alert]')).toHaveCount(0);
+      await imageOption.check();
+      if (platform !== 'win32') await dataOption.check();
+      await submit.click();
+      await expect(dialog.locator('[role=alert]')).toHaveText('Maintenance unavailable');
+      expect(await app.evaluate(() => globalThis.uninstallCalls.slice(-2))).toEqual([
+        {trashData:false, cleanupImage:false}, {trashData:platform !== 'win32', cleanupImage:true},
+      ]);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await open.click();
+      await expect(imageOption).not.toBeChecked();
+      if (platform !== 'win32') await expect(dataOption).not.toBeChecked();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await page.keyboard.press('Escape');
+      await expect(open).toHaveCount(0);
+    }
+    console.log('Uninstall UI evidence:', data);
+  } finally {
+    api?.close();
+    await app.close();
+  }
+});

@@ -69,7 +69,11 @@ if (mac) {
     '--version',pkg.version,'--scripts',scripts,installer]);
   console.log(installer);
 } else {
-  console.log(await packageUbuntuDeb({work,appDir:app,
+  const installer = await packageUbuntuDeb({work,appDir:app,
     output:path.join(work,base+'.deb'),mode:values.mode,appVersion:pkg.version,toolchainVersion,manifest,publicKey,
-    volumeDir:values.volumes && path.resolve(values.volumes), privateCollaborators:values['private-collaborators']}));
+    volumeDir:values.volumes && path.resolve(values.volumes), privateCollaborators:values['private-collaborators']});
+  // The native package lifecycle is destructive. Only run it on disposable hosted builders.
+  if (process.env.GITHUB_ACTIONS === 'true' && process.env.RUNNER_ENVIRONMENT === 'github-hosted')
+    run('/bin/bash',['scripts/test-ubuntu-setup.sh',installer]);
+  console.log(installer);
 }

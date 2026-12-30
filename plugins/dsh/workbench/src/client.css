@@ -130,18 +130,6 @@ body[data-ds-dark-theme] .eda-brand-name { content: var(--eda-wordmark-dark); }
   color: var(--eda-accent-text, var(--eda-palette-blue-600));
 }
 
-.eda-update-glyph {
-  display: inline-flex;
-  flex: 0 0 16px;
-  height: 16px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid currentColor;
-  border-radius: 999px;
-  font-size: var(--eda-type-12);
-  line-height: 1;
-}
-
 .eda-update-label {
   min-width: 0;
   overflow: hidden;
@@ -315,8 +303,9 @@ body[data-ds-dark-theme] .eda-brand-name { content: var(--eda-wordmark-dark); }
 /* ----- in-app update prompt (official shell overlay slot) ------------------ */
 
 .eda-update-modal[role="dialog"] {
-  width: min(620px, calc(100vw - 32px));
-  max-height: calc(100dvh - 48px);
+  width: min(532px, 100%);
+  max-height: 100%;
+  font-family: var(--eda-font-sans);
 }
 
 .eda-update-modal-content {
@@ -346,56 +335,128 @@ body[data-ds-dark-theme] .eda-brand-name { content: var(--eda-wordmark-dark); }
 
 .eda-update-versions {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+  padding-block-end: 16px;
+  border-block-end: 1px solid var(--eda-border-soft);
   font-variant-numeric: tabular-nums;
 }
 
-.eda-update-version-current {
-  color: var(--eda-text-3, var(--eda-palette-slate-600));
-  font-size: var(--eda-type-13);
-}
-
-.eda-update-version-arrow {
+.eda-update-mark {
   flex: none;
-  color: var(--eda-text-3, var(--eda-palette-slate-600));
+  object-fit: contain;
 }
 
-.eda-update-version-latest {
-  color: var(--eda-accent-text, var(--eda-palette-blue-600));
+.eda-update-identity {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.eda-update-version-row,
+.eda-update-success,
+.eda-update-actions,
+.eda-update-controls,
+.eda-update-progress-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.eda-update-version-row strong {
+  color: var(--eda-text);
   font-size: var(--eda-type-16);
   font-weight: 600;
 }
 
-.eda-update-section {
+.eda-update-version-current,
+.eda-update-version-arrow,
+.eda-update-package {
+  color: var(--eda-text-3);
+  font-size: var(--eda-type-13);
+}
+
+.eda-update-success {
+  color: var(--eda-ok-text);
+  font-size: var(--eda-type-13);
+  gap: 5px;
+}
+
+.eda-update-version-latest {
+  color: var(--eda-accent-text);
+  font-size: var(--eda-type-16);
+  font-weight: 600;
+}
+
+.eda-update-section,
+.eda-update-notes,
+.eda-update-progress {
   display: grid;
-  gap: 6px;
+  min-width: 0;
+  gap: 8px;
 }
 
 .eda-update-section-title {
   margin: 0;
-  color: var(--eda-text, var(--eda-palette-ink));
+  color: var(--eda-text);
   font-size: var(--eda-type-13);
   font-weight: 600;
+  text-transform: none;
 }
 
 .eda-update-notes {
-  margin: 0;
-  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  color: var(--eda-text-2);
   font-size: var(--eda-type-13);
   line-height: 1.65;
-  white-space: pre-wrap;
 }
+
+.eda-update-notes p { margin: 0; }
+
+.eda-update-item {
+  position: relative;
+  padding-inline-start: 15px;
+}
+
+.eda-update-item::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 2px;
+  inset-block-start: calc(.825em - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: var(--cm-radius-pill, 999px);
+  background: var(--eda-accent-text);
+}
+
+.eda-update-downloads > summary,
+.eda-update-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--eda-text-3);
+  font-size: var(--eda-type-12);
+  cursor: pointer;
+}
+
+.eda-update-link {
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--eda-accent-text);
+  font-family: inherit;
+  font-size: var(--eda-type-13);
+}
+
+.eda-update-link:hover { text-decoration: underline; }
+.eda-update-downloads > summary:hover { color: var(--eda-text); }
+.eda-update-downloads > summary::-webkit-details-marker { display: none; }
+.eda-update-downloads:not([open]) > summary svg { transform: rotate(-90deg); }
 
 .eda-update-installers {
-  margin: 0;
+  margin: 6px 0 0;
   padding: 0;
   list-style: none;
-}
-
-.eda-update-installers > li + li {
-  border-block-start: 1px solid var(--eda-border-soft);
 }
 
 .eda-update-installer {
@@ -404,62 +465,81 @@ body[data-ds-dark-theme] .eda-brand-name { content: var(--eda-wordmark-dark); }
   gap: 10px;
   padding: 8px 6px;
   border-radius: var(--cm-radius-control, var(--eda-radius-sm));
-  color: var(--eda-text, var(--eda-palette-ink));
+  color: var(--eda-text);
   text-decoration: none;
   transition: background-color var(--eda-transition);
 }
 
-.eda-update-installer:hover {
-  background: var(--eda-accent-soft, rgb(var(--eda-rgb-blue) / 0.09));
-}
+.eda-update-installer:hover { background: var(--eda-accent-soft); }
 
-.eda-update-installer:focus-visible {
+.eda-update-modal :is(.eda-update-installer, .eda-update-link, summary):focus-visible {
   outline: var(--eda-focus);
   outline-offset: -2px;
 }
 
-.eda-update-installer-icon {
-  flex: none;
-  display: inline-flex;
-  color: var(--eda-accent-text, var(--eda-palette-blue-600));
-}
+.eda-update-installer svg { color: var(--eda-accent-text); }
+.eda-update-installer-text { flex: 1; font-size: var(--eda-type-13); }
 
-.eda-update-installer-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.eda-update-installer-text strong {
-  font-size: var(--eda-type-13);
-  font-weight: 600;
-}
-
-.eda-update-installer-text span {
-  color: var(--eda-text-2, var(--eda-palette-slate-650));
+.eda-update-installer-meta,
+.eda-update-progress-label {
+  color: var(--eda-text-3);
   font-size: var(--eda-type-12);
-}
-
-.eda-update-installer-meta {
-  flex: none;
-  color: var(--eda-text-3, var(--eda-palette-slate-600));
-  font-size: var(--eda-type-11);
   font-variant-numeric: tabular-nums;
 }
 
+.eda-update-footer {
+  display: grid;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+
+.eda-update-actions,
+.eda-update-progress-label { justify-content: space-between; }
+
+.eda-update-controls {
+  margin-inline-start: auto;
+  justify-content: flex-end;
+}
+
+.eda-update-progress-label strong {
+  color: var(--eda-text);
+  font-weight: 600;
+  font-size: var(--eda-type-13);
+}
+
+.eda-update-progress progress {
+  width: 100%;
+  height: 6px;
+  appearance: none;
+  accent-color: var(--eda-accent-text);
+}
+
+.eda-update-progress progress::-webkit-progress-bar {
+  border-radius: var(--cm-radius-pill, 999px);
+  background: var(--eda-accent-soft);
+}
+
+.eda-update-progress progress::-webkit-progress-value {
+  border-radius: var(--cm-radius-pill, 999px);
+  background: var(--eda-accent-text);
+}
+
+.eda-update-progress progress:indeterminate { appearance: auto; }
+
 .eda-update-hint {
   margin: 0;
-  color: var(--eda-text-2, var(--eda-palette-slate-650));
+  color: var(--eda-text-2);
   font-size: var(--eda-type-12);
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 .eda-update-hint.error {
   color: var(--eda-bad-text);
+  max-height: min(7em, 16vh);
+  overflow: auto;
 }
-
 
 /* A small etched wafer sits on the running status baseline; only its face moves. */
 .eda-thinking-wafer {

@@ -5,6 +5,9 @@ const workspaceDetect = require('../workspace-detect.cjs');
 const storageDirs = require('../data-dir.cjs');
 
 function registerSettings({
+  apiDiscoveryFile,
+  beginQuit,
+  shell,
   handle,
   state,
   app,
@@ -90,7 +93,17 @@ function registerSettings({
   // Conversation/data directory: the profile (settings, sessions, attachments) can live
   // outside AppData. A packaged install defaults to <install dir>/user-data; changing the
   // directory copies the profile and asks for a restart.
+  const maintenance = {app, state, shell, dialog, baseUserData, userData, uiText, log, apiDiscoveryFile, beginQuit};
+  // This action requires a trusted, visible renderer and native confirmation.
+  // It is deliberately absent from the automation capability catalog.
+  handle('eda-desktop:uninstall-app', (event, options) => {
+    if (!event?.sender || event.sender !== state.win?.webContents || !state.win.isVisible()) {
+      return {ok:false, cancelled:true};
+    }
+    return require('../uninstall.cjs').uninstall(maintenance, options);
+  });
   handle('eda-desktop:storage-info', () => ({
+    uninstall: require('../uninstall.cjs').planUninstall(maintenance),
     ok: true,
     dataDir: app.getPath('userData'),
     baseDir: baseUserData,

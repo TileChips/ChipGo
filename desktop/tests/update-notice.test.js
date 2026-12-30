@@ -91,6 +91,23 @@ test('release notes excerpt is bounded and normalized', async () => {
   assert.equal(releaseNotesExcerpt('## EDA-Agent v0.18.18\n\n- 修复 A'), '• 修复 A');
 });
 
+test('bilingual summaries are selected before truncation and exclude metadata and download tables', async () => {
+  const {parseRelease,localizedNotes,NOTES_EXCERPT_LIMIT}=await load();
+  const body=[
+    'Initial release · 首次发布','## English','- **First change** for [the editor](https://example.test).',
+    'x'.repeat(2000),'## 中文','- **改进** `RTL` 导入。','- 查看[说明](https://example.test)。',
+    '## Downloads / 安装包','| platform | binary |','<!-- chipgo-integrity:YXNkZg== -->',
+  ].join('\r\n');
+  const release=parseRelease(releasePayload({body}));
+  assert.equal(localizedNotes(release,'zh'),'• 改进 RTL 导入。\n• 查看说明。');
+  assert.equal(localizedNotes(release,'en').length,NOTES_EXCERPT_LIMIT+1);
+  assert.match(release.notesEn,/^• First change for the editor\./);
+  assert.equal(localizedNotes(parseRelease(releasePayload({body:'单语言说明'})),'en'),'单语言说明');
+  const reverse=parseRelease(releasePayload({body:'## 更新日志（中文）\n修复\n## Changelog (English)\nFix'}));
+  assert.equal(reverse.notesEn,'Fix');
+  assert.equal(reverse.notesZh,'修复');
+});
+
 test('installer selection offers the Windows exe and prefers per-architecture macOS dmg', async () => {
   const {pickReleaseAssets} = await load();
   const assets = releasePayload().assets;

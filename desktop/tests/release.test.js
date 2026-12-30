@@ -425,11 +425,18 @@ test('NSIS header and sidebar match the current ChipGO vector masters', async ()
     assert.equal(file.readUInt32LE(18), width);
     assert.equal(file.readUInt32LE(22), height);
     assert.equal(file.readUInt16LE(28), 24);
-    // The checked-in bitmaps are generated on Windows. Other SVG renderers
-    // may differ slightly at antialiased edges.
-    if (process.platform === 'win32') {
-      assert.ok(file.equals(artwork[name]), name + ' is stale. Run npm run build:icons on Windows.');
+    // SVG anti-aliasing can round a handful of channels up or down by one
+    // across architectures. Enforce the same bounds on all three platforms.
+    const rendered = artwork[name];
+    assert.deepEqual(file.subarray(0, 54), rendered.subarray(0, 54));
+    assert.equal(file.length, rendered.length);
+    let rounded = 0;
+    for (let i = 54; i < file.length; i++) {
+      if (file[i] === rendered[i]) continue;
+      assert.ok(Math.abs(file[i] - rendered[i]) <= 1, name + ' is stale. Run npm run build:icons.');
+      rounded++;
     }
+    assert.ok(rounded <= 32, name + ' does not match the current vector artwork.');
   }
 });
 
@@ -695,7 +702,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
     return [file,expected];
   }));
   const series=require('../src/runtime/release-series.json');
-  const helperCommit = '2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4';
+  const helperCommit = 'ea7810736dd35e3b80e2280c809df0c7bc8d379f';
   for(const name of ['install.sh','install.ps1']) {
     assert.ok(read(name).includes(hashes['desktop/scripts/download-stable.mjs']));
     assert.ok(read(name).includes('https://raw.githubusercontent.com/TileChips/ChipGO/'+helperCommit+'/desktop/scripts/download-stable.mjs'));
@@ -715,7 +722,7 @@ test('installers authenticate the pinned bootstrap and cloud deployment matches 
   assert.equal(deploy.match(/docker_local pull/g).length,1);
 });
 
-test('the public v0.1.0 inventory key is scoped to this version and matches the bootstrap', async () => {
+test('installer trust survives version changes and stays separate from the other channel and toolchain', async () => {
   const {installerPublicKey} = require('../src/update-integrity.cjs');
   const {readStableSetupPublicKey} = require('../src/setup/toolchain-manifest.cjs');
   const stable = readStableSetupPublicKey();
@@ -725,8 +732,10 @@ test('the public v0.1.0 inventory key is scoped to this version and matches the 
   const privateKey = installerPublicKey('0.1.0','private');
   assert.notEqual(privateKey,first);
   assert.equal(crypto.createPublicKey(privateKey).asymmetricKeyType,'ed25519');
-  assert.deepEqual(installerPublicKey('0.1.1','private'),stable);
-  assert.deepEqual(installerPublicKey('0.1.1', 'public'), stable);
+  assert.equal(installerPublicKey('0.1.1','private'),privateKey);
+  assert.equal(installerPublicKey('0.1.1', 'public'), first);
+  assert.equal(installerPublicKey('2.0.0', 'public'), first);
+  assert.throws(() => installerPublicKey('0.1.1', 'unknown'), /channel/);
   const bootstrap = fs.readFileSync(path.join(__dirname, '../scripts/download-stable.mjs'), 'utf8');
   assert.ok(bootstrap.includes(first));
   assert.ok(bootstrap.includes(privateKey));

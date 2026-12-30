@@ -1,15 +1,9 @@
 ﻿; Custom NSIS hooks for ChipGO.
 ;
-; Why this file exists:
-; electron-builder's stock uninstaller implements the "--updated" (in-place upgrade) path by
-; atomically RENAMING the whole installation directory into "$PLUGINSDIR\old-install", and
-; $PLUGINSDIR lives under %TEMP%. Windows cannot rename a directory across volumes, so when
-; the installation and the user's temporary directory are on different volumes,
-; every in-app update failed with:
-;   "Failed to uninstall old application files. Please try running the installer again.: 2"
-;
-; Remove the old installation in place only after the user commits to installing.
-; Opening or cancelling the directory wizard must leave the old installation intact.
+; The interactive uninstaller and the silent updater share a path-scoped
+; process check and an embedded inventory. An upgrade must never move a live
+; profile to %TEMP% or remove user files from the selected installation folder.
+!include "installer-theme.nsh"
 
 ; Both keys may survive an older install. Validate each before trusting its path.
 !macro READ_CHIPGO_KEY OUT KEY
@@ -32,6 +26,7 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
+  Var ChipGOOldUninstallString
   ; The temporary 7z-out + CopyFiles pass can quietly omit paths over MAX_PATH.
   ; Read the same embedded archive directly and leave all existing files intact.
   !macro customFiles_x64
@@ -49,7 +44,6 @@
   ; the same executable, product name, registry keys and registered paths.
   !undef APP_FILENAME
   !define APP_FILENAME "ChipGO"
-  !include "installer-theme.nsh"
 
   ; electron-builder pre-fills INSTDIR from InstallLocation even if the old
   ; program is gone. Keep the parent directory, never the obsolete leaf.
@@ -107,12 +101,25 @@
 !endif
 
 !macro customHeader
+  !insertmacro ChipGOInstallerTheme
+  LangString ChipGOMaintenanceError 1033 "Close ChipGO and any files open in its installation folder. Choose Retry to continue. Your projects and conversations are retained."
+  LangString ChipGOMaintenanceError 2052 "请退出 ChipGO，并关闭安装目录中正在使用的文件，再选择重试。你的项目和对话会保留。"
+  LangString ChipGOInvalidLocation 1033 "This location does not match the registered ChipGO installation. No files have been removed."
+  LangString ChipGOInvalidLocation 2052 "当前目录与已登记的 ChipGO 安装位置不符。没有删除任何文件。"
   !ifndef BUILD_UNINSTALLER
-    !insertmacro ChipGOInstallerTheme
     LangString ChipGODirectoryText 1033 "Choose a new or empty folder."
     LangString ChipGODirectoryText 2052 "请选择一个新建或空文件夹。"
     LangString ChipGORegisteredPath 1033 "This installation is already registered at $R2. Use that folder to upgrade."
     LangString ChipGORegisteredPath 2052 "ChipGO 已安装在 $R2，请在原目录升级。"
+
+    Function .onInstFailed
+      ${If} $ChipGOOldUninstallString != ""
+        SetOutPath "$TEMP"
+        nsExec::ExecToLog '"$PLUGINSDIR\chipgo-maintenance.exe" rollback "$INSTDIR"'
+        Pop $R0
+        WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString "$ChipGOOldUninstallString"
+      ${EndIf}
+    FunctionEnd
 
     Function .onVerifyInstDir
       Push $R2
@@ -136,9 +143,13 @@
 !macroend
 
 !macro customInstall
-  ; Remember where this version is installed. The stock electron-builder registration does
-  ; not store InstallLocation, and in-app silent upgrades pass only /S (no /D), so the next
-  ; installer uses this value to update the same directory instead of the default location.
+  ${If} $ChipGOOldUninstallString != ""
+    ; The replacement and its registration are now complete. Only remove
+    ; known files from the previous package, leaving unknown files alone.
+    nsExec::ExecToLog '"$PLUGINSDIR\chipgo-maintenance.exe" commit "$INSTDIR"'
+    Pop $R0
+    StrCpy $ChipGOOldUninstallString ""
+  ${EndIf}
   WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
   WriteRegStr SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}" InstallLocation "$INSTDIR"
 !macroend
@@ -203,13 +214,72 @@
   Pop $8
 !macroend
 
-!macro customRemoveFiles
-  !insertmacro PRESERVE_USER_DATA
-  SetOutPath $TEMP
-  RMDir /r "$INSTDIR"
+!macro ChipGOMaintain ACTION
+  InitPluginsDir
+  SetOutPath "$PLUGINSDIR"
+  File "/oname=$PLUGINSDIR\chipgo-maintenance.exe" "${BUILD_RESOURCES_DIR}\..\.runtime\nsis\chipgo-maintenance.exe"
+  ${Do}
+    nsExec::ExecToLog '"$PLUGINSDIR\chipgo-maintenance.exe" ${ACTION} "$INSTDIR"'
+    Pop $R0
+    ${If} $R0 == 0
+      ${ExitDo}
+    ${EndIf}
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "$(ChipGOMaintenanceError)" /SD IDCANCEL IDRETRY +3
+    SetErrorLevel 2
+    Abort "$(ChipGOMaintenanceError)"
+  ${Loop}
 !macroend
 
-!ifndef BUILD_UNINSTALLER
+; Called from the stock uninstaller after the user selects the install scope.
+; The file list is embedded in the helper, never read from the target folder.
+!macro customRemoveFiles
+  ReadRegStr $R2 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" InstallLocation
+  ${If} $R2 == ""
+  ${OrIf} $R2 != $INSTDIR
+    SetErrorLevel 2
+    Abort "$(ChipGOInvalidLocation)"
+  ${EndIf}
+  !insertmacro ChipGOMaintain check
+  ${IfNot} ${isUpdated}
+    !insertmacro PRESERVE_USER_DATA
+  ${EndIf}
+  !insertmacro ChipGOMaintain remove
+  SetOutPath "$TEMP"
+  ClearErrors
+  Delete "$INSTDIR\${UNINSTALL_FILENAME}"
+  ${If} ${Errors}
+    SetErrorLevel 2
+    Abort "$(ChipGOMaintenanceError)"
+  ${EndIf}
+  ; electron-builder caches this exact installer for the current account.
+  ; Never clear a shared cache tree or follow a redirected cache directory.
+  !ifdef APP_INSTALLER_STORE_FILE
+    ${IfNot} ${isUpdated}
+      SetShellVarContext current
+      ${GetParent} "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}" $R1
+      System::Call 'kernel32::GetFileAttributesW(w "$R1") i .r8'
+      IntOp $8 $8 & 0x410
+      ${If} $8 == 16
+        Delete "$LOCALAPPDATA\${APP_INSTALLER_STORE_FILE}"
+        RMDir "$R1"
+      ${EndIf}
+      ${If} $installMode == "all"
+        SetShellVarContext all
+      ${EndIf}
+    ${EndIf}
+  !endif
+  ; Remove only empty directories. Unrelated user files deliberately survive.
+  RMDir "$INSTDIR"
+  ClearErrors
+!macroend
+
+!ifdef BUILD_UNINSTALLER
+  ; The stock matcher also catches similarly named sibling folders and the uninstaller itself.
+  ; Wait for this install's own processes in customRemoveFiles instead.
+  !macro customCheckAppRunning
+    Nop
+  !macroend
+!else
 !macro CHECK_CHIPGO_DIRECTORY
   !insertmacro READ_REGISTERED_INSTALL_DIR $R2
   ${If} $R2 != ""
@@ -247,21 +317,21 @@
   ${EndIf}
   ${If} $R2 != ""
   ${AndIf} $R2 == $INSTDIR
-    ; The running application quits asynchronously while it stops its Host process, so stop
-    ; every executable that lives under the old installation directory before touching it.
-    System::Call 'Kernel32::SetEnvironmentVariable(t "CHIPGO_UPGRADE_DIR", t "$INSTDIR") i .r0'
-    nsExec::Exec `"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -Command "$$prefix = [IO.Path]::GetFullPath($$env:CHIPGO_UPGRADE_DIR).TrimEnd('\') + '\'; Get-CimInstance Win32_Process | Where-Object { $$_.ExecutablePath -and $$_.ExecutablePath.StartsWith($$prefix, 'OrdinalIgnoreCase') } | ForEach-Object { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
-    Pop $R0
-    System::Call 'Kernel32::SetEnvironmentVariable(t "CHIPGO_UPGRADE_DIR", p 0) i .r0'
-    Sleep 800
-
-    ; Keep the profile when it lives inside the directory being replaced.
-    !insertmacro PRESERVE_USER_DATA
-
-    ; Remove the old files in place (no cross-volume rename) and drop the old registration.
-    RMDir /r "$INSTDIR"
-    DeleteRegKey SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}"
-    DeleteRegKey SHELL_CONTEXT "${INSTALL_REGISTRY_KEY}"
-  ${endif}
+    ; Preserve registered paths and the old uninstaller until the staged
+    ; program has been replaced. Do not invoke an older destructive uninstaller.
+    ReadRegStr $R3 SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
+    ${If} $R3 == ""
+      SetErrorLevel 2
+      Abort "$(ChipGOInvalidLocation)"
+    ${EndIf}
+    !insertmacro ChipGOMaintain upgrade
+    ReadRegStr $ChipGOOldUninstallString SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
+    ClearErrors
+    DeleteRegValue SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" UninstallString
+    ${If} ${Errors}
+      SetErrorLevel 2
+      Abort "$(ChipGOMaintenanceError)"
+    ${EndIf}
+  ${EndIf}
 !macroend
 !endif

@@ -4,7 +4,7 @@ import {Button, Input, Modal} from '@deepseek-ai/dsh-client-ui-primitives';
 import {RuntimeSettings} from './RuntimeSettings.jsx';
 import {panelCatalog} from '../module-choice.mjs';
 import {tr, lz} from '../i18n.js';
-import {chooseStorageDir, detectEdaWorkspace, errorMessage, getStorageInfo, loadSettings, pickDirectory, relaunchApp, restartHost, saveSettings, setStorageDir} from '../bridge.js';
+import {chooseStorageDir, detectEdaWorkspace, errorMessage, getStorageInfo, loadSettings, pickDirectory, relaunchApp, restartHost, saveSettings, setStorageDir, uninstallApp} from '../bridge.js';
 
 /** Additional file and runtime preferences in the native General settings. */
 function SettingsRow({label, inputId, hint, stacked = false, children, ...props}) {
@@ -44,6 +44,59 @@ function PanelChoices({disabledPanels, busy, onChange}) {
         onClick={() => onChange([])}>{lz('恢复默认', 'Restore defaults')}</Button>
     </div>
   </>;
+}
+
+function UninstallDialog({info, onClose}) {
+  const [trashData, setTrashData] = useState(false);
+  const [cleanupImage, setCleanupImage] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState('');
+  const {platform, canTrashData, canRemoveImage} = info.uninstall;
+  const windows = platform === 'win32';
+  const submit = async () => {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    const result = await uninstallApp({
+      trashData: !windows && canTrashData && trashData,
+      cleanupImage: canRemoveImage && cleanupImage,
+    });
+    if (result.ok) return onClose();
+    setPending(false);
+    if (!result.cancelled) setError(result.message || lz('无法启动卸载程序，请稍后重试。', 'Could not start the uninstaller. Try again.'));
+  };
+  return (
+    <Modal open title={lz('卸载 ChipGO', 'Uninstall ChipGO')}
+      className="eda-setting-dialog eda-uninstall-dialog" contentClassName="eda-setting-dialog-content"
+      backdropBlur={false} closeLabel={lz('关闭', 'Close')} onClose={() => { if (!pending) onClose(); }}
+      footer={<div className="eda-setting-actions">
+        <Button data-modal-autofocus variant="outline" disabled={pending} onClick={onClose}>{lz('取消', 'Cancel')}</Button>
+        <Button variant="primary" className="eda-setting-button" data-eda-uninstall-confirm disabled={pending} onClick={submit}>
+          {pending ? lz('正在准备…', 'Preparing…') : lz('继续卸载', 'Continue uninstall')}
+        </Button>
+      </div>}>
+      <div className="eda-settings-form" data-eda-settings-editor="uninstall">
+        <p className="eda-uninstall-description">
+          {lz('默认只移除 ChipGO 应用，保留项目、对话、设置和 Docker。', 'By default, only the ChipGO app is removed. Projects, conversations, settings and Docker are kept.')}
+          {windows && lz('你可以在 Windows 卸载向导中选择是否清理数据。', ' Choose whether to remove app data in the Windows uninstaller.')}
+        </p>
+        {canRemoveImage && <SettingsRow inputId="eda-uninstall-image"
+          label={lz('移除 ChipGO 工具镜像', 'Remove the ChipGO tool image')}
+          hint={lz('仅移除没有容器使用的专用镜像。再次运行本地工具时需要重新下载。', 'Only an unused ChipGO image is removed. Local tools will need to download it again.')}>
+          <input id="eda-uninstall-image" type="checkbox" checked={cleanupImage} disabled={pending}
+            onChange={event => setCleanupImage(event.target.checked)} />
+        </SettingsRow>}
+        {!windows && canTrashData && <SettingsRow inputId="eda-uninstall-data"
+          label={lz('将应用数据移至废纸篓', 'Move app data to the Trash')}
+          hint={lz('包括下方目录内的项目、对话和设置。其他目录中的文件不受影响。', 'Includes projects, conversations and settings in this folder. Files elsewhere are untouched.')}>
+          <input id="eda-uninstall-data" type="checkbox" checked={trashData} disabled={pending}
+            onChange={event => setTrashData(event.target.checked)} />
+        </SettingsRow>}
+        {!windows && canTrashData && <p className="eda-setting-feedback eda-uninstall-path">{info.dataDir}</p>}
+        {error && <p role="alert" className="eda-setting-feedback">{error}</p>}
+      </div>
+    </Modal>
+  );
 }
 
 function InstalledComponents({info}) {
@@ -289,8 +342,14 @@ export function SettingsPanel() {
           <Button variant="toolbar" className="eda-setting-launch" data-eda-settings-open="panels" aria-haspopup="dialog"
             onClick={() => openEditor('panels')}>{tr('wbpanel.settings.configure', 'Configure')}</Button>
         </SettingsRow>}
+        {storageInfo?.uninstall && <SettingsRow label={lz('卸载 ChipGO', 'Uninstall ChipGO')}>
+          <Button variant="toolbar" className="eda-setting-launch" data-eda-settings-open="uninstall"
+            aria-haspopup="dialog" disabled={storageRestartRequired || busy || storageBusy}
+            onClick={() => openEditor('uninstall')}>{lz('卸载…', 'Uninstall…')}</Button>
+        </SettingsRow>}
       </div>
-      <Modal open={editor !== null} onClose={closeEditor} title={editorTitle}
+      {editor === 'uninstall' && storageInfo?.uninstall && <UninstallDialog info={storageInfo} onClose={closeEditor} />}
+      <Modal open={editor !== null && editor !== 'uninstall'} onClose={closeEditor} title={editorTitle}
         closeLabel={tr('wbpanel.settings.close', 'Close')} className="eda-setting-dialog" contentClassName="eda-setting-dialog-content" backdropBlur={false}
         footer={<div className="eda-setting-actions">
           <Button variant="toolbar" className="eda-setting-launch" disabled={busy || storageBusy} onClick={closeEditor}>{tr('wbpanel.settings.close', 'Close')}</Button>

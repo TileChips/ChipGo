@@ -2,17 +2,16 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const os = require('node:os');
 const crypto = require('node:crypto');
-const {execFile, spawn} = require('node:child_process');
-const {promisify} = require('node:util');
-const {launchWindowsInstaller} = require('../update-launcher.cjs');
-const {fetchLocalApi, checkHostConnection} = require('../api-connection.cjs');
+const installer = require('../update-launcher.cjs');
+const {freezeHost, resumeHost} = require('../runtime/maintenance.cjs');
 const sessionStore = require('../session-store.cjs');
 const {readConversationDrafts, restoreConversationDrafts} = require('../conversation-drafts.cjs');
 const {isHostUrl} = require('../navigation.cjs');
 const releaseSeries = require('../runtime/release-series.json');
 const storageDirs = require('../data-dir.cjs');
+const {latestRelease} = require('../update-release.cjs');
+const {updateReceiptStore} = require('../update-receipt.cjs');
 
 function registerUpdates({
   handle,
@@ -30,7 +29,6 @@ function registerUpdates({
 }) {
   const updateDraftsFile = path.join(userData, 'dsh-home', 'chipgo-update-drafts.json');
   const updateDraftsLimit = 8 * 1024 * 1024;
-  const runFile = promisify(execFile);
   function updateAssetName(value) {
     const name = typeof value === 'string' ? path.basename(value).trim() : '';
     return name && /\.(?:exe|dmg|zip|deb)$/i.test(name) ? name : '';
@@ -54,8 +52,52 @@ function registerUpdates({
     }
   }
 
-  function shellQuote(value) {
-    return `'${String(value).replaceAll("'", "'\\''")}'`;
+  const receipt = updateReceiptStore(userData, releaseRepository, appVersion);
+  let checkedRelease;
+
+  // The component qualification pass blocks these IPCs, then reloads the UI.
+  // Failed or rolled-back versions must never show a success dialog.
+  handle('eda-desktop:update-receipt', async () => {
+    const item = receipt.current();
+    if (item) {
+      const {isNewerVersion} = await import('../../../plugins/dsh/workbench/desktop.mjs');
+      if (isNewerVersion(item.version, item.previousVersion)) {
+        if (process.platform === 'win32')
+          void receipt
+            .removeInstaller(app.getPath('temp'), item.version)
+            .catch((error) => log('Update installer cleanup failed: ' + error.message));
+        return {ok: true, receipt: item};
+      }
+    }
+    return {ok: true, receipt: null};
+  });
+  handle('eda-desktop:acknowledge-update', (_event, version) => {
+    if (typeof version !== 'string' || receipt.current()?.version !== version) return {ok: false};
+    receipt.clear();
+    return {ok: true};
+  });
+
+  function progressFor(asset) {
+    let last = 0;
+    return (phase, received = asset.size) => {
+      const now = Date.now();
+      if (phase === 'downloading' && received > 0 && received < asset.size && now - last < 100)
+        return;
+      last = now;
+      const contents = state.win?.webContents;
+      if (!contents || contents.isDestroyed() || !isHostUrl(contents.getURL(), state.host?.url))
+        return;
+      try {
+        contents.send('eda-desktop:update-progress', {
+          phase,
+          received,
+          total: asset.size,
+          version: asset.version,
+        });
+      } catch (error) {
+        if (!contents.isDestroyed()) log('Update progress unavailable: ' + error.message);
+      }
+    };
   }
 
   async function checkpointUpdateDrafts(version) {
@@ -76,6 +118,7 @@ function registerUpdates({
       throw Error('Conversation draft checkpoint exceeds the storage limit');
     }
     storageDirs.writeJsonAtomic(updateDraftsFile, snapshot, {mode: 0o600});
+    return true;
   }
 
   async function restoreUpdateDrafts(contents) {
@@ -110,7 +153,30 @@ function registerUpdates({
     }
   }
 
-  async function downloadUpdateAsset(asset) {
+  async function fetchInstaller(url) {
+    const signal = AbortSignal.timeout(20 * 60 * 1000);
+    for (let hop = 0; hop < 5; hop++) {
+      const response = await fetch(url, {
+        headers: {'User-Agent': 'ChipGO updater', Accept: 'application/octet-stream'},
+        redirect: 'manual',
+        signal,
+      });
+      if (![301, 302, 303, 307, 308].includes(response.status)) return response;
+      const next = response.headers.get('location');
+      await response.body?.cancel();
+      url = next && updateAssetUrl(new URL(next, url));
+      if (!url)
+        throw Error(
+          uiText(
+            '更新包重定向到了不受信任的地址',
+            'The update package redirected to an untrusted host',
+          ),
+        );
+    }
+    throw Error(uiText('更新包重定向次数过多', 'Too many update redirects'));
+  }
+
+  async function downloadUpdateAsset(asset, progress) {
     const {isNewerVersion} = await import('../../../plugins/dsh/workbench/desktop.mjs');
     const {setupInstallerIdentity} = await import(
       '../../../plugins/dsh/shared/setup-release-contract.mjs'
@@ -229,43 +295,33 @@ function registerUpdates({
     const directory = await fsp.mkdtemp(path.join(app.getPath('temp'), 'chipgo-update-'));
     const file = path.join(directory, name);
     try {
-      const response = await fetch(url, {
-        headers: {'User-Agent': 'ChipGO updater', Accept: 'application/octet-stream'},
-        signal: AbortSignal.timeout(20 * 60 * 1000),
-      });
-      if (!response.ok || !response.body)
+      progress('downloading', 0);
+      const response = await fetchInstaller(url);
+      if (!response.ok || !response.body) {
+        await response.body?.cancel();
         throw Error(
           uiText(
             `下载更新包失败（HTTP ${response.status}）`,
             `Failed to download the update package (HTTP ${response.status})`,
           ),
         );
-      const finalUrl = new URL(response.url || url);
-      if (!updateAssetUrl(finalUrl))
-        throw Error(
-          uiText(
-            '更新包重定向到了不受信任的地址',
-            'The update package redirected to an untrusted host',
-          ),
-        );
+      }
       const handle = await fsp.open(file, 'wx', 0o600);
       const hash = crypto.createHash('sha256');
       let total = 0;
       try {
-        const reader = response.body.getReader();
-        for (;;) {
-          const chunk = await reader.read();
-          if (chunk.done) break;
-          const bytes = Buffer.from(chunk.value);
+        for await (const bytes of response.body) {
           total += bytes.length;
           if (total > asset.size)
             throw Error(uiText('更新包大小超过签名清单记录', 'The update exceeds the signed size'));
           hash.update(bytes);
-          await handle.write(bytes);
+          await handle.writeFile(bytes);
+          progress('downloading', total);
         }
       } finally {
         await handle.close();
       }
+      progress('verifying');
       const actualHash = hash.digest('hex');
       if (total !== asset.size)
         throw Error(uiText('更新包大小与签名清单不符', 'Update size differs from signed manifest'));
@@ -288,110 +344,12 @@ function registerUpdates({
     }
   }
 
-  async function launchWindowsUpdate(file) {
-    try {
-      // The pinned publisher key authenticated version/name/size/hash before this
-      // launch. Do not require a commercial OS certificate for our signed releases.
-      await launchWindowsInstaller(file);
-    } catch (error) {
-      const message = error?.message || String(error);
-      log(`update installer launch failed: ${message}`);
-      return {
-        ok: false,
-        code: 'update-launch-failed',
-        message: uiText(
-          `启动更新安装程序失败：${message}`,
-          `Failed to launch the update installer: ${message}`,
-        ),
-      };
-    }
-    beginQuit();
-    setTimeout(() => app.quit(), 250);
-    return {ok: true, restarting: true};
-  }
-
-  function ubuntuUpdateAvailable() {
-    return (
-      process.platform === 'linux' &&
-      process.arch === 'x64' &&
-      fs.existsSync('/usr/bin/pkexec') &&
-      fs.existsSync('/usr/bin/apt-get')
-    );
-  }
-
-  async function launchUbuntuUpdate(file) {
-    if (!ubuntuUpdateAvailable()) {
-      return {
-        ok: false,
-        code: 'update-launch-failed',
-        message: uiText(
-          '当前系统无法从应用内安装更新，请使用 DEB 安装包。',
-          'Use the DEB installer to update on this system.',
-        ),
-      };
-    }
-    try {
-      await runFile('/usr/bin/pkexec', ['/usr/bin/apt-get', 'install', '-y', '--', file], {
-        maxBuffer: 1024 * 1024,
-      });
-    } catch (error) {
-      log('Ubuntu update installer failed: ' + (error.stderr || error.message));
-      return {
-        ok: false,
-        code: 'update-launch-failed',
-        message: uiText(
-          'Ubuntu 更新未安装。请确认授权并重试。',
-          'The Ubuntu update was not installed. Confirm the authorization and try again.',
-        ),
-      };
-    }
-    beginQuit();
-    app.relaunch();
-    setTimeout(() => app.quit(), 250);
-    return {ok: true, restarting: true};
-  }
-
-  function launchMacUpdate(file, extension, version, directory) {
-    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'eda-agent-studio-update-'));
-    const mount = path.join(tempRoot, 'mount');
-    const unpacked = path.join(tempRoot, 'unpacked');
-    const script = path.join(tempRoot, 'install.sh');
-    const target = path.resolve(process.execPath, '..', '..', '..');
-    const pid = process.pid;
-    fs.mkdirSync(mount);
-    const source =
-      extension === '.dmg'
-        ? `hdiutil attach -nobrowse -readonly -mountpoint ${shellQuote(mount)} ${shellQuote(file)} >/dev/null\napp=$(find ${shellQuote(mount)} -maxdepth 2 -name '*.app' -type d -print -quit)`
-        : `mkdir -p ${shellQuote(unpacked)}\n/usr/bin/ditto -x -k ${shellQuote(file)} ${shellQuote(unpacked)}\napp=$(find ${shellQuote(unpacked)} -maxdepth 3 -name '*.app' -type d -print -quit)`;
-    const detach =
-      extension === '.dmg' ? `hdiutil detach ${shellQuote(mount)} >/dev/null 2>&1 || return\n` : '';
-    const cleanup = `cleanup() {\n${detach}rm -rf ${shellQuote(directory)} ${shellQuote(tempRoot)}\n}\ntrap cleanup EXIT\n`;
-    const backup = target + '.update-backup';
-    // The archive is publisher-signed and hashed before extraction. Check bundle
-    // identity/version, then retain the old app until the replacement is copied.
-    fs.writeFileSync(
-      script,
-      `#!/bin/sh\nset -eu\n${cleanup}${source}\n[ -n "$app" ]\n[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = ${shellQuote(version)} ]\n[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = 'org.agenticeda.studio' ]\nwhile kill -0 ${pid} >/dev/null 2>&1; do sleep 1; done\n[ ! -e ${shellQuote(backup)} ]\nmv ${shellQuote(target)} ${shellQuote(backup)}\nif /usr/bin/ditto "$app" ${shellQuote(target)}; then\n  rm -rf ${shellQuote(backup)}\nelse\n  rm -rf ${shellQuote(target)}\n  mv ${shellQuote(backup)} ${shellQuote(target)}\n  exit 1\nfi\nopen ${shellQuote(target)}\n`,
-      {mode: 0o700},
-    );
-    const child = spawn('/bin/sh', [script], {detached: true, stdio: 'ignore'});
-    child.unref();
-    beginQuit();
-    setTimeout(() => app.quit(), 250);
-    return {ok: true, restarting: true};
-  }
-
   handle('eda-desktop:check-update', async () => {
     const {normalizeReleaseApi, parseRelease, isNewerVersion} = await import(
       '../../../plugins/dsh/workbench/desktop.mjs'
     );
     const releaseApi = normalizeReleaseApi(releaseApiOverride());
-    const response = await fetch(releaseApi, {
-      headers: {Accept: 'application/vnd.github+json'},
-      signal: AbortSignal.timeout(5000),
-    });
-    if (!response.ok) throw Error(`Update check failed (HTTP ${response.status})`);
-    const raw = await response.json();
+    const raw = await latestRelease(releaseApi, releaseRepository, distribution.channel);
     const release = parseRelease(raw);
     let integrityError = null;
     const {isSetupVersion} = await import('../../../plugins/dsh/shared/setup-release-contract.mjs');
@@ -470,6 +428,7 @@ function registerUpdates({
           release.assets = {windows: [], linux: [], macos: [], hasInstallers: false};
       }
     }
+    if (release && !integrityError) checkedRelease = release;
     return {
       ok: true,
       currentVersion: appVersion(),
@@ -478,22 +437,52 @@ function registerUpdates({
       newer: release ? isNewerVersion(release.version, appVersion()) : false,
     };
   });
-  let installingUpdate = false;
-  let updateFreeze;
   handle('eda-desktop:install-update', async (_event, asset = {}) => {
-    if (state.quitting || installingUpdate)
+    if (state.quitting || state.maintenance)
       return {
         ok: false,
         code: 'update-in-progress',
-        message: uiText('更新已经在进行中', 'An update is already in progress'),
+        message: uiText(
+          '正在更新或卸载，请稍后重试。',
+          'An update or uninstall is in progress. Please try again later.',
+        ),
       };
-    installingUpdate = true;
-    let downloaded, result;
+    // Development builds share Electron.framework with the source checkout.
+    // Never overwrite it or an installed application from a test profile.
+    if (!app.isPackaged || process.env.EDA_STUDIO_TEST_DATA)
+      return {
+        ok: false,
+        code: 'source-build',
+        message: uiText(
+          '请在正式版中安装更新。',
+          'Install updates from an installed copy of ChipGO.',
+        ),
+      };
+    state.maintenance = 'update';
+    let updateFreeze,
+      downloaded,
+      result,
+      savedReceipt = false,
+      savedDrafts = false;
+    const progress = progressFor(asset);
+    const release = checkedRelease;
     try {
-      downloaded = await downloadUpdateAsset(asset);
+      downloaded = await downloadUpdateAsset(asset, progress);
       if (!downloaded.ok) return downloaded;
+      if (state.componentSet) {
+        const busy = {
+          ok: false,
+          code: 'update-busy',
+          message: uiText(
+            '请先结束运行中的任务，再安装更新。',
+            'Finish active tasks before installing this update.',
+          ),
+        };
+        updateFreeze = {host: state.host, id: crypto.randomUUID()};
+        if (!(await freezeHost({state, apiDiscoveryFile, userData}, updateFreeze))) return busy;
+      }
       try {
-        await checkpointUpdateDrafts(downloaded.version);
+        savedDrafts = await checkpointUpdateDrafts(downloaded.version);
       } catch (error) {
         log('update draft checkpoint failed: ' + error.message);
         return {
@@ -505,61 +494,54 @@ function registerUpdates({
           ),
         };
       }
-      if (state.componentSet) {
-        const busy = {
-          ok: false,
-          code: 'update-busy',
-          message: uiText(
-            '请先结束运行中的任务，再安装更新。',
-            'Finish active tasks before installing this update.',
-          ),
-        };
-        const current = state.host;
-        const pid = current?.proc?.pid;
-        if (!pid) return busy;
-        updateFreeze = {current, id: crypto.randomUUID()};
-        await current.componentControl('component-freeze', 'component-frozen', updateFreeze.id);
-        const selected = await checkHostConnection(apiDiscoveryFile(), {pid});
-        if (!selected || current !== state.host) return busy;
-        const health = await fetchLocalApi(selected, '/v1/health', {timeoutMs: 5000});
-        const result = await health.json();
-        if (
-          !health.ok ||
-          result.hostPid !== pid ||
-          !result.componentTrial ||
-          result.activeOperations !== 0 ||
-          !require('../runtime/desktop-components.cjs').canSwitch(userData, pid)
-        )
-          return busy;
-      }
       log(`update downloaded name=${downloaded.name} bytes=${fs.statSync(downloaded.file).size}`);
-      if (process.platform === 'win32') result = await launchWindowsUpdate(downloaded.file);
-      else if (process.platform === 'darwin') {
-        result = launchMacUpdate(
-          downloaded.file,
-          downloaded.extension,
-          downloaded.version,
-          downloaded.directory,
-        );
-      } else {
-        result = await launchUbuntuUpdate(downloaded.file);
-      }
+      receipt.save(
+        downloaded.version,
+        release,
+        process.platform === 'win32' ? downloaded.directory : undefined,
+      );
+      savedReceipt = true;
+      progress('installing');
+      await installer.launchInstaller(downloaded, app);
+      result = {ok: true, restarting: true};
+      progress('restarting');
+      beginQuit();
+      setTimeout(() => app.quit(), 250);
       return result;
+    } catch (error) {
+      log('Update failed: ' + error.message);
+      const message =
+        process.platform === 'linux'
+          ? uiText(
+              '无法安装更新，请确认系统授权后重试。',
+              'Confirm system authorization and retry the update.',
+            )
+          : uiText(
+              '无法完成更新，请检查可用空间和安装权限后重试。',
+              'Check disk space and installation permissions, then retry the update.',
+            );
+      return {ok: false, code: 'update-install-failed', message};
     } finally {
-      if (updateFreeze && !result?.ok) {
-        const {current, id} = updateFreeze;
-        await current
-          .componentControl('component-resume', 'component-resumed', id)
-          .catch((error) => log('Update resume failed: ' + error.message));
-        updateFreeze = undefined;
+      if (savedDrafts && !result?.ok) {
+        await fsp
+          .rm(updateDraftsFile, {force: true})
+          .catch((error) => log('Update draft cleanup failed: ' + error.message));
       }
-      installingUpdate = false;
-      if (downloaded?.ok && (process.platform === 'linux' || !result?.ok)) {
+      if (savedReceipt && !result?.ok) {
+        try {
+          receipt.clear();
+        } catch (error) {
+          log('Update receipt cleanup failed: ' + error.message);
+        }
+      }
+      if (!result?.ok) await resumeHost(updateFreeze, log);
+      state.maintenance = null;
+      if (downloaded?.ok && (process.platform !== 'win32' || !result?.ok)) {
         await fsp.rm(downloaded.directory, {recursive: true, force: true}).catch(() => {});
       }
     }
   });
-  return {restoreUpdateDrafts, ubuntuUpdateAvailable};
+  return {restoreUpdateDrafts, ubuntuUpdateAvailable: installer.ubuntuUpdateAvailable};
 }
 
 module.exports = {registerUpdates};

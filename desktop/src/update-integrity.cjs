@@ -1,15 +1,17 @@
 const crypto = require('node:crypto');
 const releaseSeries = require('./runtime/release-series.json');
 
-// The initial distribution signs its download inventory separately from the EDA payloads.
+// Installers and EDA payloads have independent trust roots. A version bump
+// must not change which publisher can sign an update for an installed client.
 function installerPublicKey(version, channel) {
-  if (version === '0.1.0' && channel === 'public') return `-----BEGIN PUBLIC KEY-----
+  if (!/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(version)) throw Error('Invalid installer version');
+  if (channel === 'public') return `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAXB0VU6ZmOvOOanU0lYwUra3iPZvxSVln+oTCeZWb6sQ=
 -----END PUBLIC KEY-----`;
-  if (version === '0.1.0' && channel === 'private') return `-----BEGIN PUBLIC KEY-----
+  if (channel === 'private') return `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAu4kbfc51hkCSvTuwUfRcjc+EPyqx5uTE7pBaZiVibEA=
 -----END PUBLIC KEY-----`;
-  return require('./setup/toolchain-manifest.cjs').readStableSetupPublicKey();
+  throw Error('Invalid installer channel');
 }
 
 const MANIFEST_NAME = 'release-integrity.json';

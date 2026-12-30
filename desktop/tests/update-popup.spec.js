@@ -18,8 +18,14 @@ test('shared update API and UI preserve signed metadata and show install failure
       const asset={name,url:'https://github.com/TileChips/ChipGO/releases/download/v99.0.0/'+name,kind:name.split('.').at(-1),platform,arch:process.arch,size:100,sha256:'a'.repeat(64),integrity:{SYNTHETIC_UPDATE_FIXTURE:true}};
       const assets={windows:[],macos:[],linux:[],hasInstallers:true};
       assets[platform].push(asset);
-      ipcMain.removeHandler('eda-desktop:check-update');ipcMain.handle('eda-desktop:check-update',()=>({ok:true,release:{tag:'v99.0.0',version:'99.0.0',url:'https://github.com/TileChips/ChipGO/releases/tag/v99.0.0',notes:'SYNTHETIC_UPDATE_FIXTURE',assets}}));
-      ipcMain.removeHandler('eda-desktop:install-update');ipcMain.handle('eda-desktop:install-update',(_event,asset)=>{globalThis.__updateFixture=asset;return {ok:false,message:'SYNTHETIC_INSTALL_NOT_EXECUTED'};});
+      ipcMain.removeHandler('eda-desktop:check-update');ipcMain.handle('eda-desktop:check-update',()=>({ok:true,release:{tag:'v99.0.0',version:'99.0.0',url:'https://github.com/TileChips/ChipGO/releases/tag/v99.0.0',notes:'SYNTHETIC_UPDATE_FIXTURE',notesZh:'• 更新时可在侧栏查看下载进度。\n• 重启后可查看本次更新的内容。',notesEn:'• Track download progress in the sidebar.\n• Review changes after ChipGO restarts.',assets}}));
+      ipcMain.removeHandler('eda-desktop:install-update');ipcMain.handle('eda-desktop:install-update',(event,asset)=>{
+        globalThis.__updateFixture=asset;
+        return new Promise(resolve=>{
+          globalThis.__finishDownload=()=>resolve({ok:false,message:'SYNTHETIC_INSTALL_NOT_EXECUTED'});
+          event.sender.send('eda-desktop:update-progress',{phase:'downloading',received:42,total:100,version:asset.version});
+        });
+      });
     },{name,platform});
     await expect.poll(()=>fs.existsSync(path.join(data,'dsh-home/eda-agent-api/connection.json')),{timeout:120000}).toBe(true);
     const {native}=await require('./helpers/native-api.cjs')(data);
@@ -32,7 +38,18 @@ test('shared update API and UI preserve signed metadata and show install failure
       await native('update-action',{action:'show'});
       await expect(page.locator('[data-eda-update-dialog]')).toHaveAttribute('data-eda-update-version','99.0.0');
       expect((await native('update-state')).value.installable).toBe(true);
-      await expect(native('update-action',{action:'install'})).rejects.toThrow('SYNTHETIC_INSTALL_NOT_EXECUTED');
+      await expect(page.locator('[data-eda-update-notes-text]')).toContainText(locale==='zh'?'侧栏':'sidebar');
+      const pending=expect(native('update-action',{action:'install'})).rejects.toThrow('SYNTHETIC_INSTALL_NOT_EXECUTED');
+      try {
+        const progress=page.locator('[data-eda-update-phase="downloading"]');
+        await expect(progress).toContainText('42%');
+        await expect(progress.locator('progress')).toHaveAttribute('value','42');
+        await expect(page.locator('[data-eda-update-install]')).toHaveCount(0);
+        await page.locator('.eda-update-modal').screenshot({path:path.join(data,'progress-'+locale+'.png')});
+      } finally {
+        await app.evaluate(()=>globalThis.__finishDownload?.());
+        await pending;
+      }
       await expect(page.locator('[data-eda-update-error]')).toHaveText('SYNTHETIC_INSTALL_NOT_EXECUTED');
       const asset=await app.evaluate(()=>globalThis.__updateFixture);
       expect(asset).toMatchObject({name,version:'99.0.0',sha256:'a'.repeat(64),size:100,integrity:{SYNTHETIC_UPDATE_FIXTURE:true}});
@@ -66,7 +83,11 @@ test('the next public version exposes signed updates for all three platforms thr
   const payload={schemaVersion:3,channel:"public",version,targets:['windows-x64','macos-arm64','linux-x64'],modes:['online'],assets:assets.map(({name,size,digest})=>({name,size,sha256:digest.slice(7)}))};
   const manifest={...payload,signature:sign(null,Buffer.from(JSON.stringify(payload)),privateKey).toString('base64')};
   let releaseSignature=manifest.signature;
-  let notes='Verify online installer links';
+  let notes=[
+    '## English','- **Updates** now show download progress in the sidebar.',
+    '- After restarting, review changes even when offline.',
+    '## 中文','- **自动更新** 支持在侧栏查看下载进度。','- 重启后即使离线也能查看更新内容。',
+  ].join('\n');
   const key=path.join(data,'setup-release-public-key.pem');
   fs.writeFileSync(key,publicKey.export({type:'spki',format:'pem'}));
   const mirror=createServer((req,res)=>{
@@ -97,7 +118,8 @@ test('the next public version exposes signed updates for all three platforms thr
     expect(update.release.assets.linux[0]).toMatchObject({kind:'deb',url:assets[1].browser_download_url});
     expect(update.release.assets.macos[0]).toMatchObject({kind:'dmg',url:assets[2].browser_download_url});
     await native('model-setup',{action:'dismiss'});
-    await native('dismiss-dialog');
+    await expect(page.locator('[data-eda-update-dialog]')).toBeVisible({timeout:15000});
+    await native('update-action',{action:'dismiss'});
     await native('navigate',{panel:'workbench'});
     for(const [locale,width,label] of [['zh',1440,'Ubuntu 安装包'],['en',840,'Ubuntu installer']]){
       await native('set-locale',{locale});
@@ -114,6 +136,8 @@ test('the next public version exposes signed updates for all three platforms thr
       await native('update-action',{action:'show'});
       const dialog=page.locator('[data-eda-update-dialog]');
       await expect(dialog).toHaveAttribute('data-eda-update-version',version);
+      await expect(dialog.locator('[data-eda-update-notes-text]')).toContainText(locale==='zh'?'自动更新':'Updates');
+      await expect(dialog.locator('[data-eda-update-notes-text]')).not.toContainText(locale==='zh'?'Updates':'自动更新');
       const sectionTitle=dialog.locator('.eda-update-section-title').first();
       await expect(sectionTitle).toHaveCSS('font-size','13px');
       await expect(sectionTitle).toHaveCSS('text-transform','none');
@@ -221,5 +245,50 @@ test('the next public version exposes signed updates for all three platforms thr
     api?.close();
     try { if(app) await app.close(); }
     finally { await new Promise(resolve=>mirror.close(resolve)); }
+  }
+});
+
+
+test('a confirmed upgrade shows localized notes once without internet access', async () => {
+  test.setTimeout(180000);
+  const data=fs.mkdtempSync(path.join(os.tmpdir(),'chipgo-update-receipt-ui-'));
+  const {updateReceiptStore}=require('../src/update-receipt.cjs');
+  const {publicRelease}=require('../harness/repositories.json');
+  const version=require('../package.json').version;
+  const store=updateReceiptStore(data,publicRelease,()=>version);
+  updateReceiptStore(data,publicRelease,()=>'0.0.0').save(version,{
+    version,notesZh:'• 更新后可以直接查看本次版本说明。',notesEn:'• Review release notes after restarting.',
+  });
+  const env={...process.env,EDA_STUDIO_TEST_DATA:data,EDA_RELEASE_API:'http://127.0.0.1:1/offline',EDA_WORKSPACE:path.dirname(desktop)};
+  delete env.ELECTRON_RUN_AS_NODE;
+  const app=await electron.launch({args:[path.join(desktop,'src/main.cjs')],cwd:desktop,env});
+  let api;
+  try {
+    const page=await app.firstWindow();
+    await require('./helpers/surfaces.cjs').home(page);
+    api=await require('./helpers/native-api.cjs')(data);
+    const {native}=api;
+    await native('model-setup',{action:'dismiss'});
+    const dialog=page.locator('[data-eda-update-complete]');
+    await expect(dialog).toBeVisible({timeout:15000});
+    expect(store.current()?.version).toBe(version);
+    await expect(page.locator('[data-eda-update-install], [data-eda-update-download]')).toHaveCount(0);
+    for(const locale of ['zh','en']) {
+      await native('set-locale',{locale});
+      await native('set-appearance',{theme:'glacier',colorScheme:locale==='zh'?'light':'dark'});
+      await expect(dialog.locator('[data-eda-update-notes-text]')).toContainText(locale==='zh'?'版本说明':'release notes');
+      await page.locator('.eda-update-modal').screenshot({path:path.join(data,'receipt-'+locale+'.png')});
+    }
+    await native('update-action',{action:'dismiss'});
+    await expect(dialog).toHaveCount(0);
+    expect(store.current()).toBeNull();
+    await page.reload();
+    await require('./helpers/surfaces.cjs').home(page);
+    expect((await native('update-state')).value.completed).toBe(false);
+    await expect(dialog).toHaveCount(0);
+    console.log('Offline post-update evidence:',data);
+  } finally {
+    api?.close();
+    await app.close();
   }
 });

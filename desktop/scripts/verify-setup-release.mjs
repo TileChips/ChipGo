@@ -195,7 +195,7 @@ export async function verifySetupRelease(directory, options) {
   const {signature, ...signed} = manifest;
   const canonical = Buffer.from(JSON.stringify(payload));
   if (JSON.stringify(signed) !== canonical.toString() || typeof signature !== 'string' ||
-      !verify(null, canonical, options.publicKey, Buffer.from(signature, 'base64'))) {
+      !verify(null, canonical, options.installerPublicKey ?? options.publicKey, Buffer.from(signature, 'base64'))) {
     throw new Error('Setup release signature verification failed');
   }
   const integrity = await readAsset(directory, INTEGRITY);

@@ -16,8 +16,8 @@ download_installer() {
   local target=$1 directory=$2 archive digest
   runtime=$(mktemp -d "$directory/.bootstrap.XXXXXX")
   echo 'Preparing the ChipGO installer...' >&2
-  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
-  digest=ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2
+  curl -fsSL --retry 2 'https://raw.githubusercontent.com/TileChips/ChipGO/ea7810736dd35e3b80e2280c809df0c7bc8d379f/desktop/scripts/download-stable.mjs' -o "$runtime/download.mjs"
+  digest=6e39d77f9e2d49bcbd6784a4c0759586a4b27da2f1f7dc58dfacbe044b9cac6d
   verify_download "$digest" download.mjs
   if command -v node >/dev/null && node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 22 ? 1 : 0)'; then
     node_bin=$(command -v node)

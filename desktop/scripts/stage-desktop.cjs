@@ -44,5 +44,7 @@ module.exports = async context => {
   await stageInstallerHelper(resources,context);
   const {buildComponentSet, channel} = await import('./build-component-set.mjs');
   buildComponentSet(resources,{target:context.electronPlatformName+'-'+arch,channel});
+  if (context.electronPlatformName === 'win32' && context.targets.some(t => t.name === 'nsis'))
+    require('./stage-windows-maintenance.cjs').stageWindowsMaintenance(context);
 };
 module.exports.stageInstallerHelper = stageInstallerHelper;

@@ -38,15 +38,39 @@ export async function installerArtwork() {
     const png = await sharp(background).composite([{input, left, top}]).png().toBuffer();
     return bitmap(await sharp(png).removeAlpha().raw().toBuffer(), width, height);
   }
+  // Repeat the application's wafer motif at native MUI resolution. Keep the
+  // controls and all localised text in Windows so they scale independently.
+  const sites = [];
+  for (let row = -9; row <= 9; row++) {
+    for (let col = -9; col <= 9; col++) {
+      if (row ** 2 + col ** 2 > 78) continue;
+      const tint = (row * 17 + col * 13 + 999) % 5;
+      sites.push(`<rect x="${col * 10 - 4}" y="${row * 10 - 4}" width="8" height="8" rx="1.4"
+        fill="${['#338df3', '#6356e8', '#5399f5', '#63d6f0', '#776ced'][tint]}" opacity="${0.35 + tint * 0.105}"/>`);
+    }
+  }
   return {
     'installerHeader.bmp': await render(150, 57,
-      '<path d="M0 16H49L62 29H150M0 27H42L55 40H150M0 5H56L69 18H150" fill="none" stroke="#c6dbf6"/>',
-      'chipgo-app.svg', 46, 92, 5),
+      `<g fill="none" stroke="#b4d4fa">
+        <path d="M0 28h45l13-13h44M18 42h36l13-13h34M44 48h18l9-9h31"/>
+        <g fill="#598bea" stroke="none"><circle cx="45" cy="28" r="2.2"/><circle cx="18" cy="42" r="2.2"/>
+        <circle cx="44" cy="48" r="2.2"/></g></g>`, 'chipgo-app.svg', 46, 92, 5),
     'installerSidebar.bmp': await render(164, 314,
-      `<defs><pattern id="dies" width="13" height="13" patternUnits="userSpaceOnUse" x="4" y="1">
-        <rect x="1" y="1" width="11" height="11" rx="2" fill="#aec9f6"/></pattern></defs>
-      <circle cx="82" cy="183" r="73" stroke="#afc8ed" fill="none"/>
-      <circle cx="82" cy="183" r="68" fill="url(#dies)" opacity=".72"/>`,
-      'chipgo-lockup.svg', 134, 15, 30),
+      `<defs>
+        <linearGradient id="wafer" x2=".9" y2=".65">
+          <stop stop-color="#c2f6ff"/><stop offset=".45" stop-color="#8abdfa"/><stop offset="1" stop-color="#af9eff"/>
+        </linearGradient>
+      </defs>
+      <g stroke="#fff" fill="none">
+        <circle cx="82" cy="61" r="32"/><circle cx="82" cy="61" r="38" opacity=".55"/>
+        <path d="M82 99v21l-28 28v28M89 98v25l-25 25v20M96 96v29l-24 24v24"/>
+      </g>
+      <g transform="translate(83 208) rotate(-26) scale(1 .7)">
+        <circle cy="6" r="96" fill="#766de8" opacity=".45"/>
+        <circle cy="3" r="96" fill="#408cde" opacity=".6"/>
+        <circle r="96" fill="url(#wafer)" stroke="#fff" stroke-width="2"/>
+        <circle r="92" fill="none" stroke="#fff" opacity=".7"/>
+        ${sites.join('')}
+      </g>`, 'chipgo-app.svg', 46, 59, 38),
   };
 }

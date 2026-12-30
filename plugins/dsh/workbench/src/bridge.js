@@ -127,6 +127,11 @@ export async function getStorageInfo() {
   return await invoke('getStorageInfo');
 }
 
+// Only forward cleanup choices. The desktop resolves the profile and image.
+export const uninstallApp = ({trashData, cleanupImage}) => invokeResult('uninstallApp', {
+  trashData: trashData === true, cleanupImage: cleanupImage === true,
+});
+
 /** Ask the shell for a new conversation/data directory; `{cancelled}` or `{paths}`. */
 export async function chooseStorageDir() {
   return await invoke('chooseStorageDir');
@@ -159,6 +164,9 @@ export async function installUpdate(asset) {
 }
 
 export async function checkUpdate() { return await invokeResult('checkUpdate'); }
+export const getUpdateReceipt = () => invokeResult('getUpdateReceipt');
+export const acknowledgeUpdate = version => invokeResult('acknowledgeUpdate', version);
+export const onUpdateProgress = listener => desktopBridge()?.onUpdateProgress?.(listener);
 
 /**
  * Permanently delete one conversation's local Session directory.

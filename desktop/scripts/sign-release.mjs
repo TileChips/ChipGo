@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import integrity from '../src/update-integrity.cjs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
@@ -20,6 +21,7 @@ const payload = await setupReleaseInventory(directory,{version:pkg.version, sour
   schemaVersion:releaseSeries.schemaVersion, signed:false, privateCollaborators});
 const bytes = Buffer.from(JSON.stringify(payload));
 const signature = crypto.sign(null,bytes,key);
-if (!crypto.verify(null,bytes,publicKey,signature)) throw Error('Release key does not match the pinned public key');
+const installerKey = integrity.installerPublicKey(pkg.version, payload.channel);
+if (!crypto.verify(null,bytes,installerKey,signature)) throw Error('Release key does not match the pinned public key');
 fs.writeFileSync(path.join(directory,INTEGRITY),JSON.stringify({...payload,signature:signature.toString('base64')},null,2)+'\n',{flag:'wx'});
 console.log(`Signed ${payload.assets.length} setup assets for ${pkg.version}`);

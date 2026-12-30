@@ -17,7 +17,7 @@ function Save-VerifiedDownload([string]$Uri, [string]$Destination, [string]$Dige
 }
 try {
     Write-Host 'Preparing the ChipGO installer...'
-    Save-VerifiedDownload 'https://raw.githubusercontent.com/TileChips/ChipGO/2db7ff16a63c9a8e9d1ef2009588e8e7a7fc72e4/desktop/scripts/download-stable.mjs' $helper 'ccbdb139e4bc7c8153110f2455c11d67d960710af49c2616d1f1e3310cb5c3c2'
+    Save-VerifiedDownload 'https://raw.githubusercontent.com/TileChips/ChipGO/ea7810736dd35e3b80e2280c809df0c7bc8d379f/desktop/scripts/download-stable.mjs' $helper '6e39d77f9e2d49bcbd6784a4c0759586a4b27da2f1f7dc58dfacbe044b9cac6d'
     $node = Get-Command node -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
     if ($node) {
         & $node.Source -e 'process.exit(parseInt(process.versions.node, 10) < 22 ? 1 : 0)'

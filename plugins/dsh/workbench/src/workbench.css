@@ -1052,10 +1052,25 @@
 
 .eda-settings-form > .eda-setting-row:last-child { border-bottom: none; padding-bottom: 0; }
 
+[data-eda-settings-editor="uninstall"] .eda-setting-row,
 [data-eda-settings-editor="panels"] .eda-setting-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
+[data-eda-settings-editor="uninstall"] input,
 [data-eda-settings-editor="panels"] input { width: 16px; height: 16px; }
+
+.eda-uninstall-description {
+  margin: 0 0 8px;
+  color: var(--eda-text-2);
+  font-size: var(--eda-type-13);
+  line-height: 1.65;
+}
+
+.eda-uninstall-dialog .eda-uninstall-path {
+  margin-block-start: 8px;
+  color: var(--eda-text-3);
+  font-family: var(--eda-font-mono);
+}
 [data-eda-settings-editor="panels"] > .eda-setting-actions { margin-top: 12px; }
 
 .eda-general-settings > .eda-setting-row {
