@@ -21,6 +21,18 @@ function operators(api) {
   return {native, guide:action => native('pico-tutorial', {action})};
 }
 
+// Allow compositor rounding at fractional zoom, but require the same 3px inset
+// on all sides of the painted control, not its full-width layout wrapper.
+async function expectSpotlight(page, target) {
+  await expect.poll(async () => {
+    const [box, ring] = await Promise.all([target.boundingBox(),
+      page.locator('[data-eda-tour-spotlight]').boundingBox()]);
+    if (!box || !ring) return Infinity;
+    return Math.max(Math.abs(box.x - ring.x - 3), Math.abs(box.y - ring.y - 3),
+      Math.abs(ring.width - box.width - 6), Math.abs(ring.height - box.height - 6));
+  }).toBeLessThan(1);
+}
+
 test('first model setup returns to default Chat and offers the example walkthrough', async ({}, info) => {
   test.setTimeout(180000);
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'chipgo-pico-skip-'));
@@ -146,6 +158,7 @@ test('walkthrough follows the template, live question, and session-scoped result
     await guide('templates');
     await step('template');
     await expect(tour.locator('[data-eda-tour-spotlight]')).toBeVisible();
+    await expectSpotlight(page, page.getByRole('menuitem').filter({has:page.locator('[data-eda-prompt-template="implementation"]')}));
     await capture('template-en');
     await guide('template');
     await step('send');
@@ -161,10 +174,18 @@ test('walkthrough follows the template, live question, and session-scoped result
     await expect(tour.getByRole('heading',{name:'Answer ChipGO’s question',exact:true})).toBeVisible();
     await native('set-locale',{locale:'zh'});
     await expect(tour.getByRole('heading',{name:'回答 ChipGO 的问题',exact:true})).toBeVisible();
+    const panel = page.getByRole('region',{name:question.question});
+    await expectSpotlight(page, panel);
     await capture('question-zh');
     await native('set-locale',{locale:'en'});
     await expect(tour.locator('[data-eda-tour-spotlight]')).toBeVisible();
     await expect(page.getByRole('button',{name:'Submit',exact:true})).toBeInViewport();
+    await expectSpotlight(page, panel);
+    // Position-only changes do not trigger ResizeObserver.
+    await panel.evaluate(node => { node.style.translate = '0 -12px'; });
+    await expectSpotlight(page, panel);
+    await panel.evaluate(node => { node.style.removeProperty('translate'); });
+    await expectSpotlight(page, panel);
     await capture('question-en');
     await guide('workbench');
     await step('answer');

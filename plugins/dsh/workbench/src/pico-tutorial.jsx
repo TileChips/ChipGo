@@ -9,7 +9,8 @@ import {runBadgeState} from './format.mjs';
 import {IconChip} from './icons.jsx';
 
 const hero = '[data-phase="hero"]';
-const questionCard = '[data-question-key], [data-plan-review-key]';
+// The host frames span the composer seat. Only the nested panel is painted.
+const questionCard = '[data-question-key] > section, [data-plan-review-key] > section';
 const blockingOverlay = '#eda-boot-overlay, [role="dialog"][aria-modal="true"], [data-shortcut-modal="settings"]';
 const visible = selector => [...document.querySelectorAll(selector)].find(node => {
   const r = node.getBoundingClientRect();
@@ -187,7 +188,7 @@ export function tutorialHint(state) {
   const chat = state.view === 'chat';
   const card = chat && visible(questionCard);
   if (card) return {step:'question', target:card};
-  if (state.question) return {step:'answer', target:!chat && visible('[data-eda-surface-tab="chat"]')};
+  if (state.question) return {step:'answer', target:chat ? undefined : visible('[data-eda-surface-tab="chat"]')};
   if (!state.submitted && chat) {
     if (state.drafted) return {step:'send', target:visible('button[aria-label="Send message"], button[aria-label="发送消息"]')};
     const option = visible('[data-eda-prompt-template="implementation"]')?.closest('[role="menuitem"]');
@@ -213,8 +214,8 @@ function popupPosition(target, popup, step) {
   const maxX = innerWidth - popup.width - pad;
   const maxY = innerHeight - popup.height - pad;
   if (!target) return {left:maxX, top:Math.max(minY,maxY)};
-  const midX = target.x + target.width / 2;
-  const midY = target.y + target.height / 2;
+  const midX = target.left + target.width / 2;
+  const midY = target.top + target.height / 2;
   const x = clamp(midX - popup.width / 2, pad, maxX);
   const y = clamp(midY - popup.height / 2, minY, maxY);
   const positions = [
@@ -243,6 +244,19 @@ export function PicoTutorial({tutorial, t}) {
     let frame;
     let fallback;
     let anchor;
+    let tracking;
+    let lastBounds;
+    // A sidebar slide or a menu transform can move a target without resizing it.
+    // Track only the active anchor, without querying the whole document each frame.
+    function track() {
+      tracking = undefined;
+      if (!anchor) return;
+      const bounds = anchor.getBoundingClientRect();
+      if (!anchor.isConnected || bounds.left !== lastBounds.left || bounds.top !== lastBounds.top ||
+          bounds.width !== lastBounds.width || bounds.height !== lastBounds.height) {
+        measure();
+      } else tracking = requestAnimationFrame(track);
+    }
     const observeSize = new ResizeObserver(queue);
     function queue() {
       if (frame !== undefined) return;
@@ -261,7 +275,10 @@ export function PicoTutorial({tutorial, t}) {
         if (anchor) observeSize.observe(anchor);
       }
       const bounds = target?.getBoundingClientRect();
-      const rect = bounds && {x:Math.max(0,bounds.x), y:Math.max(0,bounds.y), left:Math.max(0,bounds.left), top:Math.max(0,bounds.top),
+      lastBounds = bounds;
+      if (target && tracking === undefined) tracking = requestAnimationFrame(track);
+      const rect = bounds && {left:Math.max(0,bounds.left), top:Math.max(0,bounds.top),
+        radius:getComputedStyle(target).borderTopLeftRadius,
         right:Math.min(innerWidth,bounds.right), bottom:Math.min(innerHeight,bounds.bottom)};
       if (rect) { rect.width = rect.right - rect.left; rect.height = rect.bottom - rect.top; }
       const next = step ? {step, rect, pos:popupPosition(rect, popup.current?.getBoundingClientRect() ?? {width:310,height:158}, step)} : null;
@@ -275,7 +292,7 @@ export function PicoTutorial({tutorial, t}) {
       if (records.some(record => !record.target.closest?.('[data-eda-pico-tour]'))) queue();
     });
     changes.observe(document.documentElement, {subtree:true, childList:true, attributes:true,
-      attributeFilter:['hidden','inert','aria-expanded','aria-selected','data-phase','data-question-key','data-eda-appearance','data-eda-boot','data-sidebar-collapsed']});
+      attributeFilter:['hidden','inert','aria-expanded','aria-selected','data-phase','data-question-key','data-plan-review-key','data-eda-appearance','data-eda-boot','data-sidebar-collapsed']});
     document.addEventListener('click', activate);
     window.addEventListener('resize', queue);
     document.addEventListener('scroll', queue, true);
@@ -284,6 +301,7 @@ export function PicoTutorial({tutorial, t}) {
     return () => {
       cancelAnimationFrame(frame);
       clearTimeout(fallback);
+      cancelAnimationFrame(tracking);
       observeSize.disconnect();
       changes.disconnect();
       document.removeEventListener('click', activate);
@@ -298,7 +316,8 @@ export function PicoTutorial({tutorial, t}) {
   const run = name => void tutorial.action(name).catch(() => {});
   return createPortal(<div data-eda-pico-tour={step}>
     {rect && <div aria-hidden="true" className="eda-tour-spotlight" data-eda-tour-spotlight
-      style={{left:rect.left-3,top:rect.top-3,width:rect.width+6,height:rect.height+6}}/>}
+      style={{left:rect.left-3,top:rect.top-3,width:rect.width+6,height:rect.height+6,
+        borderRadius:rect.radius === '0px' ? undefined : `calc(${rect.radius} + 3px)`}}/>}
     {pos.sx !== undefined && <svg className="eda-tour-arrow" aria-hidden="true">
       <defs><marker id="eda-tour-arrow-tip" markerWidth="7" markerHeight="7" viewBox="0 0 10 10" refX="8" refY="5" orient="auto">
         <path d="M1 1L8 5L1 9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"/>
