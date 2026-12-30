@@ -78,7 +78,7 @@ function UninstallDialog({info, onClose}) {
       <div className="eda-settings-form" data-eda-settings-editor="uninstall">
         <p className="eda-uninstall-description">
           {lz('默认只移除 ChipGO 应用，保留项目、对话、设置和 Docker。', 'By default, only the ChipGO app is removed. Projects, conversations, settings and Docker are kept.')}
-          {windows && lz('你可以在 Windows 卸载向导中选择是否清理数据。', ' Choose whether to remove app data in the Windows uninstaller.')}
+          {windows && lz('点击“继续卸载”后，将打开 Windows 卸载向导。', ' Continue to open the Windows uninstaller.')}
         </p>
         {canRemoveImage && <SettingsRow inputId="eda-uninstall-image"
           label={lz('移除 ChipGO 工具镜像', 'Remove the ChipGO tool image')}

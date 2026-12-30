@@ -262,7 +262,8 @@ test('uninstall options are opt-in and scoped to the active platform', async () 
       await expect(imageOption).not.toBeChecked();
       if (platform === 'win32') {
         await expect(dataOption).toHaveCount(0);
-        await expect(dialog).toContainText('Windows uninstaller');
+        await expect(dialog).toContainText('Continue to open the Windows uninstaller.');
+        await expect(dialog).not.toContainText('remove app data');
       } else {
         await expect(dataOption).not.toBeChecked();
         await expect(dialog).toContainText(data);
