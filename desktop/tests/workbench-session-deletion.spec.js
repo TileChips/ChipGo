@@ -80,14 +80,10 @@ test('workbench menus align and deleted sessions stay absent after reload and re
         await expect.poll(async () => {
           const [trigger, popup] = await Promise.all([control.getByRole('button').first().boundingBox(), menu.boundingBox()]);
           if (!trigger || !popup) return false;
-          // The run list is right-aligned and wider than the condensed trigger.
-          const contentWidth = await control.evaluate(node => {
-            const pane = node.closest('.eda-workbench');
-            const style = getComputedStyle(pane);
-            return pane.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          });
-          return Math.abs(trigger.x + trigger.width - popup.x - popup.width) < 1 &&
-            Math.abs(popup.width - Math.min(320, contentWidth * 0.92)) < 1 &&
+          // Both edges must stay aligned with the trigger after a resize.
+          return Math.abs(trigger.x - popup.x) < 1 &&
+            Math.abs(trigger.width - popup.width) < 1 &&
+            Math.abs(trigger.x + trigger.width - popup.x - popup.width) < 1 &&
             popup.x >= 0 && popup.x + popup.width <= width + 1;
         }, `${locale} run menu aligns at ${width}px after resizing`).toBe(true);
         expect(await menu.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
