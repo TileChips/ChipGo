@@ -56,7 +56,7 @@ Workbench 展示工程和运行结果。Agent 根据 ChipGO Core 的策略核对
 
 推荐使用 **ChipGO Desktop**。独立桌面版管理自己的 DeepSeek Harness（DSH）、插件和数据目录。已有 DSH 的用户也可以安装[社区插件](plugins/dsh/README.md#社区版安装)。第三方插件或自定义配置可能发生冲突，社区版不保证兼容性和可靠性。
 
-以下命令安装或更新 [GitHub 最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。手动下载链接对应[已发布的安装包](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0)。要运行当前源码，请使用[源码启动](#从源码启动桌面应用)。
+以下命令安装或更新 [GitHub 最新稳定版](https://github.com/TileChips/ChipGO/releases/latest)。手动下载链接对应[已发布的安装包](https://github.com/TileChips/ChipGO/releases/tag/v0.1.1)。要运行当前源码，请使用[源码启动](#从源码启动桌面应用)。
 
 ### <img src="docs/brand/chipgo/readme/icons/ubuntu.svg" width="28" align="absmiddle" alt="">Ubuntu 26.04 LTS Desktop x64
 
@@ -64,7 +64,7 @@ Workbench 展示工程和运行结果。Agent 根据 ChipGO Core 的策略核对
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
-[下载 DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb)，校验后在下载目录运行 `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb`，从应用程序菜单打开应用。
+[下载 DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.1/ChipGO-0.1.1-linux-x64-online.deb)，校验后在下载目录运行 `sudo apt install ./ChipGO-0.1.1-linux-x64-online.deb`，从应用程序菜单打开应用。
 
 ### <img src="docs/brand/chipgo/readme/icons/macos.svg" width="28" align="absmiddle" alt="">macOS Apple Silicon
 
@@ -72,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
-[下载 DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg)，校验后打开，将 ChipGO 拖入「应用程序」，再从那里启动。
+[下载 DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.1/ChipGO-0.1.1-macOS-arm64.dmg)，校验后打开，将 ChipGO 拖入「应用程序」，再从那里启动。
 
 ### <img src="docs/brand/chipgo/readme/icons/windows.svg" width="28" align="absmiddle" alt="">Windows 11 x64
 
@@ -80,7 +80,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
-[下载 EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe)，校验后运行安装程序，从「开始」菜单打开应用。
+[下载 EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.1/ChipGO-0.1.1-windows-x64-online.exe)，校验后运行安装程序，从「开始」菜单打开应用。
 
 首次启动请保持联网，按需完成 Docker 的系统授权。ChipGO 自动检查并复用本地工具镜像，缺失时自动下载，无需选择来源。在模型设置中填写服务地址和凭据。升级前结束运行中的任务并备份工程、会话和报告。[校验安装包](docs/zh/RELEASING.md#verify-downloads) · [本机环境](docs/zh/EDA_ENVIRONMENT.md) · [SSH 远程执行](docs/zh/SSH_BACKEND.md)
 

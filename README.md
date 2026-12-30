@@ -56,7 +56,7 @@ When a timing path misses its target, the lead agent can ask read-only specialis
 
 **ChipGO Desktop** is the recommended installation. It manages its own DeepSeek Harness (DSH), plugins and data directory. The [Community plugins](plugins/dsh/README.md) run in an existing DSH profile. Third-party plugins and custom settings can conflict, so Community compatibility and reliability are best effort.
 
-The commands below install or update the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Manual downloads use the [published installers](https://github.com/TileChips/ChipGO/releases/tag/v0.1.0). To run this checkout, [start from source](#run-the-desktop-application-from-source).
+The commands below install or update the [latest stable release](https://github.com/TileChips/ChipGO/releases/latest). Manual downloads use the [published installers](https://github.com/TileChips/ChipGO/releases/tag/v0.1.1). To run this checkout, [start from source](#run-the-desktop-application-from-source).
 
 ### <img src="docs/brand/chipgo/readme/icons/ubuntu.svg" width="28" align="absmiddle" alt="">Ubuntu 26.04 LTS Desktop x64
 
@@ -64,7 +64,7 @@ The commands below install or update the [latest stable release](https://github.
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
-[Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.0-linux-x64-online.deb` in the download directory. Open the app from the application menu.
+[Download the DEB](https://github.com/TileChips/ChipGO/releases/download/v0.1.1/ChipGO-0.1.1-linux-x64-online.deb), verify it, and run `sudo apt install ./ChipGO-0.1.1-linux-x64-online.deb` in the download directory. Open the app from the application menu.
 
 ### <img src="docs/brand/chipgo/readme/icons/macos.svg" width="28" align="absmiddle" alt="">macOS Apple Silicon
 
@@ -72,7 +72,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | bash
 ```
 
-[Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
+[Download the DMG](https://github.com/TileChips/ChipGO/releases/download/v0.1.1/ChipGO-0.1.1-macOS-arm64.dmg), verify it, and open it. Drag ChipGO into Applications and launch it from there.
 
 ### <img src="docs/brand/chipgo/readme/icons/windows.svg" width="28" align="absmiddle" alt="">Windows 11 x64
 
@@ -80,7 +80,7 @@ curl -fsSL https://raw.githubusercontent.com/TileChips/ChipGO/main/install.sh | 
 irm https://raw.githubusercontent.com/TileChips/ChipGO/main/install.ps1 | iex
 ```
 
-[Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.0/ChipGO-0.1.0-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
+[Download the EXE](https://github.com/TileChips/ChipGO/releases/download/v0.1.1/ChipGO-0.1.1-windows-x64-online.exe), verify it, and run the installer. Open ChipGO from the Start menu.
 
 Stay online during setup and grant any Docker permissions requested by the system. ChipGO automatically checks the local toolchain image and downloads it if missing. Configure your model provider and credentials in Settings. Finish active tasks and back up projects, sessions and reports before upgrading. [Verify the installer](docs/en/RELEASING.md#verify-downloads) · [Local setup](docs/en/EDA_ENVIRONMENT.md) · [SSH execution](docs/en/SSH_BACKEND.md)
 
