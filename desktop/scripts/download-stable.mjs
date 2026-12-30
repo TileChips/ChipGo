@@ -10,20 +10,22 @@ import {fileURLToPath} from 'node:url';
 
 // This script also runs standalone when fetched by the one-line installers.
 const repository = 'TileChips/ChipGO';
-const key = `-----BEGIN PUBLIC KEY-----
+const legacyKey = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAyxz8hth6Y/u8dIXOeqvnCrAivsODlXyMhoUTXz81+GE=
 -----END PUBLIC KEY-----`;
-// Only the first public installer inventory uses this key. Toolchain trust is independent.
-const firstReleaseKey = `-----BEGIN PUBLIC KEY-----
+// Native installer inventories are pinned by channel, independently of the EDA toolchain.
+const publicReleaseKey = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAXB0VU6ZmOvOOanU0lYwUra3iPZvxSVln+oTCeZWb6sQ=
 -----END PUBLIC KEY-----`;
-const firstPrivateKey = `-----BEGIN PUBLIC KEY-----
+const privateReleaseKey = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAu4kbfc51hkCSvTuwUfRcjc+EPyqx5uTE7pBaZiVibEA=
 -----END PUBLIC KEY-----`;
 const downloadHosts = ['github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'];
 
 export function stableInstaller(manifest, version, target, publicKey, channel = 'public') {
-  publicKey ??= version === '0.1.0' ? (channel === 'public' ? firstReleaseKey : firstPrivateKey) : key;
+  if (!['public', 'private'].includes(channel)) throw Error('Invalid release channel');
+  publicKey ??= manifest?.schemaVersion === 3
+    ? (channel === 'public' ? publicReleaseKey : privateReleaseKey) : legacyKey;
   const suffix = {'windows-x64':'windows-x64-online.exe', 'linux-x64':'linux-x64-online.deb',
     'macos-arm64':'macOS-arm64.dmg'}[target];
   if (!suffix || !/^\d+\.\d+\.\d+$/.test(version)) throw Error('Invalid installer target or version');
